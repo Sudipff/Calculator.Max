@@ -779,7 +779,7 @@ export default function ProfileSettingsView({
           exit={{ opacity: 0, x: -24 }}
           transition={{ duration: 0.24, ease: [0.22, 1, 0.36, 1] }}
           style={{ willChange: 'transform, opacity' }}
-          className="w-full max-w-2xl mx-auto px-3 sm:px-4 pb-8 space-y-5"
+          className="w-full max-w-5xl mx-auto px-1 sm:px-2 pb-8 space-y-5"
         >
       {/* Top Profile Title & Quick Session Control */}
       <div className="flex items-center justify-between gap-2 pt-1">

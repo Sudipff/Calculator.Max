@@ -2868,7 +2868,7 @@ export default function RetailCalc() {
                 activeTab === 'calculator'
                   ? 'h-[100dvh] max-h-[100dvh] overflow-hidden p-0 pb-0 sm:px-6 sm:py-2 space-y-0'
                   : activeTab === 'profile'
-                  ? 'px-3 sm:px-6 md:px-8 pt-2.5 sm:pt-4 pb-6 space-y-3 sm:space-y-5'
+                  ? 'px-2 sm:px-3 md:px-4 pt-2 sm:pt-3 pb-6 space-y-3 sm:space-y-4'
                   : activeTab === 'home'
                   ? 'p-0 pb-[calc(3.75rem+env(safe-area-inset-bottom))] space-y-0'
                   : activeTab === 'notes' || activeTab === 'tasks' || activeTab === 'history'
