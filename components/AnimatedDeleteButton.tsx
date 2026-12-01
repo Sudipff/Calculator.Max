@@ -1,7 +1,6 @@
 'use client';
 
 import React, { useEffect, useRef, useState } from 'react';
-import { Loader2 } from 'lucide-react';
 import { motion } from 'motion/react';
 
 type DeletePhase = 'idle' | 'deconstructing' | 'collapsing';
@@ -10,15 +9,20 @@ export interface AnimatedDeleteButtonProps {
   onConfirm: () => void | Promise<void>;
   label?: string;
   disabled?: boolean;
-  isDeleting?: boolean;
   className?: string;
 }
+
+const SHRED_PARTICLES = [
+  { id: 0, startX: 16, endX: -12, delay: 0.02, w: 3.5, h: 3.5, rot: -85 },
+  { id: 1, startX: 28, endX: -8, delay: 0.06, w: 4, h: 3, rot: 110 },
+  { id: 2, startX: 40, endX: -14, delay: 0.1, w: 3, h: 4, rot: -135 },
+  { id: 3, startX: 50, endX: -10, delay: 0.14, w: 3.5, h: 3.5, rot: 145 },
+];
 
 export default function AnimatedDeleteButton({
   onConfirm,
   label = 'Delete',
   disabled = false,
-  isDeleting = false,
   className = '',
 }: AnimatedDeleteButtonProps) {
   const [phase, setPhase] = useState<DeletePhase>('idle');
@@ -32,177 +36,160 @@ export default function AnimatedDeleteButton({
     };
   }, []);
 
-  const handleTrigger = () => {
-    if (disabled || isDeleting || phase !== 'idle') return;
+  const handleClick = () => {
+    if (disabled || phase !== 'idle') return;
 
     timersRef.current.forEach((id) => window.clearTimeout(id));
     timersRef.current = [];
 
+    // Trigger visual deconstruction immediately — zero loading state
     setPhase('deconstructing');
 
     const t1 = window.setTimeout(() => {
       setPhase('collapsing');
-    }, 360);
+    }, 330);
 
     const t2 = window.setTimeout(() => {
       void onConfirm();
-    }, 620);
+    }, 560);
 
-    const t3 = window.setTimeout(() => {
-      setPhase('idle');
-    }, 1500);
-
-    timersRef.current = [t1, t2, t3];
+    timersRef.current = [t1, t2];
   };
 
   const isDeconstructing = phase === 'deconstructing';
   const isCollapsing = phase === 'collapsing';
-  const isActive = isHovered || isDeconstructing || isCollapsing || isDeleting;
-  const characters = label.split('');
+  const isActive = isHovered || isDeconstructing || isCollapsing;
+  const chars = Array.from(label);
 
   return (
     <motion.button
       type="button"
       data-delete-btn="true"
       data-delete-active={isActive ? 'true' : 'false'}
-      disabled={disabled || isDeleting}
-      onClick={handleTrigger}
+      disabled={disabled || phase !== 'idle'}
+      onClick={handleClick}
       onHoverStart={() => setIsHovered(true)}
       onHoverEnd={() => setIsHovered(false)}
-      whileTap={!disabled && !isDeleting && phase === 'idle' ? { scale: 0.96 } : undefined}
       animate={
         isCollapsing
-          ? {
-              scaleX: 0.72,
-              scaleY: 0.84,
-              opacity: 0.14,
-              y: 2,
-            }
-          : {
-              scaleX: 1,
-              scaleY: 1,
-              opacity: 1,
-              y: 0,
-            }
+          ? { scale: 0.72, opacity: 0, y: 3 }
+          : isDeconstructing
+            ? { scale: [1, 0.96, 1.02], opacity: 1, y: 0 }
+            : { scale: 1, opacity: 1, y: 0 }
       }
-      transition={{
-        duration: isCollapsing ? 0.25 : 0.2,
-        ease: [0.22, 1, 0.36, 1],
-      }}
-      className={`relative inline-flex items-center justify-center gap-2.5 h-[42px] min-w-[126px] px-5 rounded-full text-white font-bold text-sm tracking-[0.01em] select-none overflow-hidden cursor-pointer disabled:cursor-not-allowed ${className}`}
+      transition={
+        isCollapsing
+          ? { duration: 0.22, ease: [0.4, 0, 1, 1] }
+          : { duration: 0.24, ease: [0.22, 1, 0.36, 1] }
+      }
+      whileTap={!disabled && phase === 'idle' ? { scale: 0.96 } : undefined}
+      className={`relative inline-flex items-center justify-center gap-2.5 min-h-[42px] px-5 py-2.5 rounded-full text-white font-bold text-xs sm:text-[13px] tracking-[0.01em] select-none overflow-hidden cursor-pointer disabled:cursor-not-allowed ${className}`}
     >
-      {/* Subtle top glossy highlight inside the 3D pill */}
+      {/* Subtle top specular highlight */}
       <span
         aria-hidden="true"
-        className="pointer-events-none absolute inset-x-3 top-0.5 h-[40%] rounded-full bg-gradient-to-b from-white/22 to-transparent"
+        className="pointer-events-none absolute inset-x-3 top-[1px] h-[42%] rounded-full bg-gradient-to-b from-white/25 to-transparent"
       />
 
-      {isDeleting && phase === 'idle' ? (
-        <span className="relative z-10 inline-flex items-center gap-2">
-          <Loader2 className="w-4 h-4 animate-spin" />
-          <span>Deleting...</span>
-        </span>
-      ) : (
-        <span className="relative z-10 inline-flex items-center justify-center gap-2.5">
-          {/* Articulated Trash Can Icon (Lid flips open to swallow deconstructing letters) */}
-          <motion.span
-            aria-hidden="true"
-            animate={
-              isDeconstructing
-                ? { rotate: 14, scale: 1.12, x: 4 }
-                : isCollapsing
-                  ? { rotate: 0, scaleY: [1, 0.78, 1.1, 1], x: 2 }
-                  : isHovered
-                    ? { rotate: 7, scale: 1.05, x: 0 }
-                    : { rotate: 0, scale: 1, x: 0 }
-            }
-            transition={{ duration: 0.26, ease: [0.22, 1, 0.36, 1] }}
-            className="relative w-[17px] h-[20px] shrink-0 block"
-          >
-            {/* Swinging Lid + Handle */}
+      {/* Articulated Trash Bin Icon (pure HTML/CSS spans — zero custom SVGs) */}
+      <span
+        aria-hidden="true"
+        className="relative z-10 w-[18px] h-[20px] shrink-0 flex items-center justify-center"
+      >
+        {/* Lid + Handle */}
+        <motion.span
+          animate={
+            isDeconstructing
+              ? { rotate: -64, y: -4.5, x: -2.5 }
+              : isCollapsing
+                ? { rotate: 0, y: 0, x: 0 }
+                : isHovered
+                  ? { rotate: -28, y: -2.5, x: -1 }
+                  : { rotate: 0, y: 0, x: 0 }
+          }
+          transition={{ duration: isDeconstructing ? 0.18 : 0.22, ease: [0.22, 1, 0.36, 1] }}
+          className="absolute top-[3px] left-[1px] w-[16px] h-[2.2px] rounded-full bg-white origin-left block"
+        >
+          <span className="absolute -top-[2.6px] left-1/2 -translate-x-1/2 w-[6px] h-[2.4px] rounded-t-[2px] border-t-[1.7px] border-x-[1.7px] border-white block" />
+        </motion.span>
+
+        {/* Bin Body */}
+        <motion.span
+          animate={
+            isDeconstructing
+              ? { rotate: [0, -7, 6, -3, 0], scale: [1, 1.08, 1.04] }
+              : isCollapsing
+                ? { scale: [1.04, 0.85], rotate: 0 }
+                : isHovered
+                  ? { rotate: 5, scale: 1.02 }
+                  : { rotate: 0, scale: 1 }
+          }
+          transition={{ duration: 0.26, ease: 'easeInOut' }}
+          className="absolute bottom-[1.5px] left-[2.5px] w-[13px] h-[13.5px] rounded-b-[3.5px] rounded-t-[1px] border-[1.75px] border-white block"
+        >
+          <span className="absolute left-[2.2px] top-[2px] bottom-[2px] w-[1.4px] rounded-full bg-white/85 block" />
+          <span className="absolute right-[2.2px] top-[2px] bottom-[2px] w-[1.4px] rounded-full bg-white/85 block" />
+        </motion.span>
+      </span>
+
+      {/* Physically Deconstructing "Delete" Characters */}
+      <span className="relative z-10 inline-flex items-center whitespace-pre leading-none">
+        {chars.map((char, idx) => {
+          const total = Math.max(1, chars.length);
+          const pullX = -(24 + idx * 6.5);
+          const arcY = 10 + (idx % 2) * 3;
+          const spin = (idx % 2 === 0 ? -1 : 1) * (40 + idx * 16);
+
+          return (
             <motion.span
+              key={`${char}-${idx}`}
               animate={
-                isDeconstructing
-                  ? { rotate: -62, y: -3.5, x: -2 }
-                  : isCollapsing
-                    ? { rotate: 0, y: 0, x: 0 }
-                    : isHovered
-                      ? { rotate: -34, y: -2, x: -1 }
-                      : { rotate: 0, y: 0, x: 0 }
+                isDeconstructing || isCollapsing
+                  ? {
+                      x: pullX,
+                      y: [-2, arcY],
+                      rotate: spin,
+                      scale: 0.2,
+                      opacity: 0,
+                    }
+                  : {
+                      x: 0,
+                      y: 0,
+                      rotate: 0,
+                      scale: 1,
+                      opacity: 1,
+                    }
               }
-              transition={{
-                type: 'spring',
-                stiffness: 420,
-                damping: 22,
-              }}
-              className="absolute top-[2px] left-0 right-0 h-[4px] origin-left block"
+              transition={
+                isDeconstructing || isCollapsing
+                  ? {
+                      duration: 0.28,
+                      delay: (idx / total) * 0.08,
+                      ease: [0.4, 0, 0.2, 1],
+                    }
+                  : { duration: 0.18 }
+              }
+              className="inline-block"
             >
-              {/* Top Lid Handle */}
-              <span className="absolute left-1/2 -translate-x-1/2 -top-[2.5px] w-[6px] h-[3px] rounded-t-[2px] border-[1.7px] border-b-0 border-white block" />
-              {/* Lid Rim Bar */}
-              <span className="absolute bottom-0 left-0 right-0 h-[2px] rounded-full bg-white block" />
+              {char}
             </motion.span>
+          );
+        })}
+      </span>
 
-            {/* Tapered Open Trash Bin Body */}
-            <span className="absolute bottom-[1px] left-[2px] right-[2px] h-[13px] rounded-b-[4px] rounded-t-[1px] border-[1.8px] border-white flex items-center justify-center gap-[2.5px] pt-[1px]">
-              <span className="w-[1.5px] h-[6.5px] rounded-full bg-white/85 block" />
-              <span className="w-[1.5px] h-[6.5px] rounded-full bg-white/85 block" />
-            </span>
-
-            {/* Shredded paper particles dropping into the open bin */}
-            {isDeconstructing && (
-              <>
-                <motion.span
-                  initial={{ opacity: 0, x: 16, y: -4, scale: 1, rotate: 0 }}
-                  animate={{ opacity: [0, 1, 1, 0], x: 5, y: 8, scale: 0.3, rotate: -90 }}
-                  transition={{ duration: 0.32, ease: 'easeIn' }}
-                  className="absolute top-0 left-0 w-[3.5px] h-[3.5px] rounded-[1px] bg-white block"
-                />
-                <motion.span
-                  initial={{ opacity: 0, x: 24, y: -6, scale: 1, rotate: 15 }}
-                  animate={{ opacity: [0, 1, 1, 0], x: 7, y: 9, scale: 0.25, rotate: -135 }}
-                  transition={{ duration: 0.34, delay: 0.05, ease: 'easeIn' }}
-                  className="absolute top-0 left-0 w-[3px] h-[3px] rounded-full bg-white/90 block"
-                />
-              </>
-            )}
-          </motion.span>
-
-          {/* Physically Deconstructing "Delete" Text */}
-          <span className="relative inline-flex items-center leading-none">
-            {characters.map((char, index) => (
-              <motion.span
-                key={`${char}-${index}`}
-                animate={
-                  isDeconstructing || isCollapsing
-                    ? {
-                        x: -(18 + index * 6.5),
-                        y: [0, -9 - (index % 3) * 2.5, 6],
-                        rotate: -(28 + index * 14),
-                        scale: 0.15,
-                        opacity: 0,
-                      }
-                    : {
-                        x: 0,
-                        y: 0,
-                        rotate: 0,
-                        scale: 1,
-                        opacity: 1,
-                      }
-                }
-                transition={{
-                  duration: isDeconstructing ? 0.32 : 0.18,
-                  delay: isDeconstructing ? index * 0.022 : 0,
-                  ease: [0.4, 0, 0.2, 1],
-                }}
-                className="inline-block whitespace-pre"
-              >
-                {char}
-              </motion.span>
-            ))}
-          </span>
-        </span>
-      )}
+      {/* Falling Shredded Particles Drawn Into Trash Can */}
+      {isDeconstructing &&
+        SHRED_PARTICLES.map((p) => (
+          <motion.span
+            key={p.id}
+            aria-hidden="true"
+            initial={{ x: p.startX, y: -4, scale: 0.9, opacity: 0.95, rotate: 0 }}
+            animate={{ x: p.endX, y: 12, scale: 0.2, opacity: 0, rotate: p.rot }}
+            transition={{ duration: 0.28, delay: p.delay, ease: [0.4, 0, 0.2, 1] }}
+            style={{ width: p.w, height: p.h }}
+            className="pointer-events-none absolute left-[24px] top-1/2 rounded-[1px] bg-white/95"
+          />
+        ))}
     </motion.button>
   );
 }

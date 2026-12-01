@@ -187,7 +187,6 @@ export default function TasksView({
   const [confirmDeleteTarget, setConfirmDeleteTarget] = useState<
     { type: 'single'; task: TaskItem } | { type: 'batch'; ids: string[] } | null
   >(null);
-  const [isDeleting, setIsDeleting] = useState(false);
   const [isReturningToHistory, setIsReturningToHistory] = useState(false);
 
   // Reliable Notification Toggle State
@@ -831,43 +830,42 @@ export default function TasksView({
     setConfirmDeleteTarget({ type: 'batch', ids: selectedTaskIds });
   };
 
-  const executeConfirmedDeletion = async () => {
+  const executeConfirmedDeletion = () => {
     if (!confirmDeleteTarget) return;
-    setIsDeleting(true);
+    const target = confirmDeleteTarget;
+    const activeUserId = currentUser?.id;
 
-    if (confirmDeleteTarget.type === 'single') {
-      const taskId = confirmDeleteTarget.task.id;
+    if (target.type === 'single') {
+      const taskId = target.task.id;
       const updated = tasks.filter((t) => t.id !== taskId);
       setTasks(updated);
-      saveLocalTasks(updated, currentUser?.id);
+      saveLocalTasks(updated, activeUserId);
       setSelectedTaskIds((prev) => prev.filter((id) => id !== taskId));
       if (detailTaskId === taskId) {
         setDetailTaskId(null);
       }
 
-      if (currentUser?.id) {
-        await deleteTaskFromSupabase(taskId, currentUser.id);
+      if (activeUserId) {
+        void deleteTaskFromSupabase(taskId, activeUserId).catch(() => {});
       }
     } else {
-      const idsToDelete = confirmDeleteTarget.ids;
+      const idsToDelete = target.ids;
       const updated = tasks.filter((n) => !idsToDelete.includes(n.id));
       setTasks(updated);
-      saveLocalTasks(updated, currentUser?.id);
+      saveLocalTasks(updated, activeUserId);
       setSelectedTaskIds([]);
       if (detailTaskId && idsToDelete.includes(detailTaskId)) {
         setDetailTaskId(null);
       }
 
-      if (currentUser?.id) {
-        await deleteTasksBatchFromSupabase(idsToDelete, currentUser.id);
+      if (activeUserId) {
+        void deleteTasksBatchFromSupabase(idsToDelete, activeUserId).catch(() => {});
       }
     }
 
-    const deletedCount =
-      confirmDeleteTarget.type === 'single' ? 1 : confirmDeleteTarget.ids.length;
-    setIsDeleting(false);
+    const deletedCount = target.type === 'single' ? 1 : target.ids.length;
     setConfirmDeleteTarget(null);
-    refreshLocalStorageSnapshot(currentUser?.id);
+    refreshLocalStorageSnapshot(activeUserId);
     showNotification({
       id: 'tasks-delete',
       message: deletedCount === 1 ? 'Task deleted' : `Deleted ${deletedCount} tasks`,
@@ -1429,23 +1427,24 @@ export default function TasksView({
         )}
       </div>
 
-      {/* Compact Multi-Column Task Grid */}
+      {/* Clean Vertical Tasks List (Matching History Layout) */}
       {loading ? (
         <div
           aria-busy="true"
           aria-label="Loading tasks"
-          className="min-h-[420px] grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-2.5 sm:gap-3 w-full min-w-0 items-start"
+          className="min-h-[420px] flex flex-col gap-3 w-full min-w-0"
         >
           {[0, 1, 2, 3].map((slot) => (
             <div
               key={slot}
-              className="rounded-2xl p-3 sm:p-3.5 border border-slate-200/70 bg-white/60 min-h-[118px] sm:min-h-[130px] animate-pulse flex flex-col justify-between"
+              className="rounded-2xl p-4 sm:p-5 border border-slate-200/70 bg-white/80 animate-pulse flex flex-col gap-2.5"
             >
-              <div className="space-y-2">
-                <div className="h-3.5 w-3/4 rounded-md bg-slate-200/80" />
-                <div className="h-2.5 w-full rounded-md bg-slate-100" />
+              <div className="flex items-center justify-between gap-2">
+                <div className="h-5 w-20 rounded-md bg-slate-200/80" />
+                <div className="h-4 w-16 rounded-md bg-slate-200/60" />
               </div>
-              <div className="h-4 w-12 rounded-md bg-slate-200/70 mt-3" />
+              <div className="h-5 w-3/4 rounded-md bg-slate-200/80" />
+              <div className="h-3.5 w-full rounded-md bg-slate-100" />
             </div>
           ))}
         </div>
@@ -1464,7 +1463,7 @@ export default function TasksView({
           </p>
         </div>
       ) : (
-        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-2.5 sm:gap-3 w-full min-w-0 items-stretch">
+        <div className="flex flex-col gap-3 w-full min-w-0">
           {filteredTasks.map((task) => renderTaskCard(task))}
         </div>
       )}
@@ -2257,14 +2256,12 @@ export default function TasksView({
                   <button
                     type="button"
                     onClick={() => setConfirmDeleteTarget(null)}
-                    disabled={isDeleting}
                     className="px-4 py-2.5 text-xs font-bold text-slate-600 hover:bg-slate-100 rounded-xl transition-colors cursor-pointer min-h-[42px]"
                   >
                     Cancel
                   </button>
                   <AnimatedDeleteButton
                     onConfirm={executeConfirmedDeletion}
-                    isDeleting={isDeleting}
                     label="Delete"
                   />
                 </div>
@@ -2316,73 +2313,20 @@ export default function TasksView({
           backgroundColor: surface.bg,
           borderColor: isSelected ? '#3b82f6' : surface.border,
         }}
-        className={`group relative rounded-2xl p-3 sm:p-3.5 border transition-all duration-150 hover:shadow-md hover:-translate-y-0.5 cursor-pointer flex flex-col justify-between min-h-[118px] sm:min-h-[130px] shadow-[0_2px_8px_rgba(15,23,42,0.04)] select-none overflow-hidden ${
-          isSelected ? 'ring-2 ring-blue-500 shadow-md scale-[1.01]' : ''
+        className={`group relative w-full rounded-2xl p-4 sm:p-5 border transition-all duration-150 hover:shadow-md cursor-pointer flex flex-col gap-2.5 shadow-[0_2px_8px_rgba(15,23,42,0.04)] select-none overflow-hidden ${
+          isSelected ? 'ring-2 ring-blue-500 shadow-md' : ''
         }`}
       >
-        {/* Top Section: Checkbox + Compact Title + Clean Body Snippet / Due Date */}
-        <div className="min-w-0 space-y-1">
-          <div className="flex items-start gap-2">
-            {selectedTaskIds.length > 0 ? (
-              <button
-                type="button"
-                onClick={(e) => handleToggleSelectTask(task.id, e)}
-                aria-label={isSelected ? 'Deselect task' : 'Select task'}
-                className={`mt-0.5 shrink-0 cursor-pointer transition-transform hover:scale-110 ${
-                  isSelected ? 'text-blue-600' : 'text-slate-500 hover:text-slate-700'
-                }`}
-              >
-                {isSelected ? (
-                  <CheckCircle2 className="w-4 h-4 fill-blue-600 text-white" />
-                ) : (
-                  <Square className="w-4 h-4 bg-white/90 rounded-sm" />
-                )}
-              </button>
-            ) : (
-              <button
-                type="button"
-                onClick={(e) => handleToggleComplete(task.id, e)}
-                aria-label={task.completed ? 'Mark task incomplete' : 'Mark task complete'}
-                className="w-6 h-6 -ml-0.5 mt-0.5 rounded-md flex items-center justify-center shrink-0 cursor-pointer active:scale-90 transition-transform"
-              >
-                {task.completed ? (
-                  <span className="w-4.5 h-4.5 rounded-md bg-slate-900 text-white flex items-center justify-center shadow-2xs">
-                    <Check className="w-3 h-3 stroke-[3]" />
-                  </span>
-                ) : (
-                  <span className="w-4.5 h-4.5 rounded-md border-[1.75px] border-slate-500/80 bg-white/85 hover:border-slate-800 transition-colors" />
-                )}
-              </button>
-            )}
-
-            <h4
-              className={`font-bold text-[13px] sm:text-sm tracking-tight leading-snug line-clamp-2 break-words min-w-0 flex-1 ${
-                task.completed
-                  ? isDark
-                    ? 'line-through text-slate-400'
-                    : 'line-through text-slate-500'
-                  : isDark
-                  ? 'text-slate-100'
-                  : 'text-slate-900'
-              }`}
+        {/* Top Metadata Row (Matches History Card Header Rhythm) */}
+        <div className="flex items-center justify-between gap-2 min-w-0">
+          <div className="flex items-center gap-2 min-w-0 flex-wrap">
+            <span
+              className={`inline-flex items-center px-2 py-0.5 rounded-md text-[11px] font-bold shrink-0 ${badge.className}`}
             >
-              {task.title}
-            </h4>
-          </div>
-
-          {/* Compact Body Preview + Due Date */}
-          <div className="pl-6 space-y-0.5">
-            {task.description && (
-              <p
-                className={`text-[11px] leading-snug whitespace-pre-line line-clamp-2 break-words ${
-                  isDark ? 'text-slate-300' : 'text-slate-700'
-                }`}
-              >
-                {formatCleanBodyText(task.description)}
-              </p>
-            )}
-            <div
-              className={`text-[11px] font-medium truncate ${
+              {badge.label}
+            </span>
+            <span
+              className={`text-[12px] font-medium truncate ${
                 isOverdue
                   ? 'text-rose-700 font-semibold'
                   : isDark
@@ -2391,30 +2335,21 @@ export default function TasksView({
               }`}
             >
               {dueLabel ? `${isOverdue ? 'Overdue' : 'Due'} ${dueLabel}` : 'No due date'}
-            </div>
+            </span>
           </div>
-        </div>
 
-        {/* Bottom Row: Compact Priority Badge + Status Indicator */}
-        <div className="pt-2 mt-auto pl-6 flex items-center justify-between gap-1.5 min-w-0">
-          <span
-            className={`inline-flex items-center px-2 py-0.5 rounded-md text-[10px] font-bold shrink-0 ${badge.className}`}
-          >
-            {badge.label}
-          </span>
-
-          <div className="flex items-center gap-1 text-[10px] sm:text-[11px] font-bold shrink-0">
+          <div className="flex items-center gap-1.5 text-[11px] sm:text-xs font-bold shrink-0">
             {currentUser?.id && task.syncStatus === 'unsynced' && (
               <span
                 title="Saved offline — pending cloud sync"
                 className="text-red-500 flex items-center justify-center"
               >
-                <CloudOff className="w-3 h-3" />
+                <CloudOff className="w-3.5 h-3.5" />
               </span>
             )}
             {task.completed ? (
               <span className="inline-flex items-center gap-1 text-emerald-700">
-                <CheckCircle2 className="w-3 h-3" />
+                <CheckCircle2 className="w-3.5 h-3.5" />
                 <span>Done</span>
               </span>
             ) : subtaskCount > 0 ? (
@@ -2423,7 +2358,7 @@ export default function TasksView({
                   isDark ? 'text-slate-300' : 'text-slate-600'
                 }`}
               >
-                <ListTodo className="w-3 h-3" />
+                <ListTodo className="w-3.5 h-3.5" />
                 <span>
                   {completedSubCount}/{subtaskCount}
                 </span>
@@ -2435,12 +2370,73 @@ export default function TasksView({
                 }`}
                 title={isOverdue ? 'Overdue task' : 'Scheduled task'}
               >
-                <Bell className="w-3 h-3" />
+                <Bell className="w-3.5 h-3.5" />
               </span>
             ) : (
               <span className={isDark ? 'text-slate-400 font-semibold' : 'text-slate-500 font-semibold'}>
                 Active
               </span>
+            )}
+          </div>
+        </div>
+
+        {/* Main Row: Checkbox + Prominent Multi-Line Wrapping Title & Readable Description */}
+        <div className="flex items-start gap-2.5 min-w-0">
+          {selectedTaskIds.length > 0 ? (
+            <button
+              type="button"
+              onClick={(e) => handleToggleSelectTask(task.id, e)}
+              aria-label={isSelected ? 'Deselect task' : 'Select task'}
+              className={`mt-1 shrink-0 cursor-pointer transition-transform hover:scale-110 ${
+                isSelected ? 'text-blue-600' : 'text-slate-500 hover:text-slate-700'
+              }`}
+            >
+              {isSelected ? (
+                <CheckCircle2 className="w-4.5 h-4.5 fill-blue-600 text-white" />
+              ) : (
+                <Square className="w-4.5 h-4.5 bg-white/90 rounded-sm" />
+              )}
+            </button>
+          ) : (
+            <button
+              type="button"
+              onClick={(e) => handleToggleComplete(task.id, e)}
+              aria-label={task.completed ? 'Mark task incomplete' : 'Mark task complete'}
+              className="w-6 h-6 -ml-0.5 mt-0.5 rounded-md flex items-center justify-center shrink-0 cursor-pointer active:scale-90 transition-transform"
+            >
+              {task.completed ? (
+                <span className="w-5 h-5 rounded-md bg-slate-900 text-white flex items-center justify-center shadow-2xs">
+                  <Check className="w-3.5 h-3.5 stroke-[3]" />
+                </span>
+              ) : (
+                <span className="w-5 h-5 rounded-md border-[1.75px] border-slate-500/80 bg-white/85 hover:border-slate-800 transition-colors" />
+              )}
+            </button>
+          )}
+
+          <div className="min-w-0 flex-1 space-y-1">
+            <h4
+              className={`font-extrabold text-[17px] sm:text-[18px] tracking-tight leading-snug whitespace-pre-wrap break-words ${
+                task.completed
+                  ? isDark
+                    ? 'line-through text-slate-400'
+                    : 'line-through text-slate-500'
+                  : isDark
+                  ? 'text-slate-100'
+                  : 'text-slate-900'
+              }`}
+            >
+              {task.title}
+            </h4>
+
+            {task.description && (
+              <p
+                className={`text-[14px] sm:text-[15px] leading-relaxed whitespace-pre-line line-clamp-3 break-words ${
+                  isDark ? 'text-slate-300' : 'text-slate-700'
+                }`}
+              >
+                {formatCleanBodyText(task.description)}
+              </p>
             )}
           </div>
         </div>

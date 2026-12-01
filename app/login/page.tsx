@@ -679,6 +679,7 @@ export default function LoginPage() {
                   onClick={() => setShowSignOutConfirm(true)}
                   disabled={loading}
                   size="md"
+                  animateOnClick={false}
                 />
               </div>
               {showSignOutConfirm && (
@@ -703,6 +704,7 @@ export default function LoginPage() {
                       Cancel
                     </button>
                     <AnimatedLogoutButton
+                      label="Confirm"
                       onClick={handleSignOut}
                       disabled={loading}
                       size="sm"

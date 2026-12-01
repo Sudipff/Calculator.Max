@@ -940,6 +940,7 @@ export default function AuthHeader({
               <AnimatedLogoutButton
                 onClick={triggerSignOutFlow}
                 size="sm"
+                animateOnClick={false}
                 className="ml-1"
               />
             </div>
@@ -1081,6 +1082,7 @@ export default function AuthHeader({
                     <AnimatedLogoutButton
                       onClick={triggerSignOutFlow}
                       size="md"
+                      animateOnClick={false}
                     />
                   </div>
 
@@ -1135,7 +1137,7 @@ export default function AuthHeader({
                           </button>
                           <AnimatedDeleteButton
                             onConfirm={handleEraseMyData}
-                            isDeleting={actionLoading}
+                            disabled={actionLoading}
                             label="Delete"
                           />
                         </div>
@@ -1612,6 +1614,7 @@ export default function AuthHeader({
                 Cancel
               </button>
               <AnimatedLogoutButton
+                label="Confirm"
                 onClick={() => void handleSignOut()}
                 size="sm"
               />

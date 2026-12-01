@@ -561,28 +561,55 @@ html[data-theme='dark'] [data-logout-btn="true"]:hover:not(:disabled) {
   background-color: var(--logout-bg-hover) !important;
 }
 
-/* Floating Pill Bottom Navigation Bar (Light & Dark Theme Safe) */
+/* Clean White Bottom Navigation Bar with Fluid Sliding Pill (Light & Dark Theme Safe) */
 [data-floating-bottom-nav="true"] {
-  background: linear-gradient(180deg, #1f2129 0%, #15171d 100%) !important;
-  border-color: rgba(255, 255, 255, 0.1) !important;
+  background-color: #ffffff !important;
+  border-top-color: #e2e8f0 !important;
 }
 
-html[data-theme='dark'] [data-floating-bottom-nav="true"] {
-  background: linear-gradient(180deg, #1c202c 0%, #12151f 100%) !important;
-  border-color: rgba(148, 163, 184, 0.2) !important;
+[data-floating-bottom-nav="true"] .floating-nav-item[data-nav-active="false"] .floating-nav-icon,
+[data-floating-bottom-nav="true"] .floating-nav-item[data-nav-active="false"] .floating-nav-label {
+  color: #1e293b !important;
+}
+
+[data-floating-bottom-nav="true"] .floating-nav-item[data-nav-active="true"] .floating-nav-icon,
+[data-floating-bottom-nav="true"] .floating-nav-item[data-nav-active="true"] .floating-nav-label {
+  color: #e11d48 !important;
 }
 
 [data-floating-bottom-nav="true"] .floating-nav-pill {
-  background: radial-gradient(
-    ellipse at 50% 35%,
-    rgba(255, 36, 73, 0.28) 0%,
-    rgba(255, 30, 66, 0.14) 58%,
-    rgba(255, 30, 66, 0.05) 100%
-  );
-  border: 1.5px solid rgba(255, 38, 74, 0.72);
-  box-shadow:
-    0 0 18px rgba(255, 30, 66, 0.34),
-    inset 0 1px 1px rgba(255, 130, 152, 0.32);
+  background: linear-gradient(180deg, rgba(225, 29, 72, 0.11) 0%, rgba(225, 29, 72, 0.06) 100%);
+  border: 1.5px solid rgba(225, 29, 72, 0.34);
+  box-shadow: 0 2px 10px rgba(225, 29, 72, 0.12);
+}
+
+[data-floating-bottom-nav="true"] .floating-nav-pill-bar {
+  background-color: #e11d48;
+}
+
+html[data-theme='dark'] [data-floating-bottom-nav="true"] {
+  background-color: #0f172a !important;
+  border-top-color: rgba(51, 65, 85, 0.85) !important;
+}
+
+html[data-theme='dark'] [data-floating-bottom-nav="true"] .floating-nav-item[data-nav-active="false"] .floating-nav-icon,
+html[data-theme='dark'] [data-floating-bottom-nav="true"] .floating-nav-item[data-nav-active="false"] .floating-nav-label {
+  color: #e2e8f0 !important;
+}
+
+html[data-theme='dark'] [data-floating-bottom-nav="true"] .floating-nav-item[data-nav-active="true"] .floating-nav-icon,
+html[data-theme='dark'] [data-floating-bottom-nav="true"] .floating-nav-item[data-nav-active="true"] .floating-nav-label {
+  color: #fb7185 !important;
+}
+
+html[data-theme='dark'] [data-floating-bottom-nav="true"] .floating-nav-pill {
+  background: linear-gradient(180deg, rgba(251, 113, 133, 0.2) 0%, rgba(244, 63, 94, 0.1) 100%);
+  border: 1.5px solid rgba(251, 113, 133, 0.5);
+  box-shadow: 0 2px 12px rgba(244, 63, 94, 0.22);
+}
+
+html[data-theme='dark'] [data-floating-bottom-nav="true"] .floating-nav-pill-bar {
+  background-color: #fb7185;
 }
 
 /* Animated 3D Pill Delete Confirmation Button */

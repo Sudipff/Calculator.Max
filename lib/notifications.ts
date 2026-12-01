@@ -53,9 +53,9 @@ export function isOfflineSyncNotificationSuppressed(): boolean {
 }
 
 function emitNotification() {
-  for (const listener of notificationListeners) {
+  notificationListeners.forEach((listener) => {
     listener(currentNotification);
-  }
+  });
 }
 
 function clearAutoDismissTimer() {
@@ -132,9 +132,9 @@ export function subscribeNotifications(listener: NotificationListener): () => vo
 export function setBottomNavVisible(visible: boolean): void {
   if (bottomNavVisible === visible) return;
   bottomNavVisible = visible;
-  for (const listener of bottomNavListeners) {
+  bottomNavListeners.forEach((listener) => {
     listener(bottomNavVisible);
-  }
+  });
 }
 
 export function getBottomNavVisible(): boolean {

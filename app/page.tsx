@@ -63,6 +63,7 @@ import {
   computeWeightQuantity,
   computeWeightPrice,
   convertRetailUnit,
+  type RetailUnitConversionType,
   type WeightTargetUnit,
 } from '../lib/basicCalculators';
 import {
@@ -384,7 +385,6 @@ export default function RetailCalc() {
     { type: 'single'; item: HistoryItem } | { type: 'batch'; items: HistoryItem[] } | { type: 'all' } | null
   >(null);
   const [previewHistoryItem, setPreviewHistoryItem] = useState<HistoryItem | null>(null);
-  const [isDeleting, setIsDeleting] = useState(false);
   const [storageFullSnapshot, setStorageFullSnapshot] = useState<StorageSnapshot | null>(null);
 
   // Quick Tools States
@@ -1842,7 +1842,9 @@ export default function RetailCalc() {
     const isErr = isNaN(input) || unitInput.trim() === '';
     setUnitInputErr(isErr);
 
-    const converted = !isErr ? convertRetailUnit(input, unitType) : null;
+    const converted = !isErr
+      ? convertRetailUnit(input, unitType as RetailUnitConversionType)
+      : null;
     if (converted) {
       triggerVibration('success');
       setUnitResult(converted.formattedResult);
@@ -1902,18 +1904,26 @@ export default function RetailCalc() {
     setDeleteConfirmTarget({ type: 'all' });
   };
 
-  const executeDeleteBatchHistoryItems = async (itemsToDelete: HistoryItem[]) => {
-    setIsDeleting(true);
-    try {
-      triggerVibration('reset');
-      const userId = currentUser?.id;
-      let updated = [...history];
-      for (const itemToDelete of itemsToDelete) {
-        updated = deleteCalculationHistoryItem(itemToDelete, userId);
-      }
-      setHistory(updated);
+  const executeDeleteBatchHistoryItems = (itemsToDelete: HistoryItem[]) => {
+    triggerVibration('reset');
+    const userId = currentUser?.id;
+    let updated = [...history];
+    for (const itemToDelete of itemsToDelete) {
+      updated = deleteCalculationHistoryItem(itemToDelete, userId);
+    }
+    setHistory(updated);
+    refreshLocalStorageSnapshot(userId);
+    setDeleteConfirmTarget(null);
+    showNotification({
+      id: 'history-delete',
+      message: `Deleted ${itemsToDelete.length} calculation${itemsToDelete.length === 1 ? '' : 's'}`,
+      type: 'success',
+      duration: 2200,
+    });
 
-      if (currentUser) {
+    if (currentUser) {
+      const activeUserId = currentUser.id;
+      void (async () => {
         for (const itemToDelete of itemsToDelete) {
           const delOpKey = `delete_calculation:${itemToDelete.dbId || itemToDelete.id}`;
           enqueueCalculationOfflineSync(
@@ -1928,7 +1938,7 @@ export default function RetailCalc() {
                 type: itemToDelete.type,
               },
             },
-            currentUser.id
+            activeUserId
           );
 
           if (navigator.onLine) {
@@ -1938,15 +1948,15 @@ export default function RetailCalc() {
               if (itemToDelete.dbId) {
                 const numId = parseInt(itemToDelete.dbId.toString(), 10);
                 if (!isNaN(numId)) {
-                  await supabase.from('calculations').delete().eq('user_id', currentUser.id).eq('id', numId);
+                  await supabase.from('calculations').delete().eq('user_id', activeUserId).eq('id', numId);
                 }
-                await supabase.from('calculations').delete().eq('user_id', currentUser.id).eq('id', itemToDelete.dbId);
+                await supabase.from('calculations').delete().eq('user_id', activeUserId).eq('id', itemToDelete.dbId);
               }
               if (itemToDelete.details && itemToDelete.result) {
                 await supabase
                   .from('calculations')
                   .delete()
-                  .eq('user_id', currentUser.id)
+                  .eq('user_id', activeUserId)
                   .eq('details', itemToDelete.details)
                   .eq('result', itemToDelete.result);
               }
@@ -1956,35 +1966,33 @@ export default function RetailCalc() {
             }
 
             if (directDeleted) {
-              clearCalculationOfflineOp(delOpKey, currentUser.id);
+              clearCalculationOfflineOp(delOpKey, activeUserId);
             }
           }
         }
-      }
-    } finally {
-      refreshLocalStorageSnapshot(currentUser?.id);
-      setIsDeleting(false);
+      })();
+    }
+  };
+
+  const executeDeleteHistoryItem = (itemToDelete: HistoryItem, silent: boolean = false) => {
+    triggerVibration(silent ? 'success' : 'reset');
+    const userId = currentUser?.id;
+    const updated = deleteCalculationHistoryItem(itemToDelete, userId);
+    setHistory(updated);
+    refreshLocalStorageSnapshot(userId);
+    if (!silent) {
       setDeleteConfirmTarget(null);
       showNotification({
         id: 'history-delete',
-        message: `Deleted ${itemsToDelete.length} calculation${itemsToDelete.length === 1 ? '' : 's'}`,
+        message: 'Calculation deleted',
         type: 'success',
         duration: 2200,
       });
     }
-  };
 
-  const executeDeleteHistoryItem = async (itemToDelete: HistoryItem, silent: boolean = false) => {
-    if (!silent) {
-      setIsDeleting(true);
-    }
-    try {
-      triggerVibration(silent ? 'success' : 'reset');
-      const userId = currentUser?.id;
-      const updated = deleteCalculationHistoryItem(itemToDelete, userId);
-      setHistory(updated);
-
-      if (currentUser) {
+    if (currentUser) {
+      const activeUserId = currentUser.id;
+      void (async () => {
         const delOpKey = `delete_calculation:${itemToDelete.dbId || itemToDelete.id}`;
         enqueueCalculationOfflineSync(
           {
@@ -1998,26 +2006,25 @@ export default function RetailCalc() {
               type: itemToDelete.type,
             },
           },
-          currentUser.id
+          activeUserId
         );
 
         if (navigator.onLine) {
           let directDeleted = false;
-          // 1. Direct Supabase deletion using active client session
           try {
             const supabase = createClient();
             if (itemToDelete.dbId) {
               const numId = parseInt(itemToDelete.dbId.toString(), 10);
               if (!isNaN(numId)) {
-                await supabase.from('calculations').delete().eq('user_id', currentUser.id).eq('id', numId);
+                await supabase.from('calculations').delete().eq('user_id', activeUserId).eq('id', numId);
               }
-              await supabase.from('calculations').delete().eq('user_id', currentUser.id).eq('id', itemToDelete.dbId);
+              await supabase.from('calculations').delete().eq('user_id', activeUserId).eq('id', itemToDelete.dbId);
             }
             if (itemToDelete.details && itemToDelete.result) {
               await supabase
                 .from('calculations')
                 .delete()
-                .eq('user_id', currentUser.id)
+                .eq('user_id', activeUserId)
                 .eq('details', itemToDelete.details)
                 .eq('result', itemToDelete.result);
             }
@@ -2026,13 +2033,12 @@ export default function RetailCalc() {
             console.warn('Direct client deletion notice:', sErr);
           }
 
-          // 2. Delete from database via API (matches ID, and fallback details/result/type)
           try {
             const supabase = createClient();
             const { data: { session } } = await supabase.auth.getSession();
             const headers: Record<string, string> = {
               'Content-Type': 'application/json',
-              'x-user-id': currentUser.id,
+              'x-user-id': activeUserId,
             };
             if (session?.access_token) {
               headers['Authorization'] = `Bearer ${session.access_token}`;
@@ -2053,11 +2059,10 @@ export default function RetailCalc() {
           }
 
           if (directDeleted) {
-            clearCalculationOfflineOp(delOpKey, currentUser.id);
+            clearCalculationOfflineOp(delOpKey, activeUserId);
           }
         }
 
-        // 3. Clear user metadata calculation_history array on Supabase Auth
         try {
           const supabase = createClient();
           await supabase.auth.updateUser({
@@ -2069,7 +2074,6 @@ export default function RetailCalc() {
           console.warn('Note on updating user metadata after deletion:', err);
         }
 
-        // 4. Update localStorage demo/guest user snapshot if present
         if (typeof window !== 'undefined') {
           const storedUser = localStorage.getItem('retail_calc_auth_user');
           if (storedUser) {
@@ -2083,30 +2087,26 @@ export default function RetailCalc() {
             } catch {}
           }
         }
-      }
-    } finally {
-      refreshLocalStorageSnapshot(currentUser?.id);
-      if (!silent) {
-        setIsDeleting(false);
-        setDeleteConfirmTarget(null);
-        showNotification({
-          id: 'history-delete',
-          message: 'Calculation deleted',
-          type: 'success',
-          duration: 2200,
-        });
-      }
+      })();
     }
   };
 
-  const executeClearAllHistory = async () => {
-    setIsDeleting(true);
-    try {
-      triggerVibration('reset');
-      const userId = currentUser?.id;
-      setHistory(clearCalculationHistory(userId));
+  const executeClearAllHistory = () => {
+    triggerVibration('reset');
+    const userId = currentUser?.id;
+    setHistory(clearCalculationHistory(userId));
+    refreshLocalStorageSnapshot(userId);
+    setDeleteConfirmTarget(null);
+    showNotification({
+      id: 'history-delete',
+      message: 'Calculation history cleared',
+      type: 'success',
+      duration: 2200,
+    });
 
-      if (currentUser) {
+    if (currentUser) {
+      const activeUserId = currentUser.id;
+      void (async () => {
         enqueueCalculationOfflineSync(
           {
             opKey: 'delete_calculation:all',
@@ -2116,26 +2116,24 @@ export default function RetailCalc() {
               all: true,
             },
           },
-          currentUser.id
+          activeUserId
         );
 
         if (navigator.onLine) {
           let directCleared = false;
-          // 1. Direct Supabase deletion for all records of user
           try {
             const supabase = createClient();
-            await supabase.from('calculations').delete().eq('user_id', currentUser.id);
+            await supabase.from('calculations').delete().eq('user_id', activeUserId);
             directCleared = true;
           } catch (sErr) {
             console.warn('Direct client clear notice:', sErr);
           }
 
-          // 2. Delete all records from database via API
           try {
             const supabase = createClient();
             const { data: { session } } = await supabase.auth.getSession();
             const headers: Record<string, string> = {
-              'x-user-id': currentUser.id,
+              'x-user-id': activeUserId,
             };
             if (session?.access_token) {
               headers['Authorization'] = `Bearer ${session.access_token}`;
@@ -2150,11 +2148,10 @@ export default function RetailCalc() {
           }
 
           if (directCleared) {
-            clearCalculationOfflineOp('delete_calculation:all', currentUser.id);
+            clearCalculationOfflineOp('delete_calculation:all', activeUserId);
           }
         }
 
-        // 3. Clear user metadata calculation_history array on Supabase Auth
         try {
           const supabase = createClient();
           await supabase.auth.updateUser({
@@ -2166,7 +2163,6 @@ export default function RetailCalc() {
           console.warn('Note on clearing user metadata history:', err);
         }
 
-        // 4. Clear localStorage demo/guest user snapshot if present
         if (typeof window !== 'undefined') {
           const storedUser = localStorage.getItem('retail_calc_auth_user');
           if (storedUser) {
@@ -2180,17 +2176,7 @@ export default function RetailCalc() {
             } catch {}
           }
         }
-      }
-    } finally {
-      refreshLocalStorageSnapshot(currentUser?.id);
-      setIsDeleting(false);
-      setDeleteConfirmTarget(null);
-      showNotification({
-        id: 'history-delete',
-        message: 'Calculation history cleared',
-        type: 'success',
-        duration: 2200,
-      });
+      })();
     }
   };
 
@@ -2878,10 +2864,10 @@ export default function RetailCalc() {
                 activeTab === 'calculator'
                   ? 'h-[100dvh] max-h-[100dvh] overflow-hidden p-0 pb-0 sm:px-6 sm:py-2 space-y-0'
                   : activeTab === 'home'
-                  ? 'p-0 pb-20 space-y-0'
+                  ? 'p-0 pb-[calc(3.75rem+env(safe-area-inset-bottom))] space-y-0'
                   : activeTab === 'notes' || activeTab === 'tasks' || activeTab === 'history'
-                  ? 'px-3 sm:px-6 md:px-8 pt-0 pb-24 space-y-0'
-                  : 'px-3 sm:px-6 md:px-8 pt-2.5 sm:pt-4 pb-24 space-y-3 sm:space-y-5'
+                  ? 'px-3 sm:px-6 md:px-8 pt-0 pb-[calc(4rem+env(safe-area-inset-bottom))] space-y-0'
+                  : 'px-3 sm:px-6 md:px-8 pt-2.5 sm:pt-4 pb-[calc(4rem+env(safe-area-inset-bottom))] space-y-3 sm:space-y-5'
               }`}
             >
               {/* TAB: CALCULATOR MAX HOME DASHBOARD */}
@@ -3276,9 +3262,7 @@ export default function RetailCalc() {
           <div
             id="delete-confirmation-backdrop"
             className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/60 backdrop-blur-xs"
-            onClick={() => {
-              if (!isDeleting) setDeleteConfirmTarget(null);
-            }}
+            onClick={() => setDeleteConfirmTarget(null)}
           >
             <motion.div
               initial={{ opacity: 0, scale: 0.95, y: 12 }}
@@ -3288,12 +3272,9 @@ export default function RetailCalc() {
               onClick={(e) => e.stopPropagation()}
               className="bg-white rounded-3xl shadow-2xl border border-slate-100 max-w-md w-full p-6 relative overflow-hidden"
             >
-              {/* Decorative subtle ambient accent */}
-              <div className="absolute top-0 right-0 w-32 h-32 bg-rose-500/10 rounded-bl-full pointer-events-none" />
-
-              <div className="flex items-start gap-4">
-                <div className="w-12 h-12 rounded-2xl bg-rose-100 text-rose-600 flex items-center justify-center shrink-0 shadow-xs">
-                  <Trash2 className="w-6 h-6 text-rose-600" />
+              <div className="flex items-start gap-3.5">
+                <div className="w-11 h-11 rounded-2xl bg-rose-50 text-rose-600 border border-rose-200/80 flex items-center justify-center shrink-0 shadow-xs">
+                  <Trash2 className="w-5 h-5 text-rose-600" />
                 </div>
 
                 <div className="flex-1 min-w-0">
@@ -3313,16 +3294,14 @@ export default function RetailCalc() {
                   </p>
                 </div>
 
-                {!isDeleting && (
-                  <button
-                    type="button"
-                    onClick={() => setDeleteConfirmTarget(null)}
-                    className="text-slate-400 hover:text-slate-600 p-1.5 rounded-xl hover:bg-slate-100 transition-colors cursor-pointer shrink-0"
-                    aria-label="Close dialog"
-                  >
-                    <X className="w-5 h-5" />
-                  </button>
-                )}
+                <button
+                  type="button"
+                  onClick={() => setDeleteConfirmTarget(null)}
+                  className="text-slate-400 hover:text-slate-600 p-1.5 rounded-xl hover:bg-slate-100 transition-colors cursor-pointer shrink-0"
+                  aria-label="Close dialog"
+                >
+                  <X className="w-5 h-5" />
+                </button>
               </div>
 
               {/* Content preview & warning */}
@@ -3375,17 +3354,15 @@ export default function RetailCalc() {
               <div className="mt-6 flex items-center justify-end gap-3 pt-3 border-t border-slate-100">
                 <button
                   type="button"
-                  disabled={isDeleting}
                   onClick={() => {
                     triggerVibration('click');
                     setDeleteConfirmTarget(null);
                   }}
-                  className="px-4 py-2.5 rounded-xl border border-slate-200 text-slate-700 bg-white hover:bg-slate-50 font-bold text-xs shadow-xs transition-colors cursor-pointer disabled:opacity-50"
+                  className="px-4 py-2.5 rounded-xl border border-slate-200 text-slate-700 bg-white hover:bg-slate-50 font-bold text-xs shadow-xs transition-colors cursor-pointer"
                 >
                   Cancel
                 </button>
                 <AnimatedDeleteButton
-                  isDeleting={isDeleting}
                   label={deleteConfirmTarget.type === 'all' ? 'Delete All' : 'Delete'}
                   onConfirm={() => {
                     if (deleteConfirmTarget.type === 'single') {
@@ -3442,6 +3419,7 @@ export default function RetailCalc() {
                   Cancel
                 </button>
                 <AnimatedLogoutButton
+                  label="Confirm"
                   size="sm"
                   onClick={() => {
                     setShowSignOutConfirm(false);

@@ -190,7 +190,6 @@ export default function NotesView({
   const [confirmDeleteTarget, setConfirmDeleteTarget] = useState<
     { type: 'single'; note: NoteItem } | { type: 'batch'; ids: string[] } | null
   >(null);
-  const [isDeleting, setIsDeleting] = useState(false);
   const [isReturningToHistory, setIsReturningToHistory] = useState(false);
 
   // Unified Full-Page Note Editing View State
@@ -501,45 +500,44 @@ export default function NotesView({
     setConfirmDeleteTarget({ type: 'batch', ids: selectedNoteIds });
   };
 
-  const executeConfirmedDeletion = async () => {
+  const executeConfirmedDeletion = () => {
     if (!confirmDeleteTarget) return;
-    setIsDeleting(true);
+    const target = confirmDeleteTarget;
+    const activeUserId = currentUser?.id;
 
-    if (confirmDeleteTarget.type === 'single') {
-      const noteId = confirmDeleteTarget.note.id;
+    if (target.type === 'single') {
+      const noteId = target.note.id;
       const updated = notes.filter((n) => n.id !== noteId);
       setNotes(updated);
-      saveLocalNotes(updated, currentUser?.id);
+      saveLocalNotes(updated, activeUserId);
 
       if (editingNote?.id === noteId) {
         setEditingNote(null);
       }
       setSelectedNoteIds((prev) => prev.filter((id) => id !== noteId));
 
-      if (currentUser?.id) {
-        await deleteNoteFromSupabase(noteId, currentUser.id);
+      if (activeUserId) {
+        void deleteNoteFromSupabase(noteId, activeUserId).catch(() => {});
       }
     } else {
-      const idsToDelete = confirmDeleteTarget.ids;
+      const idsToDelete = target.ids;
       const updated = notes.filter((n) => !idsToDelete.includes(n.id));
       setNotes(updated);
-      saveLocalNotes(updated, currentUser?.id);
+      saveLocalNotes(updated, activeUserId);
 
       if (editingNote && idsToDelete.includes(editingNote.id)) {
         setEditingNote(null);
       }
       setSelectedNoteIds([]);
 
-      if (currentUser?.id) {
-        await deleteNotesBatchFromSupabase(idsToDelete, currentUser.id);
+      if (activeUserId) {
+        void deleteNotesBatchFromSupabase(idsToDelete, activeUserId).catch(() => {});
       }
     }
 
-    const deletedCount =
-      confirmDeleteTarget.type === 'single' ? 1 : confirmDeleteTarget.ids.length;
-    setIsDeleting(false);
+    const deletedCount = target.type === 'single' ? 1 : target.ids.length;
     setConfirmDeleteTarget(null);
-    refreshLocalStorageSnapshot(currentUser?.id);
+    refreshLocalStorageSnapshot(activeUserId);
     showNotification({
       id: 'notes-delete',
       message: deletedCount === 1 ? 'Note deleted' : `Deleted ${deletedCount} notes`,
@@ -1276,24 +1274,24 @@ export default function NotesView({
         )}
       </div>
 
-      {/* Compact Multi-Column Notes Grid */}
+      {/* Clean Vertical Notes List (Matching History Layout) */}
       {loading ? (
         <div
           aria-busy="true"
           aria-label="Loading notes"
-          className="min-h-[420px] grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-2.5 sm:gap-3 w-full min-w-0 items-start"
+          className="min-h-[420px] flex flex-col gap-3 w-full min-w-0"
         >
           {[0, 1, 2, 3].map((slot) => (
             <div
               key={slot}
-              className="rounded-2xl p-3 sm:p-3.5 border border-slate-200/70 bg-white/60 min-h-[118px] sm:min-h-[130px] animate-pulse flex flex-col justify-between"
+              className="rounded-2xl p-4 sm:p-5 border border-slate-200/70 bg-white/80 animate-pulse flex flex-col gap-2.5"
             >
-              <div className="space-y-2">
-                <div className="h-3.5 w-3/4 rounded-md bg-slate-200/80" />
-                <div className="h-2.5 w-full rounded-md bg-slate-100" />
-                <div className="h-2.5 w-5/6 rounded-md bg-slate-100" />
+              <div className="flex items-center justify-between gap-2">
+                <div className="h-5 w-24 rounded-md bg-slate-200/80" />
+                <div className="h-4 w-16 rounded-md bg-slate-200/60" />
               </div>
-              <div className="h-4 w-12 rounded-md bg-slate-200/70 mt-3" />
+              <div className="h-5 w-3/4 rounded-md bg-slate-200/80" />
+              <div className="h-3.5 w-full rounded-md bg-slate-100" />
             </div>
           ))}
         </div>
@@ -1312,10 +1310,10 @@ export default function NotesView({
           </p>
         </div>
       ) : (
-        <LayoutGroup id="notes-grid">
+        <LayoutGroup id="notes-list">
           <motion.div
             layout
-            className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-2.5 sm:gap-3 w-full min-w-0 items-stretch"
+            className="flex flex-col gap-3 w-full min-w-0"
           >
             <AnimatePresence mode="popLayout" initial={false}>
               {filteredNotes.map((note) => renderNoteCard(note))}
@@ -2017,14 +2015,12 @@ export default function NotesView({
                   <button
                     type="button"
                     onClick={() => setConfirmDeleteTarget(null)}
-                    disabled={isDeleting}
                     className="px-4 py-2.5 text-xs font-bold text-slate-600 hover:bg-slate-100 rounded-xl transition-colors cursor-pointer min-h-[42px]"
                   >
                     Cancel
                   </button>
                   <AnimatedDeleteButton
                     onConfirm={executeConfirmedDeletion}
-                    isDeleting={isDeleting}
                     label="Delete"
                   />
                 </div>
@@ -2053,19 +2049,21 @@ export default function NotesView({
 
     const primaryLabel = note.labels[0] || null;
     const extraLabelsCount = note.labels.length > 1 ? note.labels.length - 1 : 0;
+    const timestampLabel = note.updatedAt
+      ? new Date(note.updatedAt).toLocaleDateString([], { month: 'short', day: 'numeric' })
+      : '';
 
     return (
       <motion.article
         key={note.id}
         layout
-        initial={{ opacity: 0, scale: 0.96 }}
-        animate={{ opacity: 1, scale: isSelected ? 1.01 : 1 }}
-        exit={{ opacity: 0, scale: 0.92 }}
-        whileHover={selectedNoteIds.length === 0 ? { y: -2 } : undefined}
+        initial={{ opacity: 0, y: 8 }}
+        animate={{ opacity: 1, y: 0, scale: isSelected ? 1.005 : 1 }}
+        exit={{ opacity: 0, scale: 0.96 }}
         transition={{
-          layout: { type: 'spring', stiffness: 400, damping: 32, mass: 0.85 },
-          opacity: { duration: 0.18 },
-          scale: { duration: 0.18 },
+          layout: { type: 'spring', stiffness: 420, damping: 34, mass: 0.85 },
+          opacity: { duration: 0.16 },
+          scale: { duration: 0.16 },
         }}
         data-note-card="true"
         data-note-color={note.color || 'default'}
@@ -2091,43 +2089,64 @@ export default function NotesView({
           borderColor: isSelected ? '#3b82f6' : surface.border,
           borderRadius: 16,
         }}
-        className={`group relative h-full rounded-2xl p-3 sm:p-3.5 border transition-shadow duration-150 hover:shadow-md cursor-pointer flex flex-col justify-between min-h-[118px] sm:min-h-[130px] shadow-[0_2px_8px_rgba(15,23,42,0.04)] select-none overflow-hidden ${
+        className={`group relative w-full rounded-2xl p-4 sm:p-5 border transition-shadow duration-150 hover:shadow-md cursor-pointer flex flex-col gap-2.5 shadow-[0_2px_8px_rgba(15,23,42,0.04)] select-none overflow-hidden ${
           isSelected ? 'ring-2 ring-blue-500 shadow-md' : ''
         }`}
       >
-        {/* Top Section: Compact Title + Clean Body Preview */}
-        <div className="min-w-0 space-y-1.5">
-          <div className="flex items-start justify-between gap-1.5">
-            <div className="flex items-start gap-1.5 min-w-0 flex-1">
-              {selectedNoteIds.length > 0 && (
-                <button
-                  type="button"
-                  onClick={(e) => handleToggleSelectNote(note.id, e)}
-                  className={`mt-0.5 rounded-md transition-transform hover:scale-110 cursor-pointer shrink-0 ${
-                    isSelected ? 'text-blue-600' : 'text-slate-500 hover:text-slate-700'
-                  }`}
-                  aria-label={isSelected ? 'Deselect note' : 'Select note'}
-                >
-                  {isSelected ? (
-                    <CheckCircle2 className="w-4 h-4 fill-blue-600 text-white" />
-                  ) : (
-                    <Square className="w-4 h-4 bg-white/90 rounded-sm" />
-                  )}
-                </button>
-              )}
-
-              <h4
-                className={`font-bold text-[13px] sm:text-sm tracking-tight leading-snug line-clamp-2 break-words min-w-0 flex-1 ${
-                  isDark ? 'text-slate-100' : 'text-slate-900'
+        {/* Top Metadata Row (Matches History Card Header Rhythm) */}
+        <div className="flex items-center justify-between gap-2 min-w-0">
+          <div className="flex items-center gap-2 min-w-0">
+            {selectedNoteIds.length > 0 && (
+              <button
+                type="button"
+                onClick={(e) => handleToggleSelectNote(note.id, e)}
+                className={`rounded-md transition-transform hover:scale-110 cursor-pointer shrink-0 ${
+                  isSelected ? 'text-blue-600' : 'text-slate-500 hover:text-slate-700'
                 }`}
+                aria-label={isSelected ? 'Deselect note' : 'Select note'}
               >
-                {note.title?.trim() || 'Untitled Note'}
-              </h4>
-            </div>
+                {isSelected ? (
+                  <CheckCircle2 className="w-4.5 h-4.5 fill-blue-600 text-white" />
+                ) : (
+                  <Square className="w-4.5 h-4.5 bg-white/90 rounded-sm" />
+                )}
+              </button>
+            )}
 
+            <span className="w-7 h-7 rounded-xl bg-amber-100/90 text-amber-700 flex items-center justify-center shrink-0">
+              <StickyNote className="w-3.5 h-3.5" />
+            </span>
+
+            {primaryLabel ? (
+              <span
+                className={`inline-flex items-center px-2 py-0.5 rounded-md text-[11px] font-bold truncate max-w-[160px] ${getTagColorClass(
+                  primaryLabel
+                )}`}
+              >
+                {primaryLabel}
+              </span>
+            ) : (
+              <span className="inline-flex items-center px-2 py-0.5 rounded-md text-[11px] font-bold bg-slate-900/8 text-slate-700 truncate">
+                {note.isChecklist ? 'Checklist' : 'Note'}
+              </span>
+            )}
+
+            {extraLabelsCount > 0 && (
+              <span className="text-[11px] font-bold text-slate-500 shrink-0">
+                +{extraLabelsCount}
+              </span>
+            )}
+          </div>
+
+          <div className="flex items-center gap-1.5 shrink-0">
+            {timestampLabel && (
+              <span className={`text-[11px] font-medium ${isDark ? 'text-slate-400' : 'text-slate-500'}`}>
+                {timestampLabel}
+              </span>
+            )}
             {note.reminderAt && (
               <span
-                className={`shrink-0 mt-0.5 ${
+                className={`shrink-0 ${
                   note.isEmergency
                     ? 'text-rose-600'
                     : isOverdue
@@ -2142,71 +2161,54 @@ export default function NotesView({
                 <Bell className="w-3.5 h-3.5" />
               </span>
             )}
-          </div>
-
-          <p
-            className={`text-[11px] sm:text-xs leading-relaxed whitespace-pre-line line-clamp-3 break-words font-normal ${
-              isDark ? 'text-slate-300' : 'text-slate-700'
-            }`}
-          >
-            {rawPreviewText}
-          </p>
-        </div>
-
-        {/* Footer Row: Compact Tag Pill + Single-Tap Pin Status */}
-        <div className="pt-2 mt-auto flex items-center justify-between gap-1.5 min-w-0">
-          <div className="flex items-center gap-1 min-w-0">
-            {primaryLabel ? (
-              <span
-                className={`inline-flex items-center px-2 py-0.5 rounded-md text-[10px] font-bold truncate max-w-[110px] sm:max-w-[130px] ${getTagColorClass(
-                  primaryLabel
-                )}`}
-              >
-                {primaryLabel}
-              </span>
-            ) : (
-              <span className="inline-flex items-center px-2 py-0.5 rounded-md text-[10px] font-semibold bg-slate-900/10 text-slate-700 truncate">
-                {note.isChecklist ? 'Checklist' : 'Note'}
-              </span>
-            )}
-
-            {extraLabelsCount > 0 && (
-              <span className="text-[10px] font-bold text-slate-500 shrink-0">
-                +{extraLabelsCount}
-              </span>
-            )}
-          </div>
-
-          <div className="flex items-center gap-1 shrink-0">
-            <button
-              type="button"
-              onClick={(e) => handleTogglePin(note.id, e)}
-              aria-label={note.isPinned ? 'Unpin note' : 'Pin note'}
-              title={note.isPinned ? 'Unpin note' : 'Pin note'}
-              className={`w-6 h-6 rounded-full flex items-center justify-center transition-all shrink-0 cursor-pointer active:scale-90 ${
-                note.isPinned
-                  ? 'text-slate-900 hover:bg-black/5'
-                  : 'text-slate-400 hover:text-slate-700 hover:bg-black/5'
-              }`}
-            >
-              <Pin
-                className={`w-3 h-3 rotate-45 transition-transform ${
-                  note.isPinned
-                    ? 'fill-slate-900 text-slate-900'
-                    : 'fill-slate-300/75 text-slate-400'
-                }`}
-              />
-            </button>
             {(currentUser?.id ? note.syncStatus === 'unsynced' : Boolean(note.createdOffline)) && (
               <span
                 title="Not backed up to cloud"
                 aria-label="Not backed up to cloud"
                 className="text-red-500 flex items-center justify-center shrink-0"
               >
-                <CloudOff className="w-3 h-3" />
+                <CloudOff className="w-3.5 h-3.5" />
               </span>
             )}
+            <button
+              type="button"
+              onClick={(e) => handleTogglePin(note.id, e)}
+              aria-label={note.isPinned ? 'Unpin note' : 'Pin note'}
+              title={note.isPinned ? 'Unpin note' : 'Pin note'}
+              className={`w-7 h-7 rounded-full flex items-center justify-center transition-all shrink-0 cursor-pointer active:scale-90 ${
+                note.isPinned
+                  ? 'text-slate-900 hover:bg-black/5'
+                  : 'text-slate-400 hover:text-slate-700 hover:bg-black/5'
+              }`}
+            >
+              <Pin
+                className={`w-3.5 h-3.5 rotate-45 transition-transform ${
+                  note.isPinned
+                    ? 'fill-slate-900 text-slate-900'
+                    : 'fill-slate-300/75 text-slate-400'
+                }`}
+              />
+            </button>
           </div>
+        </div>
+
+        {/* Main Content: Prominent Multi-Line Wrapping Title + Clean Readable Preview */}
+        <div className="min-w-0 space-y-1.5">
+          <h4
+            className={`font-extrabold text-[17px] sm:text-[18px] tracking-tight leading-snug whitespace-pre-wrap break-words ${
+              isDark ? 'text-slate-100' : 'text-slate-900'
+            }`}
+          >
+            {note.title?.trim() || 'Untitled Note'}
+          </h4>
+
+          <p
+            className={`text-[14px] sm:text-[15px] leading-relaxed whitespace-pre-line line-clamp-3 break-words font-normal ${
+              isDark ? 'text-slate-300' : 'text-slate-700'
+            }`}
+          >
+            {rawPreviewText}
+          </p>
         </div>
       </motion.article>
     );
