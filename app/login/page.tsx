@@ -111,18 +111,18 @@ export default function LoginPage() {
 
   const handleSignOut = async () => {
     try {
-      setShowSignOutConfirm(false);
-      setLoading(true);
       if (typeof window !== 'undefined') {
         localStorage.removeItem('retail_calc_auth_user');
       }
-      await supabase.auth.signOut().catch(() => {});
+      setShowSignOutConfirm(false);
       setCurrentUser(null);
       setSuccessMsg('Signed out successfully.');
+      void Promise.allSettled([
+        fetch('/api/auth/logout', { method: 'POST' }),
+        supabase.auth.signOut(),
+      ]);
     } catch (err: any) {
       console.warn('Sign out warning:', err);
-    } finally {
-      setLoading(false);
     }
   };
 

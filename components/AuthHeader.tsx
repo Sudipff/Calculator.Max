@@ -778,18 +778,24 @@ export default function AuthHeader({
 
   const handleSignOut = async () => {
     try {
-      setShowSignOutConfirm(false);
       if (typeof window !== 'undefined') {
         localStorage.removeItem('retail_calc_auth_user');
       }
-      await fetch('/api/auth/logout', { method: 'POST' }).catch(() => {});
-      await supabase.auth.signOut().catch(() => {});
+      // Apply local session & UI state reset synchronously for zero-stutter transition
+      setShowSignOutConfirm(false);
       setUser(null);
       setShowModal(false);
       setIsFullPage(false);
       setConfirmEraseData(false);
       setPrivacyNotice(null);
+      syncedUserIdRef.current = null;
       if (onUserChanged) onUserChanged(null);
+
+      // Revoke server cookie & Supabase session asynchronously without blocking UI transition
+      void Promise.allSettled([
+        fetch('/api/auth/logout', { method: 'POST' }),
+        supabase.auth.signOut(),
+      ]);
     } catch (err: any) {
       console.warn('Sign out warning:', err);
     }

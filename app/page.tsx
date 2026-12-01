@@ -3410,8 +3410,8 @@ export default function RetailCalc() {
             <motion.div
               initial={{ opacity: 0, scale: 0.95, y: 12 }}
               animate={{ opacity: 1, scale: 1, y: 0 }}
-              exit={{ opacity: 0, scale: 0.95, y: 12 }}
-              transition={{ duration: 0.18, ease: 'easeOut' }}
+              exit={{ opacity: 0, scale: 0.96, y: 8 }}
+              transition={{ duration: 0.16, ease: [0.22, 1, 0.36, 1] }}
               onClick={(e) => e.stopPropagation()}
               className="bg-white rounded-3xl shadow-2xl border border-slate-200 max-w-sm w-full p-6 space-y-4"
             >
@@ -3444,8 +3444,13 @@ export default function RetailCalc() {
                   size="sm"
                   onAnimationStateChange={setIsConfirmingSignOut}
                   onClick={() => {
+                    if (typeof window !== 'undefined') {
+                      localStorage.removeItem('retail_calc_auth_user');
+                    }
                     setIsConfirmingSignOut(false);
                     setShowSignOutConfirm(false);
+                    setCurrentUser(null);
+                    setHistory(getCalculationHistory());
                     setSignOutSignal((n) => n + 1);
                   }}
                 />

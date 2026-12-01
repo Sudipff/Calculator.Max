@@ -7,7 +7,7 @@ import { motion } from 'motion/react';
 export type LogoutButtonVariant = 'trigger' | 'confirm';
 
 type TriggerPhase = 'idle' | 'entering' | 'inside' | 'returning';
-type ConfirmPhase = 'idle' | 'exiting' | 'falling';
+type ConfirmPhase = 'idle' | 'exiting' | 'falling' | 'done';
 
 interface PortalFlight {
   left: number;
@@ -123,6 +123,7 @@ export default function AnimatedLogoutButton({
   const sceneRef = useRef<HTMLSpanElement | null>(null);
   const timersRef = useRef<number[]>([]);
   const prevConfirmOpenRef = useRef<boolean>(Boolean(isConfirmOpen));
+  const confirmCompletedRef = useRef<boolean>(false);
 
   useEffect(() => {
     return () => {
@@ -158,6 +159,16 @@ export default function AnimatedLogoutButton({
     }
   }, [isConfirmOpen, variant, triggerPhase]);
 
+  const finishConfirmFlight = () => {
+    if (confirmCompletedRef.current) return;
+    confirmCompletedRef.current = true;
+    clearTimers();
+    setPortalFlight(null);
+    setConfirmPhase('done');
+    onAnimationStateChange?.(false);
+    void onClick();
+  };
+
   const handleClick = () => {
     if (disabled) return;
     if (variant === 'trigger' && triggerPhase !== 'idle') return;
@@ -177,7 +188,7 @@ export default function AnimatedLogoutButton({
       const t2 = window.setTimeout(() => {
         onAnimationStateChange?.(false);
         void onClick();
-      }, 420);
+      }, 390);
 
       if (typeof isConfirmOpen === 'undefined') {
         const tFallback = window.setTimeout(() => {
@@ -191,7 +202,8 @@ export default function AnimatedLogoutButton({
     }
 
     // STAGE 2 ('Confirm'): Character runs out from the door and visually falls down off the screen.
-    // The confirmation popup closes ONLY after the fall animation concludes.
+    // The confirmation popup closes & state resets seamlessly on the exact completion frame of the fall.
+    confirmCompletedRef.current = false;
     const rect = sceneRef.current?.getBoundingClientRect();
     if (rect && typeof window !== 'undefined') {
       const startX = 8;
@@ -220,13 +232,10 @@ export default function AnimatedLogoutButton({
       setConfirmPhase('falling');
     }, 320);
 
-    // Phase 2C (1020ms): Fall animation has completely cleared the screen — now close popup & sign out
+    // Safety fallback synchronized precisely with fall end (320ms + 660ms = 980ms)
     const t2 = window.setTimeout(() => {
-      setPortalFlight(null);
-      setConfirmPhase('idle');
-      onAnimationStateChange?.(false);
-      void onClick();
-    }, 1020);
+      finishConfirmFlight();
+    }, 985);
 
     timersRef.current = [t1, t2];
   };
@@ -236,7 +245,8 @@ export default function AnimatedLogoutButton({
   const isReturning = variant === 'trigger' && triggerPhase === 'returning';
   const isExiting = variant === 'confirm' && confirmPhase === 'exiting';
   const isFalling = variant === 'confirm' && confirmPhase === 'falling';
-  const isAnimating = isEntering || isInside || isReturning || isExiting || isFalling;
+  const isConfirmDone = variant === 'confirm' && confirmPhase === 'done';
+  const isAnimating = isEntering || isInside || isReturning || isExiting || isFalling || isConfirmDone;
 
   const sizeClasses =
     size === 'sm'
@@ -252,7 +262,7 @@ export default function AnimatedLogoutButton({
         ? 64
         : isExiting
           ? 74
-          : isFalling
+          : isFalling || isConfirmDone
             ? 0
             : variant === 'confirm'
               ? isHovered
@@ -411,7 +421,7 @@ export default function AnimatedLogoutButton({
         <motion.span
           animate={{
             x: isAnimating ? 2 : 0,
-            opacity: isFalling ? 0.75 : 1,
+            opacity: isFalling || isConfirmDone ? 0.75 : 1,
           }}
           transition={{ duration: 0.24, ease: [0.22, 1, 0.36, 1] }}
           className="whitespace-nowrap leading-none"
@@ -430,8 +440,8 @@ export default function AnimatedLogoutButton({
           {/* LAYER 1 (z-0): Interior Doorway Recess */}
           <span className="logout-door-recess absolute right-0 top-[1px] z-0 w-[13px] h-[21px] rounded-[2px] block" />
 
-          {/* LAYER 2 (z-10): In-button Articulated Figure (hands off to viewport portal during Confirm exit+fall) */}
-          {!portalFlight && (
+          {/* LAYER 2 (z-10): In-button Articulated Figure (stays hidden once confirm flight starts/completes) */}
+          {!portalFlight && !isConfirmDone && (
             <motion.span
               animate={inButtonFigureAnimate}
               transition={inButtonFigureTransition}
@@ -454,7 +464,7 @@ export default function AnimatedLogoutButton({
             <motion.span
               animate={{ rotateY: doorRotateY }}
               transition={{
-                duration: isInside || isFalling ? 0.22 : 0.24,
+                duration: isInside || isFalling || isConfirmDone ? 0.22 : 0.24,
                 ease: [0.22, 1, 0.36, 1],
               }}
               className="logout-door-leaf absolute inset-0 rounded-[2px] origin-right block shadow-[inset_1px_0_0_rgba(255,255,255,0.25)]"
@@ -524,6 +534,11 @@ export default function AnimatedLogoutButton({
                       ease: 'easeOut',
                     }
               }
+              onAnimationComplete={() => {
+                if (isFalling) {
+                  finishConfirmFlight();
+                }
+              }}
               className="absolute left-[1px] top-[2px] w-[15px] h-[19px] block drop-shadow-[0_4px_8px_rgba(15,23,42,0.35)]"
             >
               <ArticulatedFigure
