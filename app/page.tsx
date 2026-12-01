@@ -17,17 +17,14 @@ import {
   Search,
   X,
   AlertCircle,
-  FileText,
   Globe,
   Check,
   RefreshCw,
-  Loader2,
   Coins,
   CalendarDays,
   Cake,
   StickyNote,
   ListTodo,
-  Home,
   User,
   ArrowLeft,
   LogOut,
@@ -50,6 +47,8 @@ import HistoryView from '../components/HistoryView';
 import HistoryPreviewModal from '../components/HistoryPreviewModal';
 import ProfileSettingsView, { type BackupPayload } from '../components/ProfileSettingsView';
 import AnimatedLogoutButton from '../components/AnimatedLogoutButton';
+import AnimatedDeleteButton from '../components/AnimatedDeleteButton';
+import FloatingBottomNav, { type BottomNavKey } from '../components/FloatingBottomNav';
 import StorageFullModal from '../components/StorageFullModal';
 import {
   dismissNotification,
@@ -363,6 +362,7 @@ export default function RetailCalc() {
   const [noteEditorCloseSignal, setNoteEditorCloseSignal] = useState(0);
   const [isNoteFullScreen, setIsNoteFullScreen] = useState(false);
   const [isManagerSubOverlayOpen, setIsManagerSubOverlayOpen] = useState(false);
+  const [isBottomSearchSelected, setIsBottomSearchSelected] = useState(false);
   const [dashboardSearch, setDashboardSearch] = useState('');
   const [profileOpenSignal, setProfileOpenSignal] = useState(0);
   const [requestedAuthTab, setRequestedAuthTab] = useState<'signin' | 'update_password'>('signin');
@@ -855,6 +855,7 @@ export default function RetailCalc() {
 
   const handleTabChange = useCallback(
     (newTab: ActiveTab) => {
+      setIsBottomSearchSelected(false);
       if (newTab === activeTab) {
         if (isNoteFullScreen || isManagerSubOverlayOpen) {
           setNoteEditorCloseSignal((n) => n + 1);
@@ -1379,6 +1380,7 @@ export default function RetailCalc() {
     if (activeTab !== 'home') {
       handleTabChange('home');
     }
+    setIsBottomSearchSelected(true);
     setTimeout(() => {
       window.scrollTo({ top: 0, behavior: 'smooth' });
       searchInputRef.current?.focus();
@@ -3249,105 +3251,22 @@ export default function RetailCalc() {
           </AnimatePresence>
         </main>
 
-        {/* Bottom Navigation Bar: Home, History, Search, Notes, Tasks (hidden when viewing/editing an individual note or anywhere in Calculator full-screen mode) */}
+        {/* Floating Pill Bottom Navigation Bar with Fluid Sliding Indicator */}
         {!isNoteFullScreen && !isCalcFullScreen && (
-          <nav
-            aria-label="Primary bottom navigation"
-            className="fixed bottom-0 left-0 right-0 z-40 bg-white/95 backdrop-blur-md border-t border-slate-200/80 shadow-[0_-4px_20px_rgba(15,23,42,0.04)] pb-[env(safe-area-inset-bottom)] transition-colors"
-          >
-            <div className="max-w-5xl mx-auto grid grid-cols-5 items-center h-14 px-2">
-              <motion.button
-                type="button"
-                whileTap={{ scale: 0.9 }}
-                whileHover={{ y: -1.5 }}
-                onClick={() => handleTabChange('home')}
-                className={`relative min-h-[44px] flex flex-col items-center justify-center gap-0.5 transition-colors cursor-pointer rounded-xl ${
-                  activeTab === 'home' ? 'text-blue-600 font-bold' : 'text-slate-400 hover:text-slate-700 font-medium'
-                }`}
-              >
-                {activeTab === 'home' && (
-                  <motion.span
-                    layoutId="bottom-nav-indicator"
-                    className="absolute -top-1 w-6 h-1 rounded-full bg-blue-600"
-                    transition={{ type: 'spring', stiffness: 420, damping: 30 }}
-                  />
-                )}
-                <Home className={`w-5 h-5 ${activeTab === 'home' ? 'text-blue-600' : ''}`} />
-                <span className="text-[10px] tracking-tight">Home</span>
-              </motion.button>
-
-              <motion.button
-                type="button"
-                whileTap={{ scale: 0.9 }}
-                whileHover={{ y: -1.5 }}
-                onClick={() => handleTabChange('history')}
-                className={`relative min-h-[44px] flex flex-col items-center justify-center gap-0.5 transition-colors cursor-pointer rounded-xl ${
-                  activeTab === 'history' ? 'text-blue-600 font-bold' : 'text-slate-400 hover:text-slate-700 font-medium'
-                }`}
-              >
-                {activeTab === 'history' && (
-                  <motion.span
-                    layoutId="bottom-nav-indicator"
-                    className="absolute -top-1 w-6 h-1 rounded-full bg-blue-600"
-                    transition={{ type: 'spring', stiffness: 420, damping: 30 }}
-                  />
-                )}
-                <Clock className="w-5 h-5" />
-                <span className="text-[10px] tracking-tight">History</span>
-              </motion.button>
-
-              <motion.button
-                type="button"
-                whileTap={{ scale: 0.9 }}
-                whileHover={{ y: -1.5 }}
-                onClick={handleFocusDashboardSearch}
-                className="relative min-h-[44px] flex flex-col items-center justify-center gap-0.5 text-slate-400 hover:text-slate-700 font-medium transition-colors cursor-pointer rounded-xl"
-              >
-                <Search className="w-5 h-5" />
-                <span className="text-[10px] tracking-tight">Search</span>
-              </motion.button>
-
-              <motion.button
-                type="button"
-                whileTap={{ scale: 0.9 }}
-                whileHover={{ y: -1.5 }}
-                onClick={() => handleTabChange('notes')}
-                className={`relative min-h-[44px] flex flex-col items-center justify-center gap-0.5 transition-colors cursor-pointer rounded-xl ${
-                  activeTab === 'notes' ? 'text-blue-600 font-bold' : 'text-slate-400 hover:text-slate-700 font-medium'
-                }`}
-              >
-                {activeTab === 'notes' && (
-                  <motion.span
-                    layoutId="bottom-nav-indicator"
-                    className="absolute -top-1 w-6 h-1 rounded-full bg-blue-600"
-                    transition={{ type: 'spring', stiffness: 420, damping: 30 }}
-                  />
-                )}
-                <FileText className="w-5 h-5" />
-                <span className="text-[10px] tracking-tight">Notes</span>
-              </motion.button>
-
-              <motion.button
-                type="button"
-                whileTap={{ scale: 0.9 }}
-                whileHover={{ y: -1.5 }}
-                onClick={() => handleTabChange('tasks')}
-                className={`relative min-h-[44px] flex flex-col items-center justify-center gap-0.5 transition-colors cursor-pointer rounded-xl ${
-                  activeTab === 'tasks' ? 'text-blue-600 font-bold' : 'text-slate-400 hover:text-slate-700 font-medium'
-                }`}
-              >
-                {activeTab === 'tasks' && (
-                  <motion.span
-                    layoutId="bottom-nav-indicator"
-                    className="absolute -top-1 w-6 h-1 rounded-full bg-blue-600"
-                    transition={{ type: 'spring', stiffness: 420, damping: 30 }}
-                  />
-                )}
-                <ListTodo className="w-5 h-5" />
-                <span className="text-[10px] tracking-tight">Tasks</span>
-              </motion.button>
-            </div>
-          </nav>
+          <FloatingBottomNav
+            activeKey={
+              (isBottomSearchSelected
+                ? 'search'
+                : activeTab === 'home' || activeTab === 'history' || activeTab === 'notes' || activeTab === 'tasks'
+                  ? activeTab
+                  : null) as BottomNavKey | null
+            }
+            onSelectHome={() => handleTabChange('home')}
+            onSelectHistory={() => handleTabChange('history')}
+            onSelectSearch={handleFocusDashboardSearch}
+            onSelectNotes={() => handleTabChange('notes')}
+            onSelectTasks={() => handleTabChange('tasks')}
+          />
         )}
       </div>
 
@@ -3465,10 +3384,10 @@ export default function RetailCalc() {
                 >
                   Cancel
                 </button>
-                <button
-                  type="button"
-                  disabled={isDeleting}
-                  onClick={() => {
+                <AnimatedDeleteButton
+                  isDeleting={isDeleting}
+                  label={deleteConfirmTarget.type === 'all' ? 'Delete All' : 'Delete'}
+                  onConfirm={() => {
                     if (deleteConfirmTarget.type === 'single') {
                       executeDeleteHistoryItem(deleteConfirmTarget.item);
                     } else if (deleteConfirmTarget.type === 'batch') {
@@ -3477,26 +3396,7 @@ export default function RetailCalc() {
                       executeClearAllHistory();
                     }
                   }}
-                  className="px-5 py-2.5 rounded-xl bg-rose-600 hover:bg-rose-700 active:scale-95 text-white font-bold text-xs shadow-md shadow-rose-600/20 transition-all flex items-center justify-center gap-2 cursor-pointer disabled:opacity-60"
-                >
-                  {isDeleting ? (
-                    <>
-                      <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                      <span>Deleting...</span>
-                    </>
-                  ) : (
-                    <>
-                      <Trash2 className="w-3.5 h-3.5" />
-                      <span>
-                        {deleteConfirmTarget.type === 'single'
-                          ? 'Confirm Delete'
-                          : deleteConfirmTarget.type === 'batch'
-                          ? `Delete ${deleteConfirmTarget.items.length} Records`
-                          : 'Clear All'}
-                      </span>
-                    </>
-                  )}
-                </button>
+                />
               </div>
             </motion.div>
           </div>

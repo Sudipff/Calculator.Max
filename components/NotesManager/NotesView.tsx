@@ -33,6 +33,7 @@ import { motion, AnimatePresence, LayoutGroup } from 'motion/react';
 import { NoteItem, NOTE_COLORS, type SourceHistoryMeta } from '@/lib/types/notes-tasks';
 import { formatNotesForShare, shareTextContent } from '@/lib/shareUtils';
 import { showNotification, suppressOfflineSyncNotifications } from '@/lib/notifications';
+import AnimatedDeleteButton from '../AnimatedDeleteButton';
 import {
   fetchNotes,
   getLocalNotes,
@@ -1960,77 +1961,77 @@ export default function NotesView({
       )}
 
       {/* EXPLICIT CONFIRMATION DIALOG (DELETION SAFEGUARD, Portaled to document.body at z-[100000]) */}
-      {confirmDeleteTarget && isMounted && typeof document !== 'undefined' && createPortal(
-        <div className="fixed inset-0 z-[100000] flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs animate-in fade-in duration-200">
-          <div className="w-full max-w-md bg-white rounded-3xl p-6 shadow-2xl border border-slate-200 space-y-4">
-            <div className="flex items-center gap-3">
-              <div className="w-11 h-11 rounded-2xl bg-rose-50 text-rose-600 flex items-center justify-center shrink-0 border border-rose-100">
-                <AlertTriangle className="w-5 h-5 text-rose-600" />
-              </div>
-              <div>
-                <h3 className="text-base font-black text-slate-900">
-                  {confirmDeleteTarget.type === 'single'
-                    ? 'Delete Note Permanently?'
-                    : `Delete ${confirmDeleteTarget.ids.length} Selected Notes?`}
-                </h3>
-                <p className="text-xs text-slate-500">
-                  This action requires explicit approval and cannot be reversed.
-                </p>
-              </div>
-            </div>
-
-            <div className="p-3.5 bg-slate-50 rounded-2xl border border-slate-100 text-xs text-slate-600 leading-relaxed">
-              {confirmDeleteTarget.type === 'single' ? (
-                <span>
-                  Are you sure you want to delete{' '}
-                  <strong className="text-slate-900 font-bold">
-                    &quot;{confirmDeleteTarget.note.title || 'Untitled Note'}&quot;
-                  </strong>
-                  ? It will be permanently removed from your device storage and cloud database.
-                </span>
-              ) : (
-                <span>
-                  Are you sure you want to delete all{' '}
-                  <strong className="text-rose-700 font-bold">{confirmDeleteTarget.ids.length}</strong> selected
-                  notes? All their contents, checklists, and labels will be deleted permanently.
-                </span>
-              )}
-            </div>
-
-            <div className="flex items-center justify-end gap-2.5 pt-2">
-              <button
-                type="button"
-                onClick={() => setConfirmDeleteTarget(null)}
-                disabled={isDeleting}
-                className="px-4 py-2.5 text-xs font-bold text-slate-600 hover:bg-slate-100 rounded-xl transition-colors cursor-pointer min-h-[40px]"
+      {isMounted && typeof document !== 'undefined' && createPortal(
+        <AnimatePresence>
+          {confirmDeleteTarget && (
+            <motion.div
+              key="notes-delete-confirm-backdrop"
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              transition={{ duration: 0.18 }}
+              className="fixed inset-0 z-[100000] flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs"
+            >
+              <motion.div
+                initial={{ opacity: 0, scale: 0.94, y: 12 }}
+                animate={{ opacity: 1, scale: 1, y: 0 }}
+                exit={{ opacity: 0, scale: 0.92, y: 10 }}
+                transition={{ duration: 0.2, ease: [0.22, 1, 0.36, 1] }}
+                className="w-full max-w-md bg-white rounded-3xl p-6 shadow-2xl border border-slate-200 space-y-4"
               >
-                Cancel
-              </button>
-              <button
-                type="button"
-                onClick={executeConfirmedDeletion}
-                disabled={isDeleting}
-                className="px-5 py-2.5 bg-rose-600 hover:bg-rose-700 text-white font-extrabold text-xs rounded-xl shadow-xs transition-all flex items-center gap-1.5 cursor-pointer disabled:opacity-50 min-h-[40px]"
-              >
-                {isDeleting ? (
-                  <>
-                    <RotateCw className="w-3.5 h-3.5 animate-spin" />
-                    <span>Deleting...</span>
-                  </>
-                ) : (
-                  <>
-                    <Trash2 className="w-3.5 h-3.5" />
-                    <span>
+                <div className="flex items-center gap-3">
+                  <div className="w-11 h-11 rounded-2xl bg-rose-50 text-rose-600 flex items-center justify-center shrink-0 border border-rose-100">
+                    <AlertTriangle className="w-5 h-5 text-rose-600" />
+                  </div>
+                  <div>
+                    <h3 className="text-base font-black text-slate-900">
                       {confirmDeleteTarget.type === 'single'
-                        ? 'Delete Permanently'
-                        : `Delete ${confirmDeleteTarget.ids.length} Notes`}
+                        ? 'Delete Note Permanently?'
+                        : `Delete ${confirmDeleteTarget.ids.length} Selected Notes?`}
+                    </h3>
+                    <p className="text-xs text-slate-500">
+                      This action requires explicit approval and cannot be reversed.
+                    </p>
+                  </div>
+                </div>
+
+                <div className="p-3.5 bg-slate-50 rounded-2xl border border-slate-100 text-xs text-slate-600 leading-relaxed">
+                  {confirmDeleteTarget.type === 'single' ? (
+                    <span>
+                      Are you sure you want to delete{' '}
+                      <strong className="text-slate-900 font-bold">
+                        &quot;{confirmDeleteTarget.note.title || 'Untitled Note'}&quot;
+                      </strong>
+                      ? It will be permanently removed from your device storage and cloud database.
                     </span>
-                  </>
-                )}
-              </button>
-            </div>
-          </div>
-        </div>,
+                  ) : (
+                    <span>
+                      Are you sure you want to delete all{' '}
+                      <strong className="text-rose-700 font-bold">{confirmDeleteTarget.ids.length}</strong> selected
+                      notes? All their contents, checklists, and labels will be deleted permanently.
+                    </span>
+                  )}
+                </div>
+
+                <div className="flex items-center justify-end gap-3 pt-2">
+                  <button
+                    type="button"
+                    onClick={() => setConfirmDeleteTarget(null)}
+                    disabled={isDeleting}
+                    className="px-4 py-2.5 text-xs font-bold text-slate-600 hover:bg-slate-100 rounded-xl transition-colors cursor-pointer min-h-[42px]"
+                  >
+                    Cancel
+                  </button>
+                  <AnimatedDeleteButton
+                    onConfirm={executeConfirmedDeletion}
+                    isDeleting={isDeleting}
+                    label="Delete"
+                  />
+                </div>
+              </motion.div>
+            </motion.div>
+          )}
+        </AnimatePresence>,
         document.body
       )}
     </div>

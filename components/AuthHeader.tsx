@@ -6,6 +6,7 @@ import { createClient } from '@/utils/supabase/client';
 import { type User as SupabaseUser } from '@supabase/supabase-js';
 import { getAuthProviderInfo } from '@/lib/authProvider';
 import AnimatedLogoutButton from './AnimatedLogoutButton';
+import AnimatedDeleteButton from './AnimatedDeleteButton';
 
 import {
   LogIn,
@@ -1123,23 +1124,20 @@ export default function AuthHeader({
                           <span>Erase Cloud Data</span>
                         </button>
                       ) : (
-                        <div className="w-full flex items-center gap-2 pt-1">
-                          <button
-                            type="button"
-                            onClick={handleEraseMyData}
-                            disabled={actionLoading}
-                            className="flex-1 py-2 px-3 bg-rose-600 hover:bg-rose-700 text-white rounded-xl text-xs font-bold cursor-pointer disabled:opacity-50"
-                          >
-                            Confirm Permanent Erase
-                          </button>
+                        <div className="w-full flex items-center justify-end gap-2 pt-1">
                           <button
                             type="button"
                             onClick={() => setConfirmEraseData(false)}
                             disabled={actionLoading}
-                            className="py-2 px-3 bg-slate-200 hover:bg-slate-300 text-slate-700 rounded-xl text-xs font-bold cursor-pointer"
+                            className="py-2.5 px-3.5 bg-slate-200 hover:bg-slate-300 text-slate-700 rounded-xl text-xs font-bold cursor-pointer"
                           >
                             Cancel
                           </button>
+                          <AnimatedDeleteButton
+                            onConfirm={handleEraseMyData}
+                            isDeleting={actionLoading}
+                            label="Delete"
+                          />
                         </div>
                       )}
                     </div>
