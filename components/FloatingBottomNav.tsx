@@ -75,14 +75,14 @@ export default function FloatingBottomNav({
   return (
     <div
       data-floating-bottom-nav-wrapper="true"
-      className="fixed inset-x-0 bottom-0 z-40 pointer-events-none bg-transparent flex justify-center px-3.5 sm:px-5 pb-[max(0.75rem,env(safe-area-inset-bottom))]"
+      className="fixed inset-x-0 bottom-0 z-40 pointer-events-none bg-transparent flex justify-center px-1.5 sm:px-3 pb-[env(safe-area-inset-bottom)]"
     >
       <nav
         aria-label="Primary Bottom Navigation"
         data-floating-bottom-nav="true"
-        className="pointer-events-auto relative w-full max-w-[468px] rounded-full px-2 py-2 overflow-hidden select-none"
+        className="pointer-events-auto relative w-full max-w-[680px] rounded-full px-1.5 py-1 overflow-hidden select-none"
       >
-        <div className="relative grid grid-cols-5 h-[58px] w-full items-center">
+        <div className="relative grid grid-cols-5 h-[46px] w-full items-center">
           {/* Persistent GPU-Accelerated 120Hz Sliding Pill Indicator (Zero layout shift or FLIP scale jump) */}
           {activeIndex >= 0 && (
             <motion.div
@@ -91,10 +91,10 @@ export default function FloatingBottomNav({
               animate={{ x: `${activeIndex * 100}%` }}
               transition={SPRING_PILL}
               style={GPU_STYLE}
-              className="pointer-events-none absolute inset-y-0.5 left-0 w-1/5 px-1 z-0"
+              className="pointer-events-none absolute inset-y-0 left-0 w-1/5 px-1 z-0"
             >
               <div className="floating-nav-pill relative w-full h-full rounded-full">
-                <span className="floating-nav-pill-bar absolute bottom-[3px] left-1/2 -translate-x-1/2 h-[3px] w-8 rounded-full" />
+                <span className="floating-nav-pill-bar absolute bottom-[2px] left-1/2 -translate-x-1/2 h-[2px] w-7 rounded-full" />
               </div>
             </motion.div>
           )}
@@ -111,34 +111,34 @@ export default function FloatingBottomNav({
                 aria-label={ariaLabel}
                 aria-current={isActive ? 'page' : undefined}
                 data-nav-active={isActive ? 'true' : 'false'}
-                className="floating-nav-item relative z-10 w-full h-[56px] flex items-center justify-center rounded-full cursor-pointer select-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-500/70"
+                className="floating-nav-item relative z-10 w-full h-[44px] flex items-center justify-center rounded-full cursor-pointer select-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-500/70"
               >
                 <motion.span
                   whileTap={{ scale: 0.92 }}
                   transition={SPRING_SNAPPY}
                   style={GPU_STYLE}
-                  className="flex flex-col items-center justify-center gap-1 w-full h-full"
+                  className="flex flex-col items-center justify-center gap-0.5 w-full h-full"
                 >
                   {/* Tab Icon */}
                   <motion.span
                     initial={false}
                     animate={{
-                      y: isActive ? -1 : 0,
-                      scale: isActive ? 1.06 : 1,
+                      y: isActive ? -0.5 : 0,
+                      scale: isActive ? 1.05 : 1,
                     }}
                     transition={SPRING_SNAPPY}
                     style={GPU_STYLE}
                     className="floating-nav-icon relative z-10 flex items-center justify-center"
                   >
                     <Icon
-                      className={`w-[23px] h-[23px] transition-colors duration-150 ${
+                      className={`w-[19px] h-[19px] transition-colors duration-150 ${
                         isActive ? 'stroke-[2.4]' : 'stroke-[2]'
                       }`}
                     />
                   </motion.span>
 
                   {/* Tab Label (Constant font-semibold weight prevents horizontal width shift on tab change) */}
-                  <span className="floating-nav-label relative z-10 text-[12px] font-semibold leading-none tracking-[0.01em] transition-colors duration-150">
+                  <span className="floating-nav-label relative z-10 text-[10.5px] font-semibold leading-none tracking-[0.01em] transition-colors duration-150">
                     {label}
                   </span>
                 </motion.span>

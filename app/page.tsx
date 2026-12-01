@@ -2904,10 +2904,10 @@ export default function RetailCalc() {
                   : activeTab === 'profile'
                   ? 'px-2 sm:px-3 md:px-4 pt-0 pb-6 space-y-3 sm:space-y-4'
                   : activeTab === 'home'
-                  ? 'p-0 pb-[calc(6.25rem+env(safe-area-inset-bottom))] space-y-0'
+                  ? 'p-0 pb-[calc(4.75rem+env(safe-area-inset-bottom))] space-y-0'
                   : activeTab === 'notes' || activeTab === 'tasks' || activeTab === 'history'
-                  ? 'px-3 sm:px-6 md:px-8 pt-0 pb-[calc(6.25rem+env(safe-area-inset-bottom))] space-y-0'
-                  : 'px-3 sm:px-6 md:px-8 pt-[max(0.625rem,env(safe-area-inset-top))] sm:pt-4 pb-[calc(6.25rem+env(safe-area-inset-bottom))] space-y-3 sm:space-y-5'
+                  ? 'px-3 sm:px-6 md:px-8 pt-0 pb-[calc(4.75rem+env(safe-area-inset-bottom))] space-y-0'
+                  : 'px-3 sm:px-6 md:px-8 pt-[max(0.625rem,env(safe-area-inset-top))] sm:pt-4 pb-[calc(4.75rem+env(safe-area-inset-bottom))] space-y-3 sm:space-y-5'
               }`}
             >
               {/* TAB: CALCULATOR MAX HOME DASHBOARD */}
