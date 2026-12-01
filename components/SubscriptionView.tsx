@@ -42,6 +42,12 @@ import {
 import type { CurrencyOption } from './ProfileSettingsView';
 import BackupSettingsView from './BackupSettingsView';
 import { showNotification } from '@/lib/notifications';
+import {
+  BACKDROP_TRANSITION,
+  GPU_STYLE,
+  SPRING_MODAL,
+  SPRING_SCREEN,
+} from '@/lib/motion';
 
 export type { SubscriptionPlanId };
 export { SUBSCRIPTION_PLANS };
@@ -496,37 +502,40 @@ export default function SubscriptionView({
     SUBSCRIPTION_PLANS.find((p) => p.id === activePlanId) || SUBSCRIPTION_PLANS[0];
 
   return (
-    <AnimatePresence mode="wait" initial={false}>
-      {showBackupSettings ? (
-        <motion.div
-          key="subscription-backup-subview"
-          initial={{ opacity: 0, x: 40 }}
-          animate={{ opacity: 1, x: 0 }}
-          exit={{ opacity: 0, x: 40 }}
-          transition={{ duration: 0.24, ease: [0.22, 1, 0.36, 1] }}
-          style={{ willChange: 'transform, opacity' }}
-          className="w-full"
-        >
-          <BackupSettingsView
-            currentUser={currentUser}
-            onBack={() => {
-              setShowBackupSettings(false);
-              if (typeof window !== 'undefined') {
-                window.scrollTo({ top: 0, behavior: 'auto' });
-              }
-            }}
-          />
-        </motion.div>
-      ) : (
-        <motion.div
-          key="subscription-main-view"
-          initial={{ opacity: 0, x: -20 }}
-          animate={{ opacity: 1, x: 0 }}
-          exit={{ opacity: 0, x: -20 }}
-          transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
-          style={{ willChange: 'transform, opacity' }}
-          className="w-full max-w-5xl mx-auto px-0 pb-8 space-y-4 sm:space-y-5"
-        >
+    <div className="relative w-full">
+      <AnimatePresence mode="popLayout" initial={false}>
+        {showBackupSettings ? (
+          <motion.div
+            key="subscription-backup-subview"
+            initial={{ opacity: 0, x: 28 }}
+            animate={{ opacity: 1, x: 0 }}
+            exit={{ opacity: 0, x: 28 }}
+            transition={SPRING_SCREEN}
+            style={GPU_STYLE}
+            className="w-full"
+          >
+            <BackupSettingsView
+              currentUser={currentUser}
+              onBack={() => {
+                setShowBackupSettings(false);
+                if (typeof window !== 'undefined' && window.scrollY > 0) {
+                  requestAnimationFrame(() => {
+                    window.scrollTo({ top: 0, behavior: 'auto' });
+                  });
+                }
+              }}
+            />
+          </motion.div>
+        ) : (
+          <motion.div
+            key="subscription-main-view"
+            initial={{ opacity: 0, x: -20 }}
+            animate={{ opacity: 1, x: 0 }}
+            exit={{ opacity: 0, x: -20 }}
+            transition={SPRING_SCREEN}
+            style={GPU_STYLE}
+            className="w-full max-w-5xl mx-auto px-0 pb-8 space-y-4 sm:space-y-5"
+          >
       {/* Top Header Bar: Back Button + "Subscription" Title */}
       <div className="flex items-center justify-between gap-3 pt-0.5">
         <div className="flex items-center gap-2.5 min-w-0">
@@ -899,10 +908,11 @@ export default function SubscriptionView({
           <AnimatePresence>
             {checkoutPlan && (
               <motion.div
+                key="payment-gateway-backdrop"
                 initial={{ opacity: 0 }}
                 animate={{ opacity: 1 }}
                 exit={{ opacity: 0 }}
-                transition={{ duration: 0.18 }}
+                transition={BACKDROP_TRANSITION}
                 className="fixed inset-0 z-[99995] flex items-end sm:items-center justify-center p-0 sm:p-4 bg-slate-950/55 backdrop-blur-xs"
                 onClick={() => {
                   if (!isProcessingPayment) {
@@ -913,10 +923,11 @@ export default function SubscriptionView({
                 }}
               >
                 <motion.div
-                  initial={{ opacity: 0, y: 28, scale: 0.98 }}
+                  initial={{ opacity: 0, y: 24, scale: 0.97 }}
                   animate={{ opacity: 1, y: 0, scale: 1 }}
-                  exit={{ opacity: 0, y: 24, scale: 0.98 }}
-                  transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
+                  exit={{ opacity: 0, y: 18, scale: 0.98 }}
+                  transition={SPRING_MODAL}
+                  style={GPU_STYLE}
                   role="dialog"
                   aria-modal="true"
                   aria-labelledby="payment-gateway-title"
@@ -1263,8 +1274,9 @@ export default function SubscriptionView({
           </AnimatePresence>,
           document.body
         )}
-        </motion.div>
-      )}
-    </AnimatePresence>
+          </motion.div>
+        )}
+      </AnimatePresence>
+    </div>
   );
 }

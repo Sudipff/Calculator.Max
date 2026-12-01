@@ -13,6 +13,7 @@ import {
 import { flushOfflineCalculationsQueue } from '@/lib/historyStorage';
 import { flushOfflineSyncQueue } from '@/lib/notesTasksStorage';
 import { showNotification } from '@/lib/notifications';
+import { GPU_STYLE, SPRING_SNAPPY } from '@/lib/motion';
 
 interface BackupSettingsViewProps {
   currentUser: any;
@@ -144,11 +145,7 @@ export default function BackupSettingsView({
   const activeBackupCount = BACKUP_ITEMS.filter((item) => permissions[item.key]).length;
 
   return (
-    <motion.div
-      initial={{ opacity: 0, x: 18 }}
-      animate={{ opacity: 1, x: 0 }}
-      exit={{ opacity: 0, x: 18 }}
-      transition={{ duration: 0.2, ease: [0.22, 1, 0.36, 1] }}
+    <div
       aria-label="Backup Management Settings"
       className="w-full max-w-5xl mx-auto px-0 pb-8 space-y-4 sm:space-y-5"
     >
@@ -223,6 +220,7 @@ export default function BackupSettingsView({
                   </span>
                   <button
                     type="button"
+                    data-motion-control="true"
                     role="switch"
                     aria-checked={isEnabled}
                     aria-busy={Boolean(pendingKeys[item.key])}
@@ -235,10 +233,11 @@ export default function BackupSettingsView({
                       isEnabled ? 'bg-emerald-500' : 'bg-slate-300'
                     }`}
                   >
-                    <span
-                      className={`absolute top-0.5 left-0.5 w-6 h-6 rounded-full bg-white shadow-xs transition-transform ${
-                        isEnabled ? 'translate-x-5' : 'translate-x-0'
-                      }`}
+                    <motion.span
+                      animate={{ x: isEnabled ? 20 : 0 }}
+                      transition={SPRING_SNAPPY}
+                      style={GPU_STYLE}
+                      className="absolute top-0.5 left-0.5 w-6 h-6 rounded-full bg-white shadow-xs"
                     />
                   </button>
                 </div>
@@ -247,6 +246,6 @@ export default function BackupSettingsView({
           })}
         </div>
       </section>
-    </motion.div>
+    </div>
   );
 }

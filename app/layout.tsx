@@ -3,6 +3,7 @@ import type { Metadata, Viewport } from 'next';
 import PwaRuntime from '../components/PwaRuntime';
 import NotificationBanner from '../components/NotificationBanner';
 import { ThemeProvider } from '../components/ThemeProvider';
+import MotionProvider from '../components/MotionProvider';
 
 export const metadata: Metadata = {
   title: 'Calculator Max • All Calculators, Notes & Tasks',
@@ -84,9 +85,11 @@ export default function RootLayout({
       </head>
       <body className="min-h-full w-full max-w-[100vw] overflow-x-clip antialiased transition-colors duration-200">
         <ThemeProvider>
-          {children}
-          <PwaRuntime />
-          <NotificationBanner />
+          <MotionProvider>
+            {children}
+            <PwaRuntime />
+            <NotificationBanner />
+          </MotionProvider>
         </ThemeProvider>
       </body>
     </html>

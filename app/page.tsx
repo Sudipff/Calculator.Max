@@ -99,8 +99,15 @@ import {
   HAPTIC_CHANGED_EVENT,
   type VibrationType,
 } from '../lib/haptics';
+import {
+  BACKDROP_TRANSITION,
+  GPU_STYLE,
+  SPRING_MODAL,
+  SPRING_SCREEN,
+} from '../lib/motion';
 
 type ActiveTab = 'home' | 'age' | 'calculator' | 'emi' | 'wishlist' | 'discount' | 'weight' | 'unit' | 'currency' | 'quick' | 'notes' | 'tasks' | 'history' | 'profile';
+type TabTransitionMode = 'slide' | 'zoom' | 'zoom-out';
 export type { VibrationType };
 
 const TAB_ORDER: Record<ActiveTab, number> = {
@@ -357,7 +364,7 @@ export default function RetailCalc() {
   const [showStartupSplash, setShowStartupSplash] = useState(true);
   const [activeTab, setActiveTab] = useState<ActiveTab>('home');
   const [direction, setDirection] = useState<number>(1);
-  const [tabTransitionMode, setTabTransitionMode] = useState<'slide' | 'zoom'>('slide');
+  const [tabTransitionMode, setTabTransitionMode] = useState<TabTransitionMode>('slide');
   const [isAuthModalOpen, setIsAuthModalOpen] = useState(false);
   const [profileCloseSignal, setProfileCloseSignal] = useState(0);
   const [noteEditorCloseSignal, setNoteEditorCloseSignal] = useState(0);
@@ -865,8 +872,15 @@ export default function RetailCalc() {
       }
       const currentIdx = TAB_ORDER[activeTab] ?? 0;
       const newIdx = TAB_ORDER[newTab] ?? 0;
+      const isEnteringToolFromHome =
+        activeTab === 'home' && !BOTTOM_NAV_TABS.has(newTab) && newTab !== 'profile';
+      const isReturningHomeFromTool =
+        newTab === 'home' && !BOTTOM_NAV_TABS.has(activeTab) && activeTab !== 'profile';
+
       setDirection(newIdx > currentIdx ? 1 : -1);
-      setTabTransitionMode(activeTab === 'home' && !BOTTOM_NAV_TABS.has(newTab) ? 'zoom' : 'slide');
+      setTabTransitionMode(
+        isEnteringToolFromHome ? 'zoom' : isReturningHomeFromTool ? 'zoom-out' : 'slide'
+      );
       triggerVibration('click');
 
       if (newTab !== 'notes' && newTab !== 'tasks' && newTab !== 'profile') {
@@ -885,8 +899,10 @@ export default function RetailCalc() {
       }
 
       setActiveTab(newTab);
-      if (typeof window !== 'undefined') {
-        window.scrollTo({ top: 0, behavior: 'auto' });
+      if (typeof window !== 'undefined' && window.scrollY > 0) {
+        window.requestAnimationFrame(() => {
+          window.scrollTo({ top: 0, behavior: 'auto' });
+        });
       }
     },
     [activeTab, isManagerSubOverlayOpen, isNoteFullScreen, pushHistoryGuard]
@@ -926,11 +942,15 @@ export default function RetailCalc() {
       } else {
         navStackRef.current = ['home'];
       }
+      const isPoppingToolToHome =
+        targetTab === 'home' && !BOTTOM_NAV_TABS.has(activeTab) && activeTab !== 'profile';
       setDirection(-1);
-      setTabTransitionMode('slide');
+      setTabTransitionMode(isPoppingToolToHome ? 'zoom-out' : 'slide');
       setActiveTab(targetTab);
-      if (typeof window !== 'undefined') {
-        window.scrollTo({ top: 0, behavior: 'auto' });
+      if (typeof window !== 'undefined' && window.scrollY > 0) {
+        window.requestAnimationFrame(() => {
+          window.scrollTo({ top: 0, behavior: 'auto' });
+        });
       }
       return true;
     }
@@ -2831,16 +2851,22 @@ export default function RetailCalc() {
               key={activeTab}
               custom={{ dir: direction, mode: tabTransitionMode }}
               variants={{
-                enter: ({ dir, mode }: { dir: number; mode: 'slide' | 'zoom' }) =>
+                enter: ({ dir, mode }: { dir: number; mode: TabTransitionMode }) =>
                   mode === 'zoom'
                     ? {
                         opacity: 0,
-                        scale: 0.92,
-                        y: 14,
+                        scale: 0.96,
+                        y: 12,
+                      }
+                    : mode === 'zoom-out'
+                    ? {
+                        opacity: 0,
+                        scale: 0.985,
+                        y: 0,
                       }
                     : {
                         opacity: 0,
-                        x: dir > 0 ? 56 : -56,
+                        x: dir > 0 ? 28 : -24,
                       },
                 center: {
                   opacity: 1,
@@ -2848,22 +2874,29 @@ export default function RetailCalc() {
                   y: 0,
                   scale: 1,
                 },
-                exit: ({ dir, mode }: { dir: number; mode: 'slide' | 'zoom' }) =>
+                exit: ({ dir, mode }: { dir: number; mode: TabTransitionMode }) =>
                   mode === 'zoom'
                     ? {
                         opacity: 0,
+                        scale: 0.985,
+                        y: 0,
+                      }
+                    : mode === 'zoom-out'
+                    ? {
+                        opacity: 0,
                         scale: 0.96,
-                        y: 6,
+                        y: 10,
                       }
                     : {
                         opacity: 0,
-                        x: dir > 0 ? -40 : 40,
+                        x: dir > 0 ? -20 : 28,
                       },
               }}
               initial="enter"
               animate="center"
               exit="exit"
-              transition={{ duration: 0.24, ease: [0.22, 1, 0.36, 1] }}
+              transition={SPRING_SCREEN}
+              style={GPU_STYLE}
               className={`w-full min-h-[100dvh] flex-1 flex flex-col ${
                 activeTab === 'calculator'
                   ? 'h-[100dvh] max-h-[100dvh] overflow-hidden p-0 pb-0 sm:px-6 sm:py-2 space-y-0'
@@ -3254,38 +3287,47 @@ export default function RetailCalc() {
           </AnimatePresence>
         </main>
 
-        {/* Floating Pill Bottom Navigation Bar with Fluid Sliding Indicator */}
-        {!isNoteFullScreen && !isCalcFullScreen && !isProfileFullScreen && (
-          <FloatingBottomNav
-            activeKey={
-              (isBottomSearchSelected
-                ? 'search'
-                : activeTab === 'home' || activeTab === 'history' || activeTab === 'notes' || activeTab === 'tasks'
-                  ? activeTab
-                  : null) as BottomNavKey | null
-            }
-            onSelectHome={() => handleTabChange('home')}
-            onSelectHistory={() => handleTabChange('history')}
-            onSelectSearch={handleFocusDashboardSearch}
-            onSelectNotes={() => handleTabChange('notes')}
-            onSelectTasks={() => handleTabChange('tasks')}
-          />
-        )}
+        {/* Floating Pill Bottom Navigation Bar with Fluid 120Hz Sliding Indicator & Smooth Enter/Exit */}
+        <AnimatePresence initial={false}>
+          {!isNoteFullScreen && !isCalcFullScreen && !isProfileFullScreen && (
+            <FloatingBottomNav
+              activeKey={
+                (isBottomSearchSelected
+                  ? 'search'
+                  : activeTab === 'home' || activeTab === 'history' || activeTab === 'notes' || activeTab === 'tasks'
+                    ? activeTab
+                    : null) as BottomNavKey | null
+              }
+              onSelectHome={() => handleTabChange('home')}
+              onSelectHistory={() => handleTabChange('history')}
+              onSelectSearch={handleFocusDashboardSearch}
+              onSelectNotes={() => handleTabChange('notes')}
+              onSelectTasks={() => handleTabChange('tasks')}
+            />
+          )}
+        </AnimatePresence>
       </div>
 
       {/* Delete Confirmation Modal Dialog */}
       <AnimatePresence>
         {deleteConfirmTarget && (
-          <div
+          <motion.div
+            key="delete-confirmation-backdrop"
             id="delete-confirmation-backdrop"
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            transition={BACKDROP_TRANSITION}
+            style={{ willChange: 'opacity' }}
             className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/60 backdrop-blur-xs"
             onClick={() => setDeleteConfirmTarget(null)}
           >
             <motion.div
-              initial={{ opacity: 0, scale: 0.95, y: 12 }}
+              initial={{ opacity: 0, scale: 0.94, y: 14 }}
               animate={{ opacity: 1, scale: 1, y: 0 }}
-              exit={{ opacity: 0, scale: 0.95, y: 12 }}
-              transition={{ duration: 0.18, ease: 'easeOut' }}
+              exit={{ opacity: 0, scale: 0.95, y: 10 }}
+              transition={SPRING_MODAL}
+              style={GPU_STYLE}
               onClick={(e) => e.stopPropagation()}
               className="bg-white rounded-3xl shadow-2xl border border-slate-100 max-w-md w-full p-6 relative overflow-hidden"
             >
@@ -3393,25 +3435,32 @@ export default function RetailCalc() {
                 />
               </div>
             </motion.div>
-          </div>
+          </motion.div>
         )}
       </AnimatePresence>
 
       {/* Sign Out Confirmation Modal Dialog */}
       <AnimatePresence>
         {showSignOutConfirm && (
-          <div
+          <motion.div
+            key="signout-confirmation-backdrop"
             id="signout-confirmation-backdrop"
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            transition={BACKDROP_TRANSITION}
+            style={{ willChange: 'opacity' }}
             className="fixed inset-0 z-[100001] flex items-center justify-center p-4 bg-slate-950/60 backdrop-blur-xs"
             onClick={() => {
               if (!isConfirmingSignOut) setShowSignOutConfirm(false);
             }}
           >
             <motion.div
-              initial={{ opacity: 0, scale: 0.95, y: 12 }}
+              initial={{ opacity: 0, scale: 0.94, y: 14 }}
               animate={{ opacity: 1, scale: 1, y: 0 }}
-              exit={{ opacity: 0, scale: 0.96, y: 8 }}
-              transition={{ duration: 0.16, ease: [0.22, 1, 0.36, 1] }}
+              exit={{ opacity: 0, scale: 0.95, y: 10 }}
+              transition={SPRING_MODAL}
+              style={GPU_STYLE}
               onClick={(e) => e.stopPropagation()}
               className="bg-white rounded-3xl shadow-2xl border border-slate-200 max-w-sm w-full p-6 space-y-4"
             >
@@ -3456,7 +3505,7 @@ export default function RetailCalc() {
                 />
               </div>
             </motion.div>
-          </div>
+          </motion.div>
         )}
       </AnimatePresence>
 

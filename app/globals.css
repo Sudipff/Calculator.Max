@@ -493,18 +493,35 @@ html[data-theme='dark'] [data-history-chip-active="true"] {
   border-color: transparent !important;
 }
 
-/* Global Micro-Interactions for Buttons, Controls & Cards */
+/* Global 120Hz Micro-Interactions for Buttons, Controls & Cards */
 button,
 [role="button"],
 a {
   transition-property: transform, background-color, border-color, color, box-shadow, opacity;
-  transition-duration: 160ms;
+  transition-duration: 130ms;
   transition-timing-function: cubic-bezier(0.22, 1, 0.36, 1);
+  -webkit-tap-highlight-color: transparent;
 }
 
-button:active:not(:disabled),
-[role="button"]:active:not(:disabled) {
-  transform: scale(0.97);
+button[data-motion-control="true"],
+[role="button"][data-motion-control="true"] {
+  transition-property: background-color, border-color, color, box-shadow, opacity;
+}
+
+button:active:not(:disabled):not([data-motion-control="true"]):not([data-logout-btn="true"]):not([data-delete-btn="true"]),
+[role="button"]:active:not(:disabled):not([data-motion-control="true"]):not([data-logout-btn="true"]):not([data-delete-btn="true"]) {
+  transform: scale(0.975);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
 }
 
 /* Animated Rectangular Log Out Button (Light & Dark Theme Adaptive) */

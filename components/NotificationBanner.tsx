@@ -20,6 +20,7 @@ import {
   type AppNotification,
   type NotificationType,
 } from '@/lib/notifications';
+import { GPU_STYLE, SPRING_SNAPPY } from '@/lib/motion';
 
 function renderIcon(type: NotificationType) {
   switch (type) {
@@ -107,7 +108,8 @@ export default function NotificationBanner() {
                 ? { opacity: 0 }
                 : { opacity: 0, y: 8, scale: 0.96 }
             }
-            transition={{ duration: 0.18, ease: [0.16, 1, 0.3, 1] }}
+            transition={prefersReducedMotion ? { duration: 0.12 } : SPRING_SNAPPY}
+            style={GPU_STYLE}
             role={notification.type === 'error' ? 'alert' : 'status'}
             aria-live={notification.type === 'error' ? 'assertive' : 'polite'}
             data-testid="unified-notification-banner"

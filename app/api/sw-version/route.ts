@@ -43,7 +43,7 @@ function getDeploymentVersion(): string {
     }
   }
 
-  resolvedBuildVersion = `v7-${process.env.NODE_ENV || 'prod'}`;
+  resolvedBuildVersion = `v8-${process.env.NODE_ENV || 'prod'}`;
   return resolvedBuildVersion;
 }
 
@@ -54,7 +54,7 @@ export async function GET() {
   const version = getDeploymentVersion();
   return NextResponse.json(
     {
-      cachePrefix: 'calculator-max-pwa-v7',
+      cachePrefix: 'calculator-max-pwa-v8',
       version,
       currentVersion: PREVIOUS_RELEASE_VERSION,
       releaseVersion: LATEST_RELEASE_VERSION,

@@ -39,6 +39,12 @@ import {
   setHapticEnabled,
   HAPTIC_CHANGED_EVENT,
 } from '@/lib/haptics';
+import {
+  FAST_FADE_TRANSITION,
+  GPU_STYLE,
+  SPRING_SCREEN,
+  SPRING_SNAPPY,
+} from '../lib/motion';
 
 const CALC_HISTORY_STORAGE_KEY = 'calcmax_scientific_tape_v1';
 const CALC_SAVED_HISTORY_KEYS_STORAGE = 'calcmax_scientific_saved_keys_v1';
@@ -649,15 +655,19 @@ export default function ScientificCalculator({
     ? `${keyBase} bg-[#1C1F26] hover:bg-[#252932] text-[#E8793E] border border-zinc-800/70`
     : `${keyBase} bg-[#EEF2F7] hover:bg-[#E3E9F1] text-[#C25215] border border-slate-200/80 shadow-[0_1px_2px_rgba(15,23,42,0.04)]`;
 
-  if (showHistoryPage) {
-    return (
-      <div className="mobile-edge-calc w-full h-[100dvh] max-h-[100dvh] sm:h-[calc(100dvh-1rem)] sm:max-h-[820px] min-h-0 flex-1 flex flex-col overflow-hidden sm:max-w-[460px] sm:mx-auto m-0 p-0">
-        <motion.div
-          initial={{ opacity: 0, y: 8 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.16, ease: [0.16, 1, 0.3, 1] }}
-          className={`flex-1 min-h-0 h-full max-h-full overflow-hidden flex flex-col rounded-none sm:rounded-[32px] px-4 pt-2 pb-[max(0.85rem,env(safe-area-inset-bottom))] sm:p-4 sm:shadow-[0_18px_50px_rgba(15,23,42,0.08)] transition-colors ${shellBg}`}
-        >
+  return (
+    <div className="mobile-edge-calc relative w-full h-[100dvh] max-h-[100dvh] sm:h-[calc(100dvh-1rem)] sm:max-h-[820px] min-h-0 flex-1 flex flex-col overflow-hidden sm:max-w-[460px] sm:mx-auto m-0 p-0">
+      <AnimatePresence mode="popLayout" initial={false}>
+        {showHistoryPage ? (
+          <motion.div
+            key="calc-histories-view"
+            initial={{ opacity: 0, x: 28 }}
+            animate={{ opacity: 1, x: 0 }}
+            exit={{ opacity: 0, x: 28 }}
+            transition={SPRING_SCREEN}
+            style={GPU_STYLE}
+            className={`flex-1 min-h-0 h-full max-h-full overflow-hidden flex flex-col rounded-none sm:rounded-[32px] px-4 pt-2 pb-[max(0.85rem,env(safe-area-inset-bottom))] sm:p-4 sm:shadow-[0_18px_50px_rgba(15,23,42,0.08)] transition-colors ${shellBg}`}
+          >
           {/* Dedicated Histories Top Bar: Back Arrow Left, Histories Title, Clear Action Right */}
           <div className="flex items-center justify-between h-12 shrink-0">
             <button
@@ -706,10 +716,11 @@ export default function ScientificCalculator({
           <AnimatePresence>
             {showClearConfirm && localTape.length > 0 && (
               <motion.div
-                initial={{ opacity: 0, y: -6 }}
-                animate={{ opacity: 1, y: 0 }}
-                exit={{ opacity: 0, y: -6 }}
-                transition={{ duration: 0.14 }}
+                initial={{ opacity: 0, y: -6, scale: 0.98 }}
+                animate={{ opacity: 1, y: 0, scale: 1 }}
+                exit={{ opacity: 0, y: -6, scale: 0.98 }}
+                transition={FAST_FADE_TRANSITION}
+                style={GPU_STYLE}
                 className={`mt-2 mb-1 px-3.5 py-2.5 rounded-2xl flex items-center justify-between gap-3 border ${
                   isDark
                     ? 'bg-[#1C1F26] border-zinc-800 text-zinc-200'
@@ -884,17 +895,18 @@ export default function ScientificCalculator({
               </div>
             )}
           </div>
-        </motion.div>
-      </div>
-    );
-  }
-
-  return (
-    <div className="mobile-edge-calc w-full h-[100dvh] max-h-[100dvh] sm:h-[calc(100dvh-1rem)] sm:max-h-[820px] min-h-0 flex-1 flex flex-col overflow-hidden sm:max-w-[460px] sm:mx-auto m-0 p-0">
-      {/* Main Calculator Shell (Locked to single screen without scrolling so header is always visible) */}
-      <div
-        className={`flex-1 min-h-0 h-full max-h-full overflow-hidden flex flex-col justify-between rounded-none sm:rounded-[32px] px-3.5 pt-1.5 pb-[max(0.6rem,env(safe-area-inset-bottom))] sm:px-5 sm:py-3.5 sm:shadow-[0_18px_50px_rgba(15,23,42,0.08)] transition-colors ${shellBg}`}
-      >
+          </motion.div>
+        ) : (
+          /* Main Calculator Shell (Locked to single screen without scrolling so header is always visible) */
+          <motion.div
+            key="calc-main-view"
+            initial={{ opacity: 0, x: -20 }}
+            animate={{ opacity: 1, x: 0 }}
+            exit={{ opacity: 0, x: -20 }}
+            transition={SPRING_SCREEN}
+            style={GPU_STYLE}
+            className={`flex-1 min-h-0 h-full max-h-full overflow-hidden flex flex-col justify-between rounded-none sm:rounded-[32px] px-3.5 pt-1.5 pb-[max(0.6rem,env(safe-area-inset-bottom))] sm:px-5 sm:py-3.5 sm:shadow-[0_18px_50px_rgba(15,23,42,0.08)] transition-colors ${shellBg}`}
+          >
         {/* Minimalist Top Bar: Back Arrow Left (Home), No Title, Visible Three-Dot Menu Right */}
         <div className="flex items-center justify-between h-10 sm:h-11 shrink-0 relative z-30">
           <button
@@ -933,11 +945,12 @@ export default function ScientificCalculator({
             <AnimatePresence>
               {showMenu && (
                 <motion.div
-                  initial={{ opacity: 0, scale: 0.94, y: -6 }}
+                  initial={{ opacity: 0, scale: 0.92, y: -6 }}
                   animate={{ opacity: 1, scale: 1, y: 0 }}
-                  exit={{ opacity: 0, scale: 0.94, y: -6 }}
-                  transition={{ duration: 0.14 }}
-                  className={`absolute right-0 top-12 z-40 w-56 rounded-2xl p-1.5 shadow-xl border ${
+                  exit={{ opacity: 0, scale: 0.94, y: -4 }}
+                  transition={SPRING_SNAPPY}
+                  style={GPU_STYLE}
+                  className={`origin-top-right absolute right-0 top-12 z-40 w-56 rounded-2xl p-1.5 shadow-xl border ${
                     isDark
                       ? 'bg-[#1C1F26] border-zinc-700/80 text-zinc-100'
                       : 'bg-white border-slate-200/90 text-slate-800'
@@ -1563,7 +1576,9 @@ export default function ScientificCalculator({
           </div>
         )}
         </div>
-      </div>
+          </motion.div>
+        )}
+      </AnimatePresence>
     </div>
   );
 }

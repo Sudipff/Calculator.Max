@@ -7,6 +7,16 @@ import { type User as SupabaseUser } from '@supabase/supabase-js';
 import { getAuthProviderInfo } from '@/lib/authProvider';
 import AnimatedLogoutButton from './AnimatedLogoutButton';
 import AnimatedDeleteButton from './AnimatedDeleteButton';
+import { AnimatePresence, LayoutGroup, motion } from 'motion/react';
+import {
+  BACKDROP_TRANSITION,
+  FAST_FADE_TRANSITION,
+  GPU_STYLE,
+  SPRING_MODAL,
+  SPRING_PILL,
+  SPRING_SCREEN,
+  SPRING_SNAPPY,
+} from '@/lib/motion';
 
 import {
   LogIn,
@@ -295,6 +305,7 @@ export default function AuthHeader({
   };
 
   const handleGoogleSignIn = async () => {
+    let navigatingOut = false;
     try {
       setActionLoading(true);
       setError(null);
@@ -316,12 +327,11 @@ export default function AuthHeader({
         });
         if (error) throw error;
         if (data?.url) {
-          // On mobile, never pass fixed desktop popup geometry 'width=500,height=650'
           const popup = isMobile
             ? window.open(data.url, '_blank')
             : window.open(data.url, 'google_login_window', 'width=500,height=650,menubar=no,status=no');
           if (!popup) {
-            setError('Browser blocked popup window. Please allow popups or use Email / 1-Click Demo.');
+            setError('Browser blocked popup window. Please allow popups or use Email.');
           }
         }
       } else {
@@ -335,11 +345,14 @@ export default function AuthHeader({
           },
         });
         if (error) throw error;
+        navigatingOut = true;
       }
     } catch (err: any) {
       setError(err?.message || 'Failed to sign in with Google. Please use Email.');
     } finally {
-      setActionLoading(false);
+      if (!navigatingOut) {
+        setActionLoading(false);
+      }
     }
   };
 
@@ -972,40 +985,58 @@ export default function AuthHeader({
         </div>
       )}
 
-      {/* Full-Page Login Overlay - Portalled directly to document.body */}
-      {mounted && showModal && createPortal(
-        <div
-          id="auth-modal-portal-backdrop"
-          className="fixed inset-0 z-[9999] bg-white w-full h-[100dvh] min-h-[100dvh] overflow-y-auto overscroll-y-contain flex flex-col"
-        >
-          <div
-            onClick={(e) => e.stopPropagation()}
-            className="relative bg-white w-full min-h-[100dvh] flex flex-col md:flex-row flex-1"
-          >
-            {/* Mobile Top Header Bar */}
-            <div className="flex md:hidden items-center justify-between px-4 py-3.5 border-b border-slate-100 bg-white sticky top-0 z-30 shrink-0">
-              <div className="flex items-center gap-2">
-                <div className="w-8 h-8 bg-blue-600 rounded-xl flex items-center justify-center text-white shadow-xs">
-                  <Calculator className="w-4 h-4" />
-                </div>
-                <span className="font-extrabold text-base text-slate-800">
-                  Calculator <span className="text-blue-600">Max</span>
-                </span>
-              </div>
-            </div>
-
-            {/* Prominent Bottom-Right Back to Calculator Button */}
-            <button
-              type="button"
-              onClick={() => {
-                setShowModal(false);
-              }}
-              className="fixed bottom-6 right-6 z-50 flex items-center gap-2.5 px-5 py-3.5 sm:px-6 sm:py-4 min-h-[48px] bg-blue-600 hover:bg-blue-700 active:scale-95 text-white font-extrabold text-sm sm:text-base rounded-2xl shadow-[0_10px_28px_rgba(37,99,235,0.38)] border border-blue-400/30 transition-all cursor-pointer"
-              title="Close and return to Calculator"
+      {/* Full-Page Login Overlay - Portalled directly to document.body with 120Hz native transitions */}
+      {mounted && createPortal(
+        <AnimatePresence>
+          {showModal && (
+            <motion.div
+              key="auth-modal-portal-backdrop"
+              id="auth-modal-portal-backdrop"
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              transition={BACKDROP_TRANSITION}
+              style={{ willChange: 'opacity' }}
+              className="fixed inset-0 z-[9999] bg-slate-950/35 backdrop-blur-xs w-full h-[100dvh] min-h-[100dvh] overflow-hidden flex flex-col"
             >
-              <ArrowLeft className="w-5 h-5 shrink-0" />
-              <span>Back to Calculator</span>
-            </button>
+              <motion.div
+                initial={{ opacity: 0, y: 20, scale: 0.985 }}
+                animate={{ opacity: 1, y: 0, scale: 1 }}
+                exit={{ opacity: 0, y: 18, scale: 0.985 }}
+                transition={SPRING_SCREEN}
+                style={GPU_STYLE}
+                onClick={(e) => e.stopPropagation()}
+                className="relative bg-white w-full h-[100dvh] min-h-[100dvh] overflow-y-auto overscroll-y-contain flex flex-col md:flex-row flex-1"
+              >
+                {/* Mobile Top Header Bar */}
+                <div className="flex md:hidden items-center justify-between px-4 py-3.5 border-b border-slate-100 bg-white/95 backdrop-blur-md sticky top-0 z-30 shrink-0">
+                  <div className="flex items-center gap-2">
+                    <div className="w-8 h-8 bg-blue-600 rounded-xl flex items-center justify-center text-white shadow-xs">
+                      <Calculator className="w-4 h-4" />
+                    </div>
+                    <span className="font-extrabold text-base text-slate-800">
+                      Calculator <span className="text-blue-600">Max</span>
+                    </span>
+                  </div>
+                </div>
+
+                {/* Prominent Bottom-Right Back to Calculator Button */}
+                <motion.button
+                  type="button"
+                  data-motion-control="true"
+                  whileHover={{ y: -2, scale: 1.02 }}
+                  whileTap={{ scale: 0.96 }}
+                  transition={SPRING_SNAPPY}
+                  style={GPU_STYLE}
+                  onClick={() => {
+                    setShowModal(false);
+                  }}
+                  className="fixed bottom-6 right-6 z-50 flex items-center gap-2.5 px-5 py-3.5 sm:px-6 sm:py-4 min-h-[48px] bg-blue-600 hover:bg-blue-700 text-white font-extrabold text-sm sm:text-base rounded-2xl shadow-[0_10px_28px_rgba(37,99,235,0.38)] border border-blue-400/30 transition-colors cursor-pointer"
+                  title="Close and return to Calculator"
+                >
+                  <ArrowLeft className="w-5 h-5 shrink-0" />
+                  <span>Back to Calculator</span>
+                </motion.button>
 
             {/* Left Branding Container */}
             <div className="hidden md:flex md:w-5/12 lg:w-1/2 min-h-[100dvh] bg-gradient-to-br from-blue-700 via-indigo-800 to-slate-900 p-10 lg:p-14 flex-col justify-between text-white relative shrink-0">
@@ -1186,81 +1217,171 @@ export default function AuthHeader({
                     </p>
                   </div>
 
-                  {error && (
-                    <div className="bg-red-50 border border-red-200 text-red-700 px-4 py-3 rounded-xl flex items-start gap-2.5 mb-6 text-sm">
-                      <AlertCircle className="w-4 h-4 mt-0.5 shrink-0" />
-                      <span className="font-medium leading-relaxed">{error}</span>
-                    </div>
-                  )}
+                  <AnimatePresence initial={false}>
+                    {error && (
+                      <motion.div
+                        key="auth-modal-error"
+                        initial={{ opacity: 0, y: -6, scale: 0.985 }}
+                        animate={{ opacity: 1, y: 0, scale: 1 }}
+                        exit={{ opacity: 0, y: -6, scale: 0.985 }}
+                        transition={FAST_FADE_TRANSITION}
+                        style={GPU_STYLE}
+                        className="bg-red-50 border border-red-200 text-red-700 px-4 py-3 rounded-xl flex items-start gap-2.5 mb-6 text-sm"
+                      >
+                        <AlertCircle className="w-4 h-4 mt-0.5 shrink-0" />
+                        <span className="font-medium leading-relaxed">{error}</span>
+                      </motion.div>
+                    )}
+                  </AnimatePresence>
 
-                  {successMsg && (
-                    <div className="bg-emerald-50 border border-emerald-200 text-emerald-700 px-4 py-3 rounded-xl flex items-start gap-2.5 mb-6 text-sm">
-                      <CheckCircle2 className="w-4 h-4 mt-0.5 shrink-0" />
-                      <span className="font-medium leading-relaxed">{successMsg}</span>
-                    </div>
-                  )}
+                  <AnimatePresence initial={false}>
+                    {successMsg && (
+                      <motion.div
+                        key="auth-modal-success"
+                        initial={{ opacity: 0, y: -6, scale: 0.985 }}
+                        animate={{ opacity: 1, y: 0, scale: 1 }}
+                        exit={{ opacity: 0, y: -6, scale: 0.985 }}
+                        transition={FAST_FADE_TRANSITION}
+                        style={GPU_STYLE}
+                        className="bg-emerald-50 border border-emerald-200 text-emerald-700 px-4 py-3 rounded-xl flex items-start gap-2.5 mb-6 text-sm"
+                      >
+                        <CheckCircle2 className="w-4 h-4 mt-0.5 shrink-0" />
+                        <span className="font-medium leading-relaxed">{successMsg}</span>
+                      </motion.div>
+                    )}
+                  </AnimatePresence>
 
                   {activeTab !== 'forgot_password' && activeTab !== 'update_password' && (
-                    <div className="flex flex-wrap gap-2 mb-8 bg-slate-100 p-1 rounded-2xl">
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setActiveTab('google');
-                          setError(null);
-                          setSuccessMsg(null);
-                          setResetSent(false);
-                        }}
-                        className={`flex-1 py-2 text-xs font-bold rounded-xl transition-all ${activeTab === 'google' ? 'bg-white text-slate-800 shadow-sm' : 'text-slate-500 hover:text-slate-700'}`}
-                      >
-                        Google
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setActiveTab('email_login');
-                          setError(null);
-                          setSuccessMsg(null);
-                          setResetSent(false);
-                        }}
-                        className={`flex-1 py-2 text-xs font-bold rounded-xl transition-all ${activeTab === 'email_login' || activeTab === 'email_signup' ? 'bg-white text-slate-800 shadow-sm' : 'text-slate-500 hover:text-slate-700'}`}
-                      >
-                        Email
-                      </button>
-                    </div>
+                    <LayoutGroup id="auth-modal-segmented-tabs">
+                      <div className="relative flex gap-1 mb-7 bg-slate-100 p-1 rounded-2xl">
+                        <button
+                          type="button"
+                          data-motion-control="true"
+                          onClick={() => {
+                            setActiveTab('google');
+                            setError(null);
+                            setSuccessMsg(null);
+                            setResetSent(false);
+                          }}
+                          className={`relative flex-1 py-2.5 text-xs font-bold rounded-xl transition-colors cursor-pointer ${
+                            activeTab === 'google' ? 'text-slate-900' : 'text-slate-500 hover:text-slate-700'
+                          }`}
+                        >
+                          {activeTab === 'google' && (
+                            <motion.span
+                              layoutId="auth-modal-tab-pill"
+                              transition={SPRING_PILL}
+                              style={GPU_STYLE}
+                              className="absolute inset-0 rounded-xl bg-white shadow-sm"
+                              aria-hidden="true"
+                            />
+                          )}
+                          <span className="relative z-10">Google</span>
+                        </button>
+                        <button
+                          type="button"
+                          data-motion-control="true"
+                          onClick={() => {
+                            setActiveTab('email_login');
+                            setError(null);
+                            setSuccessMsg(null);
+                            setResetSent(false);
+                          }}
+                          className={`relative flex-1 py-2.5 text-xs font-bold rounded-xl transition-colors cursor-pointer ${
+                            activeTab === 'email_login' || activeTab === 'email_signup'
+                              ? 'text-slate-900'
+                              : 'text-slate-500 hover:text-slate-700'
+                          }`}
+                        >
+                          {(activeTab === 'email_login' || activeTab === 'email_signup') && (
+                            <motion.span
+                              layoutId="auth-modal-tab-pill"
+                              transition={SPRING_PILL}
+                              style={GPU_STYLE}
+                              className="absolute inset-0 rounded-xl bg-white shadow-sm"
+                              aria-hidden="true"
+                            />
+                          )}
+                          <span className="relative z-10">Email</span>
+                        </button>
+                      </div>
+                    </LayoutGroup>
                   )}
 
+                  <AnimatePresence mode="wait" initial={false}>
                   {/* Tab 1: Google OAuth */}
                   {activeTab === 'google' && (
-                    <div className="space-y-4 pt-1">
-                      <button
+                    <motion.div
+                      key="auth-tab-google"
+                      initial={{ opacity: 0, x: -10 }}
+                      animate={{ opacity: 1, x: 0 }}
+                      exit={{ opacity: 0, x: -10 }}
+                      transition={FAST_FADE_TRANSITION}
+                      style={GPU_STYLE}
+                      className="space-y-4 pt-1"
+                    >
+                      <motion.button
                         type="button"
+                        data-motion-control="true"
+                        whileHover={actionLoading ? undefined : { y: -1, scale: 1.008 }}
+                        whileTap={actionLoading ? undefined : { scale: 0.98 }}
+                        transition={SPRING_SNAPPY}
+                        style={GPU_STYLE}
                         onClick={handleGoogleSignIn}
                         disabled={actionLoading}
-                        className="w-full py-3.5 px-4 bg-white border-2 border-slate-200 hover:border-slate-300 hover:bg-slate-50 text-slate-700 font-bold text-sm rounded-2xl shadow-sm transition-all flex items-center justify-center gap-3 cursor-pointer disabled:opacity-50"
+                        className="relative overflow-hidden w-full min-h-[52px] py-3.5 px-4 bg-white border-2 border-slate-200 hover:border-slate-300 hover:bg-slate-50 text-slate-800 font-bold text-sm rounded-2xl shadow-sm transition-colors flex items-center justify-center gap-3 cursor-pointer disabled:opacity-80 disabled:cursor-wait"
                       >
-                        {actionLoading ? (
-                          <RefreshCw className="w-5 h-5 animate-spin" />
-                        ) : (
-                          <>
-                            <svg className="w-5 h-5" viewBox="0 0 24 24">
-                              <path fill="#4285F4" d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z" />
-                              <path fill="#34A853" d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z" />
-                              <path fill="#FBBC05" d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.07H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.93l2.85-2.22.81-.62z" />
-                              <path fill="#EA4335" d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.07l3.66 2.84c.87-2.6 3.3-4.53 6.16-4.53z" />
-                            </svg>
-                            <span>Continue with Google</span>
-                          </>
-                        )}
-                      </button>
+                        <AnimatePresence mode="wait" initial={false}>
+                          {actionLoading ? (
+                            <motion.span
+                              key="google-connecting"
+                              initial={{ opacity: 0, y: 4 }}
+                              animate={{ opacity: 1, y: 0 }}
+                              exit={{ opacity: 0, y: -4 }}
+                              transition={FAST_FADE_TRANSITION}
+                              className="inline-flex items-center justify-center gap-2.5 text-slate-700"
+                            >
+                              <RefreshCw className="w-4.5 h-4.5 animate-spin text-blue-600 shrink-0" />
+                              <span>Connecting to Google...</span>
+                            </motion.span>
+                          ) : (
+                            <motion.span
+                              key="google-idle"
+                              initial={{ opacity: 0, y: 4 }}
+                              animate={{ opacity: 1, y: 0 }}
+                              exit={{ opacity: 0, y: -4 }}
+                              transition={FAST_FADE_TRANSITION}
+                              className="inline-flex items-center justify-center gap-3"
+                            >
+                              <svg className="w-5 h-5 shrink-0" viewBox="0 0 24 24">
+                                <path fill="#4285F4" d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z" />
+                                <path fill="#34A853" d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z" />
+                                <path fill="#FBBC05" d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.07H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.93l2.85-2.22.81-.62z" />
+                                <path fill="#EA4335" d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.07l3.66 2.84c.87-2.6 3.3-4.53 6.16-4.53z" />
+                              </svg>
+                              <span>Continue with Google</span>
+                            </motion.span>
+                          )}
+                        </AnimatePresence>
+                      </motion.button>
                       <p className="text-center text-xs text-slate-500 font-medium pt-2">
                         Fastest method. No password required.
                       </p>
-                    </div>
+                    </motion.div>
                   )}
 
                   {/* Tab 2: Email Authentication */}
                   {(activeTab === 'email_login' || activeTab === 'email_signup') && (
-                    <form onSubmit={activeTab === 'email_login' ? handleEmailSignIn : handleEmailSignUp} className="space-y-4">
+                    <motion.form
+                      key={activeTab}
+                      initial={{ opacity: 0, x: 10 }}
+                      animate={{ opacity: 1, x: 0 }}
+                      exit={{ opacity: 0, x: 10 }}
+                      transition={FAST_FADE_TRANSITION}
+                      style={GPU_STYLE}
+                      onSubmit={activeTab === 'email_login' ? handleEmailSignIn : handleEmailSignUp}
+                      className="space-y-4"
+                    >
                       {activeTab === 'email_signup' && (
                         <div>
                           <label className="block text-xs font-semibold text-slate-700 mb-1">
@@ -1308,13 +1429,16 @@ export default function AuthHeader({
                             placeholder="••••••••"
                             className="w-full bg-white text-slate-900 font-medium placeholder:text-slate-400 border border-slate-300 rounded-xl py-2.5 pl-10 pr-10 text-sm focus:outline-none focus:border-blue-600 focus:ring-2 focus:ring-blue-100 transition-all shadow-xs"
                           />
-                          <button
-                            type="button"
-                            onClick={() => setShowPassword(!showPassword)}
-                            className="absolute right-3.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 cursor-pointer p-1"
-                          >
-                            {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
-                          </button>
+                          <div className="absolute inset-y-0 right-2 flex items-center">
+                            <button
+                              type="button"
+                              onClick={() => setShowPassword(!showPassword)}
+                              className="text-slate-400 hover:text-slate-600 cursor-pointer p-1.5 rounded-lg"
+                              aria-label={showPassword ? 'Hide password' : 'Show password'}
+                            >
+                              {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                            </button>
+                          </div>
                         </div>
                         {activeTab === 'email_login' && (
                           <div className="flex justify-end mt-1.5">
@@ -1386,12 +1510,20 @@ export default function AuthHeader({
                           </p>
                         )}
                       </div>
-                    </form>
+                    </motion.form>
                   )}
 
                   {/* Tab: Forgot Password Prompt UI */}
                   {activeTab === 'forgot_password' && (
-                    <div className="space-y-4">
+                    <motion.div
+                      key="auth-tab-forgot"
+                      initial={{ opacity: 0, x: 10 }}
+                      animate={{ opacity: 1, x: 0 }}
+                      exit={{ opacity: 0, x: 10 }}
+                      transition={FAST_FADE_TRANSITION}
+                      style={GPU_STYLE}
+                      className="space-y-4"
+                    >
                       <button
                         type="button"
                         onClick={() => {
@@ -1490,12 +1622,21 @@ export default function AuthHeader({
                           </div>
                         </form>
                       )}
-                    </div>
+                    </motion.div>
                   )}
 
                   {/* Tab: Update Password */}
                   {activeTab === 'update_password' && (
-                    <form onSubmit={handleUpdatePassword} className="space-y-4">
+                    <motion.form
+                      key="auth-tab-update-pw"
+                      initial={{ opacity: 0, x: 10 }}
+                      animate={{ opacity: 1, x: 0 }}
+                      exit={{ opacity: 0, x: 10 }}
+                      transition={FAST_FADE_TRANSITION}
+                      style={GPU_STYLE}
+                      onSubmit={handleUpdatePassword}
+                      className="space-y-4"
+                    >
                       <div className="bg-emerald-50 border border-emerald-200 rounded-2xl p-4 flex items-start gap-3 text-xs text-emerald-800">
                         <KeyRound className="w-4 h-4 text-emerald-600 mt-0.5 shrink-0" />
                         <p className="leading-relaxed">
@@ -1518,13 +1659,16 @@ export default function AuthHeader({
                             placeholder="••••••••"
                             className="w-full bg-white text-slate-900 font-medium placeholder:text-slate-400 border border-slate-300 rounded-xl py-2.5 pl-10 pr-10 text-sm focus:outline-none focus:border-blue-600 focus:ring-2 focus:ring-blue-100 transition-all shadow-xs"
                           />
-                          <button
-                            type="button"
-                            onClick={() => setShowPassword(!showPassword)}
-                            className="absolute right-3.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 cursor-pointer p-1"
-                          >
-                            {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
-                          </button>
+                          <div className="absolute inset-y-0 right-2 flex items-center">
+                            <button
+                              type="button"
+                              onClick={() => setShowPassword(!showPassword)}
+                              className="text-slate-400 hover:text-slate-600 cursor-pointer p-1.5 rounded-lg"
+                              aria-label={showPassword ? 'Hide password' : 'Show password'}
+                            >
+                              {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                            </button>
+                          </div>
                         </div>
                       </div>
 
@@ -1575,8 +1719,9 @@ export default function AuthHeader({
                           </button>
                         </div>
                       )}
-                    </form>
+                    </motion.form>
                   )}
+                  </AnimatePresence>
 
                   <div className="bg-slate-50 rounded-2xl p-3 border border-slate-200/80 text-left text-[11px] text-slate-500 space-y-1 mt-4">
                     <div className="flex items-center gap-1.5 font-bold text-slate-700">
@@ -1590,56 +1735,73 @@ export default function AuthHeader({
                 </div>
               )}
             </div>
-          </div>
-        </div>,
+              </motion.div>
+            </motion.div>
+          )}
+        </AnimatePresence>,
         document.body
       )}
 
       {/* Standalone Fallback Sign-Out Confirmation Popup */}
-      {mounted && showSignOutConfirm && !onRequestSignOut && createPortal(
-        <div
-          className="fixed inset-0 z-[100001] flex items-center justify-center p-4 bg-slate-950/60 backdrop-blur-xs"
-          onClick={() => {
-            if (!isConfirmingSignOut) setShowSignOutConfirm(false);
-          }}
-        >
-          <div
-            onClick={(e) => e.stopPropagation()}
-            className="w-full max-w-sm bg-white rounded-3xl p-6 shadow-2xl border border-slate-200 space-y-4"
-          >
-            <div className="flex items-start gap-3">
-              <div className="w-11 h-11 rounded-2xl bg-rose-50 text-rose-600 flex items-center justify-center shrink-0 border border-rose-100">
-                <LogOut className="w-5 h-5" />
-              </div>
-              <div>
-                <h3 className="text-base font-extrabold text-slate-900">Sign Out of Calculator Max?</h3>
-                <p className="text-xs text-slate-500 mt-1 leading-relaxed">
-                  Your local data remains on this device. Cloud synchronization will pause until you sign in again.
-                </p>
-              </div>
-            </div>
-            <div className="flex items-center justify-end gap-2.5 pt-2">
-              <button
-                type="button"
-                disabled={isConfirmingSignOut}
-                onClick={() => setShowSignOutConfirm(false)}
-                className="px-4 py-2.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-xs font-bold text-slate-700 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+      {mounted && !onRequestSignOut && createPortal(
+        <AnimatePresence>
+          {showSignOutConfirm && (
+            <motion.div
+              key="auth-fallback-signout-backdrop"
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              transition={BACKDROP_TRANSITION}
+              style={{ willChange: 'opacity' }}
+              className="fixed inset-0 z-[100001] flex items-center justify-center p-4 bg-slate-950/60 backdrop-blur-xs"
+              onClick={() => {
+                if (!isConfirmingSignOut) setShowSignOutConfirm(false);
+              }}
+            >
+              <motion.div
+                initial={{ opacity: 0, scale: 0.94, y: 14 }}
+                animate={{ opacity: 1, scale: 1, y: 0 }}
+                exit={{ opacity: 0, scale: 0.95, y: 10 }}
+                transition={SPRING_MODAL}
+                style={GPU_STYLE}
+                onClick={(e) => e.stopPropagation()}
+                className="w-full max-w-sm bg-white rounded-3xl p-6 shadow-2xl border border-slate-200 space-y-4"
               >
-                Cancel
-              </button>
-              <AnimatedLogoutButton
-                label="Confirm"
-                variant="confirm"
-                onAnimationStateChange={setIsConfirmingSignOut}
-                onClick={() => {
-                  setIsConfirmingSignOut(false);
-                  void handleSignOut();
-                }}
-                size="sm"
-              />
-            </div>
-          </div>
-        </div>,
+                <div className="flex items-start gap-3">
+                  <div className="w-11 h-11 rounded-2xl bg-rose-50 text-rose-600 flex items-center justify-center shrink-0 border border-rose-100">
+                    <LogOut className="w-5 h-5" />
+                  </div>
+                  <div>
+                    <h3 className="text-base font-extrabold text-slate-900">Sign Out of Calculator Max?</h3>
+                    <p className="text-xs text-slate-500 mt-1 leading-relaxed">
+                      Your local data remains on this device. Cloud synchronization will pause until you sign in again.
+                    </p>
+                  </div>
+                </div>
+                <div className="flex items-center justify-end gap-2.5 pt-2">
+                  <button
+                    type="button"
+                    disabled={isConfirmingSignOut}
+                    onClick={() => setShowSignOutConfirm(false)}
+                    className="px-4 py-2.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-xs font-bold text-slate-700 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+                  >
+                    Cancel
+                  </button>
+                  <AnimatedLogoutButton
+                    label="Confirm"
+                    variant="confirm"
+                    onAnimationStateChange={setIsConfirmingSignOut}
+                    onClick={() => {
+                      setIsConfirmingSignOut(false);
+                      void handleSignOut();
+                    }}
+                    size="sm"
+                  />
+                </div>
+              </motion.div>
+            </motion.div>
+          )}
+        </AnimatePresence>,
         document.body
       )}
     </>

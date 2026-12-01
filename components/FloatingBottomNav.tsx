@@ -3,6 +3,7 @@
 import React from 'react';
 import { Home, Clock, Search, StickyNote, ListTodo } from 'lucide-react';
 import { LayoutGroup, motion } from 'motion/react';
+import { GPU_STYLE, SPRING_PILL, SPRING_SCREEN, SPRING_SNAPPY } from '@/lib/motion';
 
 export type BottomNavKey = 'home' | 'history' | 'search' | 'notes' | 'tasks';
 
@@ -70,9 +71,15 @@ export default function FloatingBottomNav({
   ];
 
   return (
-    <nav
+    <motion.nav
+      key="floating-bottom-nav"
       aria-label="Primary Bottom Navigation"
       data-floating-bottom-nav="true"
+      initial={{ y: 76, opacity: 0 }}
+      animate={{ y: 0, opacity: 1 }}
+      exit={{ y: 76, opacity: 0 }}
+      transition={SPRING_SCREEN}
+      style={GPU_STYLE}
       className="fixed bottom-0 left-0 right-0 z-40 w-full bg-white border-t border-slate-200/90 shadow-[0_-4px_20px_rgba(15,23,42,0.06)] pb-[env(safe-area-inset-bottom)]"
     >
       <LayoutGroup id="fluid-bottom-nav-group">
@@ -81,25 +88,24 @@ export default function FloatingBottomNav({
             const isActive = activeKey === key;
 
             return (
-              <button
+              <motion.button
                 key={key}
                 type="button"
+                data-motion-control="true"
+                whileTap={{ scale: 0.94 }}
+                transition={SPRING_SNAPPY}
                 onClick={onSelect}
                 aria-label={ariaLabel}
                 aria-current={isActive ? 'page' : undefined}
                 data-nav-active={isActive ? 'true' : 'false'}
                 className="floating-nav-item relative flex-1 h-[48px] flex flex-col items-center justify-center gap-0.5 rounded-full cursor-pointer select-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-500/70"
               >
-                {/* Fluid Sliding Pill Indicator */}
+                {/* Fluid 120Hz Sliding Pill Indicator */}
                 {isActive && (
                   <motion.span
                     layoutId="fluid-bottom-nav-pill"
-                    transition={{
-                      type: 'spring',
-                      stiffness: 400,
-                      damping: 30,
-                      mass: 0.85,
-                    }}
+                    transition={SPRING_PILL}
+                    style={GPU_STYLE}
                     className="floating-nav-pill pointer-events-none absolute inset-x-1 inset-y-0.5 rounded-full"
                     aria-hidden="true"
                   >
@@ -111,17 +117,14 @@ export default function FloatingBottomNav({
                 <motion.span
                   animate={{
                     y: isActive ? -1 : 0,
-                    scale: isActive ? 1.08 : 1,
+                    scale: isActive ? 1.07 : 1,
                   }}
-                  transition={{
-                    type: 'spring',
-                    stiffness: 460,
-                    damping: 26,
-                  }}
+                  transition={SPRING_SNAPPY}
+                  style={GPU_STYLE}
                   className="floating-nav-icon relative z-10 flex items-center justify-center"
                 >
                   <Icon
-                    className={`w-[20px] h-[20px] transition-colors duration-200 ${
+                    className={`w-[20px] h-[20px] transition-colors duration-150 ${
                       isActive ? 'stroke-[2.4]' : 'stroke-[2]'
                     }`}
                   />
@@ -129,17 +132,17 @@ export default function FloatingBottomNav({
 
                 {/* Tab Label */}
                 <span
-                  className={`floating-nav-label relative z-10 text-[11px] leading-none tracking-[0.01em] transition-colors duration-200 ${
+                  className={`floating-nav-label relative z-10 text-[11px] leading-none tracking-[0.01em] transition-colors duration-150 ${
                     isActive ? 'font-bold' : 'font-semibold'
                   }`}
                 >
                   {label}
                 </span>
-              </button>
+              </motion.button>
             );
           })}
         </div>
       </LayoutGroup>
-    </nav>
+    </motion.nav>
   );
 }

@@ -10,6 +10,7 @@ import {
   formatStorageLimitLabel,
   formatUsedStorageShort,
 } from '@/lib/subscriptionPlans';
+import { BACKDROP_TRANSITION, GPU_STYLE, SPRING_MODAL } from '@/lib/motion';
 
 interface StorageFullModalProps {
   isOpen: boolean;
@@ -68,7 +69,7 @@ export default function StorageFullModal({
           initial={{ opacity: 0 }}
           animate={{ opacity: 1 }}
           exit={{ opacity: 0 }}
-          transition={{ duration: 0.18 }}
+          transition={BACKDROP_TRANSITION}
           role="dialog"
           aria-modal="true"
           aria-labelledby="storage-full-modal-title"
@@ -76,10 +77,11 @@ export default function StorageFullModal({
           onClick={onClose}
         >
           <motion.div
-            initial={{ opacity: 0, scale: 0.94, y: 12 }}
+            initial={{ opacity: 0, scale: 0.95, y: 12 }}
             animate={{ opacity: 1, scale: 1, y: 0 }}
-            exit={{ opacity: 0, scale: 0.94, y: 10 }}
-            transition={{ duration: 0.2, ease: [0.22, 1, 0.36, 1] }}
+            exit={{ opacity: 0, scale: 0.96, y: 8 }}
+            transition={SPRING_MODAL}
+            style={GPU_STYLE}
             onClick={(e) => e.stopPropagation()}
             className="w-full max-w-[330px] sm:max-w-[356px] bg-white rounded-3xl p-6 shadow-2xl border border-slate-200/80 text-slate-900"
           >

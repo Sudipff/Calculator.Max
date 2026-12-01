@@ -50,6 +50,14 @@ import SubscriptionView, { type SubscriptionPlanId } from './SubscriptionView';
 import AnimatedLogoutButton from './AnimatedLogoutButton';
 import { showNotification } from '@/lib/notifications';
 import { getAuthProviderInfo } from '@/lib/authProvider';
+import {
+  BACKDROP_TRANSITION,
+  EASE_120HZ,
+  GPU_STYLE,
+  SPRING_MODAL,
+  SPRING_SCREEN,
+  SPRING_SNAPPY,
+} from '../lib/motion';
 
 export interface CurrencyOption {
   symbol: string;
@@ -742,46 +750,47 @@ export default function ProfileSettingsView({
     currencies.find((c) => c.symbol === currency) || currencies[0];
 
   return (
-    <AnimatePresence mode="wait" initial={false}>
-      {showSubscriptionView ? (
-        <motion.div
-          key="profile-subscription-subview"
-          initial={{ opacity: 0, x: 40 }}
-          animate={{ opacity: 1, x: 0 }}
-          exit={{ opacity: 0, x: 40 }}
-          transition={{ duration: 0.24, ease: [0.22, 1, 0.36, 1] }}
-          style={{ willChange: 'transform, opacity' }}
-          className="w-full"
-        >
-          <SubscriptionView
-            currentUser={currentUser}
-            currency={currency}
-            currencies={currencies}
-            onCurrencyChange={onCurrencyChange}
-            onClose={() => {
-              setShowBackupSettingsView(false);
-              setShowSubscriptionView(false);
-            }}
-            onOpenAuthModal={onOpenAuthModal}
-            onStorageSynced={(_used, limit, planId) => {
-              setActivePlanLabel(planId);
-              setActiveLimitBytes(limit);
-            }}
-            onBackupViewChange={(isOpen) => setShowBackupSettingsView(isOpen)}
-            closeBackupSignal={closeBackupSignal}
-            refreshSignal={refreshSignal}
-          />
-        </motion.div>
-      ) : (
-        <motion.div
-          key="profile-main-settings"
-          initial={{ opacity: 0, x: -24 }}
-          animate={{ opacity: 1, x: 0 }}
-          exit={{ opacity: 0, x: -24 }}
-          transition={{ duration: 0.24, ease: [0.22, 1, 0.36, 1] }}
-          style={{ willChange: 'transform, opacity' }}
-          className="w-full max-w-5xl mx-auto px-1 sm:px-2 pb-8 space-y-5"
-        >
+    <div className="relative w-full">
+      <AnimatePresence mode="popLayout" initial={false}>
+        {showSubscriptionView ? (
+          <motion.div
+            key="profile-subscription-subview"
+            initial={{ opacity: 0, x: 28 }}
+            animate={{ opacity: 1, x: 0 }}
+            exit={{ opacity: 0, x: 28 }}
+            transition={SPRING_SCREEN}
+            style={GPU_STYLE}
+            className="w-full"
+          >
+            <SubscriptionView
+              currentUser={currentUser}
+              currency={currency}
+              currencies={currencies}
+              onCurrencyChange={onCurrencyChange}
+              onClose={() => {
+                setShowBackupSettingsView(false);
+                setShowSubscriptionView(false);
+              }}
+              onOpenAuthModal={onOpenAuthModal}
+              onStorageSynced={(_used, limit, planId) => {
+                setActivePlanLabel(planId);
+                setActiveLimitBytes(limit);
+              }}
+              onBackupViewChange={(isOpen) => setShowBackupSettingsView(isOpen)}
+              closeBackupSignal={closeBackupSignal}
+              refreshSignal={refreshSignal}
+            />
+          </motion.div>
+        ) : (
+          <motion.div
+            key="profile-main-settings"
+            initial={{ opacity: 0, x: -22 }}
+            animate={{ opacity: 1, x: 0 }}
+            exit={{ opacity: 0, x: -22 }}
+            transition={SPRING_SCREEN}
+            style={GPU_STYLE}
+            className="w-full max-w-5xl mx-auto px-1 sm:px-2 pb-8 space-y-5"
+          >
       {/* Top Profile Title & Quick Session Control */}
       <div className="flex items-center justify-between gap-2 pt-1">
         <div className="flex items-center gap-2.5 min-w-0">
@@ -898,60 +907,73 @@ export default function ProfileSettingsView({
               </div>
               <div className="flex items-center gap-1.5 text-xs font-medium text-slate-500 shrink-0">
                 <span>{currentUser ? 'Edit' : 'Guest'}</span>
-                {expandedAccount === 'profile_info' ? (
-                  <ChevronDown className="w-4 h-4 text-slate-400" />
-                ) : (
+                <motion.span
+                  animate={{ rotate: expandedAccount === 'profile_info' ? 90 : 0 }}
+                  transition={SPRING_SNAPPY}
+                  className="inline-flex items-center justify-center"
+                >
                   <ChevronRight className="w-4 h-4 text-slate-400" />
-                )}
+                </motion.span>
               </div>
             </button>
 
-            {expandedAccount === 'profile_info' && (
-              <div className="px-4 pb-4 pt-1 bg-slate-50/60 border-t border-slate-100 space-y-3">
-                {currentUser ? (
-                  <form onSubmit={handleSaveProfileInfo} className="space-y-2.5">
-                    <div>
-                      <label className="block text-[11px] font-bold text-slate-600 mb-1">
-                        Display Name
-                      </label>
-                      <input
-                        type="text"
-                        value={editName}
-                        onChange={(e) => setEditName(e.target.value)}
-                        maxLength={80}
-                        className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs font-semibold text-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-100 focus:border-blue-400"
-                        placeholder="Your display name"
-                      />
-                    </div>
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="text-[11px] text-slate-500 truncate">
-                        Email: {displayEmail}
-                      </span>
-                      <button
-                        type="submit"
-                        disabled={savingProfile}
-                        className="px-3.5 py-1.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold transition-colors cursor-pointer disabled:opacity-50 shrink-0"
-                      >
-                        {savingProfile ? 'Saving...' : 'Save'}
-                      </button>
-                    </div>
-                  </form>
-                ) : (
-                  <div className="flex items-center justify-between gap-3 py-1">
-                    <p className="text-xs text-slate-600">
-                      Sign in to personalize your profile and sync calculations across devices.
-                    </p>
-                    <button
-                      type="button"
-                      onClick={() => onOpenAuthModal('signin')}
-                      className="px-3.5 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold shrink-0 cursor-pointer"
-                    >
-                      Sign In
-                    </button>
+            <AnimatePresence initial={false}>
+              {expandedAccount === 'profile_info' && (
+                <motion.div
+                  key="accordion-profile-info"
+                  initial={{ opacity: 0, height: 0 }}
+                  animate={{ opacity: 1, height: 'auto' }}
+                  exit={{ opacity: 0, height: 0 }}
+                  transition={{ duration: 0.2, ease: EASE_120HZ }}
+                  className="overflow-hidden"
+                >
+                  <div className="px-4 pb-4 pt-1 bg-slate-50/60 border-t border-slate-100 space-y-3">
+                    {currentUser ? (
+                      <form onSubmit={handleSaveProfileInfo} className="space-y-2.5">
+                        <div>
+                          <label className="block text-[11px] font-bold text-slate-600 mb-1">
+                            Display Name
+                          </label>
+                          <input
+                            type="text"
+                            value={editName}
+                            onChange={(e) => setEditName(e.target.value)}
+                            maxLength={80}
+                            className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs font-semibold text-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-100 focus:border-blue-400"
+                            placeholder="Your display name"
+                          />
+                        </div>
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="text-[11px] text-slate-500 truncate">
+                            Email: {displayEmail}
+                          </span>
+                          <button
+                            type="submit"
+                            disabled={savingProfile}
+                            className="px-3.5 py-1.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold transition-colors cursor-pointer disabled:opacity-50 shrink-0"
+                          >
+                            {savingProfile ? 'Saving...' : 'Save'}
+                          </button>
+                        </div>
+                      </form>
+                    ) : (
+                      <div className="flex items-center justify-between gap-3 py-1">
+                        <p className="text-xs text-slate-600">
+                          Sign in to personalize your profile and sync calculations across devices.
+                        </p>
+                        <button
+                          type="button"
+                          onClick={() => onOpenAuthModal('signin')}
+                          className="px-3.5 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold shrink-0 cursor-pointer"
+                        >
+                          Sign In
+                        </button>
+                      </div>
+                    )}
                   </div>
-                )}
-              </div>
-            )}
+                </motion.div>
+              )}
+            </AnimatePresence>
           </div>
 
           {/* Security & Password */}
@@ -973,45 +995,58 @@ export default function ProfileSettingsView({
               </div>
               <div className="flex items-center gap-1.5 text-xs font-semibold text-emerald-700 shrink-0">
                 <span className="hidden sm:inline">Encrypted</span>
-                {expandedAccount === 'security' ? (
-                  <ChevronDown className="w-4 h-4 text-slate-400" />
-                ) : (
+                <motion.span
+                  animate={{ rotate: expandedAccount === 'security' ? 90 : 0 }}
+                  transition={SPRING_SNAPPY}
+                  className="inline-flex items-center justify-center"
+                >
                   <ChevronRight className="w-4 h-4 text-slate-400" />
-                )}
+                </motion.span>
               </div>
             </button>
 
-            {expandedAccount === 'security' && (
-              <div className="px-4 pb-4 pt-2 bg-slate-50/60 border-t border-slate-100 space-y-2.5">
-                {currentUser ? (
-                  authProvider.isEmailPassword ? (
-                    <button
-                      type="button"
-                      onClick={() => onOpenAuthModal('update_password')}
-                      className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-white hover:bg-slate-100 border border-slate-200 text-xs font-bold text-slate-800 transition-colors cursor-pointer"
-                    >
-                      <KeyRound className="w-3.5 h-3.5 text-indigo-600" />
-                      <span>Change Account Password</span>
-                    </button>
-                  ) : (
-                    <p className="text-[11px] font-medium text-slate-500">
-                      {authProvider.isGoogle
-                        ? 'Signed in with Google · Password management is handled by your Google Account.'
-                        : 'Demo session · Sign in with email and password to manage an account password.'}
-                    </p>
-                  )
-                ) : (
-                  <button
-                    type="button"
-                    onClick={() => onOpenAuthModal('signin')}
-                    className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-xs font-bold text-white transition-colors cursor-pointer"
-                  >
-                    <LogIn className="w-3.5 h-3.5" />
-                    <span>Sign In to Manage Password</span>
-                  </button>
-                )}
-              </div>
-            )}
+            <AnimatePresence initial={false}>
+              {expandedAccount === 'security' && (
+                <motion.div
+                  key="accordion-security"
+                  initial={{ opacity: 0, height: 0 }}
+                  animate={{ opacity: 1, height: 'auto' }}
+                  exit={{ opacity: 0, height: 0 }}
+                  transition={{ duration: 0.2, ease: EASE_120HZ }}
+                  className="overflow-hidden"
+                >
+                  <div className="px-4 pb-4 pt-2 bg-slate-50/60 border-t border-slate-100 space-y-2.5">
+                    {currentUser ? (
+                      authProvider.isEmailPassword ? (
+                        <button
+                          type="button"
+                          onClick={() => onOpenAuthModal('update_password')}
+                          className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-white hover:bg-slate-100 border border-slate-200 text-xs font-bold text-slate-800 transition-colors cursor-pointer"
+                        >
+                          <KeyRound className="w-3.5 h-3.5 text-indigo-600" />
+                          <span>Change Account Password</span>
+                        </button>
+                      ) : (
+                        <p className="text-[11px] font-medium text-slate-500">
+                          {authProvider.isGoogle
+                            ? 'Signed in with Google · Password management is handled by your Google Account.'
+                            : 'Demo session · Sign in with email and password to manage an account password.'}
+                        </p>
+                      )
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={() => onOpenAuthModal('signin')}
+                        className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-xs font-bold text-white transition-colors cursor-pointer"
+                      >
+                        <LogIn className="w-3.5 h-3.5" />
+                        <span>Sign In to Manage Password</span>
+                      </button>
+                    )}
+                  </div>
+                </motion.div>
+              )}
+            </AnimatePresence>
           </div>
 
           {/* Subscriptions (Opens dedicated Subscription & 10MB Storage Status View) */}
@@ -1074,6 +1109,7 @@ export default function ProfileSettingsView({
               </span>
               <button
                 type="button"
+                data-motion-control="true"
                 role="switch"
                 aria-checked={themeMode === 'dark'}
                 aria-label="Toggle Light or Dark theme"
@@ -1082,10 +1118,11 @@ export default function ProfileSettingsView({
                   themeMode === 'dark' ? 'bg-slate-900' : 'bg-slate-300'
                 }`}
               >
-                <span
-                  className={`absolute top-0.5 left-0.5 w-5 h-5 rounded-full bg-white shadow-xs transition-transform ${
-                    themeMode === 'dark' ? 'translate-x-5' : 'translate-x-0'
-                  }`}
+                <motion.span
+                  animate={{ x: themeMode === 'dark' ? 20 : 0 }}
+                  transition={SPRING_SNAPPY}
+                  style={GPU_STYLE}
+                  className="absolute top-0.5 left-0.5 w-5 h-5 rounded-full bg-white shadow-xs"
                 />
               </button>
             </div>
@@ -1166,6 +1203,7 @@ export default function ProfileSettingsView({
             </div>
             <button
               type="button"
+              data-motion-control="true"
               role="switch"
               aria-checked={notifyUpdates}
               aria-label="Toggle App Updates notifications"
@@ -1174,10 +1212,11 @@ export default function ProfileSettingsView({
                 notifyUpdates ? 'bg-emerald-500' : 'bg-slate-300'
               }`}
             >
-              <span
-                className={`absolute top-0.5 left-0.5 w-5 h-5 rounded-full bg-white shadow-xs transition-transform ${
-                  notifyUpdates ? 'translate-x-5' : 'translate-x-0'
-                }`}
+              <motion.span
+                animate={{ x: notifyUpdates ? 20 : 0 }}
+                transition={SPRING_SNAPPY}
+                style={GPU_STYLE}
+                className="absolute top-0.5 left-0.5 w-5 h-5 rounded-full bg-white shadow-xs"
               />
             </button>
           </div>
@@ -1192,6 +1231,7 @@ export default function ProfileSettingsView({
             </div>
             <button
               type="button"
+              data-motion-control="true"
               role="switch"
               aria-checked={notifyGoals}
               aria-label="Toggle Goal Alerts notifications"
@@ -1200,10 +1240,11 @@ export default function ProfileSettingsView({
                 notifyGoals ? 'bg-emerald-500' : 'bg-slate-300'
               }`}
             >
-              <span
-                className={`absolute top-0.5 left-0.5 w-5 h-5 rounded-full bg-white shadow-xs transition-transform ${
-                  notifyGoals ? 'translate-x-5' : 'translate-x-0'
-                }`}
+              <motion.span
+                animate={{ x: notifyGoals ? 20 : 0 }}
+                transition={SPRING_SNAPPY}
+                style={GPU_STYLE}
+                className="absolute top-0.5 left-0.5 w-5 h-5 rounded-full bg-white shadow-xs"
               />
             </button>
           </div>
@@ -1426,7 +1467,12 @@ export default function ProfileSettingsView({
         createPortal(
           <AnimatePresence>
             {notificationPermission === 'denied' && !skipBlockedPushPopup && (
-              <div
+              <motion.div
+                key="blocked-push-backdrop"
+                initial={{ opacity: 0 }}
+                animate={{ opacity: 1 }}
+                exit={{ opacity: 0 }}
+                transition={BACKDROP_TRANSITION}
                 role="dialog"
                 aria-modal="true"
                 aria-labelledby="blocked-push-popup-title"
@@ -1434,10 +1480,11 @@ export default function ProfileSettingsView({
                 className="fixed inset-0 z-[99999] flex items-center justify-center p-4 bg-slate-950/70 backdrop-blur-xs"
               >
                 <motion.div
-                  initial={{ opacity: 0, scale: 0.94, y: 14 }}
+                  initial={{ opacity: 0, scale: 0.95, y: 12 }}
                   animate={{ opacity: 1, scale: 1, y: 0 }}
-                  exit={{ opacity: 0, scale: 0.94, y: 14 }}
-                  transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
+                  exit={{ opacity: 0, scale: 0.96, y: 8 }}
+                  transition={SPRING_MODAL}
+                  style={GPU_STYLE}
                   onClick={(e) => e.stopPropagation()}
                   className="w-full max-w-md bg-white rounded-3xl border border-slate-200/90 shadow-2xl p-6 space-y-4 relative overflow-hidden"
                 >
@@ -1535,7 +1582,7 @@ export default function ProfileSettingsView({
                     </button>
                   </div>
                 </motion.div>
-              </div>
+              </motion.div>
             )}
           </AnimatePresence>,
           document.body
@@ -1546,7 +1593,12 @@ export default function ProfileSettingsView({
         createPortal(
           <AnimatePresence>
             {pendingUpdateModal && (
-              <div
+              <motion.div
+                key="app-update-backdrop"
+                initial={{ opacity: 0 }}
+                animate={{ opacity: 1 }}
+                exit={{ opacity: 0 }}
+                transition={BACKDROP_TRANSITION}
                 role="dialog"
                 aria-modal="true"
                 aria-labelledby="app-update-release-notes-title"
@@ -1558,10 +1610,11 @@ export default function ProfileSettingsView({
                 className="fixed inset-0 z-[99999] flex items-center justify-center p-4 bg-slate-950/70 backdrop-blur-xs"
               >
                 <motion.div
-                  initial={{ opacity: 0, scale: 0.94, y: 14 }}
+                  initial={{ opacity: 0, scale: 0.95, y: 12 }}
                   animate={{ opacity: 1, scale: 1, y: 0 }}
-                  exit={{ opacity: 0, scale: 0.94, y: 14 }}
-                  transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
+                  exit={{ opacity: 0, scale: 0.96, y: 8 }}
+                  transition={SPRING_MODAL}
+                  style={GPU_STYLE}
                   onClick={(e) => e.stopPropagation()}
                   className="w-full max-w-md bg-white rounded-3xl border border-slate-200/90 shadow-2xl p-6 space-y-4 relative overflow-hidden"
                 >
@@ -1648,13 +1701,14 @@ export default function ProfileSettingsView({
                     </button>
                   </div>
                 </motion.div>
-              </div>
+              </motion.div>
             )}
           </AnimatePresence>,
           document.body
         )}
-        </motion.div>
-      )}
-    </AnimatePresence>
+          </motion.div>
+        )}
+      </AnimatePresence>
+    </div>
   );
 }

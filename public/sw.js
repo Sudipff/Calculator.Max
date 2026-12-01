@@ -1,6 +1,11 @@
-const CACHE_PREFIX = 'calculator-max-pwa-v7';
+const CACHE_PREFIX = 'calculator-max-pwa-v8';
 let activeCacheName = CACHE_PREFIX;
-let activeDeploymentVersion = 'v7';
+let activeDeploymentVersion = 'v8';
+
+const IS_DEV_HOST =
+  self.location.hostname === 'localhost' ||
+  self.location.hostname === '127.0.0.1' ||
+  self.location.hostname.startsWith('ais-dev-');
 
 const PUSH_DB_NAME = 'calcMaxPushDB';
 const PUSH_DB_VERSION = 1;
@@ -205,6 +210,9 @@ function isValidResponseForRequest(request, url, response, isRscRequest = false)
 }
 
 async function precacheCoreAssets(cacheName) {
+  if (IS_DEV_HOST) {
+    return;
+  }
   const cache = await caches.open(cacheName);
   let rootHtmlText = '';
 
@@ -279,7 +287,7 @@ async function syncDeploymentVersionInSW(forceRefresh = false) {
     const serverVersion =
       data && typeof data.version === 'string' && data.version.trim()
         ? data.version.trim()
-        : 'v7';
+        : 'v8';
     const nextCacheName = `${CACHE_PREFIX}-${serverVersion}`;
     const versionChanged =
       serverVersion !== activeDeploymentVersion || activeCacheName !== nextCacheName;
@@ -675,8 +683,9 @@ function respondWithStaleWhileRevalidate(event, request, url, options = {}) {
             if (cacheRootAlias) {
               await cache.put('/', networkResponse.clone());
             }
+            return networkResponse;
           }
-          return networkResponse;
+          return null;
         } catch {
           return null;
         }
@@ -712,6 +721,53 @@ function respondWithStaleWhileRevalidate(event, request, url, options = {}) {
       }
 
       return Response.error();
+    })()
+  );
+}
+
+/**
+ * Network-First helper for HTML navigations:
+ * Always loads fresh HTML when online so chunk hashes match the active deployment
+ * (preventing stale HTML -> 404 HTML script -> Uncaught SyntaxError: Unexpected token '<').
+ * Falls back seamlessly to cached HTML or the offline shell when offline.
+ */
+function respondWithNetworkFirstNavigation(event, request, url, cacheRootAlias = false) {
+  event.respondWith(
+    (async () => {
+      const cache = await caches.open(activeCacheName);
+      try {
+        const networkResponse = await fetch(request);
+        if (
+          networkResponse &&
+          isValidResponseForRequest(request, url, networkResponse, false)
+        ) {
+          await cache.put(request, networkResponse.clone());
+          if (cacheRootAlias) {
+            await cache.put('/', networkResponse.clone());
+          }
+          return networkResponse;
+        }
+      } catch {
+        // Offline or network unreachable — fall through to cache
+      }
+
+      const cachedResponse =
+        (await cache.match(request)) ||
+        (await caches.match(request)) ||
+        (await cache.match('/')) ||
+        (await caches.match('/'));
+
+      if (
+        cachedResponse &&
+        isValidResponseForRequest(request, url, cachedResponse, false)
+      ) {
+        return cachedResponse;
+      }
+
+      return new Response(OFFLINE_SHELL_HTML, {
+        status: 200,
+        headers: { 'Content-Type': 'text/html; charset=utf-8' },
+      });
     })()
   );
 }
@@ -762,6 +818,17 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
+  // On dev servers (localhost / ais-dev-*), never serve cached HTML or unhashed Next.js dev chunks
+  if (
+    IS_DEV_HOST &&
+    (request.mode === 'navigate' ||
+      url.pathname.startsWith('/_next/') ||
+      request.destination === 'script' ||
+      request.destination === 'style')
+  ) {
+    return;
+  }
+
   // Read-only dynamic API content (/api/calculations, /api/storage, /api/backup-settings): Stale-While-Revalidate
   if (DYNAMIC_SWR_API_PATHS.some((p) => url.pathname.startsWith(p))) {
     respondWithStaleWhileRevalidate(event, request, url, {
@@ -798,13 +865,9 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  // HTML page navigations: Stale-While-Revalidate for instant startup on slow connections + background cache update
+  // HTML page navigations: Network-First so chunk references always match the active build
   if (request.mode === 'navigate') {
-    respondWithStaleWhileRevalidate(event, request, url, {
-      ignoreSearch: false,
-      cacheRootAlias: url.pathname === '/',
-      navigationFallback: true,
-    });
+    respondWithNetworkFirstNavigation(event, request, url, url.pathname === '/');
     return;
   }
 
