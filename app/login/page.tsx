@@ -26,6 +26,7 @@ import { AnimatePresence, LayoutGroup, motion } from 'motion/react';
 import {
   FAST_FADE_TRANSITION,
   GPU_STYLE,
+  SIGNIN_ENTER_TRANSITION,
   SPRING_MODAL,
   SPRING_PILL,
   SPRING_SCREEN,
@@ -53,6 +54,33 @@ export default function LoginPage() {
   const [isConfirmingSignOut, setIsConfirmingSignOut] = useState(false);
 
   const supabase = React.useMemo(() => createClient(), []);
+  const googleOAuthPendingRef = React.useRef(false);
+  const googleOAuthStartedAtRef = React.useRef(0);
+  const googlePopupRef = React.useRef<Window | null>(null);
+  const googlePopupPollRef = React.useRef<number | null>(null);
+  const googleSafetyTimerRef = React.useRef<number | null>(null);
+
+  const clearGoogleOAuthWatchers = React.useCallback((resetLoading = true) => {
+    googleOAuthPendingRef.current = false;
+    googlePopupRef.current = null;
+    if (googlePopupPollRef.current !== null) {
+      window.clearInterval(googlePopupPollRef.current);
+      googlePopupPollRef.current = null;
+    }
+    if (googleSafetyTimerRef.current !== null) {
+      window.clearTimeout(googleSafetyTimerRef.current);
+      googleSafetyTimerRef.current = null;
+    }
+    if (resetLoading) {
+      setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    if (activeTab !== 'google' && googleOAuthPendingRef.current) {
+      clearGoogleOAuthWatchers(true);
+    }
+  }, [activeTab, clearGoogleOAuthWatchers]);
 
   useEffect(() => {
     // Check if user came from a password recovery link
@@ -86,21 +114,35 @@ export default function LoginPage() {
         setActiveTab('update_password');
       }
       if (session?.user) {
+        clearGoogleOAuthWatchers(true);
         setCurrentUser(session.user);
       }
     });
 
     const handleAuthMessage = (event: MessageEvent) => {
       if (event.data?.type === 'SUPABASE_AUTH_SUCCESS') {
+        clearGoogleOAuthWatchers(true);
         supabase.auth.getSession().then(({ data: { session } }) => {
           if (session?.user) {
             setCurrentUser(session.user);
           }
         });
+      } else if (
+        event.data?.type === 'SUPABASE_AUTH_CANCELLED' ||
+        event.data?.type === 'OAUTH_AUTH_CANCELLED'
+      ) {
+        clearGoogleOAuthWatchers(true);
       }
     };
 
-    const handleWindowFocus = () => {
+    const handleReturnFromGooglePicker = () => {
+      if (googleOAuthPendingRef.current) {
+        const popup = googlePopupRef.current;
+        const elapsed = Date.now() - googleOAuthStartedAtRef.current;
+        if (!popup || popup.closed || elapsed > 350) {
+          clearGoogleOAuthWatchers(true);
+        }
+      }
       supabase.auth.getSession().then(({ data: { session } }) => {
         if (session?.user) {
           setCurrentUser(session.user);
@@ -108,15 +150,32 @@ export default function LoginPage() {
       });
     };
 
+    const handleVisibilityChange = () => {
+      if (document.visibilityState === 'visible') {
+        handleReturnFromGooglePicker();
+      }
+    };
+
+    const handlePageShow = () => {
+      if (googleOAuthPendingRef.current) {
+        clearGoogleOAuthWatchers(true);
+      }
+    };
+
     window.addEventListener('message', handleAuthMessage);
-    window.addEventListener('focus', handleWindowFocus);
+    window.addEventListener('focus', handleReturnFromGooglePicker);
+    window.addEventListener('pageshow', handlePageShow);
+    document.addEventListener('visibilitychange', handleVisibilityChange);
 
     return () => {
+      clearGoogleOAuthWatchers(false);
       subscription.unsubscribe();
       window.removeEventListener('message', handleAuthMessage);
-      window.removeEventListener('focus', handleWindowFocus);
+      window.removeEventListener('focus', handleReturnFromGooglePicker);
+      window.removeEventListener('pageshow', handlePageShow);
+      document.removeEventListener('visibilitychange', handleVisibilityChange);
     };
-  }, [supabase]);
+  }, [clearGoogleOAuthWatchers, router, supabase]);
 
   const handleSignOut = async () => {
     try {
@@ -136,8 +195,11 @@ export default function LoginPage() {
   };
 
   const handleGoogleSignIn = async () => {
-    let navigatingOut = false;
+    clearGoogleOAuthWatchers(false);
+    let waitingForExternalPicker = false;
     try {
+      googleOAuthPendingRef.current = true;
+      googleOAuthStartedAtRef.current = Date.now();
       setLoading(true);
       setError(null);
       const isInIframe = typeof window !== 'undefined' && window.self !== window.top;
@@ -163,6 +225,32 @@ export default function LoginPage() {
             : window.open(data.url, 'google_login_popup', 'width=500,height=650,menubar=no,status=no');
           if (!popup) {
             setError('Popup blocked by browser. Please allow popups or use Email.');
+          } else {
+            googlePopupRef.current = popup;
+            waitingForExternalPicker = true;
+            googlePopupPollRef.current = window.setInterval(() => {
+              if (!googleOAuthPendingRef.current) {
+                clearGoogleOAuthWatchers(false);
+                return;
+              }
+              try {
+                if (popup.closed) {
+                  clearGoogleOAuthWatchers(true);
+                  supabase.auth.getSession().then(({ data: { session } }) => {
+                    if (session?.user) {
+                      setCurrentUser(session.user);
+                    }
+                  });
+                }
+              } catch {
+                // Ignore cross-origin errors; focus/visibility listeners also clear loading
+              }
+            }, 150);
+            googleSafetyTimerRef.current = window.setTimeout(() => {
+              if (googleOAuthPendingRef.current) {
+                clearGoogleOAuthWatchers(true);
+              }
+            }, 30000);
           }
         }
       } else {
@@ -176,13 +264,19 @@ export default function LoginPage() {
           },
         });
         if (error) throw error;
-        navigatingOut = true;
+        waitingForExternalPicker = true;
+        googleSafetyTimerRef.current = window.setTimeout(() => {
+          if (googleOAuthPendingRef.current) {
+            clearGoogleOAuthWatchers(true);
+          }
+        }, 3500);
       }
     } catch (err: any) {
+      clearGoogleOAuthWatchers(true);
       setError(err?.message || 'Google sign-in could not be completed. Please try Email.');
     } finally {
-      if (!navigatingOut) {
-        setLoading(false);
+      if (!waitingForExternalPicker) {
+        clearGoogleOAuthWatchers(true);
       }
     }
   };
@@ -590,7 +684,7 @@ export default function LoginPage() {
     <motion.div
       initial={{ opacity: 0, y: 12 }}
       animate={{ opacity: 1, y: 0 }}
-      transition={SPRING_SCREEN}
+      transition={SIGNIN_ENTER_TRANSITION}
       style={GPU_STYLE}
       className="min-h-[100dvh] w-full bg-white flex flex-col overflow-y-auto overscroll-y-contain"
     >
@@ -598,7 +692,7 @@ export default function LoginPage() {
         {/* Mobile Top Bar */}
         <div
           data-sticky-secondary-header="true"
-          className="flex md:hidden items-center justify-between px-4 pt-[max(0.875rem,env(safe-area-inset-top))] pb-3 bg-white/88 backdrop-blur-md sticky top-0 z-30 shrink-0"
+          className="flex md:hidden items-center justify-between px-4 pt-[max(0.875rem,env(safe-area-inset-top))] pb-3 bg-white isolate sticky top-0 z-40 shrink-0"
         >
           <div className="flex items-center gap-2">
             <div className="w-8 h-8 bg-blue-600 rounded-xl flex items-center justify-center text-white shadow-xs">

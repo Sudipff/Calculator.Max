@@ -12,6 +12,8 @@ import {
   BACKDROP_TRANSITION,
   FAST_FADE_TRANSITION,
   GPU_STYLE,
+  SIGNIN_ENTER_TRANSITION,
+  SIGNIN_EXIT_TRANSITION,
   SPRING_MODAL,
   SPRING_PILL,
   SPRING_SCREEN,
@@ -97,10 +99,31 @@ export default function AuthHeader({
   const [isConfirmingSignOut, setIsConfirmingSignOut] = useState(false);
   const [privacyNotice, setPrivacyNotice] = useState<string | null>(null);
 
-  const supabase = createClient();
+  const supabase = React.useMemo(() => createClient(), []);
   const onUserChangedRef = useRef(onUserChanged);
   const onSyncHistoryRef = useRef(onSyncHistory);
   const syncedUserIdRef = useRef<string | null>(null);
+  const googleOAuthPendingRef = useRef(false);
+  const googleOAuthStartedAtRef = useRef(0);
+  const googlePopupRef = useRef<Window | null>(null);
+  const googlePopupPollRef = useRef<number | null>(null);
+  const googleSafetyTimerRef = useRef<number | null>(null);
+
+  const clearGoogleOAuthWatchers = React.useCallback((resetLoading = true) => {
+    googleOAuthPendingRef.current = false;
+    googlePopupRef.current = null;
+    if (googlePopupPollRef.current !== null) {
+      window.clearInterval(googlePopupPollRef.current);
+      googlePopupPollRef.current = null;
+    }
+    if (googleSafetyTimerRef.current !== null) {
+      window.clearTimeout(googleSafetyTimerRef.current);
+      googleSafetyTimerRef.current = null;
+    }
+    if (resetLoading) {
+      setActionLoading(false);
+    }
+  }, []);
 
   useEffect(() => {
     onUserChangedRef.current = onUserChanged;
@@ -146,15 +169,16 @@ export default function AuthHeader({
 
   useEffect(() => {
     onModalOpenChange?.(showModal);
-    if (showModal) {
-      document.body.style.overflow = 'hidden';
-    } else {
-      document.body.style.overflow = '';
+    if (!showModal && googleOAuthPendingRef.current) {
+      clearGoogleOAuthWatchers(true);
     }
-    return () => {
-      document.body.style.overflow = '';
-    };
-  }, [showModal, onModalOpenChange]);
+  }, [showModal, onModalOpenChange, clearGoogleOAuthWatchers]);
+
+  useEffect(() => {
+    if (activeTab !== 'google' && googleOAuthPendingRef.current) {
+      clearGoogleOAuthWatchers(true);
+    }
+  }, [activeTab, clearGoogleOAuthWatchers]);
 
   useEffect(() => {
     let isMounted = true;
@@ -213,6 +237,9 @@ export default function AuthHeader({
           setSuccessMsg(null);
         }
         if (session?.user) {
+          if (googleOAuthPendingRef.current) {
+            clearGoogleOAuthWatchers(true);
+          }
           setUser((prev) => (prev?.id === session.user.id ? prev : session.user));
           onUserChangedRef.current?.(session.user);
           if (syncedUserIdRef.current !== session.user.id) {
@@ -243,6 +270,7 @@ export default function AuthHeader({
 
     const handleAuthMessage = (event: MessageEvent) => {
       if (event.data?.type === 'SUPABASE_AUTH_SUCCESS') {
+        clearGoogleOAuthWatchers(true);
         supabase.auth.getSession().then(({ data: { session } }) => {
           if (session?.user) {
             setUser(session.user);
@@ -254,29 +282,61 @@ export default function AuthHeader({
             }
           }
         });
+      } else if (
+        event.data?.type === 'SUPABASE_AUTH_CANCELLED' ||
+        event.data?.type === 'OAUTH_AUTH_CANCELLED'
+      ) {
+        clearGoogleOAuthWatchers(true);
       }
     };
 
-    const handleWindowFocus = () => {
+    const handleReturnFromGooglePicker = () => {
+      if (googleOAuthPendingRef.current) {
+        const popup = googlePopupRef.current;
+        const elapsed = Date.now() - googleOAuthStartedAtRef.current;
+        // Immediately terminate loading if popup closed, redirect returned, or user dismissed mobile picker tab
+        if (!popup || popup.closed || elapsed > 350) {
+          clearGoogleOAuthWatchers(true);
+        }
+      }
       supabase.auth.getSession().then(({ data: { session } }) => {
         if (session?.user && session.user.id !== syncedUserIdRef.current) {
           setUser(session.user);
+          setShowModal(false);
+          setIsFullPage(false);
           syncedUserIdRef.current = session.user.id;
           syncUserToCloudSql(session.user);
         }
       });
     };
 
+    const handleVisibilityChange = () => {
+      if (document.visibilityState === 'visible') {
+        handleReturnFromGooglePicker();
+      }
+    };
+
+    const handlePageShow = () => {
+      if (googleOAuthPendingRef.current) {
+        clearGoogleOAuthWatchers(true);
+      }
+    };
+
     window.addEventListener('message', handleAuthMessage);
-    window.addEventListener('focus', handleWindowFocus);
+    window.addEventListener('focus', handleReturnFromGooglePicker);
+    window.addEventListener('pageshow', handlePageShow);
+    document.addEventListener('visibilitychange', handleVisibilityChange);
 
     return () => {
       isMounted = false;
+      clearGoogleOAuthWatchers(false);
       subscription.unsubscribe();
       window.removeEventListener('message', handleAuthMessage);
-      window.removeEventListener('focus', handleWindowFocus);
+      window.removeEventListener('focus', handleReturnFromGooglePicker);
+      window.removeEventListener('pageshow', handlePageShow);
+      document.removeEventListener('visibilitychange', handleVisibilityChange);
     };
-  }, []);
+  }, [clearGoogleOAuthWatchers, supabase]);
 
   const syncUserToCloudSql = async (supabaseUser: SupabaseUser) => {
     try {
@@ -305,15 +365,18 @@ export default function AuthHeader({
   };
 
   const handleGoogleSignIn = async () => {
-    let navigatingOut = false;
+    clearGoogleOAuthWatchers(false);
+    let waitingForExternalPicker = false;
     try {
+      googleOAuthPendingRef.current = true;
+      googleOAuthStartedAtRef.current = Date.now();
       setActionLoading(true);
       setError(null);
       const isEmbedded = typeof window !== 'undefined' && window.self !== window.top;
       const isMobile = typeof window !== 'undefined' && (
         /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent) || window.innerWidth < 768
       );
-      
+
       if (isEmbedded) {
         const { data, error } = await supabase.auth.signInWithOAuth({
           provider: 'google',
@@ -332,6 +395,40 @@ export default function AuthHeader({
             : window.open(data.url, 'google_login_window', 'width=500,height=650,menubar=no,status=no');
           if (!popup) {
             setError('Browser blocked popup window. Please allow popups or use Email.');
+          } else {
+            googlePopupRef.current = popup;
+            waitingForExternalPicker = true;
+            // Poll popup closure so dismissing or canceling the Google picker ends loading immediately
+            googlePopupPollRef.current = window.setInterval(() => {
+              if (!googleOAuthPendingRef.current) {
+                clearGoogleOAuthWatchers(false);
+                return;
+              }
+              try {
+                if (popup.closed) {
+                  clearGoogleOAuthWatchers(true);
+                  supabase.auth.getSession().then(({ data: { session } }) => {
+                    if (session?.user) {
+                      setUser(session.user);
+                      setShowModal(false);
+                      setIsFullPage(false);
+                      if (syncedUserIdRef.current !== session.user.id) {
+                        syncedUserIdRef.current = session.user.id;
+                        syncUserToCloudSql(session.user);
+                      }
+                    }
+                  });
+                }
+              } catch {
+                // Ignore cross-origin access errors; focus/visibility listeners also clear loading
+              }
+            }, 150);
+            // Failsafe timeout so a detached tab can never cause an infinite loading loop
+            googleSafetyTimerRef.current = window.setTimeout(() => {
+              if (googleOAuthPendingRef.current) {
+                clearGoogleOAuthWatchers(true);
+              }
+            }, 30000);
           }
         }
       } else {
@@ -345,13 +442,21 @@ export default function AuthHeader({
           },
         });
         if (error) throw error;
-        navigatingOut = true;
+        waitingForExternalPicker = true;
+        // Safety fallback: if redirect is aborted/canceled or picker dismissed without unloading,
+        // terminate loading cleanly instead of spinning indefinitely.
+        googleSafetyTimerRef.current = window.setTimeout(() => {
+          if (googleOAuthPendingRef.current) {
+            clearGoogleOAuthWatchers(true);
+          }
+        }, 3500);
       }
     } catch (err: any) {
+      clearGoogleOAuthWatchers(true);
       setError(err?.message || 'Failed to sign in with Google. Please use Email.');
     } finally {
-      if (!navigatingOut) {
-        setActionLoading(false);
+      if (!waitingForExternalPicker) {
+        clearGoogleOAuthWatchers(true);
       }
     }
   };
@@ -997,21 +1102,41 @@ export default function AuthHeader({
               exit={{ opacity: 0 }}
               transition={BACKDROP_TRANSITION}
               style={{ willChange: 'opacity' }}
-              className="fixed inset-0 z-[9999] bg-slate-950/35 backdrop-blur-xs w-full h-[100dvh] min-h-[100dvh] overflow-hidden flex flex-col"
+              className="fixed inset-0 z-[9999] bg-slate-950/30 w-full h-[100dvh] min-h-[100dvh] overflow-hidden flex flex-col"
             >
               <motion.div
-                initial={{ opacity: 0, y: 20, scale: 0.985 }}
-                animate={{ opacity: 1, y: 0, scale: 1 }}
-                exit={{ opacity: 0, y: 18, scale: 0.985 }}
-                transition={SPRING_SCREEN}
+                initial={{ opacity: 0, y: 18 }}
+                animate={{ opacity: 1, y: 0, transition: SIGNIN_ENTER_TRANSITION }}
+                exit={{ opacity: 0, y: 14, transition: SIGNIN_EXIT_TRANSITION }}
                 style={GPU_STYLE}
                 onClick={(e) => e.stopPropagation()}
-                className="relative bg-white w-full h-[100dvh] min-h-[100dvh] overflow-y-auto overscroll-y-contain flex flex-col md:flex-row flex-1"
+                className="relative bg-white w-full h-[100dvh] min-h-[100dvh] overflow-hidden flex flex-col flex-1"
               >
+                {/* Prominent Bottom-Right Back to Calculator Button (pinned cleanly inside shell so zero jump on animation settle) */}
+                <motion.button
+                  type="button"
+                  data-motion-control="true"
+                  whileHover={{ y: -2, scale: 1.02 }}
+                  whileTap={{ scale: 0.96 }}
+                  transition={SPRING_SNAPPY}
+                  style={GPU_STYLE}
+                  onClick={() => {
+                    clearGoogleOAuthWatchers(true);
+                    setShowModal(false);
+                  }}
+                  className="absolute bottom-[max(1.5rem,env(safe-area-inset-bottom))] right-6 z-50 flex items-center gap-2.5 px-5 py-3.5 sm:px-6 sm:py-4 min-h-[48px] bg-blue-600 hover:bg-blue-700 text-white font-extrabold text-sm sm:text-base rounded-2xl shadow-[0_10px_28px_rgba(37,99,235,0.38)] border border-blue-400/30 transition-colors cursor-pointer"
+                  title="Close and return to Calculator"
+                >
+                  <ArrowLeft className="w-5 h-5 shrink-0" />
+                  <span>Back to Calculator</span>
+                </motion.button>
+
+                {/* Scrollable Sign-In Content Container */}
+                <div className="w-full flex-1 min-h-0 overflow-y-auto overscroll-y-contain flex flex-col md:flex-row">
                 {/* Mobile Top Header Bar */}
                 <div
                   data-sticky-secondary-header="true"
-                  className="flex md:hidden items-center justify-between px-4 pt-[max(0.875rem,env(safe-area-inset-top))] pb-3 bg-white/88 backdrop-blur-md sticky top-0 z-30 shrink-0"
+                  className="flex md:hidden items-center justify-between px-4 pt-[max(0.875rem,env(safe-area-inset-top))] pb-3 bg-white isolate sticky top-0 z-40 shrink-0"
                 >
                   <div className="flex items-center gap-2">
                     <div className="w-8 h-8 bg-blue-600 rounded-xl flex items-center justify-center text-white shadow-xs">
@@ -1023,27 +1148,8 @@ export default function AuthHeader({
                   </div>
                 </div>
 
-                {/* Prominent Bottom-Right Back to Calculator Button */}
-                <motion.button
-                  type="button"
-                  data-motion-control="true"
-                  whileHover={{ y: -2, scale: 1.02 }}
-                  whileTap={{ scale: 0.96 }}
-                  transition={SPRING_SNAPPY}
-                  style={GPU_STYLE}
-                  onClick={() => {
-                    setShowModal(false);
-                  }}
-                  className="fixed bottom-6 right-6 z-50 flex items-center gap-2.5 px-5 py-3.5 sm:px-6 sm:py-4 min-h-[48px] bg-blue-600 hover:bg-blue-700 text-white font-extrabold text-sm sm:text-base rounded-2xl shadow-[0_10px_28px_rgba(37,99,235,0.38)] border border-blue-400/30 transition-colors cursor-pointer"
-                  title="Close and return to Calculator"
-                >
-                  <ArrowLeft className="w-5 h-5 shrink-0" />
-                  <span>Back to Calculator</span>
-                </motion.button>
-
             {/* Left Branding Container */}
             <div className="hidden md:flex md:w-5/12 lg:w-1/2 min-h-[100dvh] bg-gradient-to-br from-blue-700 via-indigo-800 to-slate-900 p-10 lg:p-14 flex-col justify-between text-white relative shrink-0">
-              <div className="absolute inset-0 bg-[url('https://www.transparenttextures.com/patterns/cubes.png')] opacity-10 mix-blend-overlay"></div>
               <div className="relative z-10 space-y-6">
                 <div className="flex items-center gap-3">
                   <div className="w-12 h-12 bg-white/20 rounded-2xl flex items-center justify-center backdrop-blur-md border border-white/30 shadow-lg">
@@ -1738,6 +1844,7 @@ export default function AuthHeader({
                 </div>
               )}
             </div>
+                </div>
               </motion.div>
             </motion.div>
           )}

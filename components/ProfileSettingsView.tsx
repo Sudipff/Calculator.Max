@@ -48,24 +48,26 @@ import { fetchAndCacheStorageSnapshot } from '../lib/storageSyncClient';
 import { OfflineWifiIndicator } from './PwaRuntime';
 import SubscriptionView, { type SubscriptionPlanId } from './SubscriptionView';
 import AnimatedLogoutButton from './AnimatedLogoutButton';
+import CurrencySelectionModal from './CurrencySelectionModal';
 import { showNotification } from '@/lib/notifications';
 import { getAuthProviderInfo } from '@/lib/authProvider';
+import {
+  WORLD_CURRENCIES,
+  findCurrencyOption,
+  type CurrencyOption,
+} from '@/lib/worldCurrencies';
 import {
   BACKDROP_TRANSITION,
   EASE_120HZ,
   GPU_STYLE,
+  SCREEN_ENTER_TRANSITION,
+  SCREEN_EXIT_TRANSITION,
   SPRING_MODAL,
   SPRING_SCREEN,
   SPRING_SNAPPY,
 } from '../lib/motion';
 
-export interface CurrencyOption {
-  symbol: string;
-  code: string;
-  name: string;
-  country: string;
-  flag: string;
-}
+export type { CurrencyOption };
 
 export interface BackupPayload {
   calculations?: HistoryItem[];
@@ -76,8 +78,10 @@ export interface BackupPayload {
 interface ProfileSettingsViewProps {
   currentUser: any;
   currency: string;
+  selectedCountryCode?: string | null;
   currencies: CurrencyOption[];
   onCurrencyChange: (symbol: string) => void;
+  onCurrencySelect?: (option: CurrencyOption) => void;
   unitSystem?: 'metric' | 'imperial';
   onUnitSystemChange?: (sys: 'metric' | 'imperial') => void;
   onOpenAuthModal: (mode?: 'signin' | 'update_password') => void;
@@ -100,8 +104,10 @@ type ExpandedAccountPanel = 'profile_info' | 'security' | 'subscriptions' | null
 export default function ProfileSettingsView({
   currentUser,
   currency,
+  selectedCountryCode,
   currencies,
   onCurrencyChange,
+  onCurrencySelect,
   unitSystem: controlledUnitSystem,
   onUnitSystemChange,
   onOpenAuthModal,
@@ -117,6 +123,7 @@ export default function ProfileSettingsView({
   const [expandedAccount, setExpandedAccount] = useState<ExpandedAccountPanel>(null);
   const [showSubscriptionView, setShowSubscriptionView] = useState(false);
   const [showBackupSettingsView, setShowBackupSettingsView] = useState(false);
+  const [showCurrencyModal, setShowCurrencyModal] = useState(false);
   const [closeBackupSignal, setCloseBackupSignal] = useState(0);
   const [activePlanLabel, setActivePlanLabel] = useState<SubscriptionPlanId>('starter');
   const [activeLimitBytes, setActiveLimitBytes] = useState<number>(TEN_MB_LIMIT_BYTES);
@@ -153,7 +160,10 @@ export default function ProfileSettingsView({
   const authProvider = getAuthProviderInfo(currentUser);
 
   const hasSubOverlay = Boolean(
-    showSubscriptionView || expandedAccount !== null || pendingUpdateModal !== null
+    showSubscriptionView ||
+      expandedAccount !== null ||
+      pendingUpdateModal !== null ||
+      showCurrencyModal
   );
 
   useEffect(() => {
@@ -167,6 +177,10 @@ export default function ProfileSettingsView({
     if (closeSubViewSignal === prevCloseSignalRef.current) return;
     prevCloseSignalRef.current = closeSubViewSignal;
 
+    if (showCurrencyModal) {
+      setShowCurrencyModal(false);
+      return;
+    }
     if (pendingUpdateModal !== null) {
       if (!isInstallingUpdate) {
         setPendingUpdateModal(null);
@@ -175,16 +189,10 @@ export default function ProfileSettingsView({
     }
     if (showSubscriptionView && showBackupSettingsView) {
       setCloseBackupSignal((n) => n + 1);
-      if (typeof window !== 'undefined') {
-        window.scrollTo({ top: 0, behavior: 'auto' });
-      }
       return;
     }
     if (showSubscriptionView) {
       setShowSubscriptionView(false);
-      if (typeof window !== 'undefined') {
-        window.scrollTo({ top: 0, behavior: 'auto' });
-      }
       return;
     }
     if (expandedAccount !== null) {
@@ -196,6 +204,7 @@ export default function ProfileSettingsView({
     isInstallingUpdate,
     pendingUpdateModal,
     showBackupSettingsView,
+    showCurrencyModal,
     showSubscriptionView,
   ]);
 
@@ -746,26 +755,37 @@ export default function ProfileSettingsView({
     ? `${planDisplayName} Member · Since ${isNaN(createdYear) ? 2026 : createdYear}`
     : `${planDisplayName} · Free Plan`;
 
-  const activeCurrencyObj =
-    currencies.find((c) => c.symbol === currency) || currencies[0];
+  const activeCurrencyList = currencies.length > 0 ? currencies : WORLD_CURRENCIES;
+  const activeCurrencyObj = findCurrencyOption(
+    currency,
+    selectedCountryCode,
+    activeCurrencyList
+  );
 
   return (
     <div className="relative w-full">
-      <AnimatePresence mode="popLayout" initial={false}>
+      <AnimatePresence
+        mode="wait"
+        initial={false}
+        onExitComplete={() => {
+          if (typeof window !== 'undefined' && window.scrollY > 0) {
+            window.scrollTo({ top: 0, behavior: 'auto' });
+          }
+        }}
+      >
         {showSubscriptionView ? (
           <motion.div
             key="profile-subscription-subview"
-            initial={{ opacity: 0, x: 28 }}
-            animate={{ opacity: 1, x: 0 }}
-            exit={{ opacity: 0, x: 28 }}
-            transition={SPRING_SCREEN}
+            initial={{ opacity: 0, x: 18 }}
+            animate={{ opacity: 1, x: 0, transition: SCREEN_ENTER_TRANSITION }}
+            exit={{ opacity: 0, x: 14, transition: SCREEN_EXIT_TRANSITION }}
             style={GPU_STYLE}
             className="w-full"
           >
             <SubscriptionView
               currentUser={currentUser}
               currency={currency}
-              currencies={currencies}
+              currencies={activeCurrencyList}
               onCurrencyChange={onCurrencyChange}
               onClose={() => {
                 setShowBackupSettingsView(false);
@@ -784,10 +804,9 @@ export default function ProfileSettingsView({
         ) : (
           <motion.div
             key="profile-main-settings"
-            initial={{ opacity: 0, x: -22 }}
-            animate={{ opacity: 1, x: 0 }}
-            exit={{ opacity: 0, x: -22 }}
-            transition={SPRING_SCREEN}
+            initial={{ opacity: 0, x: -16 }}
+            animate={{ opacity: 1, x: 0, transition: SCREEN_ENTER_TRANSITION }}
+            exit={{ opacity: 0, x: -12, transition: SCREEN_EXIT_TRANSITION }}
             style={GPU_STYLE}
             className="w-full max-w-5xl mx-auto px-1 sm:px-2 pb-8 space-y-5"
           >
@@ -1130,44 +1149,37 @@ export default function ProfileSettingsView({
 
 
 
-          {/* Currency Selection (Streamlined compact side dropdown without country name text) */}
-          <div className="px-4 py-3.5 flex items-center justify-between gap-3">
+          {/* Currency Selection (Opens searchable 196-country popup modal) */}
+          <button
+            type="button"
+            onClick={() => setShowCurrencyModal(true)}
+            aria-label="Open Currency Selection"
+            className="w-full px-4 py-3.5 min-h-[54px] flex items-center justify-between gap-3 hover:bg-slate-50/80 active:bg-slate-100/70 transition-colors cursor-pointer text-left"
+          >
             <div className="flex items-center gap-3 min-w-0">
               <span className="w-8 h-8 rounded-xl bg-amber-100 text-amber-600 flex items-center justify-center shrink-0">
                 <Coins className="w-4 h-4" />
               </span>
-              <span className="text-sm font-semibold text-slate-800 truncate">
-                Currency Selection
-              </span>
+              <div className="min-w-0">
+                <span className="block text-sm font-semibold text-slate-800 truncate">
+                  Currency Selection
+                </span>
+                <span className="block text-[11px] font-medium text-slate-500 truncate">
+                  {activeCurrencyObj.country} · {activeCurrencyObj.name}
+                </span>
+              </div>
             </div>
 
-            <div className="relative shrink-0">
-              <select
-                aria-label="Select currency"
-                value={activeCurrencyObj?.code || 'INR'}
-                onChange={(e) => {
-                  const found = currencies.find((c) => c.code === e.target.value);
-                  if (found) {
-                    onCurrencyChange(found.symbol);
-                    showNotification({
-                      id: 'pref-currency',
-                      message: `Currency set to ${found.symbol} ${found.code}`,
-                      type: 'info',
-                      duration: 1800,
-                    });
-                  }
-                }}
-                className="bg-slate-100 hover:bg-slate-200/80 rounded-xl py-1.5 pl-3 pr-7 text-xs font-bold text-slate-700 appearance-none cursor-pointer focus:outline-none focus:ring-2 focus:ring-blue-200 transition-colors"
-              >
-                {currencies.map((c) => (
-                  <option key={c.code} value={c.code}>
-                    {c.symbol} {c.code}
-                  </option>
-                ))}
-              </select>
-              <ChevronDown className="w-3.5 h-3.5 text-slate-500 absolute right-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+            <div className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-slate-100 text-slate-800 shrink-0">
+              <span className="text-sm leading-none" aria-hidden="true">
+                {activeCurrencyObj.flag}
+              </span>
+              <span className="font-mono tabular-nums text-xs font-bold">
+                {activeCurrencyObj.symbol} {activeCurrencyObj.code}
+              </span>
+              <ChevronRight className="w-3.5 h-3.5 text-slate-400" />
             </div>
-          </div>
+          </button>
 
           {/* Unit System */}
           <div className="px-4 py-3.5 flex items-center justify-between gap-3">
@@ -1709,6 +1721,26 @@ export default function ProfileSettingsView({
           </motion.div>
         )}
       </AnimatePresence>
+
+      <CurrencySelectionModal
+        isOpen={showCurrencyModal}
+        onClose={() => setShowCurrencyModal(false)}
+        currencies={activeCurrencyList}
+        selectedOption={activeCurrencyObj}
+        onSelect={(option) => {
+          if (onCurrencySelect) {
+            onCurrencySelect(option);
+          } else {
+            onCurrencyChange(option.symbol);
+          }
+          showNotification({
+            id: 'pref-currency',
+            message: `Currency set to ${option.flag} ${option.country} (${option.symbol} ${option.code})`,
+            type: 'info',
+            duration: 2000,
+          });
+        }}
+      />
     </div>
   );
 }

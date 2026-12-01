@@ -1104,7 +1104,7 @@ export default function TasksView({
       {/* Sticky Header: Back + Title + Profile Avatar, Search Bar + Three-Dot Menu (with Alert Toggle), Filter Chips, and List Tabs */}
       <div
         data-sticky-secondary-header="tasks"
-        className="sticky top-0 z-30 -mx-3 sm:-mx-6 md:-mx-8 px-3 sm:px-6 md:px-8 pt-[max(0.625rem,env(safe-area-inset-top))] pb-2.5 bg-[#f5f7fa]/88 backdrop-blur-md space-y-2.5"
+        className="sticky top-0 z-40 isolate -mx-3 sm:-mx-6 md:-mx-8 px-3 sm:px-6 md:px-8 pt-[max(0.625rem,env(safe-area-inset-top))] pb-2.5 bg-[#f5f7fa] space-y-2.5"
       >
         <div className="flex items-center justify-between gap-2 min-w-0">
           <div className="flex items-center gap-1.5 min-w-0">
@@ -1642,7 +1642,14 @@ export default function TasksView({
               className="fixed inset-0 z-[99999] w-screen h-[100dvh] flex flex-col overscroll-none touch-manipulation"
             >
           {/* Compact Detail Top Bar: < Back + Dynamic Date & 12h AM/PM Timestamp on left, Three-Dot Menu on right */}
-          <header className="sticky top-0 z-20 px-3 sm:px-6 py-2 flex items-center justify-between gap-2 shrink-0 pt-[max(0.75rem,env(safe-area-inset-top))]">
+          <header
+            style={{
+              backgroundColor: isDark
+                ? '#0f172a'
+                : getTaskCardSurface(resolvePriority(detailTask), detailTask.completed, false).bg,
+            }}
+            className="sticky top-0 z-40 isolate px-3 sm:px-6 py-2 flex items-center justify-between gap-2 shrink-0 pt-[max(0.75rem,env(safe-area-inset-top))]"
+          >
             <div className="flex items-center gap-1.5 sm:gap-2 min-w-0">
               <button
                 type="button"

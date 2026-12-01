@@ -45,6 +45,8 @@ import { showNotification } from '@/lib/notifications';
 import {
   BACKDROP_TRANSITION,
   GPU_STYLE,
+  SCREEN_ENTER_TRANSITION,
+  SCREEN_EXIT_TRANSITION,
   SPRING_MODAL,
   SPRING_SCREEN,
 } from '@/lib/motion';
@@ -503,14 +505,21 @@ export default function SubscriptionView({
 
   return (
     <div className="relative w-full">
-      <AnimatePresence mode="popLayout" initial={false}>
+      <AnimatePresence
+        mode="wait"
+        initial={false}
+        onExitComplete={() => {
+          if (typeof window !== 'undefined' && window.scrollY > 0) {
+            window.scrollTo({ top: 0, behavior: 'auto' });
+          }
+        }}
+      >
         {showBackupSettings ? (
           <motion.div
             key="subscription-backup-subview"
-            initial={{ opacity: 0, x: 28 }}
-            animate={{ opacity: 1, x: 0 }}
-            exit={{ opacity: 0, x: 28 }}
-            transition={SPRING_SCREEN}
+            initial={{ opacity: 0, x: 18 }}
+            animate={{ opacity: 1, x: 0, transition: SCREEN_ENTER_TRANSITION }}
+            exit={{ opacity: 0, x: 14, transition: SCREEN_EXIT_TRANSITION }}
             style={GPU_STYLE}
             className="w-full"
           >
@@ -518,21 +527,15 @@ export default function SubscriptionView({
               currentUser={currentUser}
               onBack={() => {
                 setShowBackupSettings(false);
-                if (typeof window !== 'undefined' && window.scrollY > 0) {
-                  requestAnimationFrame(() => {
-                    window.scrollTo({ top: 0, behavior: 'auto' });
-                  });
-                }
               }}
             />
           </motion.div>
         ) : (
           <motion.div
             key="subscription-main-view"
-            initial={{ opacity: 0, x: -20 }}
-            animate={{ opacity: 1, x: 0 }}
-            exit={{ opacity: 0, x: -20 }}
-            transition={SPRING_SCREEN}
+            initial={{ opacity: 0, x: -16 }}
+            animate={{ opacity: 1, x: 0, transition: SCREEN_ENTER_TRANSITION }}
+            exit={{ opacity: 0, x: -12, transition: SCREEN_EXIT_TRANSITION }}
             style={GPU_STYLE}
             className="w-full max-w-5xl mx-auto px-0 pb-8 space-y-4 sm:space-y-5"
           >

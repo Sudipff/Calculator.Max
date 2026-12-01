@@ -102,9 +102,12 @@ import {
 import {
   BACKDROP_TRANSITION,
   GPU_STYLE,
+  SCREEN_ENTER_TRANSITION,
+  SCREEN_EXIT_TRANSITION,
   SPRING_MODAL,
   SPRING_SCREEN,
 } from '../lib/motion';
+import { WORLD_CURRENCIES, type CurrencyOption } from '../lib/worldCurrencies';
 
 type ActiveTab = 'home' | 'age' | 'calculator' | 'emi' | 'wishlist' | 'discount' | 'weight' | 'unit' | 'currency' | 'quick' | 'notes' | 'tasks' | 'history' | 'profile';
 type TabTransitionMode = 'slide' | 'zoom' | 'zoom-out';
@@ -140,20 +143,7 @@ const RIGHT_SWIPE_HOME_TABS = new Set<ActiveTab>([
   'currency',
 ]);
 
-const CURRENCIES = [
-  { symbol: '৳', code: 'BDT', name: 'Bangladesh Taka', country: 'Bangladesh', flag: '🇧🇩' },
-  { symbol: '₹', code: 'INR', name: 'Indian Rupee', country: 'India', flag: '🇮🇳' },
-  { symbol: '$', code: 'USD', name: 'US Dollar', country: 'United States', flag: '🇺🇸' },
-  { symbol: '€', code: 'EUR', name: 'Euro', country: 'European Union', flag: '🇪🇺' },
-  { symbol: '£', code: 'GBP', name: 'British Pound', country: 'United Kingdom', flag: '🇬🇧' },
-  { symbol: '﷼', code: 'SAR', name: 'Saudi Riyal', country: 'Saudi Arabia', flag: '🇸🇦' },
-  { symbol: 'د.إ', code: 'AED', name: 'UAE Dirham', country: 'United Arab Emirates', flag: '🇦🇪' },
-  { symbol: 'RM', code: 'MYR', name: 'Malaysian Ringgit', country: 'Malaysia', flag: '🇲🇾' },
-  { symbol: 'S$', code: 'SGD', name: 'Singapore Dollar', country: 'Singapore', flag: '🇸🇬' },
-  { symbol: 'C$', code: 'CAD', name: 'Canadian Dollar', country: 'Canada', flag: '🇨🇦' },
-  { symbol: 'A$', code: 'AUD', name: 'Australian Dollar', country: 'Australia', flag: '🇦🇺' },
-  { symbol: '¥', code: 'JPY', name: 'Japanese Yen', country: 'Japan', flag: '🇯🇵' },
-];
+const CURRENCIES: CurrencyOption[] = WORLD_CURRENCIES;
 
 const safeEvaluate = evaluateBasicArithmetic;
 
@@ -359,6 +349,7 @@ const CALCULATOR_TOOLS_INFO: ToolInfoItem[] = [
 
 export default function RetailCalc() {
   const [currency, setCurrency] = useState('₹');
+  const [currencyCountryCode, setCurrencyCountryCode] = useState<string>('IN');
   const [unitSystem, setUnitSystem] = useState<'metric' | 'imperial'>('metric');
   const [isClient, setIsClient] = useState(false);
   const [showStartupSplash, setShowStartupSplash] = useState(true);
@@ -737,6 +728,8 @@ export default function RetailCalc() {
     }, 320);
     const savedCurrency = localStorage.getItem('retail-calc-currency');
     if (savedCurrency) setCurrency(savedCurrency);
+    const savedCountryCode = localStorage.getItem('retail-calc-currency-country');
+    if (savedCountryCode) setCurrencyCountryCode(savedCountryCode);
 
     const userSetTheme = localStorage.getItem('calculator-max-user-theme-set') === 'true';
     const savedTheme = localStorage.getItem('calculator-max-theme');
@@ -807,8 +800,11 @@ export default function RetailCalc() {
   useEffect(() => {
     if (isClient) {
       localStorage.setItem('retail-calc-currency', currency);
+      if (currencyCountryCode) {
+        localStorage.setItem('retail-calc-currency-country', currencyCountryCode);
+      }
     }
-  }, [currency, isClient]);
+  }, [currency, currencyCountryCode, isClient]);
 
   useEffect(() => {
     if (!isClient) return;
@@ -899,11 +895,6 @@ export default function RetailCalc() {
       }
 
       setActiveTab(newTab);
-      if (typeof window !== 'undefined' && window.scrollY > 0) {
-        window.requestAnimationFrame(() => {
-          window.scrollTo({ top: 0, behavior: 'auto' });
-        });
-      }
     },
     [activeTab, isManagerSubOverlayOpen, isNoteFullScreen, pushHistoryGuard]
   );
@@ -2843,9 +2834,14 @@ export default function RetailCalc() {
             </div>
           )}
           <AnimatePresence
-            mode="popLayout"
+            mode="wait"
             initial={false}
             custom={{ dir: direction, mode: tabTransitionMode }}
+            onExitComplete={() => {
+              if (typeof window !== 'undefined' && window.scrollY > 0) {
+                window.scrollTo({ top: 0, behavior: 'auto' });
+              }
+            }}
           >
             <motion.div
               key={activeTab}
@@ -2855,47 +2851,45 @@ export default function RetailCalc() {
                   mode === 'zoom'
                     ? {
                         opacity: 0,
-                        scale: 0.96,
                         y: 12,
                       }
                     : mode === 'zoom-out'
                     ? {
                         opacity: 0,
-                        scale: 0.985,
-                        y: 0,
+                        y: -8,
                       }
                     : {
                         opacity: 0,
-                        x: dir > 0 ? 28 : -24,
+                        x: dir > 0 ? 18 : -16,
                       },
                 center: {
                   opacity: 1,
                   x: 0,
                   y: 0,
-                  scale: 1,
+                  transition: SCREEN_ENTER_TRANSITION,
                 },
                 exit: ({ dir, mode }: { dir: number; mode: TabTransitionMode }) =>
                   mode === 'zoom'
                     ? {
                         opacity: 0,
-                        scale: 0.985,
-                        y: 0,
+                        y: -6,
+                        transition: SCREEN_EXIT_TRANSITION,
                       }
                     : mode === 'zoom-out'
                     ? {
                         opacity: 0,
-                        scale: 0.96,
                         y: 10,
+                        transition: SCREEN_EXIT_TRANSITION,
                       }
                     : {
                         opacity: 0,
-                        x: dir > 0 ? -20 : 28,
+                        x: dir > 0 ? -12 : 16,
+                        transition: SCREEN_EXIT_TRANSITION,
                       },
               }}
               initial="enter"
               animate="center"
               exit="exit"
-              transition={SPRING_SCREEN}
               style={GPU_STYLE}
               className={`w-full min-h-[100dvh] flex-1 flex flex-col ${
                 activeTab === 'calculator'
@@ -2912,8 +2906,8 @@ export default function RetailCalc() {
               {/* TAB: CALCULATOR MAX HOME DASHBOARD */}
               {activeTab === 'home' && (
                 <>
-                  {/* Main Header scoped inside Home tab — flush with app canvas and status bar */}
-                  <header className="mobile-edge-header w-full shrink-0 bg-[#f5f7fa]/88 backdrop-blur-md pt-[env(safe-area-inset-top)] sticky top-0 z-40 transition-colors">
+                  {/* Main Header scoped inside Home tab — solid flush canvas prevents scrolling text overlap */}
+                  <header className="mobile-edge-header w-full shrink-0 bg-[#f5f7fa] isolate pt-[env(safe-area-inset-top)] sticky top-0 z-50 transition-colors">
                     <div className="h-14 px-4 sm:px-6 flex justify-between items-center gap-3">
                       {/* Left: App Icon + Calculator Max Title */}
                       <h1 className="m-0 flex items-center min-w-0">
@@ -3192,9 +3186,15 @@ export default function RetailCalc() {
                   <ProfileSettingsView
                     currentUser={currentUser}
                     currency={currency}
+                    selectedCountryCode={currencyCountryCode}
                     currencies={CURRENCIES}
                     onCurrencyChange={(sym) => {
                       setCurrency(sym);
+                      triggerVibration('click');
+                    }}
+                    onCurrencySelect={(option) => {
+                      setCurrency(option.symbol);
+                      setCurrencyCountryCode(option.countryCode);
                       triggerVibration('click');
                     }}
                     unitSystem={unitSystem}

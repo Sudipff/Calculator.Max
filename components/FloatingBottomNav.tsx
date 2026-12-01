@@ -73,12 +73,13 @@ export default function FloatingBottomNav({
   return (
     <motion.div
       key="floating-bottom-nav"
+      data-floating-bottom-nav-wrapper="true"
       initial={{ y: 84, opacity: 0, scale: 0.96 }}
       animate={{ y: 0, opacity: 1, scale: 1 }}
       exit={{ y: 84, opacity: 0, scale: 0.96 }}
       transition={SPRING_SCREEN}
       style={GPU_STYLE}
-      className="fixed inset-x-0 bottom-0 z-40 pointer-events-none flex justify-center px-3.5 sm:px-5 pb-[max(0.75rem,env(safe-area-inset-bottom))]"
+      className="fixed inset-x-0 bottom-0 z-40 pointer-events-none bg-transparent flex justify-center px-3.5 sm:px-5 pb-[max(0.75rem,env(safe-area-inset-bottom))]"
     >
       <nav
         aria-label="Primary Bottom Navigation"

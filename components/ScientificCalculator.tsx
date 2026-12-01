@@ -42,6 +42,8 @@ import {
 import {
   FAST_FADE_TRANSITION,
   GPU_STYLE,
+  SCREEN_ENTER_TRANSITION,
+  SCREEN_EXIT_TRANSITION,
   SPRING_SCREEN,
   SPRING_SNAPPY,
 } from '../lib/motion';
@@ -657,14 +659,13 @@ export default function ScientificCalculator({
 
   return (
     <div className="mobile-edge-calc relative w-full h-[100dvh] max-h-[100dvh] sm:h-[calc(100dvh-1rem)] sm:max-h-[820px] min-h-0 flex-1 flex flex-col overflow-hidden sm:max-w-[460px] sm:mx-auto m-0 p-0">
-      <AnimatePresence mode="popLayout" initial={false}>
+      <AnimatePresence mode="wait" initial={false}>
         {showHistoryPage ? (
           <motion.div
             key="calc-histories-view"
-            initial={{ opacity: 0, x: 28 }}
-            animate={{ opacity: 1, x: 0 }}
-            exit={{ opacity: 0, x: 28 }}
-            transition={SPRING_SCREEN}
+            initial={{ opacity: 0, x: 18 }}
+            animate={{ opacity: 1, x: 0, transition: SCREEN_ENTER_TRANSITION }}
+            exit={{ opacity: 0, x: 14, transition: SCREEN_EXIT_TRANSITION }}
             style={GPU_STYLE}
             className={`flex-1 min-h-0 h-full max-h-full overflow-hidden flex flex-col rounded-none sm:rounded-[32px] px-4 pt-2 pb-[max(0.85rem,env(safe-area-inset-bottom))] sm:p-4 sm:shadow-[0_18px_50px_rgba(15,23,42,0.08)] transition-colors ${shellBg}`}
           >
@@ -900,10 +901,9 @@ export default function ScientificCalculator({
           /* Main Calculator Shell (Locked to single screen without scrolling so header is always visible) */
           <motion.div
             key="calc-main-view"
-            initial={{ opacity: 0, x: -20 }}
-            animate={{ opacity: 1, x: 0 }}
-            exit={{ opacity: 0, x: -20 }}
-            transition={SPRING_SCREEN}
+            initial={{ opacity: 0, x: -16 }}
+            animate={{ opacity: 1, x: 0, transition: SCREEN_ENTER_TRANSITION }}
+            exit={{ opacity: 0, x: -12, transition: SCREEN_EXIT_TRANSITION }}
             style={GPU_STYLE}
             className={`flex-1 min-h-0 h-full max-h-full overflow-hidden flex flex-col justify-between rounded-none sm:rounded-[32px] px-3.5 pt-1.5 pb-[max(0.6rem,env(safe-area-inset-bottom))] sm:px-5 sm:py-3.5 sm:shadow-[0_18px_50px_rgba(15,23,42,0.08)] transition-colors ${shellBg}`}
           >
