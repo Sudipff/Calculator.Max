@@ -84,6 +84,7 @@ interface ProfileSettingsViewProps {
   closeSubViewSignal?: number;
   refreshSignal?: number;
   onBack?: () => void;
+  isSignOutConfirmOpen?: boolean;
 }
 
 type ExpandedAccountPanel = 'profile_info' | 'security' | 'subscriptions' | null;
@@ -103,6 +104,7 @@ export default function ProfileSettingsView({
   closeSubViewSignal = 0,
   refreshSignal = 0,
   onBack,
+  isSignOutConfirmOpen = false,
 }: ProfileSettingsViewProps) {
   const [expandedAccount, setExpandedAccount] = useState<ExpandedAccountPanel>(null);
   const [showSubscriptionView, setShowSubscriptionView] = useState(false);
@@ -804,6 +806,7 @@ export default function ProfileSettingsView({
               onClick={onSignOut}
               size="sm"
               variant="trigger"
+              isConfirmOpen={isSignOutConfirmOpen}
             />
           ) : (
             <button

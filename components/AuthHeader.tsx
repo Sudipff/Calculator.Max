@@ -43,6 +43,7 @@ interface AuthHeaderProps {
   headless?: boolean;
   openSignal?: number;
   closeSignal?: number;
+  isSignOutConfirmOpen?: boolean;
 }
 
 type AuthTab = 'google' | 'email_login' | 'email_signup' | 'demo' | 'forgot_password' | 'update_password';
@@ -59,6 +60,7 @@ export default function AuthHeader({
   headless = false,
   openSignal = 0,
   closeSignal = 0,
+  isSignOutConfirmOpen = false,
 }: AuthHeaderProps) {
   const [mounted, setMounted] = useState(false);
   const [user, setUser] = useState<SupabaseUser | null>(null);
@@ -942,6 +944,7 @@ export default function AuthHeader({
                 onClick={triggerSignOutFlow}
                 size="sm"
                 variant="trigger"
+                isConfirmOpen={showSignOutConfirm || isSignOutConfirmOpen}
                 className="ml-1"
               />
             </div>
@@ -1084,6 +1087,7 @@ export default function AuthHeader({
                       onClick={triggerSignOutFlow}
                       size="md"
                       variant="trigger"
+                      isConfirmOpen={showSignOutConfirm || isSignOutConfirmOpen}
                     />
                   </div>
 

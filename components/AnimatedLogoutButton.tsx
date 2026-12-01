@@ -6,7 +6,7 @@ import { motion } from 'motion/react';
 
 export type LogoutButtonVariant = 'trigger' | 'confirm';
 
-type TriggerPhase = 'idle' | 'entering' | 'closing';
+type TriggerPhase = 'idle' | 'entering' | 'inside' | 'returning';
 type ConfirmPhase = 'idle' | 'exiting' | 'falling';
 
 interface PortalFlight {
@@ -28,6 +28,7 @@ export interface AnimatedLogoutButtonProps {
   className?: string;
   title?: string;
   variant?: LogoutButtonVariant;
+  isConfirmOpen?: boolean;
   onAnimationStateChange?: (animating: boolean) => void;
 }
 
@@ -111,6 +112,7 @@ export default function AnimatedLogoutButton({
   className = '',
   title,
   variant = 'trigger',
+  isConfirmOpen,
   onAnimationStateChange,
 }: AnimatedLogoutButtonProps) {
   const [triggerPhase, setTriggerPhase] = useState<TriggerPhase>('idle');
@@ -120,6 +122,7 @@ export default function AnimatedLogoutButton({
 
   const sceneRef = useRef<HTMLSpanElement | null>(null);
   const timersRef = useRef<number[]>([]);
+  const prevConfirmOpenRef = useRef<boolean>(Boolean(isConfirmOpen));
 
   useEffect(() => {
     return () => {
@@ -133,6 +136,28 @@ export default function AnimatedLogoutButton({
     timersRef.current = [];
   };
 
+  // When the user cancels the confirmation popup (isConfirmOpen: true -> false),
+  // animate the character returning back outside from behind the door.
+  useEffect(() => {
+    const wasOpen = prevConfirmOpenRef.current;
+    const nowOpen = Boolean(isConfirmOpen);
+    prevConfirmOpenRef.current = nowOpen;
+
+    if (
+      variant === 'trigger' &&
+      wasOpen &&
+      !nowOpen &&
+      (triggerPhase === 'inside' || triggerPhase === 'entering')
+    ) {
+      clearTimers();
+      setTriggerPhase('returning');
+      const tReturn = window.setTimeout(() => {
+        setTriggerPhase('idle');
+      }, 420);
+      timersRef.current = [tReturn];
+    }
+  }, [isConfirmOpen, variant, triggerPhase]);
+
   const handleClick = () => {
     if (disabled) return;
     if (variant === 'trigger' && triggerPhase !== 'idle') return;
@@ -142,11 +167,11 @@ export default function AnimatedLogoutButton({
     onAnimationStateChange?.(true);
 
     if (variant === 'trigger') {
-      // STAGE 1 ('Log Out'): Character runs into the door, then immediately opens confirmation popup
+      // STAGE 1 ('Log Out'): Character runs into the door and stays inside while confirmation popup is open
       setTriggerPhase('entering');
 
       const t1 = window.setTimeout(() => {
-        setTriggerPhase('closing');
+        setTriggerPhase('inside');
       }, 340);
 
       const t2 = window.setTimeout(() => {
@@ -154,11 +179,14 @@ export default function AnimatedLogoutButton({
         void onClick();
       }, 420);
 
-      const t3 = window.setTimeout(() => {
-        setTriggerPhase('idle');
-      }, 880);
-
-      timersRef.current = [t1, t2, t3];
+      if (typeof isConfirmOpen === 'undefined') {
+        const tFallback = window.setTimeout(() => {
+          setTriggerPhase('idle');
+        }, 1200);
+        timersRef.current = [t1, t2, tFallback];
+      } else {
+        timersRef.current = [t1, t2];
+      }
       return;
     }
 
@@ -204,10 +232,11 @@ export default function AnimatedLogoutButton({
   };
 
   const isEntering = variant === 'trigger' && triggerPhase === 'entering';
-  const isTriggerClosing = variant === 'trigger' && triggerPhase === 'closing';
+  const isInside = variant === 'trigger' && triggerPhase === 'inside';
+  const isReturning = variant === 'trigger' && triggerPhase === 'returning';
   const isExiting = variant === 'confirm' && confirmPhase === 'exiting';
   const isFalling = variant === 'confirm' && confirmPhase === 'falling';
-  const isAnimating = isEntering || isTriggerClosing || isExiting || isFalling;
+  const isAnimating = isEntering || isInside || isReturning || isExiting || isFalling;
 
   const sizeClasses =
     size === 'sm'
@@ -217,19 +246,21 @@ export default function AnimatedLogoutButton({
   // Door swing angle (degrees around right hinge)
   const doorRotateY = isEntering
     ? 68
-    : isTriggerClosing
+    : isInside
       ? 0
-      : isExiting
-        ? 74
-        : isFalling
-          ? 0
-          : variant === 'confirm'
-            ? isHovered
-              ? 52
-              : 42
-            : isHovered
-              ? 36
-              : 22;
+      : isReturning
+        ? 64
+        : isExiting
+          ? 74
+          : isFalling
+            ? 0
+            : variant === 'confirm'
+              ? isHovered
+                ? 52
+                : 42
+              : isHovered
+                ? 36
+                : 22;
 
   // In-button figure motion (hidden once confirm flight hands off to viewport portal)
   const inButtonFigureAnimate = isEntering
@@ -238,54 +269,75 @@ export default function AnimatedLogoutButton({
         y: [0, -1.8, 0.3, -0.4],
         rotate: [0, 8, 12, 14],
         scale: [1, 1, 0.96, 0.88],
+        scaleX: 1,
         opacity: [1, 1, 0.96, 0],
       }
-    : isTriggerClosing
+    : isInside
       ? {
           x: 18,
           y: 0,
           rotate: 14,
           scale: 0.85,
+          scaleX: 1,
           opacity: 0,
         }
-      : variant === 'confirm'
-        ? isHovered
-          ? {
-              x: 10,
-              y: -0.7,
-              rotate: 7,
-              scale: 1,
-              opacity: 1,
-            }
-          : {
-              x: 8,
-              y: 0,
-              rotate: 4,
-              scale: 1,
-              opacity: 1,
-            }
-        : isHovered
-          ? {
-              x: 2.5,
-              y: -0.6,
-              rotate: 5,
-              scale: 1,
-              opacity: 1,
-            }
-          : {
-              x: 0,
-              y: 0,
-              rotate: 0,
-              scale: 1,
-              opacity: 1,
-            };
+      : isReturning
+        ? {
+            x: [17.5, 11.5, 5, 0],
+            y: [-0.4, -1.6, 0.3, 0],
+            rotate: [-10, -8, -4, 0],
+            scale: [0.9, 0.96, 1, 1],
+            scaleX: [-1, -1, -1, 1],
+            opacity: [0, 0.92, 1, 1],
+          }
+        : variant === 'confirm'
+          ? isHovered
+            ? {
+                x: 10,
+                y: -0.7,
+                rotate: 7,
+                scale: 1,
+                scaleX: 1,
+                opacity: 1,
+              }
+            : {
+                x: 8,
+                y: 0,
+                rotate: 4,
+                scale: 1,
+                scaleX: 1,
+                opacity: 1,
+              }
+          : isHovered
+            ? {
+                x: 2.5,
+                y: -0.6,
+                rotate: 5,
+                scale: 1,
+                scaleX: 1,
+                opacity: 1,
+              }
+            : {
+                x: 0,
+                y: 0,
+                rotate: 0,
+                scale: 1,
+                scaleX: 1,
+                opacity: 1,
+              };
 
   const inButtonFigureTransition = isEntering
     ? { duration: 0.34, ease: 'easeInOut' as const }
-    : { duration: 0.2, ease: [0.22, 1, 0.36, 1] as const };
+    : isReturning
+      ? {
+          duration: 0.4,
+          ease: 'easeOut' as const,
+          scaleX: { duration: 0.4, times: [0, 0.55, 0.88, 1] },
+        }
+      : { duration: 0.2, ease: [0.22, 1, 0.36, 1] as const };
 
-  // Articulated limb kinematics for both running and mid-air tumbling
-  const isRunning = isEntering || isExiting;
+  // Articulated limb kinematics for running, returning, and mid-air tumbling
+  const isRunning = isEntering || isReturning || isExiting;
   const frontArmRotate = isRunning
     ? [-68, 38, -68, 30]
     : isFalling
@@ -335,7 +387,7 @@ export default function AnimatedLogoutButton({
         : 36;
 
   const limbTransition = isRunning
-    ? { duration: 0.32, ease: 'linear' as const }
+    ? { duration: isReturning ? 0.38 : 0.32, ease: 'linear' as const }
     : isFalling
       ? { duration: 0.64, ease: 'easeInOut' as const }
       : isHovered && !isAnimating
@@ -402,7 +454,7 @@ export default function AnimatedLogoutButton({
             <motion.span
               animate={{ rotateY: doorRotateY }}
               transition={{
-                duration: isTriggerClosing || isFalling ? 0.22 : 0.24,
+                duration: isInside || isFalling ? 0.22 : 0.24,
                 ease: [0.22, 1, 0.36, 1],
               }}
               className="logout-door-leaf absolute inset-0 rounded-[2px] origin-right block shadow-[inset_1px_0_0_rgba(255,255,255,0.25)]"

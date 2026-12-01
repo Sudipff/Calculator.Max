@@ -2738,6 +2738,7 @@ export default function RetailCalc() {
           closeSignal={profileCloseSignal}
           requestedAuthTab={requestedAuthTab}
           signOutSignal={signOutSignal}
+          isSignOutConfirmOpen={showSignOutConfirm}
           onRequestSignOut={() => setShowSignOutConfirm(true)}
           onSyncHistory={handleSyncFromCloudSql}
           onUserChanged={handleUserChanged}
@@ -3245,6 +3246,7 @@ export default function RetailCalc() {
                     closeSubViewSignal={noteEditorCloseSignal}
                     refreshSignal={profileRefreshSignal}
                     onBack={() => handleStepBackHierarchy()}
+                    isSignOutConfirmOpen={showSignOutConfirm}
                   />
                 </section>
               )}

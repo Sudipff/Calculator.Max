@@ -681,6 +681,7 @@ export default function LoginPage() {
                   disabled={loading}
                   size="md"
                   variant="trigger"
+                  isConfirmOpen={showSignOutConfirm}
                 />
               </div>
               {showSignOutConfirm && (
