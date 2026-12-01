@@ -1037,7 +1037,7 @@ export default function NotesView({
       {/* Sticky Header: Back + Title + Profile Avatar, Search Bar + Three-Dot Menu, and Filter Chips */}
       <div
         data-sticky-secondary-header="notes"
-        className="sticky top-0 z-40 isolate -mx-3 sm:-mx-6 md:-mx-8 px-3 sm:px-6 md:px-8 pt-[max(0.625rem,env(safe-area-inset-top))] pb-2.5 bg-[#f5f7fa]/70 backdrop-blur-xl space-y-2.5 transition-colors"
+        className="sticky top-0 z-40 -mx-3 sm:-mx-6 md:-mx-8 px-3 sm:px-6 md:px-8 pt-[max(0.625rem,env(safe-area-inset-top))] pb-2.5 bg-transparent backdrop-blur-lg space-y-2.5 transition-colors"
       >
         <div className="flex items-center justify-between gap-2 min-w-0">
           <div className="flex items-center gap-1.5 min-w-0">
@@ -1421,7 +1421,7 @@ export default function NotesView({
           {/* Minimalist Top Bar: Back Trigger + Dynamic Date & 12h AM/PM Timestamp on Left, Three-Dot Menu Trigger on Right */}
           <header
             data-glass="header"
-            className="sticky top-0 z-40 isolate px-3 sm:px-6 pt-[max(0.75rem,env(safe-area-inset-top))] pb-2 flex items-center justify-between gap-2 shrink-0"
+            className="sticky top-0 z-40 px-3 sm:px-6 pt-[max(0.75rem,env(safe-area-inset-top))] pb-2 bg-transparent backdrop-blur-lg flex items-center justify-between gap-2 shrink-0"
           >
             <div className="flex items-center gap-2 min-w-0">
               <button

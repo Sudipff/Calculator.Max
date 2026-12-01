@@ -542,7 +542,7 @@ export default function SubscriptionView({
       {/* Top Header Bar: Back Button + "Subscription" Title */}
       <div
         data-glass="header"
-        className="sticky top-0 z-40 isolate -mx-3 sm:-mx-6 md:-mx-8 px-3 sm:px-6 md:px-8 pt-[max(0.625rem,env(safe-area-inset-top))] pb-3 flex items-center justify-between gap-3 transition-colors"
+        className="sticky top-0 z-40 -mx-3 sm:-mx-6 md:-mx-8 px-3 sm:px-6 md:px-8 pt-[max(0.625rem,env(safe-area-inset-top))] pb-3 bg-transparent backdrop-blur-lg flex items-center justify-between gap-3 transition-colors"
       >
         <div className="flex items-center gap-2.5 min-w-0">
           <button

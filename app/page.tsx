@@ -2827,7 +2827,7 @@ export default function RetailCalc() {
         <div
           aria-hidden="true"
           data-status-bar-shield="true"
-          className="fixed top-0 inset-x-0 h-[env(safe-area-inset-top,0px)] bg-[#f5f7fa]/70 backdrop-blur-2xl z-[90] pointer-events-none"
+          className="fixed top-0 inset-x-0 h-[env(safe-area-inset-top,0px)] bg-transparent backdrop-blur-lg z-[90] pointer-events-none"
         />
 
         {/* Main Content Area (No overflow-x-clip on main so position:sticky headers lock directly to the root viewport) */}
@@ -2936,7 +2936,7 @@ export default function RetailCalc() {
                   {/* Main Header scoped inside Home & Search tab — frosted glass sticky surface */}
                   <header
                     data-sticky-home-header="true"
-                    className="mobile-edge-header w-full shrink-0 bg-[#f5f7fa]/60 backdrop-blur-2xl isolate pt-[env(safe-area-inset-top)] sticky top-0 z-50 transition-colors"
+                    className="mobile-edge-header w-full shrink-0 bg-transparent backdrop-blur-lg pt-[env(safe-area-inset-top)] sticky top-0 z-50 transition-colors"
                   >
                     <div className="w-full max-w-7xl mx-auto h-14 px-3 sm:px-4 lg:px-5 flex justify-between items-center gap-3">
                       {/* Left: App Icon + Calculator Max Title */}

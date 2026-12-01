@@ -152,7 +152,7 @@ export default function BackupSettingsView({
       {/* Top Header Bar: Back Button + "Backup Settings" Title */}
       <div
         data-glass="header"
-        className="sticky top-0 z-40 isolate -mx-3 sm:-mx-5 md:-mx-6 px-3 sm:px-5 md:px-6 pt-[max(0.625rem,env(safe-area-inset-top))] pb-2.5 flex items-center justify-between gap-3 transition-colors"
+        className="sticky top-0 z-40 -mx-3 sm:-mx-5 md:-mx-6 px-3 sm:px-5 md:px-6 pt-[max(0.625rem,env(safe-area-inset-top))] pb-2.5 bg-transparent backdrop-blur-lg flex items-center justify-between gap-3 transition-colors"
       >
         <div className="flex items-center gap-2.5 min-w-0">
           <button
