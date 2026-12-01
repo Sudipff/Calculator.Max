@@ -929,7 +929,7 @@ export default function ProfileSettingsView({
       {/* Top Profile Title & Quick Session Control — Sticky flush header prevents status bar overlap */}
       <div
         data-sticky-secondary-header="profile"
-        className="sticky top-0 z-40 isolate -mx-3 sm:-mx-5 px-3 sm:px-5 pt-[max(0.625rem,env(safe-area-inset-top))] pb-2.5 bg-[#f5f7fa] flex items-center justify-between gap-2"
+        className="sticky top-0 z-40 isolate -mx-3 sm:-mx-5 md:-mx-6 px-3 sm:px-5 md:px-6 pt-[max(0.625rem,env(safe-area-inset-top))] pb-2.5 bg-[#f5f7fa]/70 backdrop-blur-xl flex items-center justify-between gap-2 transition-colors"
       >
         <div className="flex items-center gap-2.5 min-w-0">
           {onBack && (

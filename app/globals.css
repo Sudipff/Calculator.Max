@@ -185,7 +185,7 @@ html[data-theme='dark'] .min-h-screen {
 
 [data-status-bar-shield="true"],
 header.mobile-edge-header,
-[data-sticky-secondary-header] {
+[data-sticky-secondary-header="true"] {
   background-color: #f5f7fa !important;
   backdrop-filter: none !important;
   -webkit-backdrop-filter: none !important;
@@ -197,10 +197,32 @@ header.mobile-edge-header,
   box-shadow: none !important;
 }
 
+/* Frosted Liquid-Glass Sticky Headers across History, Notes, Tasks, and Profile Settings */
+[data-sticky-secondary-header="history"],
+[data-sticky-secondary-header="notes"],
+[data-sticky-secondary-header="tasks"],
+[data-sticky-secondary-header="profile"] {
+  background: linear-gradient(
+    180deg,
+    rgba(245, 247, 250, 0.78) 0%,
+    rgba(245, 247, 250, 0.62) 60%,
+    rgba(255, 255, 255, 0.52) 100%
+  ) !important;
+  backdrop-filter: blur(20px) saturate(210%) !important;
+  -webkit-backdrop-filter: blur(20px) saturate(210%) !important;
+  border-top: none !important;
+  border-left: none !important;
+  border-right: none !important;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.78) !important;
+  box-shadow:
+    0 6px 20px -10px rgba(15, 23, 42, 0.12),
+    inset 0 -1px 0 rgba(148, 163, 184, 0.16) !important;
+}
+
 html[data-theme='dark'] [data-status-bar-shield="true"],
 html[data-theme='dark'] header,
 html[data-theme='dark'] header.mobile-edge-header,
-html[data-theme='dark'] [data-sticky-secondary-header],
+html[data-theme='dark'] [data-sticky-secondary-header="true"],
 html[data-theme='dark'] .bg-\[\#f5f7fa\],
 html[data-theme='dark'] .bg-\[\#f5f7fa\]\/88 {
   background-color: #0b1120 !important;
@@ -212,6 +234,27 @@ html[data-theme='dark'] .bg-\[\#f5f7fa\]\/88 {
   border-color: transparent !important;
   outline: none !important;
   box-shadow: none !important;
+}
+
+html[data-theme='dark'] [data-sticky-secondary-header="history"],
+html[data-theme='dark'] [data-sticky-secondary-header="notes"],
+html[data-theme='dark'] [data-sticky-secondary-header="tasks"],
+html[data-theme='dark'] [data-sticky-secondary-header="profile"] {
+  background: linear-gradient(
+    180deg,
+    rgba(11, 17, 32, 0.80) 0%,
+    rgba(15, 23, 42, 0.64) 60%,
+    rgba(30, 41, 59, 0.52) 100%
+  ) !important;
+  backdrop-filter: blur(22px) saturate(210%) !important;
+  -webkit-backdrop-filter: blur(22px) saturate(210%) !important;
+  border-top: none !important;
+  border-left: none !important;
+  border-right: none !important;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.12) !important;
+  box-shadow:
+    0 8px 24px -10px rgba(2, 6, 23, 0.55),
+    inset 0 -1px 0 rgba(255, 255, 255, 0.06) !important;
 }
 
 html[data-theme='dark'] .bg-white,
@@ -649,13 +692,13 @@ html[data-theme='dark'] [data-logout-portal="true"] .logout-figure-back {
 [data-floating-bottom-nav="true"] {
   background: linear-gradient(
     180deg,
-    rgba(255, 255, 255, 0.46) 0%,
-    rgba(241, 245, 249, 0.34) 52%,
-    rgba(255, 255, 255, 0.44) 100%
+    rgba(255, 255, 255, 0.56) 0%,
+    rgba(241, 245, 249, 0.40) 52%,
+    rgba(255, 255, 255, 0.52) 100%
   ) !important;
-  backdrop-filter: blur(22px) saturate(240%) contrast(106%) !important;
-  -webkit-backdrop-filter: blur(22px) saturate(240%) contrast(106%) !important;
-  border: 1.5px solid rgba(255, 255, 255, 0.88) !important;
+  backdrop-filter: blur(24px) saturate(240%) contrast(105%) !important;
+  -webkit-backdrop-filter: blur(24px) saturate(240%) contrast(105%) !important;
+  border: 1.5px solid rgba(255, 255, 255, 0.9) !important;
   box-shadow:
     0 10px 28px -6px rgba(15, 23, 42, 0.14),
     0 2px 8px -2px rgba(15, 23, 42, 0.06),
@@ -703,16 +746,16 @@ html[data-theme='dark'] [data-logout-portal="true"] .logout-figure-back {
 html[data-theme='dark'] [data-floating-bottom-nav="true"] {
   background: linear-gradient(
     180deg,
-    rgba(30, 41, 59, 0.52) 0%,
-    rgba(15, 23, 42, 0.38) 52%,
-    rgba(30, 41, 59, 0.48) 100%
+    rgba(30, 41, 59, 0.58) 0%,
+    rgba(15, 23, 42, 0.44) 52%,
+    rgba(30, 41, 59, 0.54) 100%
   ) !important;
-  backdrop-filter: blur(24px) saturate(230%) contrast(108%) !important;
-  -webkit-backdrop-filter: blur(24px) saturate(230%) contrast(108%) !important;
-  border: 1.5px solid rgba(255, 255, 255, 0.22) !important;
+  backdrop-filter: blur(24px) saturate(230%) contrast(106%) !important;
+  -webkit-backdrop-filter: blur(24px) saturate(230%) contrast(106%) !important;
+  border: 1.5px solid rgba(255, 255, 255, 0.24) !important;
   box-shadow:
     0 12px 30px -6px rgba(2, 6, 23, 0.48),
-    inset 0 1.5px 2px rgba(255, 255, 255, 0.22),
+    inset 0 1.5px 2px rgba(255, 255, 255, 0.24),
     inset 0 -1.5px 3px rgba(15, 23, 42, 0.45) !important;
 }
 
