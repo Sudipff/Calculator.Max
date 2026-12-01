@@ -702,23 +702,41 @@ button:active:not(:disabled):not([data-motion-control="true"]):not([data-logout-
   }
 }
 
-/* Animated Rectangular Log Out Button (Light & Dark Theme Adaptive) */
+/* Animated Rectangular Log Out Button (Frosted Glass Adaptive — Light & Dark) */
 [data-logout-btn="true"] {
-  --logout-bg: #1f2335;
-  --logout-bg-hover: #282e46;
-  --logout-border: #161926;
-  --logout-text: #f4f7ff;
-  --logout-door-recess: #121524;
+  --logout-bg: linear-gradient(
+    180deg,
+    rgba(255, 255, 255, 0.62) 0%,
+    rgba(241, 246, 255, 0.44) 55%,
+    rgba(255, 255, 255, 0.54) 100%
+  );
+  --logout-bg-hover: linear-gradient(
+    180deg,
+    rgba(255, 255, 255, 0.80) 0%,
+    rgba(241, 246, 255, 0.62) 55%,
+    rgba(255, 255, 255, 0.72) 100%
+  );
+  --logout-border: rgba(255, 255, 255, 0.88);
+  --logout-text: #0f172a;
+  --logout-door-recess: rgba(15, 23, 42, 0.82);
   --logout-knob: #ffffff;
-  --logout-accent: #6373ff;
-  --logout-accent-back: #4d5de6;
-  background-color: var(--logout-bg);
-  color: var(--logout-text);
-  border-color: var(--logout-border);
+  --logout-accent: #5e6ef7;
+  --logout-accent-back: #4959e0;
+  background: var(--logout-bg) !important;
+  background-color: transparent !important;
+  backdrop-filter: var(--glass-blur) !important;
+  -webkit-backdrop-filter: var(--glass-blur) !important;
+  color: var(--logout-text) !important;
+  border-color: var(--logout-border) !important;
+  box-shadow:
+    var(--glass-shadow-sm),
+    inset 0 1px 1.5px var(--glass-inner-rim),
+    inset 0 -1px 2px var(--glass-inner-shade) !important;
 }
 
 [data-logout-btn="true"]:hover:not(:disabled) {
-  background-color: var(--logout-bg-hover);
+  background: var(--logout-bg-hover) !important;
+  border-color: rgba(255, 255, 255, 0.96) !important;
 }
 
 [data-logout-btn="true"] .logout-door-recess {
@@ -739,21 +757,39 @@ button:active:not(:disabled):not([data-motion-control="true"]):not([data-logout-
 }
 
 html[data-theme='dark'] [data-logout-btn="true"] {
-  --logout-bg: #f4f7ff;
-  --logout-bg-hover: #ffffff;
-  --logout-border: #cbd5e1;
-  --logout-text: #1f2335;
-  --logout-door-recess: #1f2335;
-  --logout-knob: #1f2335;
-  --logout-accent: #5e6ef7;
-  --logout-accent-back: #4959e0;
-  background-color: var(--logout-bg) !important;
+  --logout-bg: linear-gradient(
+    180deg,
+    rgba(30, 41, 59, 0.58) 0%,
+    rgba(15, 23, 42, 0.44) 55%,
+    rgba(30, 41, 59, 0.52) 100%
+  );
+  --logout-bg-hover: linear-gradient(
+    180deg,
+    rgba(51, 65, 85, 0.74) 0%,
+    rgba(30, 41, 59, 0.58) 55%,
+    rgba(51, 65, 85, 0.68) 100%
+  );
+  --logout-border: rgba(255, 255, 255, 0.22);
+  --logout-text: #f8fafc;
+  --logout-door-recess: rgba(9, 14, 26, 0.85);
+  --logout-knob: #ffffff;
+  --logout-accent: #7c8aff;
+  --logout-accent-back: #5e6ef7;
+  background: var(--logout-bg) !important;
+  background-color: transparent !important;
+  backdrop-filter: var(--glass-blur) !important;
+  -webkit-backdrop-filter: var(--glass-blur) !important;
   color: var(--logout-text) !important;
   border-color: var(--logout-border) !important;
+  box-shadow:
+    var(--glass-shadow-sm),
+    inset 0 1px 1.5px var(--glass-inner-rim),
+    inset 0 -1px 2px var(--glass-inner-shade) !important;
 }
 
 html[data-theme='dark'] [data-logout-btn="true"]:hover:not(:disabled) {
-  background-color: var(--logout-bg-hover) !important;
+  background: var(--logout-bg-hover) !important;
+  border-color: rgba(255, 255, 255, 0.34) !important;
 }
 
 /* Viewport-Fixed Falling Character Overlay (Confirm Logout Stage 2) */
@@ -1096,6 +1132,47 @@ html[data-theme='dark'] [data-glass="toast"] {
     inset 0 1px 1.5px rgba(255, 255, 255, 0.22) !important;
 }
 
+/* 7. LOGOUT BUTTON & SIGN-OUT CONFIRMATION OVERLAY (High-Blur Subtle Transparency) */
+[data-logout-confirm-backdrop="true"] {
+  background: rgba(15, 23, 42, 0.22) !important;
+  backdrop-filter: blur(28px) saturate(185%) !important;
+  -webkit-backdrop-filter: blur(28px) saturate(185%) !important;
+}
 
+html[data-theme='dark'] [data-logout-confirm-backdrop="true"] {
+  background: rgba(2, 6, 23, 0.42) !important;
+  backdrop-filter: blur(30px) saturate(190%) !important;
+  -webkit-backdrop-filter: blur(30px) saturate(190%) !important;
+}
 
+[data-logout-confirm-overlay="true"] {
+  background: linear-gradient(
+    180deg,
+    rgba(255, 255, 255, 0.68) 0%,
+    rgba(244, 248, 255, 0.52) 55%,
+    rgba(255, 255, 255, 0.64) 100%
+  ) !important;
+  backdrop-filter: var(--glass-blur) !important;
+  -webkit-backdrop-filter: var(--glass-blur) !important;
+  border: 1px solid rgba(255, 255, 255, 0.90) !important;
+  box-shadow:
+    var(--glass-shadow-modal),
+    inset 0 1.5px 2px rgba(255, 255, 255, 0.95),
+    inset 0 -1.5px 3px rgba(148, 163, 184, 0.20) !important;
+}
 
+html[data-theme='dark'] [data-logout-confirm-overlay="true"] {
+  background: linear-gradient(
+    180deg,
+    rgba(24, 34, 54, 0.68) 0%,
+    rgba(15, 23, 42, 0.54) 55%,
+    rgba(24, 34, 54, 0.64) 100%
+  ) !important;
+  backdrop-filter: var(--glass-blur) !important;
+  -webkit-backdrop-filter: var(--glass-blur) !important;
+  border: 1px solid rgba(255, 255, 255, 0.18) !important;
+  box-shadow:
+    var(--glass-shadow-modal),
+    inset 0 1.5px 2px rgba(255, 255, 255, 0.14),
+    inset 0 -1.5px 3px rgba(2, 6, 23, 0.35) !important;
+}

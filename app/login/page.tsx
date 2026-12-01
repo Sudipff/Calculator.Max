@@ -811,20 +811,22 @@ export default function LoginPage() {
                 {showSignOutConfirm && (
                   <motion.div
                     key="login-page-signout-confirm"
+                    data-glass="modal"
+                    data-logout-confirm-overlay="true"
                     initial={{ opacity: 0, scale: 0.95, y: 10 }}
                     animate={{ opacity: 1, scale: 1, y: 0 }}
                     exit={{ opacity: 0, scale: 0.96, y: 8 }}
                     transition={SPRING_MODAL}
                     style={GPU_STYLE}
-                    className="max-w-sm mx-auto mt-4 bg-white border border-slate-200 rounded-2xl p-4 shadow-lg text-left space-y-3"
+                    className="max-w-sm mx-auto mt-4 bg-white/65 backdrop-blur-2xl border border-white/90 rounded-2xl p-4 shadow-xl text-left space-y-3"
                   >
                     <div className="flex items-start gap-2.5">
-                      <div className="w-9 h-9 rounded-xl bg-rose-50 text-rose-600 flex items-center justify-center shrink-0">
+                      <div className="w-9 h-9 rounded-xl bg-rose-500/12 text-rose-600 border border-rose-500/20 flex items-center justify-center shrink-0">
                         <LogOut className="w-4 h-4" />
                       </div>
                       <div>
                         <p className="text-sm font-bold text-slate-900">Sign Out of Calculator Max?</p>
-                        <p className="text-xs text-slate-500 mt-0.5">
+                        <p className="text-xs text-slate-600 mt-0.5">
                           Your local data stays on this device, and cloud sync will pause until you sign back in.
                         </p>
                       </div>
@@ -832,9 +834,10 @@ export default function LoginPage() {
                     <div className="flex items-center justify-end gap-2">
                       <button
                         type="button"
+                        data-glass="control"
                         disabled={isConfirmingSignOut}
                         onClick={() => setShowSignOutConfirm(false)}
-                        className="px-3.5 py-2 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-xs font-bold text-slate-700 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+                        className="px-3.5 py-2 rounded-xl border border-white/85 bg-white/60 hover:bg-white/80 text-xs font-bold text-slate-800 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
                       >
                         Cancel
                       </button>

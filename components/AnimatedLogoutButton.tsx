@@ -416,7 +416,7 @@ export default function AnimatedLogoutButton({
         onHoverStart={() => setIsHovered(true)}
         onHoverEnd={() => setIsHovered(false)}
         whileTap={!disabled && !isAnimating ? { scale: 0.97 } : undefined}
-        className={`group relative inline-flex items-center justify-center font-semibold tracking-[0.01em] border shadow-sm select-none overflow-hidden cursor-pointer disabled:opacity-55 disabled:cursor-not-allowed ${sizeClasses} ${className}`}
+        className={`group relative inline-flex items-center justify-center font-semibold tracking-[0.01em] border backdrop-blur-2xl shadow-sm select-none overflow-hidden cursor-pointer transition-[background,border-color,box-shadow,color] duration-200 disabled:opacity-55 disabled:cursor-not-allowed ${sizeClasses} ${className}`}
       >
         <motion.span
           animate={{

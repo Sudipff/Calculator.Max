@@ -1865,43 +1865,46 @@ export default function AuthHeader({
             <motion.div
               key="auth-fallback-signout-backdrop"
               data-glass="backdrop"
+              data-logout-confirm-backdrop="true"
               initial={{ opacity: 0 }}
               animate={{ opacity: 1 }}
               exit={{ opacity: 0 }}
               transition={BACKDROP_TRANSITION}
               style={{ willChange: 'opacity' }}
-              className="fixed inset-0 z-[100001] flex items-center justify-center p-4 bg-slate-950/45 backdrop-blur-xl"
+              className="fixed inset-0 z-[100001] flex items-center justify-center p-4 bg-slate-950/25 backdrop-blur-2xl"
               onClick={() => {
                 if (!isConfirmingSignOut) setShowSignOutConfirm(false);
               }}
             >
               <motion.div
                 data-glass="modal"
+                data-logout-confirm-overlay="true"
                 initial={{ opacity: 0, scale: 0.94, y: 14 }}
                 animate={{ opacity: 1, scale: 1, y: 0 }}
                 exit={{ opacity: 0, scale: 0.95, y: 10 }}
                 transition={SPRING_MODAL}
                 style={GPU_STYLE}
                 onClick={(e) => e.stopPropagation()}
-                className="w-full max-w-sm bg-white/75 rounded-3xl p-6 shadow-2xl border border-white/80 space-y-4"
+                className="w-full max-w-sm bg-white/65 backdrop-blur-2xl rounded-3xl p-6 shadow-2xl border border-white/90 space-y-4"
               >
                 <div className="flex items-start gap-3">
-                  <div className="w-11 h-11 rounded-2xl bg-rose-50 text-rose-600 flex items-center justify-center shrink-0 border border-rose-100">
+                  <div className="w-11 h-11 rounded-2xl bg-rose-500/12 text-rose-600 flex items-center justify-center shrink-0 border border-rose-500/20 backdrop-blur-md">
                     <LogOut className="w-5 h-5" />
                   </div>
                   <div>
                     <h3 className="text-base font-extrabold text-slate-900">Sign Out of Calculator Max?</h3>
-                    <p className="text-xs text-slate-500 mt-1 leading-relaxed">
+                    <p className="text-xs text-slate-600 mt-1 leading-relaxed">
                       Your local data remains on this device. Cloud synchronization will pause until you sign in again.
                     </p>
                   </div>
                 </div>
-                <div className="flex items-center justify-end gap-2.5 pt-2">
+                <div className="flex items-center justify-end gap-2.5 pt-2 border-t border-slate-300/40">
                   <button
                     type="button"
+                    data-glass="control"
                     disabled={isConfirmingSignOut}
                     onClick={() => setShowSignOutConfirm(false)}
-                    className="px-4 py-2.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-xs font-bold text-slate-700 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+                    className="px-4 py-2.5 rounded-xl border border-white/85 bg-white/60 hover:bg-white/80 text-xs font-bold text-slate-800 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
                   >
                     Cancel
                   </button>

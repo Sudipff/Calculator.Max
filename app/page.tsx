@@ -3463,41 +3463,44 @@ export default function RetailCalc() {
             transition={BACKDROP_TRANSITION}
             style={{ willChange: 'opacity' }}
             data-glass="backdrop"
-            className="fixed inset-0 z-[100001] flex items-center justify-center p-4 bg-slate-950/40 backdrop-blur-xl"
+            data-logout-confirm-backdrop="true"
+            className="fixed inset-0 z-[100001] flex items-center justify-center p-4 bg-slate-950/25 backdrop-blur-2xl"
             onClick={() => {
               if (!isConfirmingSignOut) setShowSignOutConfirm(false);
             }}
           >
             <motion.div
               data-glass="modal"
+              data-logout-confirm-overlay="true"
               initial={{ opacity: 0, scale: 0.94, y: 14 }}
               animate={{ opacity: 1, scale: 1, y: 0 }}
               exit={{ opacity: 0, scale: 0.95, y: 10 }}
               transition={SPRING_MODAL}
               style={GPU_STYLE}
               onClick={(e) => e.stopPropagation()}
-              className="bg-white/75 rounded-3xl shadow-2xl border border-white/85 max-w-sm w-full p-6 space-y-4"
+              className="bg-white/65 backdrop-blur-2xl rounded-3xl shadow-2xl border border-white/90 max-w-sm w-full p-6 space-y-4"
             >
               <div className="flex items-start gap-3.5">
-                <div className="w-11 h-11 rounded-2xl bg-rose-50 text-rose-600 flex items-center justify-center shrink-0 border border-rose-100">
+                <div className="w-11 h-11 rounded-2xl bg-rose-500/12 text-rose-600 flex items-center justify-center shrink-0 border border-rose-500/20 backdrop-blur-md">
                   <LogOut className="w-5 h-5" />
                 </div>
                 <div className="flex-1 min-w-0">
                   <h3 className="text-base font-extrabold text-slate-900 leading-tight">
                     Sign Out of Calculator Max?
                   </h3>
-                  <p className="text-xs text-slate-500 mt-1 leading-relaxed">
+                  <p className="text-xs text-slate-600 mt-1 leading-relaxed">
                     Your locally saved notes, tasks, and calculation history will remain on this device. Cloud sync will pause until you sign back in.
                   </p>
                 </div>
               </div>
 
-              <div className="flex items-center justify-end gap-2.5 pt-2 border-t border-slate-100">
+              <div className="flex items-center justify-end gap-2.5 pt-3 border-t border-slate-300/40">
                 <button
                   type="button"
+                  data-glass="control"
                   disabled={isConfirmingSignOut}
                   onClick={() => setShowSignOutConfirm(false)}
-                  className="px-4 py-2.5 rounded-xl border border-slate-200 text-slate-700 bg-white hover:bg-slate-50 font-bold text-xs transition-colors cursor-pointer min-h-[40px] disabled:opacity-50 disabled:cursor-not-allowed"
+                  className="px-4 py-2.5 rounded-xl border border-white/85 text-slate-800 bg-white/60 hover:bg-white/80 font-bold text-xs transition-colors cursor-pointer min-h-[40px] disabled:opacity-50 disabled:cursor-not-allowed"
                 >
                   Cancel
                 </button>
