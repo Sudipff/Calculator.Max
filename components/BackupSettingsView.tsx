@@ -141,6 +141,8 @@ export default function BackupSettingsView({
     }
   };
 
+  const activeBackupCount = BACKUP_ITEMS.filter((item) => permissions[item.key]).length;
+
   return (
     <motion.div
       initial={{ opacity: 0, x: 18 }}
@@ -148,10 +150,10 @@ export default function BackupSettingsView({
       exit={{ opacity: 0, x: 18 }}
       transition={{ duration: 0.2, ease: [0.22, 1, 0.36, 1] }}
       aria-label="Backup Management Settings"
-      className="w-full max-w-2xl mx-auto px-3 sm:px-4 pb-12 space-y-5"
+      className="w-full max-w-5xl mx-auto px-0 pb-8 space-y-4 sm:space-y-5"
     >
       {/* Top Header Bar: Back Button + "Backup Settings" Title */}
-      <div className="flex items-center justify-between gap-3 pt-1">
+      <div className="flex items-center justify-between gap-3 pt-0.5">
         <div className="flex items-center gap-2.5 min-w-0">
           <button
             type="button"
@@ -162,66 +164,84 @@ export default function BackupSettingsView({
           >
             <ArrowLeft className="w-5 h-5" />
           </button>
-          <h2 className="text-2xl sm:text-3xl font-black text-slate-900 tracking-tight truncate">
+          <h2 className="text-xl sm:text-2xl font-black text-slate-900 tracking-tight truncate">
             Backup Settings
           </h2>
         </div>
+
+        <span className="px-2.5 py-1 rounded-full text-[11px] font-extrabold tracking-wide bg-emerald-50 text-emerald-700 border border-emerald-200 whitespace-nowrap shrink-0 tabular-nums">
+          {activeBackupCount}/{BACKUP_ITEMS.length} Active
+        </span>
       </div>
 
-      {/* Independent Backup Permission Toggle Cards (Matching Profile Settings Toggle Design) */}
-      <section aria-labelledby="backup-permissions-heading" className="space-y-2.5">
-        <h4
-          id="backup-permissions-heading"
-          className="px-1 text-[11px] font-extrabold uppercase tracking-wider text-slate-700"
-        >
-          Backup Permissions
-        </h4>
+      {/* Independent Backup Permission Toggle Cards */}
+      <section aria-labelledby="backup-permissions-heading" className="w-full space-y-2.5">
+        <div className="flex items-center justify-between gap-2 px-0.5">
+          <h4
+            id="backup-permissions-heading"
+            className="text-xs sm:text-sm font-black uppercase tracking-wider text-slate-900"
+          >
+            Backup Permissions
+          </h4>
+          <span className="text-[11px] font-medium text-slate-500 whitespace-nowrap">
+            Auto Cloud Sync
+          </span>
+        </div>
 
-        <div className="space-y-3">
+        <div className="w-full space-y-2.5 sm:space-y-3">
           {BACKUP_ITEMS.map((item) => {
             const isEnabled = permissions[item.key];
             const Icon = item.icon;
             return (
               <div
                 key={item.key}
-                className="bg-white/95 rounded-2xl border border-slate-200/80 shadow-[0_2px_12px_rgba(15,23,42,0.03)] px-4 py-3.5 flex items-center justify-between gap-3"
+                className="w-full bg-white/95 rounded-2xl border border-slate-200/80 shadow-[0_2px_14px_rgba(15,23,42,0.04)] px-3.5 py-3.5 sm:px-5 sm:py-4 flex items-center justify-between gap-3 sm:gap-4"
               >
-                <div className="flex items-center gap-3 min-w-0">
+                <div className="flex items-center gap-3 sm:gap-3.5 min-w-0 flex-1">
                   <span
-                    className={`w-8 h-8 rounded-xl flex items-center justify-center shrink-0 ${item.iconBgClass}`}
+                    className={`w-10 h-10 rounded-xl flex items-center justify-center shrink-0 ${item.iconBgClass}`}
                   >
-                    <Icon className="w-4 h-4" />
+                    <Icon className="w-5 h-5" />
                   </span>
-                  <div className="min-w-0">
-                    <span className="block text-sm font-semibold text-slate-800 truncate">
+                  <div className="min-w-0 flex-1">
+                    <span className="block text-sm sm:text-[15px] font-bold text-slate-900 leading-snug">
                       {item.title}
                     </span>
-                    <span className="block text-[11px] text-slate-500 leading-snug">
+                    <span className="block text-xs text-slate-500 leading-relaxed mt-0.5">
                       {item.description}
                     </span>
                   </div>
                 </div>
 
-                <button
-                  type="button"
-                  role="switch"
-                  aria-checked={isEnabled}
-                  aria-busy={Boolean(pendingKeys[item.key])}
-                  aria-label={`Toggle ${item.title} backup`}
-                  disabled={Boolean(pendingKeys[item.key])}
-                  onClick={() => void handleToggle(item.key)}
-                  className={`relative w-11 h-6 rounded-full transition-colors shrink-0 ${
-                    pendingKeys[item.key] ? 'opacity-60 cursor-wait' : 'cursor-pointer'
-                  } ${
-                    isEnabled ? 'bg-emerald-500' : 'bg-slate-300'
-                  }`}
-                >
+                <div className="flex items-center gap-2.5 sm:gap-3 shrink-0">
                   <span
-                    className={`absolute top-0.5 left-0.5 w-5 h-5 rounded-full bg-white shadow-xs transition-transform ${
-                      isEnabled ? 'translate-x-5' : 'translate-x-0'
+                    className={`text-[11px] font-extrabold uppercase tracking-wide ${
+                      isEnabled ? 'text-emerald-600' : 'text-slate-400'
                     }`}
-                  />
-                </button>
+                  >
+                    {isEnabled ? 'On' : 'Off'}
+                  </span>
+                  <button
+                    type="button"
+                    role="switch"
+                    aria-checked={isEnabled}
+                    aria-busy={Boolean(pendingKeys[item.key])}
+                    aria-label={`Toggle ${item.title} backup`}
+                    disabled={Boolean(pendingKeys[item.key])}
+                    onClick={() => void handleToggle(item.key)}
+                    className={`relative w-12 h-7 rounded-full transition-colors shrink-0 ${
+                      pendingKeys[item.key] ? 'opacity-60 cursor-wait' : 'cursor-pointer'
+                    } ${
+                      isEnabled ? 'bg-emerald-500' : 'bg-slate-300'
+                    }`}
+                  >
+                    <span
+                      className={`absolute top-0.5 left-0.5 w-6 h-6 rounded-full bg-white shadow-xs transition-transform ${
+                        isEnabled ? 'translate-x-5' : 'translate-x-0'
+                      }`}
+                    />
+                  </button>
+                </div>
               </div>
             );
           })}

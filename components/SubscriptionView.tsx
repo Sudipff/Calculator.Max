@@ -462,7 +462,8 @@ export default function SubscriptionView({
   const handleScrollPlans = (dir: 'left' | 'right') => {
     const el = scrollContainerRef.current;
     if (!el) return;
-    const step = 220;
+    const firstCard = el.firstElementChild as HTMLElement | null;
+    const step = firstCard ? firstCard.getBoundingClientRect().width + 12 : 260;
     el.scrollBy({
       left: dir === 'right' ? step : -step,
       behavior: 'smooth',
@@ -504,6 +505,7 @@ export default function SubscriptionView({
           exit={{ opacity: 0, x: 40 }}
           transition={{ duration: 0.24, ease: [0.22, 1, 0.36, 1] }}
           style={{ willChange: 'transform, opacity' }}
+          className="w-full"
         >
           <BackupSettingsView
             currentUser={currentUser}
@@ -523,10 +525,10 @@ export default function SubscriptionView({
           exit={{ opacity: 0, x: -20 }}
           transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
           style={{ willChange: 'transform, opacity' }}
-          className="w-full max-w-3xl mx-auto px-2 sm:px-4 pb-10 space-y-5"
+          className="w-full max-w-5xl mx-auto px-0 pb-8 space-y-4 sm:space-y-5"
         >
       {/* Top Header Bar: Back Button + "Subscription" Title */}
-      <div className="flex items-center justify-between gap-3 pt-1">
+      <div className="flex items-center justify-between gap-3 pt-0.5">
         <div className="flex items-center gap-2.5 min-w-0">
           <button
             type="button"
@@ -537,7 +539,7 @@ export default function SubscriptionView({
           >
             <ArrowLeft className="w-5 h-5" />
           </button>
-          <h2 className="text-2xl sm:text-3xl font-black text-slate-900 tracking-tight truncate">
+          <h2 className="text-xl sm:text-2xl font-black text-slate-900 tracking-tight truncate">
             Subscription
           </h2>
         </div>
@@ -546,7 +548,7 @@ export default function SubscriptionView({
       {/* User Identity Horizontal Card with Current Membership Badge */}
       <section
         aria-label="Subscriber Profile"
-        className="bg-white/95 rounded-3xl border border-slate-200/80 shadow-[0_4px_20px_rgba(15,23,42,0.05)] p-4 sm:p-5 flex items-center gap-4"
+        className="w-full bg-white/95 rounded-2xl sm:rounded-3xl border border-slate-200/80 shadow-[0_4px_20px_rgba(15,23,42,0.05)] p-3.5 sm:p-5 flex items-center gap-3.5 sm:gap-5"
       >
         <div className="relative shrink-0">
           {avatarUrl ? (
@@ -554,10 +556,10 @@ export default function SubscriptionView({
               src={avatarUrl}
               alt={displayName}
               referrerPolicy="no-referrer"
-              className="w-18 h-18 sm:w-20 sm:h-20 rounded-full object-cover ring-3 ring-blue-500/30 shadow-md border border-slate-200"
+              className="w-16 h-16 sm:w-20 sm:h-20 rounded-full object-cover ring-3 ring-blue-500/30 shadow-md border border-slate-200"
             />
           ) : (
-            <div className="w-18 h-18 sm:w-20 sm:h-20 rounded-full bg-gradient-to-br from-blue-600 via-indigo-600 to-slate-800 text-white ring-3 ring-blue-500/30 shadow-md flex items-center justify-center text-2xl font-black">
+            <div className="w-16 h-16 sm:w-20 sm:h-20 rounded-full bg-gradient-to-br from-blue-600 via-indigo-600 to-slate-800 text-white ring-3 ring-blue-500/30 shadow-md flex items-center justify-center text-xl sm:text-2xl font-black">
               {(displayName[0] || 'U').toUpperCase()}
             </div>
           )}
@@ -572,12 +574,12 @@ export default function SubscriptionView({
         </div>
 
         <div className="min-w-0 flex-1 space-y-0.5">
-          <div className="flex flex-wrap items-center gap-2">
-            <h3 className="text-lg sm:text-xl font-black text-slate-900 tracking-tight uppercase truncate">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h3 className="text-base sm:text-xl font-black text-slate-900 tracking-tight uppercase truncate">
               {displayName}
             </h3>
             <span
-              className={`px-2 py-0.5 rounded-full text-[10px] font-extrabold uppercase tracking-wide border ${
+              className={`px-2.5 py-0.5 rounded-full text-[10px] sm:text-[11px] font-extrabold uppercase tracking-wide border shrink-0 ${
                 activePlanId === 'starter'
                   ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
                   : 'bg-blue-50 text-blue-700 border-blue-200'
@@ -592,8 +594,8 @@ export default function SubscriptionView({
       </section>
 
       {/* STORAGE STATUS Section (Dynamic Plan Cloud Storage Quota) */}
-      <section aria-labelledby="subscription-storage-heading" className="space-y-2.5">
-        <div className="flex items-center justify-between px-1">
+      <section aria-labelledby="subscription-storage-heading" className="w-full space-y-2.5">
+        <div className="flex items-center justify-between gap-2 px-0.5">
           <h4
             id="subscription-storage-heading"
             className="text-xs sm:text-sm font-black uppercase tracking-wider text-slate-900"
@@ -605,7 +607,7 @@ export default function SubscriptionView({
             type="button"
             onClick={() => void syncStorageWithCloud(true)}
             disabled={isSyncingStorage}
-            className="inline-flex items-center gap-1.5 text-xs font-bold text-blue-600 hover:text-blue-700 cursor-pointer disabled:opacity-60"
+            className="inline-flex items-center gap-1.5 text-xs font-bold text-blue-600 hover:text-blue-700 cursor-pointer disabled:opacity-60 whitespace-nowrap shrink-0"
             title="Manually sync storage usage with Cloud"
           >
             <RefreshCw className={`w-3.5 h-3.5 ${isSyncingStorage ? 'animate-spin' : ''}`} />
@@ -619,21 +621,21 @@ export default function SubscriptionView({
           </button>
         </div>
 
-        <div className="bg-white/95 rounded-3xl border border-slate-200/80 shadow-[0_4px_20px_rgba(15,23,42,0.05)] p-4 sm:p-5 space-y-3">
+        <div className="w-full bg-white/95 rounded-2xl sm:rounded-3xl border border-slate-200/80 shadow-[0_4px_20px_rgba(15,23,42,0.05)] p-3.5 sm:p-5 space-y-3.5">
           {/* Storage Usage Readout Row */}
-          <div className="flex items-center justify-between gap-2">
+          <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex items-center gap-2 min-w-0">
               <HardDrive className="w-4.5 h-4.5 text-blue-600 shrink-0" />
-              <div className="text-sm sm:text-base font-extrabold text-slate-900 tabular-nums">
+              <div className="text-sm sm:text-base font-extrabold text-slate-900 tabular-nums leading-snug">
                 <span className="text-blue-600">{usedShortLabel}</span>
                 <span className="text-slate-600 font-bold"> / {limitShortLabel}</span>
-                <span className="ml-2 text-xs font-medium text-slate-500">
+                <span className="ml-1.5 text-xs font-medium text-slate-500 whitespace-nowrap">
                   ({usedKbNumber} KB used)
                 </span>
               </div>
             </div>
 
-            <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-slate-500 tabular-nums shrink-0">
+            <span className="inline-flex items-center gap-1 text-xs font-bold text-slate-600 tabular-nums shrink-0">
               <Cloud className="w-3.5 h-3.5 text-blue-500" />
               <span>
                 {rawPercent < 0.1 && usedBytes > 0 ? '< 0.1%' : `${rawPercent.toFixed(1)}%`}
@@ -641,15 +643,15 @@ export default function SubscriptionView({
             </span>
           </div>
 
-          {/* Per-User Cloud Storage Progress Bar + Right-Aligned Limit Label */}
-          <div className="flex items-center justify-between gap-3">
+          {/* Full-Width Per-User Cloud Storage Progress Bar + Limit Caption */}
+          <div className="space-y-1.5">
             <div
               role="progressbar"
               aria-label={`Cloud storage usage out of ${limitShortLabel} limit`}
               aria-valuemin={0}
               aria-valuemax={Math.round(limitBytes / (1024 * 1024))}
               aria-valuenow={Number((usedBytes / (1024 * 1024)).toFixed(2))}
-              className="flex-1 h-3.5 rounded-full bg-slate-200/90 overflow-hidden p-0.5 shadow-inner"
+              className="w-full h-3.5 rounded-full bg-slate-200/90 overflow-hidden p-0.5 shadow-inner"
             >
               <motion.div
                 initial={false}
@@ -663,20 +665,51 @@ export default function SubscriptionView({
               />
             </div>
 
-            <span className="text-[11px] sm:text-xs font-semibold text-slate-600 text-right whitespace-nowrap shrink-0">
-              {limitShortLabel} Per-User Cloud Limit
-            </span>
+            <div className="flex items-center justify-between gap-2 text-[11px] sm:text-xs font-semibold text-slate-500">
+              <span className="truncate">Active Plan Quota</span>
+              <span className="text-slate-600 text-right whitespace-nowrap shrink-0">
+                {limitShortLabel} Per-User Cloud Limit
+              </span>
+            </div>
           </div>
 
-          {/* Cloud Item & Byte Breakdown + Settings Icon for Backup Management */}
-          <div className="flex items-center justify-between gap-2 text-[11px] text-slate-500 tabular-nums pt-0.5">
-            <span className="min-w-0 leading-relaxed">
-              Calculations: {counts.calculations} ({(breakdown.calculationsBytes / 1024).toFixed(1)} KB)
-              {' · '}
-              Notes: {counts.notes} ({(breakdown.notesBytes / 1024).toFixed(1)} KB)
-              {' · '}
-              Tasks: {counts.tasks} ({(breakdown.tasksBytes / 1024).toFixed(1)} KB)
-            </span>
+          {/* Cloud Item & Byte Breakdown + Backup Management Trigger */}
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 pt-2.5 border-t border-slate-100">
+            <div className="grid grid-cols-3 gap-2 flex-1 min-w-0 tabular-nums">
+              <div className="rounded-xl bg-slate-50/90 border border-slate-200/70 px-2.5 py-2 min-w-0">
+                <span className="block text-[10px] font-bold uppercase tracking-wide text-slate-500 truncate">
+                  Calculations
+                </span>
+                <span className="block text-xs sm:text-sm font-extrabold text-slate-900 truncate mt-0.5">
+                  {counts.calculations}{' '}
+                  <span className="text-[11px] font-medium text-slate-500">
+                    ({(breakdown.calculationsBytes / 1024).toFixed(1)} KB)
+                  </span>
+                </span>
+              </div>
+              <div className="rounded-xl bg-slate-50/90 border border-slate-200/70 px-2.5 py-2 min-w-0">
+                <span className="block text-[10px] font-bold uppercase tracking-wide text-slate-500 truncate">
+                  Notes
+                </span>
+                <span className="block text-xs sm:text-sm font-extrabold text-slate-900 truncate mt-0.5">
+                  {counts.notes}{' '}
+                  <span className="text-[11px] font-medium text-slate-500">
+                    ({(breakdown.notesBytes / 1024).toFixed(1)} KB)
+                  </span>
+                </span>
+              </div>
+              <div className="rounded-xl bg-slate-50/90 border border-slate-200/70 px-2.5 py-2 min-w-0">
+                <span className="block text-[10px] font-bold uppercase tracking-wide text-slate-500 truncate">
+                  Tasks
+                </span>
+                <span className="block text-xs sm:text-sm font-extrabold text-slate-900 truncate mt-0.5">
+                  {counts.tasks}{' '}
+                  <span className="text-[11px] font-medium text-slate-500">
+                    ({(breakdown.tasksBytes / 1024).toFixed(1)} KB)
+                  </span>
+                </span>
+              </div>
+            </div>
 
             <button
               type="button"
@@ -688,34 +721,35 @@ export default function SubscriptionView({
               }}
               aria-label="Open Backup Management settings"
               title="Backup Management"
-              className="min-w-[36px] min-h-[36px] rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-600 hover:text-slate-900 flex items-center justify-center transition-colors cursor-pointer shrink-0"
+              className="w-full sm:w-auto min-h-[42px] px-3.5 sm:px-4 rounded-xl bg-slate-100 hover:bg-slate-200 border border-slate-200/80 text-slate-700 hover:text-slate-900 flex items-center justify-center gap-2 text-xs font-bold transition-colors cursor-pointer shrink-0"
             >
-              <Settings className="w-4 h-4" />
+              <Settings className="w-4 h-4 shrink-0" />
+              <span>Backup Settings</span>
             </button>
           </div>
         </div>
       </section>
 
       {/* SUBSCRIPTION PLANS Section */}
-      <section aria-labelledby="subscription-plans-heading" className="space-y-3 relative">
-        <div className="flex items-center justify-between px-1">
+      <section aria-labelledby="subscription-plans-heading" className="w-full space-y-3 relative">
+        <div className="flex items-center justify-between gap-2 px-0.5">
           <h4
             id="subscription-plans-heading"
             className="text-xs sm:text-sm font-black uppercase tracking-wider text-slate-900"
           >
             Subscription Plans
           </h4>
-          <span className="text-[11px] font-medium text-slate-500">
-            Swipe or use arrows to compare plans
+          <span className="text-[11px] font-medium text-slate-500 sm:hidden">
+            Swipe or tap arrow to compare
           </span>
         </div>
 
         <div className="relative group">
-          {/* Horizontal Scrolling Plan Cards */}
+          {/* Responsive Full-Width Plan Cards (Wide Carousel on Mobile, 2-Col Tablet, 4-Col Desktop) */}
           <div
             ref={scrollContainerRef}
             onScroll={handleScrollUpdate}
-            className="flex items-stretch gap-3.5 overflow-x-auto snap-x snap-mandatory pb-3 pt-1 no-scrollbar scroll-smooth"
+            className="flex items-stretch gap-3 overflow-x-auto snap-x snap-mandatory pb-2.5 pt-1 no-scrollbar scroll-smooth sm:grid sm:grid-cols-2 lg:grid-cols-4 sm:gap-3.5 sm:overflow-visible sm:pb-0"
           >
             {SUBSCRIPTION_PLANS.map((plan) => {
               const isCurrentPlan = activePlanId === plan.id;
@@ -731,7 +765,7 @@ export default function SubscriptionView({
                     backgroundColor: isDark ? plan.bodyBgDark : plan.bodyBgLight,
                     borderColor: isDark ? plan.borderDark : plan.borderLight,
                   }}
-                  className={`snap-start shrink-0 w-[188px] sm:w-[205px] rounded-2xl border overflow-hidden flex flex-col justify-between shadow-md transition-transform duration-150 hover:-translate-y-0.5 ${
+                  className={`snap-start shrink-0 w-[80%] min-w-[232px] max-w-[296px] sm:w-auto sm:min-w-0 sm:max-w-none rounded-2xl border overflow-hidden flex flex-col justify-between shadow-md transition-transform duration-150 hover:-translate-y-0.5 ${
                     isCurrentPlan ? 'ring-2 ring-blue-500 shadow-lg' : ''
                   }`}
                 >
@@ -770,14 +804,14 @@ export default function SubscriptionView({
                   {/* Plan Bottom Action / Status Control */}
                   <div className="px-4 pb-4 pt-2 mt-auto">
                     {isCurrentPlan ? (
-                      <div className="min-h-[38px] flex items-center text-xs font-extrabold text-slate-800">
+                      <div className="min-h-[40px] flex items-center text-xs font-extrabold text-slate-800">
                         {isStarter ? '[Current]' : '[Active]'}
                       </div>
                     ) : isStarter ? (
                       <button
                         type="button"
                         onClick={() => void handleSelectPlan(plan)}
-                        className="w-full min-h-[38px] px-3 py-1.5 rounded-full bg-white/85 hover:bg-white border border-emerald-400/70 text-emerald-900 text-xs font-bold shadow-2xs transition-colors cursor-pointer whitespace-nowrap"
+                        className="w-full min-h-[40px] px-3 py-2 rounded-full bg-white/85 hover:bg-white border border-emerald-400/70 text-emerald-900 text-xs font-bold shadow-2xs transition-colors cursor-pointer whitespace-nowrap"
                       >
                         Switch to Free
                       </button>
@@ -789,7 +823,7 @@ export default function SubscriptionView({
                           backgroundColor: isDark ? '#785a22' : '#6b5322',
                           color: '#ffffff',
                         }}
-                        className="w-full min-h-[38px] px-3 py-2 rounded-lg text-xs font-bold shadow-xs hover:opacity-95 transition-opacity cursor-pointer whitespace-nowrap"
+                        className="w-full min-h-[40px] px-3 py-2 rounded-lg text-xs font-bold shadow-xs hover:opacity-95 transition-opacity cursor-pointer whitespace-nowrap"
                       >
                         Upgrade ($49.99)
                       </button>
@@ -797,7 +831,7 @@ export default function SubscriptionView({
                       <button
                         type="button"
                         onClick={() => openPaymentGateway(plan)}
-                        className="w-full min-h-[38px] px-3 py-1.5 rounded-full bg-white/85 hover:bg-white border border-slate-300 text-slate-800 text-xs font-bold shadow-2xs transition-colors cursor-pointer whitespace-nowrap"
+                        className="w-full min-h-[40px] px-3 py-2 rounded-full bg-white/85 hover:bg-white border border-slate-300 text-slate-800 text-xs font-bold shadow-2xs transition-colors cursor-pointer whitespace-nowrap"
                       >
                         Switch Plan
                       </button>
@@ -805,7 +839,7 @@ export default function SubscriptionView({
                       <button
                         type="button"
                         onClick={() => void handleSelectPlan(plan)}
-                        className="w-full min-h-[38px] px-3 py-1.5 rounded-full bg-white/90 hover:bg-white border border-purple-400/70 text-slate-900 text-xs font-bold shadow-2xs transition-colors cursor-pointer whitespace-nowrap"
+                        className="w-full min-h-[40px] px-3 py-2 rounded-full bg-white/90 hover:bg-white border border-purple-400/70 text-slate-900 text-xs font-bold shadow-2xs transition-colors cursor-pointer whitespace-nowrap"
                       >
                         Upgrade
                       </button>
@@ -816,24 +850,26 @@ export default function SubscriptionView({
             })}
           </div>
 
-          {/* Floating Horizontal Scroll Arrow Button */}
-          <button
-            type="button"
-            onClick={() =>
-              handleScrollPlans(
-                activeScrollIndex >= SUBSCRIPTION_PLANS.length - 1 ? 'left' : 'right'
-              )
-            }
-            aria-label="Scroll subscription plans horizontally"
-            title="Next plans"
-            className="absolute -right-1 sm:right-1 top-1/2 -translate-y-1/2 z-10 w-10 h-10 rounded-full bg-white/95 hover:bg-white text-slate-700 border border-slate-200 shadow-lg flex items-center justify-center transition-transform active:scale-95 cursor-pointer"
-          >
-            <ArrowRight className="w-4.5 h-4.5" />
-          </button>
+          {/* Floating Horizontal Scroll Arrow Button (Mobile Carousel Only) */}
+          <div className="sm:hidden absolute right-1 top-1/2 -translate-y-1/2 z-10">
+            <button
+              type="button"
+              onClick={() =>
+                handleScrollPlans(
+                  activeScrollIndex >= SUBSCRIPTION_PLANS.length - 1 ? 'left' : 'right'
+                )
+              }
+              aria-label="Scroll subscription plans horizontally"
+              title="Next plans"
+              className="w-10 h-10 rounded-full bg-white/95 hover:bg-white text-slate-700 border border-slate-200 shadow-lg flex items-center justify-center transition-colors cursor-pointer"
+            >
+              <ArrowRight className="w-4.5 h-4.5" />
+            </button>
+          </div>
         </div>
 
-        {/* Bottom Carousel Pagination Dots */}
-        <div className="flex items-center justify-center gap-1.5 pt-1" aria-hidden="true">
+        {/* Bottom Carousel Pagination Dots (Mobile Carousel Only) */}
+        <div className="flex sm:hidden items-center justify-center gap-1.5 pt-1" aria-hidden="true">
           {SUBSCRIPTION_PLANS.map((plan, idx) => (
             <button
               key={plan.id}
@@ -841,7 +877,9 @@ export default function SubscriptionView({
               onClick={() => {
                 const el = scrollContainerRef.current;
                 if (!el) return;
-                el.scrollTo({ left: idx * 200, behavior: 'smooth' });
+                const firstCard = el.firstElementChild as HTMLElement | null;
+                const step = firstCard ? firstCard.getBoundingClientRect().width + 12 : 260;
+                el.scrollTo({ left: idx * step, behavior: 'smooth' });
                 setActiveScrollIndex(idx);
               }}
               className={`h-2 rounded-full transition-all cursor-pointer ${

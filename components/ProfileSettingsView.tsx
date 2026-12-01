@@ -751,6 +751,7 @@ export default function ProfileSettingsView({
           exit={{ opacity: 0, x: 40 }}
           transition={{ duration: 0.24, ease: [0.22, 1, 0.36, 1] }}
           style={{ willChange: 'transform, opacity' }}
+          className="w-full"
         >
           <SubscriptionView
             currentUser={currentUser}
