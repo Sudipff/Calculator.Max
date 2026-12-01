@@ -42,6 +42,7 @@ import {
 
 const CALC_HISTORY_STORAGE_KEY = 'calcmax_scientific_tape_v1';
 const CALC_SAVED_HISTORY_KEYS_STORAGE = 'calcmax_scientific_saved_keys_v1';
+const CALC_HIDDEN_SCREEN_IDS_STORAGE = 'calcmax_hidden_screen_tape_v1';
 
 interface ScientificCalculatorProps {
   triggerVibration: (type?: 'success' | 'error' | 'click' | 'reset') => void;
@@ -71,6 +72,7 @@ export default function ScientificCalculator({
   const [showClearConfirm, setShowClearConfirm] = useState<boolean>(false);
   const [savingHistoryKeys, setSavingHistoryKeys] = useState<Record<string, boolean>>({});
   const [savedHistoryKeys, setSavedHistoryKeys] = useState<Record<string, boolean>>({});
+  const [hiddenScreenIds, setHiddenScreenIds] = useState<string[]>([]);
   const [copied, setCopied] = useState<boolean>(false);
   const [copiedHistoryId, setCopiedHistoryId] = useState<string | null>(null);
   const [localHapticEnabled, setLocalHapticEnabled] = useState<boolean>(true);
@@ -144,6 +146,13 @@ export default function ScientificCalculator({
           setSavedHistoryKeys(parsedSaved as Record<string, boolean>);
         }
       }
+      const rawHidden = window.localStorage.getItem(CALC_HIDDEN_SCREEN_IDS_STORAGE);
+      if (rawHidden) {
+        const parsedHidden = JSON.parse(rawHidden);
+        if (Array.isArray(parsedHidden)) {
+          setHiddenScreenIds(parsedHidden.filter((id): id is string => typeof id === 'string'));
+        }
+      }
     } catch {
       // Ignore storage access or malformed data errors
     } finally {
@@ -163,6 +172,19 @@ export default function ScientificCalculator({
       // Ignore quota / private browsing errors
     }
   }, [savedHistoryKeys]);
+
+  // Persist screen-cleared tape IDs (keeps dedicated Histories menu intact)
+  useEffect(() => {
+    if (!hasHydratedTapeRef.current) return;
+    try {
+      window.localStorage.setItem(
+        CALC_HIDDEN_SCREEN_IDS_STORAGE,
+        JSON.stringify(hiddenScreenIds)
+      );
+    } catch {
+      // Ignore quota / private browsing errors
+    }
+  }, [hiddenScreenIds]);
 
   // Persist calculator history whenever tape changes (after initial hydration)
   useEffect(() => {
@@ -376,7 +398,16 @@ export default function ScientificCalculator({
   const handleClearAll = useCallback(() => {
     triggerVibration('reset');
     dispatch({ type: 'CLEAR_ALL' });
-  }, [triggerVibration]);
+    if (localTape.length > 0) {
+      setHiddenScreenIds((prev) => {
+        const merged = new Set(prev);
+        localTape.forEach((entry) => {
+          merged.add(entry.id ?? `${entry.expr}|${entry.res}|${entry.time}`);
+        });
+        return Array.from(merged);
+      });
+    }
+  }, [triggerVibration, localTape]);
 
   const handleEqual = useCallback(() => {
     triggerVibration('click');
@@ -457,7 +488,7 @@ export default function ScientificCalculator({
       } else if (e.key === 'Backspace') {
         dispatch({ type: 'BACKSPACE' });
       } else if (e.key === 'Escape') {
-        dispatch({ type: 'CLEAR_ALL' });
+        handleClearAll();
       } else if (e.key === '(' || e.key === ')') {
         dispatch({ type: 'PAREN', paren: e.key });
       } else if (e.key === '%') {
@@ -467,7 +498,7 @@ export default function ScientificCalculator({
 
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [showHistoryPage]);
+  }, [showHistoryPage, handleClearAll]);
 
   // Dynamic scientific function labels based on 2nd state
   const trigSinLabel = isSecondFunction ? 'sin⁻¹' : 'sin';
@@ -478,14 +509,21 @@ export default function ScientificCalculator({
   const trigCosFn = isSecondFunction ? 'acos' : 'cos';
   const trigTanFn = isSecondFunction ? 'atan' : 'tan';
 
-  // Dynamic sizing & history shortening based on active equation length:
-  // History items always stay larger than active input text while scaling down and shortening as equation grows.
-  const lastTape = localTape[0];
+  // Live main-screen tape excludes entries cleared via 'C', while the dedicated Histories menu preserves all localTape entries.
+  const visibleLiveTape = useMemo(() => {
+    if (hiddenScreenIds.length === 0) return localTape;
+    const hiddenSet = new Set(hiddenScreenIds);
+    return localTape.filter(
+      (entry) => !hiddenSet.has(entry.id ?? `${entry.expr}|${entry.res}|${entry.time}`)
+    );
+  }, [localTape, hiddenScreenIds]);
+
+  const lastTape = visibleLiveTape[0];
   const priorSource = useMemo(() => {
     return evaluatedResult !== null && lastTape && lastTape.res === evaluatedResult
-      ? localTape.slice(1)
-      : localTape;
-  }, [localTape, evaluatedResult, lastTape]);
+      ? visibleLiveTape.slice(1)
+      : visibleLiveTape;
+  }, [visibleLiveTape, evaluatedResult, lastTape]);
 
   const equationDisplay = useMemo(() => {
     if (evaluatedResult !== null && lastTape && lastTape.res === evaluatedResult) {
@@ -696,6 +734,7 @@ export default function ScientificCalculator({
                     onClick={() => {
                       dispatch({ type: 'CLEAR_TAPE' });
                       setSavedHistoryKeys({});
+                      setHiddenScreenIds([]);
                       setShowClearConfirm(false);
                       showNotification({
                         id: 'calc-history-clear',

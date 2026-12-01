@@ -1098,13 +1098,14 @@ export default function RetailCalc() {
   ]);
 
   const isCalcFullScreen = activeTab === 'calculator';
+  const isProfileFullScreen = activeTab === 'profile';
 
   useEffect(() => {
-    setBottomNavVisible(!isNoteFullScreen && !isCalcFullScreen);
+    setBottomNavVisible(!isNoteFullScreen && !isCalcFullScreen && !isProfileFullScreen);
     return () => {
       setBottomNavVisible(false);
     };
-  }, [isNoteFullScreen, isCalcFullScreen]);
+  }, [isNoteFullScreen, isCalcFullScreen, isProfileFullScreen]);
 
   const handleRefreshActiveView = useCallback(async () => {
     if (isPullRefreshingRef.current) return;
@@ -2865,6 +2866,8 @@ export default function RetailCalc() {
               className={`w-full min-h-[100dvh] flex-1 flex flex-col ${
                 activeTab === 'calculator'
                   ? 'h-[100dvh] max-h-[100dvh] overflow-hidden p-0 pb-0 sm:px-6 sm:py-2 space-y-0'
+                  : activeTab === 'profile'
+                  ? 'px-3 sm:px-6 md:px-8 pt-2.5 sm:pt-4 pb-6 space-y-3 sm:space-y-5'
                   : activeTab === 'home'
                   ? 'p-0 pb-[calc(3.75rem+env(safe-area-inset-bottom))] space-y-0'
                   : activeTab === 'notes' || activeTab === 'tasks' || activeTab === 'history'
@@ -2945,22 +2948,31 @@ export default function RetailCalc() {
                         <Search className="w-4 h-4 text-slate-400 absolute left-4 top-1/2 -translate-y-1/2 pointer-events-none" />
                         <input
                           ref={searchInputRef}
-                          type="search"
+                          type="text"
+                          inputMode="search"
+                          enterKeyHint="search"
+                          autoComplete="off"
                           value={dashboardSearch}
                           onChange={(e) => setDashboardSearch(e.target.value)}
                           placeholder="Search calculators, tools..."
                           aria-label="Search calculators, tools, and notes"
-                          className="w-full min-h-[44px] bg-slate-50/90 border border-slate-200/80 rounded-2xl pl-11 pr-10 py-2 text-sm font-medium text-slate-900 placeholder:text-slate-400 shadow-[0_1px_6px_rgba(15,23,42,0.03)] focus:bg-white focus:outline-none focus:border-blue-400 focus:ring-2 focus:ring-blue-100 transition-all"
+                          className="w-full min-h-[44px] bg-slate-50/90 border border-slate-200/80 rounded-2xl pl-11 pr-12 py-2 text-sm font-medium text-slate-900 placeholder:text-slate-400 shadow-[0_1px_6px_rgba(15,23,42,0.03)] focus:bg-white focus:outline-none focus:border-blue-400 focus:ring-2 focus:ring-blue-100 transition-colors"
                         />
-                        {dashboardSearch && (
-                          <button
-                            type="button"
-                            onClick={() => setDashboardSearch('')}
-                            className="absolute right-2 top-1/2 -translate-y-1/2 min-w-[36px] min-h-[36px] flex items-center justify-center rounded-xl text-slate-400 hover:text-slate-700 hover:bg-slate-100 transition-colors cursor-pointer"
-                            aria-label="Clear search"
-                          >
-                            <X className="w-4 h-4" />
-                          </button>
+                        {dashboardSearch.length > 0 && (
+                          <div className="absolute inset-y-0 right-1.5 flex items-center">
+                            <button
+                              type="button"
+                              onMouseDown={(e) => e.preventDefault()}
+                              onClick={() => {
+                                setDashboardSearch('');
+                                setIsBottomSearchSelected(false);
+                              }}
+                              className="w-9 h-9 flex items-center justify-center rounded-xl text-slate-500 hover:text-slate-800 hover:bg-slate-200/70 transition-colors cursor-pointer touch-manipulation"
+                              aria-label="Clear search"
+                            >
+                              <X className="w-4 h-4" />
+                            </button>
+                          </div>
                         )}
                       </div>
                     </div>
@@ -3232,6 +3244,7 @@ export default function RetailCalc() {
                     onSubOverlayChange={(hasOverlay) => setIsManagerSubOverlayOpen(hasOverlay)}
                     closeSubViewSignal={noteEditorCloseSignal}
                     refreshSignal={profileRefreshSignal}
+                    onBack={() => handleStepBackHierarchy()}
                   />
                 </section>
               )}
@@ -3240,7 +3253,7 @@ export default function RetailCalc() {
         </main>
 
         {/* Floating Pill Bottom Navigation Bar with Fluid Sliding Indicator */}
-        {!isNoteFullScreen && !isCalcFullScreen && (
+        {!isNoteFullScreen && !isCalcFullScreen && !isProfileFullScreen && (
           <FloatingBottomNav
             activeKey={
               (isBottomSearchSelected

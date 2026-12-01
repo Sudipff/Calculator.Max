@@ -3,6 +3,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import {
+  ArrowLeft,
   User,
   ShieldCheck,
   Crown,
@@ -82,6 +83,7 @@ interface ProfileSettingsViewProps {
   onSubOverlayChange?: (hasOverlay: boolean) => void;
   closeSubViewSignal?: number;
   refreshSignal?: number;
+  onBack?: () => void;
 }
 
 type ExpandedAccountPanel = 'profile_info' | 'security' | 'subscriptions' | null;
@@ -100,6 +102,7 @@ export default function ProfileSettingsView({
   onSubOverlayChange,
   closeSubViewSignal = 0,
   refreshSignal = 0,
+  onBack,
 }: ProfileSettingsViewProps) {
   const [expandedAccount, setExpandedAccount] = useState<ExpandedAccountPanel>(null);
   const [showSubscriptionView, setShowSubscriptionView] = useState(false);
@@ -778,9 +781,22 @@ export default function ProfileSettingsView({
         >
       {/* Top Profile Title & Quick Session Control */}
       <div className="flex items-center justify-between gap-2 pt-1">
-        <span className="text-xs font-extrabold uppercase tracking-[0.14em] text-slate-700">
-          Profile Settings
-        </span>
+        <div className="flex items-center gap-2.5 min-w-0">
+          {onBack && (
+            <button
+              type="button"
+              onClick={onBack}
+              aria-label="Back"
+              title="Back"
+              className="min-w-[42px] min-h-[42px] rounded-2xl bg-white/90 hover:bg-slate-100 border border-slate-200/80 text-slate-800 flex items-center justify-center shadow-2xs transition-colors cursor-pointer shrink-0"
+            >
+              <ArrowLeft className="w-5 h-5" />
+            </button>
+          )}
+          <span className="text-xs font-extrabold uppercase tracking-[0.14em] text-slate-700 truncate">
+            Profile Settings
+          </span>
+        </div>
         <div className="flex items-center gap-2 shrink-0">
           <OfflineWifiIndicator />
           {currentUser ? (
