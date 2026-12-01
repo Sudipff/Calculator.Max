@@ -1,7 +1,13 @@
-/** @type {import('import').NextConfig} */
+/** @type {import('next').NextConfig} */
 const nextConfig = {
   reactStrictMode: false,
+  productionBrowserSourceMaps: false,
   distDir: process.env.NODE_ENV === 'production' && !process.env.VERCEL ? 'build' : '.next',
+  experimental: {
+    webpackMemoryOptimizations: true,
+    cpus: 1,
+    workerThreads: false,
+  },
   allowedDevOrigins: [
     'ais-dev-e6ozjhcsj3jcjn2wushno5-901334434410.asia-southeast1.run.app',
     'ais-pre-e6ozjhcsj3jcjn2wushno5-901334434410.asia-southeast1.run.app',

@@ -4,7 +4,7 @@
   "private": true,
   "scripts": {
     "dev": "next dev",
-    "build": "next build",
+    "build": "cross-env NODE_ENV=production NODE_OPTIONS=--max-old-space-size=1536 next build",
     "vercel-build": "next build",
     "start": "next start",
     "lint": "eslint .",
