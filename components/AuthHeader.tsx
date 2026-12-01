@@ -1864,24 +1864,26 @@ export default function AuthHeader({
           {showSignOutConfirm && (
             <motion.div
               key="auth-fallback-signout-backdrop"
+              data-glass="backdrop"
               initial={{ opacity: 0 }}
               animate={{ opacity: 1 }}
               exit={{ opacity: 0 }}
               transition={BACKDROP_TRANSITION}
               style={{ willChange: 'opacity' }}
-              className="fixed inset-0 z-[100001] flex items-center justify-center p-4 bg-slate-950/60 backdrop-blur-xs"
+              className="fixed inset-0 z-[100001] flex items-center justify-center p-4 bg-slate-950/45 backdrop-blur-xl"
               onClick={() => {
                 if (!isConfirmingSignOut) setShowSignOutConfirm(false);
               }}
             >
               <motion.div
+                data-glass="modal"
                 initial={{ opacity: 0, scale: 0.94, y: 14 }}
                 animate={{ opacity: 1, scale: 1, y: 0 }}
                 exit={{ opacity: 0, scale: 0.95, y: 10 }}
                 transition={SPRING_MODAL}
                 style={GPU_STYLE}
                 onClick={(e) => e.stopPropagation()}
-                className="w-full max-w-sm bg-white rounded-3xl p-6 shadow-2xl border border-slate-200 space-y-4"
+                className="w-full max-w-sm bg-white/75 rounded-3xl p-6 shadow-2xl border border-white/80 space-y-4"
               >
                 <div className="flex items-start gap-3">
                   <div className="w-11 h-11 rounded-2xl bg-rose-50 text-rose-600 flex items-center justify-center shrink-0 border border-rose-100">

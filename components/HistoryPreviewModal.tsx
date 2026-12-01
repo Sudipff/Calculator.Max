@@ -671,11 +671,12 @@ export default function HistoryPreviewModal({
         <motion.div
           ref={backdropRef}
           id="history-preview-backdrop"
+          data-glass="backdrop"
           initial={{ opacity: 0 }}
           animate={{ opacity: 1 }}
           exit={{ opacity: 0 }}
           transition={{ duration: 0.2 }}
-          className="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4 bg-slate-950/60 backdrop-blur-xs overscroll-none touch-none select-none sm:select-auto"
+          className="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4 bg-slate-950/45 backdrop-blur-xl overscroll-none touch-none select-none sm:select-auto"
           onPointerDown={(e) => {
             pointerDownOnBackdropRef.current = e.target === e.currentTarget;
           }}
@@ -698,8 +699,9 @@ export default function HistoryPreviewModal({
           className="max-w-2xl w-full max-h-[92dvh] sm:max-h-[88dvh] flex flex-col"
         >
         <motion.div
+          data-glass="modal"
           style={{ y: dragY, opacity: dragScaleOpacity }}
-          className="bg-white rounded-t-3xl sm:rounded-3xl shadow-2xl border border-slate-100 w-full max-h-[92dvh] sm:max-h-[88dvh] flex flex-col overflow-hidden relative will-change-transform"
+          className="bg-white/75 rounded-t-3xl sm:rounded-3xl shadow-2xl border border-white/80 w-full max-h-[92dvh] sm:max-h-[88dvh] flex flex-col overflow-hidden relative will-change-transform"
         >
           {/* Swipeable Header Banner with Top Drag Handle */}
           <div

@@ -275,7 +275,10 @@ export default function WishlistPlanner({ currency, triggerVibration, onSaveHist
   return (
     <div className="space-y-6">
       {/* Calculator Card */}
-      <div className="bg-white rounded-3xl p-5 md:p-8 shadow-[0_8px_30px_rgb(0,0,0,0.04)] border border-slate-100 relative overflow-hidden">
+      <div
+        data-glass="surface"
+        className="bg-white/65 rounded-3xl p-5 md:p-8 shadow-[0_8px_30px_rgb(0,0,0,0.04)] border border-white/80 relative overflow-hidden"
+      >
         {/* Background accent */}
         <div className="absolute top-0 right-0 w-36 h-36 bg-emerald-500/5 rounded-bl-full -mr-10 -mt-10 pointer-events-none"></div>
 
@@ -396,21 +399,23 @@ export default function WishlistPlanner({ currency, triggerVibration, onSaveHist
                 <label className="block text-xs font-bold text-slate-500 uppercase tracking-wider">
                   Goal Timeframe
                 </label>
-                <div className="inline-flex bg-slate-100 p-0.5 rounded-xl border border-slate-200/60">
+                <div data-glass="tablist" className="inline-flex p-0.5 rounded-xl gap-0.5">
                   <button
                     type="button"
+                    data-glass={mode === 'duration' ? 'tab-active' : 'tab'}
                     onClick={() => setMode('duration')}
-                    className={`px-2.5 py-1 rounded-lg text-xs font-bold transition-all ${
-                      mode === 'duration' ? 'bg-white text-emerald-600 shadow-sm' : 'text-slate-500'
+                    className={`px-2.5 py-1 rounded-lg text-xs font-bold transition-all cursor-pointer ${
+                      mode === 'duration' ? 'text-white shadow-sm' : 'text-slate-600'
                     }`}
                   >
                     By Duration
                   </button>
                   <button
                     type="button"
+                    data-glass={mode === 'date' ? 'tab-active' : 'tab'}
                     onClick={() => setMode('date')}
-                    className={`px-2.5 py-1 rounded-lg text-xs font-bold transition-all ${
-                      mode === 'date' ? 'bg-white text-emerald-600 shadow-sm' : 'text-slate-500'
+                    className={`px-2.5 py-1 rounded-lg text-xs font-bold transition-all cursor-pointer ${
+                      mode === 'date' ? 'text-white shadow-sm' : 'text-slate-600'
                     }`}
                   >
                     By Target Date
@@ -678,7 +683,8 @@ export default function WishlistPlanner({ currency, triggerVibration, onSaveHist
               return (
                 <div
                   key={item.id}
-                  className="bg-white rounded-2xl p-4 shadow-sm border border-slate-100 space-y-3 hover:shadow-md transition-shadow flex flex-col justify-between"
+                  data-glass="list-item"
+                  className="bg-white/60 rounded-2xl p-4 shadow-sm border border-white/75 space-y-3 hover:shadow-md transition-shadow flex flex-col justify-between"
                 >
                   <div className="space-y-3">
                     <div className="flex justify-between items-start">

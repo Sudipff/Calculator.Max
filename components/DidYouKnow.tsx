@@ -188,11 +188,12 @@ export default function DidYouKnow() {
       <AnimatePresence mode="wait">
         <motion.div
           key={currentTip.id}
+          data-glass="surface"
           initial={{ opacity: 0, y: 6 }}
           animate={{ opacity: 1, y: 0 }}
           exit={{ opacity: 0, y: -6 }}
           transition={{ duration: 0.2 }}
-          className="bg-white/90 backdrop-blur-xs rounded-2xl p-4 border border-amber-100/80 shadow-2xs space-y-2"
+          className="bg-white/65 rounded-2xl p-4 border border-white/80 shadow-2xs space-y-2"
         >
           <div className="flex items-center justify-between gap-2">
             <h4 className="font-bold text-slate-800 text-sm md:text-base">

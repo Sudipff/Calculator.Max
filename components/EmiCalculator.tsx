@@ -140,7 +140,10 @@ export default function EmiCalculator({ currency, triggerVibration, onSaveHistor
   };
 
   return (
-    <div className="bg-white rounded-3xl p-5 md:p-8 shadow-[0_8px_30px_rgb(0,0,0,0.04)] border border-slate-100 relative overflow-hidden">
+    <div
+      data-glass="surface"
+      className="bg-white/65 rounded-3xl p-5 md:p-8 shadow-[0_8px_30px_rgb(0,0,0,0.04)] border border-white/80 relative overflow-hidden"
+    >
       {/* Decorative background accent */}
       <div className="absolute top-0 right-0 w-36 h-36 bg-blue-500/5 rounded-bl-full -mr-10 -mt-10 pointer-events-none"></div>
 
@@ -172,6 +175,7 @@ export default function EmiCalculator({ currency, triggerVibration, onSaveHistor
             <div className="grid grid-cols-2 gap-2">
               <button
                 type="button"
+                data-glass={interestMethod === 'reducing' ? undefined : 'category'}
                 onClick={() => {
                   triggerVibration('click');
                   setInterestMethod('reducing');
@@ -179,7 +183,7 @@ export default function EmiCalculator({ currency, triggerVibration, onSaveHistor
                 className={`flex flex-col items-start p-3 rounded-xl border text-left transition-all cursor-pointer ${
                   interestMethod === 'reducing'
                     ? 'bg-blue-600 border-blue-600 text-white shadow-md shadow-blue-500/20'
-                    : 'bg-white border-slate-200 text-slate-700 hover:border-slate-300 hover:bg-slate-50/80'
+                    : 'bg-white/60 border-white/75 text-slate-700 hover:border-slate-300 hover:bg-white/80'
                 }`}
               >
                 <div className="flex items-center gap-1.5 font-bold text-xs">
@@ -193,6 +197,7 @@ export default function EmiCalculator({ currency, triggerVibration, onSaveHistor
 
               <button
                 type="button"
+                data-glass={interestMethod === 'flat' ? undefined : 'category'}
                 onClick={() => {
                   triggerVibration('click');
                   setInterestMethod('flat');
@@ -200,7 +205,7 @@ export default function EmiCalculator({ currency, triggerVibration, onSaveHistor
                 className={`flex flex-col items-start p-3 rounded-xl border text-left transition-all cursor-pointer ${
                   interestMethod === 'flat'
                     ? 'bg-blue-600 border-blue-600 text-white shadow-md shadow-blue-500/20'
-                    : 'bg-white border-slate-200 text-slate-700 hover:border-slate-300 hover:bg-slate-50/80'
+                    : 'bg-white/60 border-white/75 text-slate-700 hover:border-slate-300 hover:bg-white/80'
                 }`}
               >
                 <div className="flex items-center gap-1.5 font-bold text-xs">
@@ -328,11 +333,12 @@ export default function EmiCalculator({ currency, triggerVibration, onSaveHistor
                 <button
                   key={rate}
                   type="button"
+                  data-glass={interestRate !== '' && annualRate === rate ? undefined : 'category'}
                   onClick={() => handleInterestPreset(rate)}
                   className={`px-3 py-1 rounded-xl text-xs font-bold transition-all cursor-pointer ${
                     interestRate !== '' && annualRate === rate
                       ? 'bg-blue-600 text-white shadow-sm'
-                      : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
+                      : 'bg-white/60 text-slate-700 hover:bg-white/80'
                   }`}
                 >
                   {rate === 0 ? '0% No Cost' : `${rate}%`}
@@ -348,27 +354,29 @@ export default function EmiCalculator({ currency, triggerVibration, onSaveHistor
                 Loan Tenure
               </label>
               {/* Months/Years Toggle */}
-              <div className="inline-flex bg-slate-100 p-0.5 rounded-xl border border-slate-200/60">
+              <div data-glass="tablist" className="inline-flex p-0.5 rounded-xl">
                 <button
                   type="button"
+                  data-glass={tenureUnit === 'months' ? 'tab-active' : 'tab'}
                   onClick={() => {
                     triggerVibration('click');
                     setTenureUnit('months');
                   }}
                   className={`px-2.5 py-1 rounded-lg text-xs font-bold transition-all cursor-pointer ${
-                    tenureUnit === 'months' ? 'bg-white text-blue-600 shadow-sm' : 'text-slate-500'
+                    tenureUnit === 'months' ? 'text-white shadow-sm' : 'text-slate-600'
                   }`}
                 >
                   Months
                 </button>
                 <button
                   type="button"
+                  data-glass={tenureUnit === 'years' ? 'tab-active' : 'tab'}
                   onClick={() => {
                     triggerVibration('click');
                     setTenureUnit('years');
                   }}
                   className={`px-2.5 py-1 rounded-lg text-xs font-bold transition-all cursor-pointer ${
-                    tenureUnit === 'years' ? 'bg-white text-blue-600 shadow-sm' : 'text-slate-500'
+                    tenureUnit === 'years' ? 'text-white shadow-sm' : 'text-slate-600'
                   }`}
                 >
                   Years
@@ -409,11 +417,12 @@ export default function EmiCalculator({ currency, triggerVibration, onSaveHistor
                 <button
                   key={m}
                   type="button"
+                  data-glass={tenureUnit === 'months' && tenureVal === m ? undefined : 'category'}
                   onClick={() => handleTenurePreset(m)}
                   className={`px-3 py-1 rounded-xl text-xs font-bold transition-all cursor-pointer ${
                     tenureUnit === 'months' && tenureVal === m
                       ? 'bg-blue-600 text-white shadow-sm'
-                      : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
+                      : 'bg-white/60 text-slate-700 hover:bg-white/80'
                   }`}
                 >
                   {m}m
@@ -426,8 +435,9 @@ export default function EmiCalculator({ currency, triggerVibration, onSaveHistor
           <div className="flex gap-2.5 pt-2">
             <button
               type="button"
+              data-glass="control"
               onClick={handleReset}
-              className="flex-1 flex items-center justify-center gap-2 bg-slate-100 hover:bg-slate-200 text-slate-600 font-bold py-3.5 rounded-2xl transition-colors cursor-pointer"
+              className="flex-1 flex items-center justify-center gap-2 bg-white/60 hover:bg-white/80 text-slate-600 font-bold py-3.5 rounded-2xl transition-colors cursor-pointer"
             >
               <RotateCcw className="w-4 h-4" /> Reset
             </button>
@@ -484,7 +494,7 @@ export default function EmiCalculator({ currency, triggerVibration, onSaveHistor
                     <p className="text-blue-100 text-xs font-bold uppercase tracking-wider">
                       Monthly Installment (EMI)
                     </p>
-                    <span className="text-[10px] font-bold bg-white/20 text-white px-2 py-0.5 rounded-md backdrop-blur-xs">
+                    <span className="text-[10px] font-bold bg-white/20 text-white px-2 py-0.5 rounded-md backdrop-blur-md">
                       {interestMethod === 'reducing' ? 'Reducing Balance' : 'Flat Rate'}
                     </span>
                   </div>
@@ -702,14 +712,15 @@ export default function EmiCalculator({ currency, triggerVibration, onSaveHistor
                   <AnimatePresence>
                     {showSchedule && (
                       <motion.div
+                        data-glass="surface"
                         initial={{ opacity: 0, height: 0 }}
                         animate={{ opacity: 1, height: 'auto' }}
                         exit={{ opacity: 0, height: 0 }}
                         transition={{ duration: 0.3 }}
-                        className="mt-3 overflow-hidden bg-white border border-slate-200 rounded-2xl shadow-md"
+                        className="mt-3 overflow-hidden bg-white/65 border border-white/80 rounded-2xl shadow-md"
                       >
                         {/* Schedule Header / Tabs */}
-                        <div className="p-3 bg-slate-50 border-b border-slate-200 flex flex-wrap items-center justify-between gap-2">
+                        <div className="p-3 bg-white/40 border-b border-slate-200/60 flex flex-wrap items-center justify-between gap-2">
                           <div className="flex items-center gap-1.5">
                             <span className="text-xs font-extrabold text-slate-800">Schedule View</span>
                             <span className="text-[10px] bg-blue-100 text-blue-800 font-bold px-2 py-0.5 rounded-full">
@@ -718,16 +729,17 @@ export default function EmiCalculator({ currency, triggerVibration, onSaveHistor
                           </div>
 
                           {/* View Toggle Tabs */}
-                          <div className="inline-flex bg-slate-200/80 p-0.5 rounded-xl text-xs font-bold">
+                          <div data-glass="tablist" className="inline-flex p-0.5 rounded-xl text-xs font-bold gap-0.5">
                             <button
                               type="button"
+                              data-glass={scheduleView === 'table' ? 'tab-active' : 'tab'}
                               onClick={() => {
                                 triggerVibration('click');
                                 setScheduleView('table');
                               }}
                               className={`px-3 py-1 rounded-lg transition-all cursor-pointer ${
                                 scheduleView === 'table'
-                                  ? 'bg-white text-slate-800 shadow-xs'
+                                  ? 'text-white shadow-xs'
                                   : 'text-slate-600 hover:text-slate-900'
                               }`}
                             >
@@ -739,13 +751,14 @@ export default function EmiCalculator({ currency, triggerVibration, onSaveHistor
 
                             <button
                               type="button"
+                              data-glass={scheduleView === 'chart' ? 'tab-active' : 'tab'}
                               onClick={() => {
                                 triggerVibration('click');
                                 setScheduleView('chart');
                               }}
                               className={`px-3 py-1 rounded-lg transition-all cursor-pointer ${
                                 scheduleView === 'chart'
-                                  ? 'bg-white text-slate-800 shadow-xs'
+                                  ? 'text-white shadow-xs'
                                   : 'text-slate-600 hover:text-slate-900'
                               }`}
                             >
@@ -758,13 +771,14 @@ export default function EmiCalculator({ currency, triggerVibration, onSaveHistor
                             {calculations.months >= 12 && (
                               <button
                                 type="button"
+                                data-glass={scheduleView === 'yearly' ? 'tab-active' : 'tab'}
                                 onClick={() => {
                                   triggerVibration('click');
                                   setScheduleView('yearly');
                                 }}
                                 className={`px-3 py-1 rounded-lg transition-all cursor-pointer ${
                                   scheduleView === 'yearly'
-                                    ? 'bg-white text-slate-800 shadow-xs'
+                                    ? 'text-white shadow-xs'
                                     : 'text-slate-600 hover:text-slate-900'
                                 }`}
                               >

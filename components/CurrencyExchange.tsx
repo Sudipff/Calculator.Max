@@ -239,7 +239,10 @@ export default function CurrencyExchange({
   }, [fromCurrency, toCurrency, rates]);
 
   return (
-    <div className="bg-white rounded-3xl p-6 shadow-[0_8px_30px_rgb(0,0,0,0.04)] border border-slate-100 relative overflow-hidden h-full flex flex-col justify-between">
+    <div
+      data-glass="surface"
+      className="bg-white/65 rounded-3xl p-6 shadow-[0_8px_30px_rgb(0,0,0,0.04)] border border-white/80 relative overflow-hidden h-full flex flex-col justify-between"
+    >
       <div className="absolute top-0 right-0 w-32 h-32 bg-emerald-500/10 rounded-bl-full -mr-10 -mt-10 z-0 pointer-events-none"></div>
 
       <div className="relative z-10 flex items-center justify-between mb-4">
@@ -256,9 +259,10 @@ export default function CurrencyExchange({
         {/* Live status badge & refresh */}
         <button
           type="button"
+          data-glass="control"
           onClick={fetchLiveRates}
           disabled={loadingRates}
-          className="flex items-center space-x-1.5 bg-slate-50 hover:bg-slate-100 border border-slate-200/80 px-2.5 py-1 rounded-full text-[10px] font-bold text-slate-600 transition-all cursor-pointer"
+          className="flex items-center space-x-1.5 bg-white/60 hover:bg-white/80 border border-white/75 px-2.5 py-1 rounded-full text-[10px] font-bold text-slate-600 transition-all cursor-pointer"
           title="Click to refresh live exchange rates"
         >
           <RefreshCw className={`w-3 h-3 text-emerald-600 ${loadingRates ? 'animate-spin' : ''}`} />

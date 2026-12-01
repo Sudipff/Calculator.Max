@@ -847,11 +847,12 @@ export default function HistoryView({
               type="text"
               inputMode="search"
               enterKeyHint="search"
+              data-glass="search"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               placeholder="Search calculations..."
               aria-label="Search calculation history"
-              className="w-full min-h-[42px] bg-white border border-slate-200/90 text-slate-900 font-medium text-xs sm:text-sm rounded-2xl py-2 pl-10 pr-9 shadow-[0_1px_4px_rgba(15,23,42,0.03)] placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-indigo-100 focus:border-indigo-400 transition-all"
+              className="w-full min-h-[42px] bg-white/60 border border-white/85 text-slate-900 font-medium text-xs sm:text-sm rounded-2xl py-2 pl-10 pr-9 shadow-[0_1px_4px_rgba(15,23,42,0.03)] placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-indigo-100 focus:border-indigo-400 transition-all"
             />
             {searchQuery && (
               <button
@@ -870,8 +871,9 @@ export default function HistoryView({
             <button
               type="button"
               id="history-header-menu-btn"
+              data-glass="control"
               onClick={() => setIsHeaderMenuOpen((prev) => !prev)}
-              className="relative min-w-[42px] min-h-[42px] rounded-2xl bg-white border border-slate-200/90 text-slate-700 hover:bg-slate-50 active:scale-95 flex items-center justify-center shadow-[0_1px_4px_rgba(15,23,42,0.03)] transition-all cursor-pointer"
+              className="relative min-w-[42px] min-h-[42px] rounded-2xl bg-white/60 border border-white/85 text-slate-700 hover:bg-white/80 active:scale-95 flex items-center justify-center shadow-[0_1px_4px_rgba(15,23,42,0.03)] transition-all cursor-pointer"
               aria-label="History actions menu"
               aria-expanded={isHeaderMenuOpen}
               title="More options"
@@ -887,11 +889,12 @@ export default function HistoryView({
             <AnimatePresence>
               {isHeaderMenuOpen && (
                 <motion.div
+                  data-frosted-glass="true"
                   initial={{ opacity: 0, scale: 0.9, y: -6 }}
                   animate={{ opacity: 1, scale: 1, y: 0 }}
                   exit={{ opacity: 0, scale: 0.9, y: -6 }}
                   transition={{ duration: 0.16, ease: [0.22, 1, 0.36, 1] }}
-                  className="absolute right-0 top-full mt-2 w-52 bg-white rounded-2xl border border-slate-200 shadow-xl py-1.5 z-40 origin-top-right"
+                  className="absolute right-0 top-full mt-2 w-52 bg-white/75 backdrop-blur-2xl rounded-2xl border border-white/85 shadow-xl py-1.5 z-40 origin-top-right"
                 >
                   {/* 1. Select All */}
                   <button
@@ -1062,6 +1065,7 @@ export default function HistoryView({
                   type="button"
                   role="tab"
                   aria-selected={isActive}
+                  data-glass={isActive ? 'category-active' : 'category'}
                   data-history-chip-active={isActive ? 'true' : undefined}
                   onClick={() => setSelectedCategory(chip.id)}
                   className={`px-3.5 py-1.5 min-h-[34px] rounded-full text-xs font-semibold border transition-all whitespace-nowrap shrink-0 flex items-center gap-1.5 cursor-pointer ${
@@ -1083,10 +1087,11 @@ export default function HistoryView({
 
           <button
             type="button"
+            data-glass="control"
             onClick={handleScrollCategoriesRight}
             aria-label="More categories to the right"
             title="More categories"
-            className="absolute right-0 top-1/2 -translate-y-1/2 w-7 h-7 rounded-full bg-white/95 border border-slate-200/90 text-slate-600 hover:text-slate-900 hover:bg-slate-50 shadow-xs flex items-center justify-center cursor-pointer shrink-0 z-10"
+            className="absolute right-0 top-1/2 -translate-y-1/2 w-7 h-7 rounded-full bg-white/65 border border-white/85 text-slate-600 hover:text-slate-900 shadow-xs flex items-center justify-center cursor-pointer shrink-0 z-10"
           >
             <ChevronRight className="w-3.5 h-3.5" />
           </button>
@@ -1095,8 +1100,8 @@ export default function HistoryView({
 
       {/* Empty States or Chronological Date-Grouped Cards */}
       {history.length === 0 && !transferringState ? (
-        <div className="min-h-[360px] flex flex-col items-center justify-center bg-white border border-slate-200/80 rounded-3xl p-8 sm:p-10 text-center shadow-xs">
-          <div className="w-12 h-12 bg-slate-50 rounded-2xl flex items-center justify-center mx-auto mb-3 text-slate-400 border border-slate-100">
+        <div data-glass="surface" className="min-h-[360px] flex flex-col items-center justify-center bg-white/60 border border-white/80 rounded-3xl p-8 sm:p-10 text-center shadow-xs">
+          <div className="w-12 h-12 bg-white/60 rounded-2xl flex items-center justify-center mx-auto mb-3 text-slate-400 border border-white/80">
             <Clock className="w-6 h-6" />
           </div>
           <p className="text-sm font-bold text-slate-700">No calculation history yet</p>
@@ -1105,7 +1110,7 @@ export default function HistoryView({
           </p>
         </div>
       ) : filteredHistory.length === 0 && !transferringState ? (
-        <div className="min-h-[360px] flex flex-col items-center justify-center bg-white border border-slate-200/80 rounded-3xl p-8 text-center shadow-xs space-y-2">
+        <div data-glass="surface" className="min-h-[360px] flex flex-col items-center justify-center bg-white/60 border border-white/80 rounded-3xl p-8 text-center shadow-xs space-y-2">
           <p className="text-sm font-bold text-slate-700">
             {searchQuery
               ? `No calculations matching "${searchQuery}"`
@@ -1154,6 +1159,7 @@ export default function HistoryView({
                       return (
                         <motion.article
                           key={item.id}
+                          data-glass="list-item"
                           layout="position"
                           initial={{ opacity: 0 }}
                           animate={{ opacity: 1 }}
@@ -1178,10 +1184,10 @@ export default function HistoryView({
                         }
                         onInspectItem(item);
                       }}
-                      className={`min-w-0 bg-white rounded-2xl p-4 sm:p-5 border shadow-[0_2px_10px_rgba(15,23,42,0.04)] transition-all cursor-pointer flex flex-col justify-between gap-3 text-left relative select-none ${
+                      className={`min-w-0 bg-white/60 rounded-2xl p-4 sm:p-5 border shadow-[0_2px_10px_rgba(15,23,42,0.04)] transition-all cursor-pointer flex flex-col justify-between gap-3 text-left relative select-none ${
                         isSelected
-                          ? 'border-indigo-600 ring-2 ring-indigo-600/30 bg-indigo-50/20'
-                          : 'border-slate-200/80 hover:border-slate-300 hover:shadow-md'
+                          ? 'border-indigo-600 ring-2 ring-indigo-600/30 bg-indigo-50/35'
+                          : 'border-white/80 hover:border-white hover:shadow-md'
                       }`}
                     >
                       {/* Top Card Row: Selection Checkbox (when active) + Category Badge + Timestamp + Favorite Indicator + Card 3-Dot Menu */}
@@ -1231,10 +1237,11 @@ export default function HistoryView({
                         >
                           <button
                             type="button"
+                            data-glass="control"
                             onClick={() =>
                               setOpenCardMenuId((prev) => (prev === item.id ? null : item.id))
                             }
-                            className="w-9 h-9 -mr-1.5 -mt-1 rounded-full bg-slate-50 hover:bg-slate-100 text-slate-500 hover:text-slate-800 flex items-center justify-center transition-colors cursor-pointer"
+                            className="w-9 h-9 -mr-1.5 -mt-1 rounded-full bg-white/55 text-slate-600 hover:text-slate-900 flex items-center justify-center transition-colors cursor-pointer"
                             aria-label="Calculation actions"
                             aria-expanded={isMenuOpen}
                           >
@@ -1244,11 +1251,12 @@ export default function HistoryView({
                           <AnimatePresence>
                             {isMenuOpen && (
                               <motion.div
+                                data-frosted-glass="true"
                                 initial={{ opacity: 0, scale: 0.9, y: -6 }}
                                 animate={{ opacity: 1, scale: 1, y: 0 }}
                                 exit={{ opacity: 0, scale: 0.9, y: -6 }}
                                 transition={{ duration: 0.16, ease: [0.22, 1, 0.36, 1] }}
-                                className="absolute right-0 top-full mt-1 w-48 bg-white rounded-2xl border border-slate-200 shadow-xl py-1.5 z-30 origin-top-right"
+                                className="absolute right-0 top-full mt-1 w-48 bg-white/75 backdrop-blur-2xl rounded-2xl border border-white/85 shadow-xl py-1.5 z-30 origin-top-right"
                               >
                                 <button
                                   type="button"

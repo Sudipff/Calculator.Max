@@ -75,7 +75,7 @@ export default function NotificationBanner() {
 
   const hasBottomNavBar = pathname === '/' && bottomNavVisible;
   const bottomPositionClass = hasBottomNavBar
-    ? 'bottom-[calc(5.5rem+env(safe-area-inset-bottom))]'
+    ? 'bottom-[calc(6.75rem+env(safe-area-inset-bottom))]'
     : 'bottom-[calc(1.5rem+env(safe-area-inset-bottom))]';
 
   const isInteractiveDismissVisible =
@@ -113,12 +113,13 @@ export default function NotificationBanner() {
             role={notification.type === 'error' ? 'alert' : 'status'}
             aria-live={notification.type === 'error' ? 'assertive' : 'polite'}
             data-testid="unified-notification-banner"
+            data-glass="toast"
             onClick={() => {
               if (!notification.actionLabel) {
                 dismissNotification(notification.id);
               }
             }}
-            className={`pointer-events-auto inline-flex items-center gap-2.5 px-3.5 py-2.5 rounded-2xl bg-slate-900/95 dark:bg-slate-800/95 text-white backdrop-blur-md shadow-[0_12px_32px_rgba(15,23,42,0.3)] border ${getAccentRingClass(
+            className={`pointer-events-auto inline-flex items-center gap-2.5 px-3.5 py-2.5 rounded-2xl bg-slate-900/72 text-white backdrop-blur-2xl shadow-[0_12px_32px_rgba(15,23,42,0.3)] border ${getAccentRingClass(
               notification.type
             )} cursor-pointer select-none`}
           >

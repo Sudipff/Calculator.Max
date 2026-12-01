@@ -59,7 +59,7 @@ const ALL_CALCULATORS_CARDS: DashboardCardDef[] = [
     title: 'Age Calculator',
     subtitle: 'Birthday to current date',
     keywords: 'age birthday date years months days countdown',
-    cardBg: 'bg-[#e6f7fa] hover:bg-[#dbf3f7] border-[#cfeef4]',
+    cardBg: 'bg-[#e6f7fa]/62 hover:bg-[#dbf3f7]/78 border-white/85',
     iconBg: 'bg-[#5ec2c6]/25',
     iconText: 'text-[#0f766e]',
     icon: CalendarDays,
@@ -69,7 +69,7 @@ const ALL_CALCULATORS_CARDS: DashboardCardDef[] = [
     title: 'Scientific Calculator',
     subtitle: 'Complex functions, logic',
     keywords: 'scientific math sin cos tan log algebra exponent root',
-    cardBg: 'bg-[#ebf3ff] hover:bg-[#dfeaff] border-[#d6e4fc]',
+    cardBg: 'bg-[#ebf3ff]/62 hover:bg-[#dfeaff]/78 border-white/85',
     iconBg: 'bg-[#7ba7f7]/25',
     iconText: 'text-[#1d4ed8]',
     icon: Calculator,
@@ -79,7 +79,7 @@ const ALL_CALCULATORS_CARDS: DashboardCardDef[] = [
     title: 'EMI Calculator',
     subtitle: 'Monthly installment planner',
     keywords: 'emi loan interest bank monthly finance mortgage',
-    cardBg: 'bg-[#e8faee] hover:bg-[#dcf6e5] border-[#cef0da]',
+    cardBg: 'bg-[#e8faee]/62 hover:bg-[#dcf6e5]/78 border-white/85',
     iconBg: 'bg-[#6ed48f]/25',
     iconText: 'text-[#15803d]',
     icon: Wallet,
@@ -89,7 +89,7 @@ const ALL_CALCULATORS_CARDS: DashboardCardDef[] = [
     title: 'Discount Calculator',
     subtitle: 'Calculate savings & percentages',
     keywords: 'discount percent percentage sale price savings retail',
-    cardBg: 'bg-[#fff0e3] hover:bg-[#ffe7d2] border-[#f9dfc8]',
+    cardBg: 'bg-[#fff0e3]/62 hover:bg-[#ffe7d2]/78 border-white/85',
     iconBg: 'bg-[#f49b5c]/25',
     iconText: 'text-[#c2410c]',
     icon: Tag,
@@ -102,7 +102,7 @@ const QUICK_TOOLS_CARDS: DashboardCardDef[] = [
     title: 'Wishlist Planner',
     subtitle: 'Plan purchases & budget',
     keywords: 'wishlist goal target purchase savings budget shopping',
-    cardBg: 'bg-[#ffedf2] hover:bg-[#ffe1ea] border-[#fbd5e0]',
+    cardBg: 'bg-[#ffedf2]/62 hover:bg-[#ffe1ea]/78 border-white/85',
     iconBg: 'bg-[#f47da0]/20',
     iconText: 'text-[#be185d]',
     icon: ShoppingCart,
@@ -114,7 +114,7 @@ const QUICK_TOOLS_CARDS: DashboardCardDef[] = [
     title: 'Price by Weight',
     subtitle: 'Cost per gram/kg/oz',
     keywords: 'weight price gram kg oz grocery cost budget',
-    cardBg: 'bg-[#fff8dd] hover:bg-[#fff2c8] border-[#f8e9b5]',
+    cardBg: 'bg-[#fff8dd]/62 hover:bg-[#fff2c8]/78 border-white/85',
     iconBg: 'bg-[#f4c94e]/25',
     iconText: 'text-[#b45309]',
     icon: Scale,
@@ -124,7 +124,7 @@ const QUICK_TOOLS_CARDS: DashboardCardDef[] = [
     title: 'Unit Converter',
     subtitle: 'Distance, weight, temperature',
     keywords: 'unit convert grams kg liter ml volume weight distance',
-    cardBg: 'bg-[#f4edff] hover:bg-[#ebe0ff] border-[#e2d3fc]',
+    cardBg: 'bg-[#f4edff]/62 hover:bg-[#ebe0ff]/78 border-white/85',
     iconBg: 'bg-[#b38af7]/25',
     iconText: 'text-[#6d28d9]',
     icon: Ruler,
@@ -134,7 +134,7 @@ const QUICK_TOOLS_CARDS: DashboardCardDef[] = [
     title: 'Currency Exchange',
     subtitle: 'Global rates, FX conversions',
     keywords: 'currency fx exchange rate dollar euro rupee taka yen',
-    cardBg: 'bg-[#e5faf8] hover:bg-[#d7f5f2] border-[#cbeee9]',
+    cardBg: 'bg-[#e5faf8]/62 hover:bg-[#d7f5f2]/78 border-white/85',
     iconBg: 'bg-[#57c7be]/25',
     iconText: 'text-[#0f766e]',
     icon: Globe,
@@ -197,10 +197,11 @@ export default function DashboardHome({
     <div className="w-full max-w-7xl mx-auto px-3 pt-3.5 pb-6 space-y-5 sm:px-4 lg:px-5 sm:pt-4 sm:space-y-6">
       {!hasAnyMatches ? (
         <motion.div
+          data-glass="surface"
           initial={{ opacity: 0, scale: 0.97 }}
           animate={{ opacity: 1, scale: 1 }}
           transition={{ duration: 0.18 }}
-          className="bg-white/90 border border-slate-200/80 rounded-2xl p-8 text-center space-y-3 shadow-xs"
+          className="bg-white/60 border border-white/80 rounded-2xl p-8 text-center space-y-3 shadow-xs"
         >
           <p className="text-sm font-semibold text-slate-700">
             No calculators, tools, or notes matched &ldquo;{searchQuery}&rdquo;.
@@ -320,8 +321,9 @@ export default function DashboardHome({
           {/* Section 3: NOTES MANAGER (Strictly Contained Entry — Individual Notes Live Inside Notes Manager View) */}
           {(showMyNotesCard || showTasksCard) && (
             <section
+              data-glass="surface"
               aria-labelledby="section-notes-manager"
-              className="w-full max-w-full overflow-hidden rounded-[22px] bg-white/80 border border-slate-200/80 shadow-[0_2px_12px_rgba(15,23,42,0.03)] p-4 sm:p-5 space-y-3"
+              className="w-full max-w-full overflow-hidden rounded-[22px] bg-white/55 border border-white/80 shadow-[0_2px_12px_rgba(15,23,42,0.03)] p-4 sm:p-5 space-y-3"
             >
               <div className="flex items-center justify-between gap-2 min-w-0">
                 <h2
@@ -355,7 +357,7 @@ export default function DashboardHome({
                     whileHover={{ y: -2, scale: 1.015 }}
                     whileTap={{ scale: 0.96 }}
                     onClick={() => handleCardTap('notes')}
-                    className="group w-full min-w-0 overflow-hidden text-left rounded-2xl p-4 sm:p-5 bg-slate-50/90 hover:bg-slate-100/90 border border-slate-200/80 shadow-[0_1px_6px_rgba(15,23,42,0.03)] transition-colors cursor-pointer flex flex-col justify-between min-h-[128px] sm:min-h-[136px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
+                    className="group w-full min-w-0 overflow-hidden text-left rounded-2xl p-4 sm:p-5 bg-white/55 hover:bg-white/75 border border-white/85 shadow-[0_1px_6px_rgba(15,23,42,0.03)] transition-colors cursor-pointer flex flex-col justify-between min-h-[128px] sm:min-h-[136px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
                   >
                     <span className="flex items-center justify-between gap-2 mb-2.5 w-full min-w-0">
                       <span className="text-[15px] sm:text-base font-bold text-slate-900 truncate">
@@ -381,7 +383,7 @@ export default function DashboardHome({
                     whileHover={{ y: -2, scale: 1.015 }}
                     whileTap={{ scale: 0.96 }}
                     onClick={() => handleCardTap('tasks')}
-                    className="group w-full min-w-0 overflow-hidden text-left rounded-2xl p-4 sm:p-5 bg-[#eef2ff] hover:bg-[#e3e9ff] border border-[#d6defe] shadow-[0_1px_6px_rgba(15,23,42,0.03)] transition-colors cursor-pointer flex flex-col justify-between min-h-[128px] sm:min-h-[136px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
+                    className="group w-full min-w-0 overflow-hidden text-left rounded-2xl p-4 sm:p-5 bg-[#eef2ff]/65 hover:bg-[#e3e9ff]/80 border border-white/85 shadow-[0_1px_6px_rgba(15,23,42,0.03)] transition-colors cursor-pointer flex flex-col justify-between min-h-[128px] sm:min-h-[136px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
                   >
                     <span className="flex items-center justify-between gap-2 mb-2.5 w-full min-w-0">
                       <span className="text-[15px] sm:text-base font-bold text-slate-900 truncate">

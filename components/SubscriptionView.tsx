@@ -540,14 +540,18 @@ export default function SubscriptionView({
             className="w-full max-w-5xl mx-auto px-0 pb-8 space-y-4 sm:space-y-5"
           >
       {/* Top Header Bar: Back Button + "Subscription" Title */}
-      <div className="flex items-center justify-between gap-3 pt-0.5">
+      <div
+        data-glass="header"
+        className="sticky top-0 z-40 isolate -mx-3 sm:-mx-6 md:-mx-8 px-3 sm:px-6 md:px-8 pt-[max(0.625rem,env(safe-area-inset-top))] pb-3 flex items-center justify-between gap-3 transition-colors"
+      >
         <div className="flex items-center gap-2.5 min-w-0">
           <button
             type="button"
+            data-glass="back-btn"
             onClick={onClose}
             aria-label="Back to Profile Settings"
             title="Back to Profile Settings"
-            className="min-w-[42px] min-h-[42px] rounded-2xl bg-white/90 hover:bg-slate-100 border border-slate-200/80 text-slate-800 flex items-center justify-center shadow-2xs transition-colors cursor-pointer shrink-0"
+            className="min-w-[42px] min-h-[42px] rounded-2xl bg-white/60 hover:bg-white border border-white/75 text-slate-800 flex items-center justify-center shadow-2xs transition-colors cursor-pointer shrink-0"
           >
             <ArrowLeft className="w-5 h-5" />
           </button>
@@ -560,7 +564,8 @@ export default function SubscriptionView({
       {/* User Identity Horizontal Card with Current Membership Badge */}
       <section
         aria-label="Subscriber Profile"
-        className="w-full bg-white/95 rounded-2xl sm:rounded-3xl border border-slate-200/80 shadow-[0_4px_20px_rgba(15,23,42,0.05)] p-3.5 sm:p-5 flex items-center gap-3.5 sm:gap-5"
+        data-glass="surface"
+        className="w-full bg-white/65 rounded-2xl sm:rounded-3xl border border-white/80 shadow-[0_4px_20px_rgba(15,23,42,0.05)] p-3.5 sm:p-5 flex items-center gap-3.5 sm:gap-5"
       >
         <div className="relative shrink-0">
           {avatarUrl ? (
@@ -633,7 +638,10 @@ export default function SubscriptionView({
           </button>
         </div>
 
-        <div className="w-full bg-white/95 rounded-2xl sm:rounded-3xl border border-slate-200/80 shadow-[0_4px_20px_rgba(15,23,42,0.05)] p-3.5 sm:p-5 space-y-3.5">
+        <div
+          data-glass="surface"
+          className="w-full bg-white/65 rounded-2xl sm:rounded-3xl border border-white/80 shadow-[0_4px_20px_rgba(15,23,42,0.05)] p-3.5 sm:p-5 space-y-3.5"
+        >
           {/* Storage Usage Readout Row */}
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex items-center gap-2 min-w-0">
@@ -725,6 +733,7 @@ export default function SubscriptionView({
 
             <button
               type="button"
+              data-glass="control"
               onClick={() => {
                 setShowBackupSettings(true);
                 if (typeof window !== 'undefined') {
@@ -733,7 +742,7 @@ export default function SubscriptionView({
               }}
               aria-label="Open Backup Management settings"
               title="Backup Management"
-              className="w-full sm:w-auto min-h-[42px] px-3.5 sm:px-4 rounded-xl bg-slate-100 hover:bg-slate-200 border border-slate-200/80 text-slate-700 hover:text-slate-900 flex items-center justify-center gap-2 text-xs font-bold transition-colors cursor-pointer shrink-0"
+              className="w-full sm:w-auto min-h-[42px] px-3.5 sm:px-4 rounded-xl bg-white/60 hover:bg-white border border-white/80 text-slate-700 hover:text-slate-900 flex items-center justify-center gap-2 text-xs font-bold transition-colors cursor-pointer shrink-0"
             >
               <Settings className="w-4 h-4 shrink-0" />
               <span>Backup Settings</span>
@@ -866,6 +875,7 @@ export default function SubscriptionView({
           <div className="sm:hidden absolute right-1 top-1/2 -translate-y-1/2 z-10">
             <button
               type="button"
+              data-glass="control"
               onClick={() =>
                 handleScrollPlans(
                   activeScrollIndex >= SUBSCRIPTION_PLANS.length - 1 ? 'left' : 'right'
@@ -873,7 +883,7 @@ export default function SubscriptionView({
               }
               aria-label="Scroll subscription plans horizontally"
               title="Next plans"
-              className="w-10 h-10 rounded-full bg-white/95 hover:bg-white text-slate-700 border border-slate-200 shadow-lg flex items-center justify-center transition-colors cursor-pointer"
+              className="w-10 h-10 rounded-full bg-white/70 hover:bg-white text-slate-700 border border-white/80 shadow-lg flex items-center justify-center transition-colors cursor-pointer"
             >
               <ArrowRight className="w-4.5 h-4.5" />
             </button>
@@ -912,11 +922,12 @@ export default function SubscriptionView({
             {checkoutPlan && (
               <motion.div
                 key="payment-gateway-backdrop"
+                data-glass="backdrop"
                 initial={{ opacity: 0 }}
                 animate={{ opacity: 1 }}
                 exit={{ opacity: 0 }}
                 transition={BACKDROP_TRANSITION}
-                className="fixed inset-0 z-[99995] flex items-end sm:items-center justify-center p-0 sm:p-4 bg-slate-950/55 backdrop-blur-xs"
+                className="fixed inset-0 z-[99995] flex items-end sm:items-center justify-center p-0 sm:p-4 bg-slate-950/45 backdrop-blur-xl"
                 onClick={() => {
                   if (!isProcessingPayment) {
                     setCheckoutPlan(null);
@@ -926,6 +937,7 @@ export default function SubscriptionView({
                 }}
               >
                 <motion.div
+                  data-glass="modal"
                   initial={{ opacity: 0, y: 24, scale: 0.97 }}
                   animate={{ opacity: 1, y: 0, scale: 1 }}
                   exit={{ opacity: 0, y: 18, scale: 0.98 }}
@@ -935,7 +947,7 @@ export default function SubscriptionView({
                   aria-modal="true"
                   aria-labelledby="payment-gateway-title"
                   onClick={(e) => e.stopPropagation()}
-                  className="w-full max-w-lg bg-white rounded-t-3xl sm:rounded-3xl shadow-2xl border border-slate-200 p-5 sm:p-6 space-y-4 max-h-[90dvh] overflow-y-auto overscroll-contain pb-[max(1.5rem,env(safe-area-inset-bottom))]"
+                  className="w-full max-w-lg bg-white/75 rounded-t-3xl sm:rounded-3xl shadow-2xl border border-white/80 p-5 sm:p-6 space-y-4 max-h-[90dvh] overflow-y-auto overscroll-contain pb-[max(1.5rem,env(safe-area-inset-bottom))]"
                 >
                   {/* Modal Header */}
                   <div className="flex items-start justify-between gap-3">

@@ -77,15 +77,17 @@ export default function CurrencySelectionModal({
       {isOpen && (
         <motion.div
           key="currency-selection-backdrop"
+          data-glass="backdrop"
           initial={{ opacity: 0 }}
           animate={{ opacity: 1 }}
           exit={{ opacity: 0 }}
           transition={BACKDROP_TRANSITION}
           style={{ willChange: 'opacity' }}
           onClick={onClose}
-          className="fixed inset-0 z-[100020] bg-slate-950/50 flex items-end sm:items-center justify-center p-0 sm:p-4"
+          className="fixed inset-0 z-[100020] bg-slate-950/45 backdrop-blur-xl flex items-end sm:items-center justify-center p-0 sm:p-4"
         >
           <motion.div
+            data-glass="modal"
             role="dialog"
             aria-modal="true"
             aria-labelledby="currency-selection-modal-title"
@@ -94,7 +96,7 @@ export default function CurrencySelectionModal({
             exit={{ opacity: 0, y: 16, transition: SIGNIN_EXIT_TRANSITION }}
             style={GPU_STYLE}
             onClick={(e) => e.stopPropagation()}
-            className="w-full sm:max-w-lg max-h-[86dvh] sm:max-h-[80dvh] bg-white rounded-t-3xl sm:rounded-3xl shadow-2xl border border-slate-200/80 flex flex-col overflow-hidden"
+            className="w-full sm:max-w-lg max-h-[86dvh] sm:max-h-[80dvh] bg-white/75 rounded-t-3xl sm:rounded-3xl shadow-2xl border border-white/80 flex flex-col overflow-hidden"
           >
             {/* Mobile drag handle indicator */}
             <div className="sm:hidden flex justify-center pt-2.5 pb-1 shrink-0">
@@ -140,6 +142,7 @@ export default function CurrencySelectionModal({
                   ref={searchInputRef}
                   type="text"
                   inputMode="search"
+                  data-glass="search"
                   enterKeyHint="search"
                   autoComplete="off"
                   spellCheck={false}
@@ -147,7 +150,7 @@ export default function CurrencySelectionModal({
                   onChange={(e) => setSearchQuery(e.target.value)}
                   placeholder="Search country, currency, or code (e.g. USD, India)..."
                   aria-label="Search 196 countries and currencies"
-                  className="w-full min-h-[44px] bg-slate-50 border border-slate-200/90 rounded-2xl pl-10 pr-11 py-2 text-sm font-medium text-slate-900 placeholder:text-slate-400 focus:bg-white focus:outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100 transition-colors"
+                  className="w-full min-h-[44px] bg-white/60 border border-white/80 rounded-2xl pl-10 pr-11 py-2 text-sm font-medium text-slate-900 placeholder:text-slate-400 focus:outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100 transition-colors"
                 />
                 {searchQuery.length > 0 && (
                   <button

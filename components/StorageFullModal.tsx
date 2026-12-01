@@ -66,6 +66,7 @@ export default function StorageFullModal({
     <AnimatePresence>
       {isOpen && (
         <motion.div
+          data-glass="backdrop"
           initial={{ opacity: 0 }}
           animate={{ opacity: 1 }}
           exit={{ opacity: 0 }}
@@ -73,17 +74,18 @@ export default function StorageFullModal({
           role="dialog"
           aria-modal="true"
           aria-labelledby="storage-full-modal-title"
-          className="fixed inset-0 z-[100020] flex items-center justify-center p-5 bg-slate-950/60 backdrop-blur-sm"
+          className="fixed inset-0 z-[100020] flex items-center justify-center p-5 bg-slate-950/45 backdrop-blur-xl"
           onClick={onClose}
         >
           <motion.div
+            data-glass="modal"
             initial={{ opacity: 0, scale: 0.95, y: 12 }}
             animate={{ opacity: 1, scale: 1, y: 0 }}
             exit={{ opacity: 0, scale: 0.96, y: 8 }}
             transition={SPRING_MODAL}
             style={GPU_STYLE}
             onClick={(e) => e.stopPropagation()}
-            className="w-full max-w-[330px] sm:max-w-[356px] bg-white rounded-3xl p-6 shadow-2xl border border-slate-200/80 text-slate-900"
+            className="w-full max-w-[330px] sm:max-w-[356px] bg-white/75 rounded-3xl p-6 shadow-2xl border border-white/80 text-slate-900"
           >
             {/* Header Title */}
             <h2

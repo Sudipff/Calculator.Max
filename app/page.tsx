@@ -2196,7 +2196,7 @@ export default function RetailCalc() {
   };
 
   const renderDiscountCard = (isGrid = false) => (
-    <div className={`bg-white rounded-3xl p-6 shadow-[0_8px_30px_rgb(0,0,0,0.04)] border border-slate-100 relative overflow-hidden flex flex-col justify-between ${isGrid ? 'h-full' : 'max-w-xl mx-auto'}`}>
+    <div data-glass="surface" className={`bg-white/60 rounded-3xl p-6 shadow-[0_8px_30px_rgb(0,0,0,0.04)] border border-white/80 relative overflow-hidden flex flex-col justify-between ${isGrid ? 'h-full' : 'max-w-xl mx-auto'}`}>
       <div className="absolute top-0 right-0 w-32 h-32 bg-sky-500/10 rounded-bl-full -mr-10 -mt-10 z-0 pointer-events-none"></div>
       <div className="relative z-10 flex items-center justify-between mb-4">
         <div className="flex items-center space-x-3">
@@ -2367,7 +2367,7 @@ export default function RetailCalc() {
   );
 
   const renderWeightCard = (isGrid = false) => (
-    <div className={`bg-white rounded-3xl p-6 shadow-[0_8px_30px_rgb(0,0,0,0.04)] border border-slate-100 relative overflow-hidden flex flex-col justify-between ${isGrid ? 'h-full' : 'max-w-xl mx-auto'}`}>
+    <div data-glass="surface" className={`bg-white/60 rounded-3xl p-6 shadow-[0_8px_30px_rgb(0,0,0,0.04)] border border-white/80 relative overflow-hidden flex flex-col justify-between ${isGrid ? 'h-full' : 'max-w-xl mx-auto'}`}>
       <div className="relative z-10 flex items-center justify-between mb-4">
         <div className="flex items-center space-x-3">
           <div className="w-10 h-10 rounded-xl bg-orange-100 flex items-center justify-center text-orange-600">
@@ -2622,7 +2622,7 @@ export default function RetailCalc() {
   );
 
   const renderUnitCard = (isGrid = false) => (
-    <div className={`bg-white rounded-3xl p-6 shadow-[0_8px_30px_rgb(0,0,0,0.04)] border border-slate-100 relative overflow-hidden flex flex-col justify-between ${isGrid ? 'h-full' : 'max-w-xl mx-auto'}`}>
+    <div data-glass="surface" className={`bg-white/60 rounded-3xl p-6 shadow-[0_8px_30px_rgb(0,0,0,0.04)] border border-white/80 relative overflow-hidden flex flex-col justify-between ${isGrid ? 'h-full' : 'max-w-xl mx-auto'}`}>
       <div className="relative z-10 flex items-center justify-between mb-4">
         <div className="flex items-center space-x-3">
           <div className="w-10 h-10 rounded-xl bg-purple-100 flex items-center justify-center text-purple-600">
@@ -2734,7 +2734,7 @@ export default function RetailCalc() {
 
   return (
     <div
-      className={`min-h-[100dvh] w-full bg-[#f5f7fa] text-slate-800 flex flex-col sm:items-center font-sans antialiased m-0 p-0 ${
+      className={`min-h-[100dvh] w-full bg-transparent text-slate-800 flex flex-col sm:items-center font-sans antialiased m-0 p-0 ${
         activeTab === 'calculator' ? 'h-[100dvh] max-h-[100dvh] overflow-hidden' : ''
       }`}
     >
@@ -2822,7 +2822,7 @@ export default function RetailCalc() {
               }}
               className="fixed top-14 left-1/2 z-50 pointer-events-none transition-transform duration-150"
             >
-              <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-white/95 border border-slate-200 shadow-lg text-xs font-bold text-slate-800 whitespace-nowrap">
+              <div data-frosted-glass="true" className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-white/70 border border-white/85 shadow-lg text-xs font-bold text-slate-800 whitespace-nowrap">
                 {isPullRefreshing ? (
                   <>
                     <RefreshCw className="w-3.5 h-3.5 text-blue-600 animate-spin" />
@@ -2990,11 +2990,12 @@ export default function RetailCalc() {
                           inputMode="search"
                           enterKeyHint="search"
                           autoComplete="off"
+                          data-glass="search"
                           value={dashboardSearch}
                           onChange={(e) => setDashboardSearch(e.target.value)}
                           placeholder="Search calculators, tools..."
                           aria-label="Search calculators, tools, and notes"
-                          className="w-full min-h-[44px] bg-white/80 border border-slate-200/75 rounded-2xl pl-11 pr-12 py-2 text-sm font-medium text-slate-900 placeholder:text-slate-400 shadow-[0_2px_10px_rgba(15,23,42,0.04)] focus:bg-white/95 focus:outline-none focus:border-blue-400 focus:ring-2 focus:ring-blue-100 transition-colors"
+                          className="w-full min-h-[44px] bg-white/60 border border-white/85 rounded-2xl pl-11 pr-12 py-2 text-sm font-medium text-slate-900 placeholder:text-slate-400 shadow-[0_2px_10px_rgba(15,23,42,0.04)] focus:outline-none focus:border-blue-400 focus:ring-2 focus:ring-blue-100 transition-colors"
                         />
                         {dashboardSearch.length > 0 && (
                           <div className="absolute inset-y-0 right-1.5 flex items-center">
@@ -3327,18 +3328,20 @@ export default function RetailCalc() {
             exit={{ opacity: 0 }}
             transition={DELETE_BACKDROP_TRANSITION}
             style={{ willChange: 'opacity' }}
-            className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/60 backdrop-blur-xs"
+            data-glass="backdrop"
+            className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/40 backdrop-blur-xl"
             onClick={() => setDeleteConfirmTarget(null)}
           >
             <motion.div
               data-delete-modal="true"
+              data-glass="modal"
               initial={{ opacity: 0, scale: 0.94, y: 14 }}
               animate={{ opacity: 1, scale: 1, y: 0 }}
               exit={{ opacity: 0, scale: 0.95, y: 10 }}
               transition={DELETE_MODAL_TRANSITION}
               style={GPU_STYLE}
               onClick={(e) => e.stopPropagation()}
-              className="bg-white rounded-3xl shadow-2xl border border-slate-100 max-w-md w-full p-6 relative overflow-hidden isolate"
+              className="bg-white/75 rounded-3xl shadow-2xl border border-white/85 max-w-md w-full p-6 relative overflow-hidden isolate"
             >
               <div className="flex items-start gap-3.5">
                 <div className="w-11 h-11 rounded-2xl bg-rose-50 text-rose-600 border border-rose-200/80 flex items-center justify-center shrink-0 shadow-xs overflow-hidden">
@@ -3459,19 +3462,21 @@ export default function RetailCalc() {
             exit={{ opacity: 0 }}
             transition={BACKDROP_TRANSITION}
             style={{ willChange: 'opacity' }}
-            className="fixed inset-0 z-[100001] flex items-center justify-center p-4 bg-slate-950/60 backdrop-blur-xs"
+            data-glass="backdrop"
+            className="fixed inset-0 z-[100001] flex items-center justify-center p-4 bg-slate-950/40 backdrop-blur-xl"
             onClick={() => {
               if (!isConfirmingSignOut) setShowSignOutConfirm(false);
             }}
           >
             <motion.div
+              data-glass="modal"
               initial={{ opacity: 0, scale: 0.94, y: 14 }}
               animate={{ opacity: 1, scale: 1, y: 0 }}
               exit={{ opacity: 0, scale: 0.95, y: 10 }}
               transition={SPRING_MODAL}
               style={GPU_STYLE}
               onClick={(e) => e.stopPropagation()}
-              className="bg-white rounded-3xl shadow-2xl border border-slate-200 max-w-sm w-full p-6 space-y-4"
+              className="bg-white/75 rounded-3xl shadow-2xl border border-white/85 max-w-sm w-full p-6 space-y-4"
             >
               <div className="flex items-start gap-3.5">
                 <div className="w-11 h-11 rounded-2xl bg-rose-50 text-rose-600 flex items-center justify-center shrink-0 border border-rose-100">

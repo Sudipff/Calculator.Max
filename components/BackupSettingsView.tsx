@@ -150,14 +150,18 @@ export default function BackupSettingsView({
       className="w-full max-w-5xl mx-auto px-0 pb-8 space-y-4 sm:space-y-5"
     >
       {/* Top Header Bar: Back Button + "Backup Settings" Title */}
-      <div className="flex items-center justify-between gap-3 pt-0.5">
+      <div
+        data-glass="header"
+        className="sticky top-0 z-40 isolate -mx-3 sm:-mx-5 md:-mx-6 px-3 sm:px-5 md:px-6 pt-[max(0.625rem,env(safe-area-inset-top))] pb-2.5 flex items-center justify-between gap-3 transition-colors"
+      >
         <div className="flex items-center gap-2.5 min-w-0">
           <button
             type="button"
+            data-glass="back-btn"
             onClick={onBack}
             aria-label="Back to Subscription"
             title="Back to Subscription"
-            className="min-w-[42px] min-h-[42px] rounded-2xl bg-white/90 hover:bg-slate-100 border border-slate-200/80 text-slate-800 flex items-center justify-center shadow-2xs transition-colors cursor-pointer shrink-0"
+            className="min-w-[42px] min-h-[42px] rounded-2xl bg-white/60 border border-white/85 text-slate-800 flex items-center justify-center shadow-2xs transition-colors cursor-pointer shrink-0"
           >
             <ArrowLeft className="w-5 h-5" />
           </button>
@@ -166,7 +170,7 @@ export default function BackupSettingsView({
           </h2>
         </div>
 
-        <span className="px-2.5 py-1 rounded-full text-[11px] font-extrabold tracking-wide bg-emerald-50 text-emerald-700 border border-emerald-200 whitespace-nowrap shrink-0 tabular-nums">
+        <span className="px-2.5 py-1 rounded-full text-[11px] font-extrabold tracking-wide bg-emerald-50/80 text-emerald-700 border border-emerald-200 whitespace-nowrap shrink-0 tabular-nums">
           {activeBackupCount}/{BACKUP_ITEMS.length} Active
         </span>
       </div>
@@ -192,7 +196,8 @@ export default function BackupSettingsView({
             return (
               <div
                 key={item.key}
-                className="w-full bg-white/95 rounded-2xl border border-slate-200/80 shadow-[0_2px_14px_rgba(15,23,42,0.04)] px-3.5 py-3.5 sm:px-5 sm:py-4 flex items-center justify-between gap-3 sm:gap-4"
+                data-glass="list-item"
+                className="w-full bg-white/60 rounded-2xl border border-white/80 shadow-[0_2px_14px_rgba(15,23,42,0.04)] px-3.5 py-3.5 sm:px-5 sm:py-4 flex items-center justify-between gap-3 sm:gap-4"
               >
                 <div className="flex items-center gap-3 sm:gap-3.5 min-w-0 flex-1">
                   <span

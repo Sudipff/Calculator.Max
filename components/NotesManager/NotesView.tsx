@@ -68,8 +68,34 @@ interface NotesViewProps {
   onReturnToHistory?: (source: SourceHistoryMeta, note: NoteItem) => Promise<void> | void;
 }
 
-function getCompactNoteSurface(colorId: string, isDark = false): { bg: string; border: string } {
+function getCompactNoteSurface(
+  colorId: string,
+  isDark = false,
+  translucent = true
+): { bg: string; border: string } {
   if (isDark) {
+    if (translucent) {
+      switch (colorId) {
+        case 'mint':
+        case 'sage':
+          return { bg: 'rgba(19, 42, 35, 0.62)', border: 'rgba(52, 211, 153, 0.24)' };
+        case 'coral':
+        case 'blossom':
+        case 'peach':
+          return { bg: 'rgba(44, 26, 30, 0.62)', border: 'rgba(251, 113, 133, 0.24)' };
+        case 'sky':
+        case 'dusk':
+          return { bg: 'rgba(21, 37, 59, 0.62)', border: 'rgba(96, 165, 250, 0.24)' };
+        case 'lavender':
+          return { bg: 'rgba(35, 28, 56, 0.62)', border: 'rgba(167, 139, 250, 0.26)' };
+        case 'sand':
+          return { bg: 'rgba(43, 36, 21, 0.62)', border: 'rgba(251, 191, 36, 0.24)' };
+        case 'clay':
+        case 'charcoal':
+        default:
+          return { bg: 'rgba(30, 41, 59, 0.56)', border: 'rgba(255, 255, 255, 0.18)' };
+      }
+    }
     switch (colorId) {
       case 'mint':
       case 'sage':
@@ -87,9 +113,31 @@ function getCompactNoteSurface(colorId: string, isDark = false): { bg: string; b
         return { bg: '#2b2415', border: '#4c3f22' };
       case 'clay':
       case 'charcoal':
-        return { bg: '#1e293b', border: '#334155' };
       default:
         return { bg: '#1e293b', border: '#334155' };
+    }
+  }
+  if (translucent) {
+    switch (colorId) {
+      case 'mint':
+      case 'sage':
+        return { bg: 'rgba(230, 247, 236, 0.62)', border: 'rgba(255, 255, 255, 0.85)' };
+      case 'coral':
+      case 'blossom':
+      case 'peach':
+        return { bg: 'rgba(253, 235, 230, 0.62)', border: 'rgba(255, 255, 255, 0.85)' };
+      case 'sky':
+      case 'dusk':
+        return { bg: 'rgba(234, 243, 255, 0.62)', border: 'rgba(255, 255, 255, 0.85)' };
+      case 'lavender':
+        return { bg: 'rgba(242, 235, 255, 0.62)', border: 'rgba(255, 255, 255, 0.85)' };
+      case 'sand':
+        return { bg: 'rgba(251, 242, 212, 0.62)', border: 'rgba(255, 255, 255, 0.85)' };
+      case 'clay':
+      case 'charcoal':
+        return { bg: 'rgba(241, 245, 249, 0.62)', border: 'rgba(255, 255, 255, 0.85)' };
+      default:
+        return { bg: 'rgba(255, 255, 255, 0.58)', border: 'rgba(255, 255, 255, 0.86)' };
     }
   }
   switch (colorId) {
@@ -996,8 +1044,9 @@ export default function NotesView({
             {onBack && (
               <button
                 type="button"
+                data-glass="back-btn"
                 onClick={onBack}
-                className="min-w-[38px] min-h-[38px] -ml-1 flex items-center justify-center rounded-xl text-slate-700 hover:bg-slate-200/60 active:scale-95 transition-all cursor-pointer shrink-0"
+                className="min-w-[40px] min-h-[40px] flex items-center justify-center rounded-2xl text-slate-700 active:scale-95 transition-all cursor-pointer shrink-0"
                 aria-label="Back"
                 title="Back"
               >
@@ -1053,11 +1102,12 @@ export default function NotesView({
             <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
             <input
               type="search"
+              data-glass="search"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               placeholder="Search your notes..."
               aria-label="Search your notes"
-              className="w-full min-h-[42px] bg-white/95 border border-slate-200/90 text-slate-900 font-medium text-xs sm:text-sm rounded-2xl py-2 pl-10 pr-9 shadow-[0_1px_4px_rgba(15,23,42,0.03)] placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-blue-100 focus:border-blue-400 transition-all"
+              className="w-full min-h-[42px] bg-white/60 border border-white/85 text-slate-900 font-medium text-xs sm:text-sm rounded-2xl py-2 pl-10 pr-9 shadow-[0_1px_4px_rgba(15,23,42,0.03)] placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-blue-100 focus:border-blue-400 transition-all"
             />
             {searchQuery && (
               <button
@@ -1075,8 +1125,9 @@ export default function NotesView({
             <button
               type="button"
               id="notes-header-menu-btn"
+              data-glass="control"
               onClick={() => setShowManagerMenu((prev) => !prev)}
-              className="relative min-w-[42px] min-h-[42px] rounded-2xl bg-white/95 border border-slate-200/90 text-slate-700 hover:bg-slate-50 active:scale-95 flex items-center justify-center shadow-[0_1px_4px_rgba(15,23,42,0.03)] transition-all cursor-pointer"
+              className="relative min-w-[42px] min-h-[42px] rounded-2xl bg-white/60 border border-white/85 text-slate-700 hover:bg-white/80 active:scale-95 flex items-center justify-center shadow-[0_1px_4px_rgba(15,23,42,0.03)] transition-all cursor-pointer"
               aria-label="Notes actions menu"
               aria-expanded={showManagerMenu}
               title="Notes actions"
@@ -1092,11 +1143,12 @@ export default function NotesView({
             <AnimatePresence>
               {showManagerMenu && (
                 <motion.div
+                  data-frosted-glass="true"
                   initial={{ opacity: 0, scale: 0.9, y: -6 }}
                   animate={{ opacity: 1, scale: 1, y: 0 }}
                   exit={{ opacity: 0, scale: 0.9, y: -6 }}
                   transition={{ duration: 0.16, ease: [0.22, 1, 0.36, 1] }}
-                  className="absolute right-0 top-full mt-2 w-52 bg-white rounded-2xl border border-slate-200 shadow-xl py-1.5 z-40 origin-top-right"
+                  className="absolute right-0 top-full mt-2 w-52 bg-white/75 backdrop-blur-2xl rounded-2xl border border-white/85 shadow-xl py-1.5 z-40 origin-top-right"
                 >
                   {/* 1. Select All */}
                   <button
@@ -1220,14 +1272,15 @@ export default function NotesView({
           >
             <button
               type="button"
+              data-glass={selectedLabel === null && !onlyPinned ? 'category-active' : 'category'}
               onClick={() => {
                 setSelectedLabel(null);
                 setOnlyPinned(false);
               }}
               className={`px-3 py-1.5 rounded-full text-xs font-semibold transition-all whitespace-nowrap shrink-0 cursor-pointer ${
                 selectedLabel === null && !onlyPinned
-                  ? 'bg-slate-300/90 text-slate-900 font-bold shadow-2xs'
-                  : 'bg-white/90 text-slate-700 hover:bg-slate-100 border border-slate-200/80'
+                  ? 'bg-slate-900/90 text-white font-bold shadow-2xs border border-white/25'
+                  : 'bg-white/60 text-slate-700 border border-white/85'
               }`}
             >
               All Notes
@@ -1235,11 +1288,12 @@ export default function NotesView({
 
             <button
               type="button"
+              data-glass={onlyPinned ? 'category-active' : 'category'}
               onClick={() => setOnlyPinned((prev) => !prev)}
               className={`px-3 py-1.5 rounded-full text-xs font-semibold transition-all whitespace-nowrap shrink-0 cursor-pointer flex items-center gap-1.5 ${
                 onlyPinned
-                  ? 'bg-slate-900 text-white shadow-2xs'
-                  : 'bg-white/90 text-slate-700 hover:bg-slate-100 border border-slate-200/80'
+                  ? 'bg-slate-900/90 text-white shadow-2xs border border-white/25'
+                  : 'bg-white/60 text-slate-700 border border-white/85'
               }`}
             >
               <Pin className={`w-3 h-3 ${onlyPinned ? 'fill-white text-white' : 'text-slate-700 fill-slate-700'}`} />
@@ -1250,11 +1304,12 @@ export default function NotesView({
               <button
                 key={lbl}
                 type="button"
+                data-glass={selectedLabel === lbl ? 'category-active' : 'category'}
                 onClick={() => setSelectedLabel(selectedLabel === lbl ? null : lbl)}
                 className={`px-3 py-1.5 rounded-full text-xs font-semibold transition-all whitespace-nowrap shrink-0 cursor-pointer ${
                   selectedLabel === lbl
-                    ? 'bg-slate-900 text-white shadow-2xs'
-                    : 'bg-white/90 text-slate-700 hover:bg-slate-100 border border-slate-200/80'
+                    ? 'bg-slate-900/90 text-white shadow-2xs border border-white/25'
+                    : 'bg-white/60 text-slate-700 border border-white/85'
                 }`}
               >
                 {lbl}
@@ -1264,10 +1319,11 @@ export default function NotesView({
 
           <button
             type="button"
+            data-glass="control"
             onClick={handleScrollFilterRight}
             aria-label="More categories to the right"
             title="More categories"
-            className="absolute right-0 top-1/2 -translate-y-1/2 w-7 h-7 rounded-full bg-white/95 border border-slate-200/90 text-slate-600 hover:text-slate-900 hover:bg-slate-50 shadow-xs flex items-center justify-center cursor-pointer shrink-0 z-10"
+            className="absolute right-0 top-1/2 -translate-y-1/2 w-7 h-7 rounded-full bg-white/65 border border-white/85 text-slate-600 hover:text-slate-900 shadow-xs flex items-center justify-center cursor-pointer shrink-0 z-10"
           >
             <ChevronRight className="w-3.5 h-3.5" />
           </button>
@@ -1284,7 +1340,8 @@ export default function NotesView({
           {[0, 1, 2, 3].map((slot) => (
             <div
               key={slot}
-              className="rounded-2xl p-4 sm:p-5 border border-slate-200/70 bg-white/80 animate-pulse flex flex-col gap-2.5"
+              data-glass="surface"
+              className="rounded-2xl p-4 sm:p-5 border border-white/80 bg-white/55 animate-pulse flex flex-col gap-2.5"
             >
               <div className="flex items-center justify-between gap-2">
                 <div className="h-5 w-24 rounded-md bg-slate-200/80" />
@@ -1296,7 +1353,7 @@ export default function NotesView({
           ))}
         </div>
       ) : filteredNotes.length === 0 ? (
-        <div className="min-h-[360px] flex flex-col items-center justify-center py-14 text-center max-w-sm mx-auto space-y-3 bg-white/80 rounded-2xl border border-slate-200/70 p-6">
+        <div data-glass="surface" className="min-h-[360px] flex flex-col items-center justify-center py-14 text-center max-w-sm mx-auto space-y-3 bg-white/55 rounded-2xl border border-white/80 p-6">
           <div className="w-14 h-14 rounded-2xl bg-amber-50 text-amber-600 flex items-center justify-center mx-auto border border-amber-200/60">
             <StickyNote className="w-6 h-6" />
           </div>
@@ -1333,7 +1390,7 @@ export default function NotesView({
                 onClick={openNewNoteEditor}
                 aria-label="Create new note"
                 title="New Note"
-                className="fixed bottom-[calc(5.5rem+env(safe-area-inset-bottom))] right-4 sm:right-6 z-[90] w-14 h-14 sm:w-16 sm:h-16 min-w-[56px] min-h-[56px] rounded-full bg-slate-900 hover:bg-slate-800 active:scale-95 text-white shadow-[0_10px_28px_rgba(15,23,42,0.36)] border-2 border-white/90 flex items-center justify-center transition-all cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
+                className="fixed bottom-[calc(6.75rem+env(safe-area-inset-bottom))] right-4 sm:right-6 z-[90] w-14 h-14 sm:w-16 sm:h-16 min-w-[56px] min-h-[56px] rounded-full bg-slate-900 hover:bg-slate-800 active:scale-95 text-white shadow-[0_10px_28px_rgba(15,23,42,0.36)] border-2 border-white/90 flex items-center justify-center transition-all cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
               >
                 <Plus className="w-7 h-7 stroke-[2.75]" />
               </button>
@@ -1356,24 +1413,25 @@ export default function NotesView({
               data-note-editor="true"
               data-note-color={editingNote.color || 'default'}
               style={{
-                backgroundColor: getCompactNoteSurface(editingNote.color, isDark).bg,
+                backgroundColor: getCompactNoteSurface(editingNote.color, isDark, false).bg,
                 willChange: 'transform, opacity',
               }}
               className="fixed inset-0 z-[99999] w-screen h-[100dvh] flex flex-col overscroll-none select-text touch-manipulation transition-colors duration-200"
             >
           {/* Minimalist Top Bar: Back Trigger + Dynamic Date & 12h AM/PM Timestamp on Left, Three-Dot Menu Trigger on Right */}
           <header
-            style={{ backgroundColor: getCompactNoteSurface(editingNote.color, isDark).bg }}
-            className="sticky top-0 z-40 isolate px-3 sm:px-6 pt-[max(0.75rem,env(safe-area-inset-top))] pb-1.5 flex items-center justify-between gap-2 shrink-0"
+            data-glass="header"
+            className="sticky top-0 z-40 isolate px-3 sm:px-6 pt-[max(0.75rem,env(safe-area-inset-top))] pb-2 flex items-center justify-between gap-2 shrink-0"
           >
-            <div className="flex items-center gap-1.5 sm:gap-2 min-w-0">
+            <div className="flex items-center gap-2 min-w-0">
               <button
                 type="button"
+                data-glass="back-btn"
                 onClick={handleCloseEditor}
-                className={`min-h-[40px] min-w-[40px] flex items-center justify-center rounded-xl transition-colors cursor-pointer active:scale-95 shrink-0 ${
+                className={`min-h-[40px] min-w-[40px] flex items-center justify-center rounded-2xl transition-colors cursor-pointer active:scale-95 shrink-0 ${
                   isDark
-                    ? 'text-slate-100 hover:bg-white/10'
-                    : 'text-slate-700 hover:bg-black/5'
+                    ? 'text-slate-100'
+                    : 'text-slate-800'
                 }`}
                 aria-label="Back to notes"
                 title="Back to notes"
@@ -1975,15 +2033,17 @@ export default function NotesView({
               animate={{ opacity: 1 }}
               exit={{ opacity: 0 }}
               transition={{ duration: 0.32, ease: [0.22, 1, 0.36, 1] }}
-              className="fixed inset-0 z-[100000] flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs"
+              data-glass="backdrop"
+              className="fixed inset-0 z-[100000] flex items-center justify-center p-4 bg-slate-900/40 backdrop-blur-xl"
             >
               <motion.div
                 data-delete-modal="true"
+                data-glass="modal"
                 initial={{ opacity: 0, scale: 0.94, y: 12 }}
                 animate={{ opacity: 1, scale: 1, y: 0 }}
                 exit={{ opacity: 0, scale: 0.92, y: 10 }}
                 transition={{ duration: 0.36, ease: [0.22, 1, 0.36, 1] }}
-                className="relative w-full max-w-md bg-white rounded-3xl p-6 shadow-2xl border border-slate-200 space-y-4 overflow-hidden isolate"
+                className="relative w-full max-w-md bg-white/75 rounded-3xl p-6 shadow-2xl border border-white/85 space-y-4 overflow-hidden isolate"
               >
                 <div className="flex items-center gap-3">
                   <div className="w-11 h-11 rounded-2xl bg-rose-50 text-rose-600 flex items-center justify-center shrink-0 border border-rose-100 overflow-hidden">

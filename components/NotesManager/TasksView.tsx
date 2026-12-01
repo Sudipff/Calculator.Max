@@ -94,32 +94,53 @@ function resolvePriority(task: Pick<TaskItem, 'priority' | 'isStarred'>): TaskPr
   return task.isStarred ? 'high' : 'medium';
 }
 
-function getTaskCardSurface(priority: TaskPriority, completed: boolean, isDark = false): { bg: string; border: string } {
+function getTaskCardSurface(
+  priority: TaskPriority,
+  completed: boolean,
+  isDark = false,
+  translucent = true
+): { bg: string; border: string } {
   if (isDark) {
     if (completed) {
-      return { bg: '#162235', border: '#253959' };
+      return translucent
+        ? { bg: 'rgba(22, 34, 53, 0.72)', border: 'rgba(71, 108, 165, 0.45)' }
+        : { bg: '#162235', border: '#253959' };
     }
     switch (priority) {
       case 'high':
-        return { bg: '#2a1820', border: '#4c2633' };
+        return translucent
+          ? { bg: 'rgba(54, 24, 34, 0.74)', border: 'rgba(130, 58, 78, 0.45)' }
+          : { bg: '#2a1820', border: '#4c2633' };
       case 'low':
-        return { bg: '#132820', border: '#1f4435' };
+        return translucent
+          ? { bg: 'rgba(19, 44, 35, 0.74)', border: 'rgba(46, 112, 86, 0.45)' }
+          : { bg: '#132820', border: '#1f4435' };
       case 'medium':
       default:
-        return { bg: '#282315', border: '#473d21' };
+        return translucent
+          ? { bg: 'rgba(46, 39, 21, 0.74)', border: 'rgba(118, 98, 48, 0.45)' }
+          : { bg: '#282315', border: '#473d21' };
     }
   }
   if (completed) {
-    return { bg: '#eaf3ff', border: '#d1e2fb' };
+    return translucent
+      ? { bg: 'rgba(234, 243, 255, 0.72)', border: 'rgba(209, 226, 251, 0.85)' }
+      : { bg: '#eaf3ff', border: '#d1e2fb' };
   }
   switch (priority) {
     case 'high':
-      return { bg: '#fdebed', border: '#f7d0d5' };
+      return translucent
+        ? { bg: 'rgba(253, 235, 237, 0.74)', border: 'rgba(247, 208, 213, 0.85)' }
+        : { bg: '#fdebed', border: '#f7d0d5' };
     case 'low':
-      return { bg: '#e7f6ec', border: '#cdebd7' };
+      return translucent
+        ? { bg: 'rgba(231, 246, 236, 0.74)', border: 'rgba(205, 235, 215, 0.85)' }
+        : { bg: '#e7f6ec', border: '#cdebd7' };
     case 'medium':
     default:
-      return { bg: '#fbf3d5', border: '#efe2b0' };
+      return translucent
+        ? { bg: 'rgba(251, 243, 213, 0.74)', border: 'rgba(239, 226, 176, 0.85)' }
+        : { bg: '#fbf3d5', border: '#efe2b0' };
   }
 }
 
@@ -1111,6 +1132,7 @@ export default function TasksView({
             {onBack && (
               <button
                 type="button"
+                data-glass="back-btn"
                 onClick={onBack}
                 className="min-w-[38px] min-h-[38px] -ml-1 flex items-center justify-center rounded-xl text-slate-700 hover:bg-slate-200/60 active:scale-95 transition-all cursor-pointer shrink-0"
                 aria-label="Back"
@@ -1168,11 +1190,12 @@ export default function TasksView({
             <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
             <input
               type="search"
+              data-glass="search"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               placeholder="Search tasks..."
               aria-label="Search tasks"
-              className="w-full min-h-[42px] bg-white/95 border border-slate-200/90 text-slate-900 font-medium text-xs sm:text-sm rounded-2xl py-2 pl-10 pr-9 shadow-[0_1px_4px_rgba(15,23,42,0.03)] placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-blue-100 focus:border-blue-400 transition-all"
+              className="w-full min-h-[42px] bg-white/60 border border-white/75 text-slate-900 font-medium text-xs sm:text-sm rounded-2xl py-2 pl-10 pr-9 shadow-[0_1px_4px_rgba(15,23,42,0.03)] placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-blue-100 focus:border-blue-400 transition-all"
             />
             {searchQuery && (
               <button
@@ -1190,8 +1213,9 @@ export default function TasksView({
             <button
               type="button"
               id="tasks-header-menu-btn"
+              data-glass="control"
               onClick={() => setShowManagerMenu((prev) => !prev)}
-              className="relative min-w-[42px] min-h-[42px] rounded-2xl bg-white/95 border border-slate-200/90 text-slate-700 hover:bg-slate-50 active:scale-95 flex items-center justify-center shadow-[0_1px_4px_rgba(15,23,42,0.03)] transition-all cursor-pointer"
+              className="relative min-w-[42px] min-h-[42px] rounded-2xl bg-white/60 border border-white/75 text-slate-700 hover:bg-slate-50 active:scale-95 flex items-center justify-center shadow-[0_1px_4px_rgba(15,23,42,0.03)] transition-all cursor-pointer"
               aria-label="Tasks actions menu"
               aria-expanded={showManagerMenu}
               title="Tasks actions"
@@ -1211,7 +1235,8 @@ export default function TasksView({
                   animate={{ opacity: 1, scale: 1, y: 0 }}
                   exit={{ opacity: 0, scale: 0.9, y: -6 }}
                   transition={{ duration: 0.16, ease: [0.22, 1, 0.36, 1] }}
-                  className="absolute right-0 top-full mt-2 w-52 bg-white rounded-2xl border border-slate-200 shadow-xl py-1.5 z-40 origin-top-right"
+                  data-frosted-glass="true"
+                  className="absolute right-0 top-full mt-2 w-52 bg-white/70 rounded-2xl border border-white/80 shadow-xl py-1.5 z-40 origin-top-right"
                 >
                   {/* 1. Select All */}
                   <button
@@ -1369,11 +1394,12 @@ export default function TasksView({
             <button
               key={tab.id}
               type="button"
+              data-glass={activeFilter === tab.id ? 'category-active' : 'category'}
               onClick={() => setActiveFilter(tab.id)}
               className={`px-3.5 py-1.5 rounded-full text-xs font-semibold transition-all whitespace-nowrap shrink-0 cursor-pointer ${
                 activeFilter === tab.id
                   ? 'bg-slate-900 text-white shadow-2xs font-bold'
-                  : 'bg-white/90 text-slate-700 hover:bg-slate-100 border border-slate-200/80'
+                  : 'bg-white/60 text-slate-700 hover:bg-white/80 border border-white/75'
               }`}
             >
               {tab.label}
@@ -1390,10 +1416,11 @@ export default function TasksView({
             {taskLists.map((list) => (
               <div
                 key={list.id}
+                data-glass={activeListId === list.id ? 'tab-active' : 'tab'}
                 className={`shrink-0 inline-flex items-center rounded-xl text-[11px] font-bold transition-all ${
                   activeListId === list.id
                     ? 'bg-blue-50 text-blue-700 border border-blue-200'
-                    : 'bg-white/75 text-slate-600 hover:bg-slate-100 border border-slate-200/70'
+                    : 'bg-white/60 text-slate-600 hover:bg-white/80 border border-white/75'
                 }`}
               >
                 <button
@@ -1421,8 +1448,9 @@ export default function TasksView({
 
             <button
               type="button"
+              data-glass="control"
               onClick={() => setShowNewListModal(true)}
-              className="px-2.5 py-1.5 bg-slate-100/90 hover:bg-slate-200 text-slate-700 font-bold text-[11px] rounded-xl transition-all shrink-0 cursor-pointer flex items-center gap-1 whitespace-nowrap"
+              className="px-2.5 py-1.5 bg-white/60 hover:bg-white/80 text-slate-700 font-bold text-[11px] rounded-xl transition-all shrink-0 cursor-pointer flex items-center gap-1 whitespace-nowrap"
             >
               <FolderPlus className="w-3 h-3 text-blue-600" />
               <span>+ List</span>
@@ -1431,10 +1459,11 @@ export default function TasksView({
 
           <button
             type="button"
+            data-glass="control"
             onClick={handleScrollListStripRight}
             aria-label="More categories to the right"
             title="More categories"
-            className="absolute right-0 top-1/2 -translate-y-1/2 w-7 h-7 rounded-full bg-white/95 border border-slate-200/90 text-slate-600 hover:text-slate-900 hover:bg-slate-50 shadow-xs flex items-center justify-center cursor-pointer shrink-0 z-10"
+            className="absolute right-0 top-1/2 -translate-y-1/2 w-7 h-7 rounded-full bg-white/70 border border-white/80 text-slate-600 hover:text-slate-900 hover:bg-white shadow-xs flex items-center justify-center cursor-pointer shrink-0 z-10"
           >
             <ChevronRight className="w-3.5 h-3.5" />
           </button>
@@ -1451,7 +1480,8 @@ export default function TasksView({
           {[0, 1, 2, 3].map((slot) => (
             <div
               key={slot}
-              className="rounded-2xl p-4 sm:p-5 border border-slate-200/70 bg-white/80 animate-pulse flex flex-col gap-2.5"
+              data-glass="surface"
+              className="rounded-2xl p-4 sm:p-5 border border-white/75 bg-white/60 animate-pulse flex flex-col gap-2.5"
             >
               <div className="flex items-center justify-between gap-2">
                 <div className="h-5 w-20 rounded-md bg-slate-200/80" />
@@ -1463,7 +1493,10 @@ export default function TasksView({
           ))}
         </div>
       ) : filteredTasks.length === 0 ? (
-        <div className="min-h-[360px] flex flex-col items-center justify-center py-14 text-center max-w-sm mx-auto space-y-3 bg-white/80 rounded-2xl border border-slate-200/70 p-6">
+        <div
+          data-glass="surface"
+          className="min-h-[360px] flex flex-col items-center justify-center py-14 text-center max-w-sm mx-auto space-y-3 bg-white/60 rounded-2xl border border-white/75 p-6"
+        >
           <div className="w-14 h-14 rounded-2xl bg-blue-50 text-blue-600 flex items-center justify-center mx-auto border border-blue-100">
             <ListTodo className="w-6 h-6" />
           </div>
@@ -1500,7 +1533,7 @@ export default function TasksView({
                 }}
                 aria-label="Create new task"
                 title="New Task"
-                className="fixed bottom-[calc(5.5rem+env(safe-area-inset-bottom))] right-4 sm:right-6 z-[90] w-14 h-14 sm:w-16 sm:h-16 min-w-[56px] min-h-[56px] rounded-full bg-slate-900 hover:bg-slate-800 active:scale-95 text-white shadow-[0_10px_28px_rgba(15,23,42,0.36)] border-2 border-white/90 flex items-center justify-center transition-all cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
+                className="fixed bottom-[calc(6.75rem+env(safe-area-inset-bottom))] right-4 sm:right-6 z-[90] w-14 h-14 sm:w-16 sm:h-16 min-w-[56px] min-h-[56px] rounded-full bg-slate-900 hover:bg-slate-800 active:scale-95 text-white shadow-[0_10px_28px_rgba(15,23,42,0.36)] border-2 border-white/90 flex items-center justify-center transition-all cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
               >
                 <Plus className="w-7 h-7 stroke-[2.75]" />
               </button>
@@ -1514,11 +1547,12 @@ export default function TasksView({
         <AnimatePresence>
           {isCreateModalOpen && (
             <motion.div
+              data-glass="backdrop"
               initial={{ opacity: 0 }}
               animate={{ opacity: 1 }}
               exit={{ opacity: 0 }}
               transition={{ duration: 0.18 }}
-              className="fixed inset-0 z-[99990] flex items-end sm:items-center justify-center p-0 sm:p-4 bg-slate-950/50 backdrop-blur-xs"
+              className="fixed inset-0 z-[99990] flex items-end sm:items-center justify-center p-0 sm:p-4 bg-slate-950/45 backdrop-blur-xl"
               onClick={resetCreateModal}
             >
               <motion.form
@@ -1526,10 +1560,10 @@ export default function TasksView({
                 animate={{ opacity: 1, y: 0, scale: 1 }}
                 exit={{ opacity: 0, y: 24, scale: 0.98 }}
                 transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
-                data-task-card="true"
+                data-glass="modal"
                 onClick={(e) => e.stopPropagation()}
                 onSubmit={handleCreateTask}
-                className="w-full max-w-lg bg-white rounded-t-3xl sm:rounded-3xl shadow-2xl border border-slate-200 p-4 sm:p-5 space-y-3.5 max-h-[85dvh] overflow-y-auto overscroll-contain pb-[max(1.25rem,env(safe-area-inset-bottom))]"
+                className="w-full max-w-lg bg-white/75 rounded-t-3xl sm:rounded-3xl shadow-2xl border border-white/80 p-4 sm:p-5 space-y-3.5 max-h-[85dvh] overflow-y-auto overscroll-contain pb-[max(1.25rem,env(safe-area-inset-bottom))]"
               >
             <div className="flex items-center justify-between">
               <h3 className="text-base font-black text-slate-900">New Task</h3>
@@ -1650,23 +1684,20 @@ export default function TasksView({
               style={{
                 backgroundColor: isDark
                   ? '#0f172a'
-                  : getTaskCardSurface(resolvePriority(detailTask), detailTask.completed, false).bg,
+                  : getTaskCardSurface(resolvePriority(detailTask), detailTask.completed, false, false).bg,
                 willChange: 'transform, opacity',
               }}
               className="fixed inset-0 z-[99999] w-screen h-[100dvh] flex flex-col overscroll-none touch-manipulation"
             >
           {/* Compact Detail Top Bar: < Back + Dynamic Date & 12h AM/PM Timestamp on left, Three-Dot Menu on right */}
           <header
-            style={{
-              backgroundColor: isDark
-                ? '#0f172a'
-                : getTaskCardSurface(resolvePriority(detailTask), detailTask.completed, false).bg,
-            }}
+            data-glass="header"
             className="sticky top-0 z-40 isolate px-3 sm:px-6 py-2 flex items-center justify-between gap-2 shrink-0 pt-[max(0.75rem,env(safe-area-inset-top))]"
           >
             <div className="flex items-center gap-1.5 sm:gap-2 min-w-0">
               <button
                 type="button"
+                data-glass="back-btn"
                 onClick={() => handleCloseDetailFromBackRef.current?.()}
                 className={`min-h-[40px] min-w-[40px] rounded-xl flex items-center justify-center transition-colors cursor-pointer active:scale-95 shrink-0 ${
                   isDark ? 'text-slate-100 hover:bg-white/10' : 'text-slate-800 hover:bg-black/5'
@@ -1718,6 +1749,7 @@ export default function TasksView({
                 <button
                   type="button"
                   id="task-detail-three-dot-btn"
+                  data-glass={showDetailMenu ? undefined : 'control'}
                   onClick={() => setShowDetailMenu((prev) => !prev)}
                   aria-label="Task actions menu"
                   aria-expanded={showDetailMenu}
@@ -1725,7 +1757,7 @@ export default function TasksView({
                   className={`min-h-[40px] min-w-[44px] px-2.5 rounded-xl border flex items-center justify-center transition-all cursor-pointer shrink-0 active:scale-95 shadow-2xs ${
                     showDetailMenu
                       ? 'bg-slate-900 text-white border-slate-900'
-                      : 'bg-white/85 backdrop-blur-sm border-black/10 text-slate-700 hover:bg-white'
+                      : 'bg-white/60 border-white/75 text-slate-700 hover:bg-white'
                   }`}
                 >
                   <MoreHorizontal className="w-5 h-5" />
@@ -2179,8 +2211,14 @@ export default function TasksView({
 
       {/* New List Modal */}
       {showNewListModal && isMounted && typeof document !== 'undefined' && createPortal(
-        <div className="fixed inset-0 z-[99995] flex items-center justify-center p-4 bg-slate-900/50 backdrop-blur-xs">
-          <div className="w-full max-w-md bg-white rounded-3xl p-6 shadow-2xl border border-slate-200 space-y-4">
+        <div
+          data-glass="backdrop"
+          className="fixed inset-0 z-[99995] flex items-center justify-center p-4 bg-slate-900/45 backdrop-blur-xl"
+        >
+          <div
+            data-glass="modal"
+            className="w-full max-w-md bg-white/75 rounded-3xl p-6 shadow-2xl border border-white/80 space-y-4"
+          >
             <h3 className="text-lg font-black text-slate-900">Create new list</h3>
             <div>
               <label className="block text-xs font-bold text-slate-700 mb-1">List Title</label>
@@ -2227,19 +2265,21 @@ export default function TasksView({
           {confirmDeleteTarget && (
             <motion.div
               key="tasks-delete-confirm-backdrop"
+              data-glass="backdrop"
               initial={{ opacity: 0 }}
               animate={{ opacity: 1 }}
               exit={{ opacity: 0 }}
               transition={{ duration: 0.32, ease: [0.22, 1, 0.36, 1] }}
-              className="fixed inset-0 z-[100000] flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs"
+              className="fixed inset-0 z-[100000] flex items-center justify-center p-4 bg-slate-900/45 backdrop-blur-xl"
             >
               <motion.div
                 data-delete-modal="true"
+                data-glass="modal"
                 initial={{ opacity: 0, scale: 0.94, y: 12 }}
                 animate={{ opacity: 1, scale: 1, y: 0 }}
                 exit={{ opacity: 0, scale: 0.92, y: 10 }}
                 transition={{ duration: 0.36, ease: [0.22, 1, 0.36, 1] }}
-                className="relative w-full max-w-md bg-white rounded-3xl p-6 shadow-2xl border border-slate-200 space-y-4 overflow-hidden isolate"
+                className="relative w-full max-w-md bg-white/75 rounded-3xl p-6 shadow-2xl border border-white/80 space-y-4 overflow-hidden isolate"
               >
                 <div className="flex items-center gap-3">
                   <div className="w-11 h-11 rounded-2xl bg-rose-50 text-rose-600 flex items-center justify-center shrink-0 border border-rose-100 overflow-hidden">

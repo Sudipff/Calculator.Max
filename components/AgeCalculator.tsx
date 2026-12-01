@@ -113,7 +113,10 @@ export default function AgeCalculator({ triggerVibration, onSaveHistory }: AgeCa
   return (
     <div className="w-full max-w-4xl mx-auto space-y-6">
       {/* Main Input Grid Card */}
-      <div className="bg-white rounded-3xl p-6 md:p-7 shadow-[0_8px_30px_rgb(0,0,0,0.04)] border border-slate-100 space-y-6">
+      <div
+        data-glass="surface"
+        className="bg-white/65 rounded-3xl p-6 md:p-7 shadow-[0_8px_30px_rgb(0,0,0,0.04)] border border-white/80 space-y-6"
+      >
         <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
           {/* Date of Birth Input */}
           <div>
@@ -192,8 +195,9 @@ export default function AgeCalculator({ triggerVibration, onSaveHistory }: AgeCa
         <div className="pt-2 flex items-center justify-end border-t border-slate-100">
           <button
             type="button"
+            data-glass="control"
             onClick={handleReset}
-            className="px-4 py-2 rounded-xl bg-slate-100 hover:bg-rose-50 border border-slate-200 hover:border-rose-200 text-slate-700 hover:text-rose-600 text-xs font-bold transition-all active:scale-95 flex items-center gap-2 cursor-pointer shadow-xs"
+            className="px-4 py-2 rounded-xl bg-white/60 hover:bg-rose-50 border border-white/75 hover:border-rose-200 text-slate-700 hover:text-rose-600 text-xs font-bold transition-all active:scale-95 flex items-center gap-2 cursor-pointer shadow-xs"
             title="Reset to default dates"
           >
             <RotateCcw className="w-3.5 h-3.5 text-rose-500" />
@@ -276,7 +280,10 @@ export default function AgeCalculator({ triggerVibration, onSaveHistory }: AgeCa
           </div>
 
           {/* Exact Summary & Actions Ribbon */}
-          <div className="bg-white rounded-3xl p-5 md:p-6 shadow-[0_8px_30px_rgb(0,0,0,0.04)] border border-slate-100 flex flex-col md:flex-row items-start md:items-center justify-between gap-4">
+          <div
+            data-glass="surface"
+            className="bg-white/65 rounded-3xl p-5 md:p-6 shadow-[0_8px_30px_rgb(0,0,0,0.04)] border border-white/80 flex flex-col md:flex-row items-start md:items-center justify-between gap-4"
+          >
             <div className="space-y-1">
               <div className="text-xs font-bold text-slate-400 uppercase tracking-wider">
                 Full Chronological Age
@@ -292,8 +299,9 @@ export default function AgeCalculator({ triggerVibration, onSaveHistory }: AgeCa
             <div className="flex items-center gap-2.5 w-full md:w-auto">
               <button
                 type="button"
+                data-glass="control"
                 onClick={handleCopy}
-                className="flex-1 md:flex-initial px-4 py-3 rounded-2xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold transition-all flex items-center justify-center gap-1.5 cursor-pointer active:scale-95"
+                className="flex-1 md:flex-initial px-4 py-3 rounded-2xl bg-white/60 hover:bg-white/80 text-slate-700 text-xs font-bold transition-all flex items-center justify-center gap-1.5 cursor-pointer active:scale-95"
                 title="Copy age summary to clipboard"
               >
                 {copied ? <Check className="w-4 h-4 text-emerald-600" /> : <Copy className="w-4 h-4" />}
@@ -372,27 +380,32 @@ export default function AgeCalculator({ triggerVibration, onSaveHistory }: AgeCa
           </div>
 
           {/* Additional Life Statistics & Milestones */}
-          <div className="bg-white rounded-3xl p-6 md:p-7 shadow-[0_8px_30px_rgb(0,0,0,0.04)] border border-slate-100">
+          <div
+            data-glass="surface"
+            className="bg-white/65 rounded-3xl p-6 md:p-7 shadow-[0_8px_30px_rgb(0,0,0,0.04)] border border-white/80"
+          >
             <div className="flex items-center justify-between mb-5">
               <h3 className="text-base font-bold text-slate-800 flex items-center gap-2">
                 <Hourglass className="w-5 h-5 text-rose-500" />
                 <span>Life Summary in Other Units</span>
               </h3>
-              <div className="flex gap-1 bg-slate-100 p-1 rounded-xl">
+              <div data-glass="tablist" className="flex gap-1 p-1 rounded-xl">
                 <button
                   type="button"
+                  data-glass={activeTabSection === 'main' ? 'tab-active' : 'tab'}
                   onClick={() => setActiveTabSection('main')}
                   className={`px-3 py-1 rounded-lg text-xs font-bold transition-all cursor-pointer ${
-                    activeTabSection === 'main' ? 'bg-white text-slate-800 shadow-xs' : 'text-slate-500'
+                    activeTabSection === 'main' ? 'text-white shadow-xs' : 'text-slate-600'
                   }`}
                 >
                   Units
                 </button>
                 <button
                   type="button"
+                  data-glass={activeTabSection === 'astro' ? 'tab-active' : 'tab'}
                   onClick={() => setActiveTabSection('astro')}
                   className={`px-3 py-1 rounded-lg text-xs font-bold transition-all cursor-pointer ${
-                    activeTabSection === 'astro' ? 'bg-white text-slate-800 shadow-xs' : 'text-slate-500'
+                    activeTabSection === 'astro' ? 'text-white shadow-xs' : 'text-slate-600'
                   }`}
                 >
                   Zodiac & Fun

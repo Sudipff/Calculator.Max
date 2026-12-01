@@ -673,6 +673,7 @@ export default function ScientificCalculator({
           <div className="flex items-center justify-between h-12 shrink-0">
             <button
               type="button"
+              data-glass="back-btn"
               onClick={() => {
                 setShowClearConfirm(false);
                 setShowHistoryPage(false);
@@ -693,6 +694,7 @@ export default function ScientificCalculator({
             {localTape.length > 0 ? (
               <button
                 type="button"
+                data-glass="control"
                 onClick={() => {
                   setShowClearConfirm((prev) => !prev);
                 }}
@@ -717,6 +719,7 @@ export default function ScientificCalculator({
           <AnimatePresence>
             {showClearConfirm && localTape.length > 0 && (
               <motion.div
+                data-frosted-glass="true"
                 initial={{ opacity: 0, y: -8, scale: 0.96 }}
                 animate={{ opacity: 1, y: 0, scale: 1 }}
                 exit={{ opacity: 0, y: -6, scale: 0.96 }}
@@ -724,8 +727,8 @@ export default function ScientificCalculator({
                 style={GPU_STYLE}
                 className={`mt-2 mb-1 px-3.5 py-2.5 rounded-2xl flex items-center justify-between gap-3 border ${
                   isDark
-                    ? 'bg-[#1C1F26] border-zinc-800 text-zinc-200'
-                    : 'bg-[#F5F7FA] border-slate-200/80 text-slate-800'
+                    ? 'bg-[#1C1F26]/75 border-zinc-800 text-zinc-200'
+                    : 'bg-white/65 border-white/80 text-slate-800'
                 }`}
               >
                 <span className="text-sm font-medium">Clear all past calculations?</span>
@@ -798,10 +801,11 @@ export default function ScientificCalculator({
                   return (
                     <div
                       key={entryKey}
+                      data-glass="list-item"
                       className={`rounded-2xl px-3.5 py-3 transition-colors border ${
                         isDark
-                          ? 'bg-[#1C1F26]/90 hover:bg-[#242832] border-zinc-800/70'
-                          : 'bg-[#F5F7FA] hover:bg-[#EDF1F6] border-slate-200/75 shadow-[0_1px_2px_rgba(15,23,42,0.03)]'
+                          ? 'bg-[#1C1F26]/70 hover:bg-[#242832]/80 border-zinc-800/70'
+                          : 'bg-white/60 hover:bg-white/75 border-white/75 shadow-[0_1px_2px_rgba(15,23,42,0.03)]'
                       }`}
                     >
                       <div className="flex items-center gap-2">
@@ -911,6 +915,7 @@ export default function ScientificCalculator({
         <div className="flex items-center justify-between h-10 sm:h-11 shrink-0 relative z-30">
           <button
             type="button"
+            data-glass="back-btn"
             onClick={() => {
               onBackHome?.();
             }}
@@ -928,6 +933,7 @@ export default function ScientificCalculator({
           <div ref={menuRef} className="relative">
             <button
               type="button"
+              data-glass="control"
               onClick={() => {
                 setShowMenu((prev) => !prev);
               }}
@@ -945,6 +951,7 @@ export default function ScientificCalculator({
             <AnimatePresence>
               {showMenu && (
                 <motion.div
+                  data-frosted-glass="true"
                   initial={{ opacity: 0, scale: 0.92, y: -6 }}
                   animate={{ opacity: 1, scale: 1, y: 0 }}
                   exit={{ opacity: 0, scale: 0.94, y: -4 }}
@@ -952,8 +959,8 @@ export default function ScientificCalculator({
                   style={GPU_STYLE}
                   className={`origin-top-right absolute right-0 top-12 z-40 w-56 rounded-2xl p-1.5 shadow-xl border ${
                     isDark
-                      ? 'bg-[#1C1F26] border-zinc-700/80 text-zinc-100'
-                      : 'bg-white border-slate-200/90 text-slate-800'
+                      ? 'bg-[#1C1F26]/80 border-zinc-700/80 text-zinc-100'
+                      : 'bg-white/70 border-white/85 text-slate-800'
                   }`}
                 >
                   <button

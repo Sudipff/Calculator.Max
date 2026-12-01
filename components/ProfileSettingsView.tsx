@@ -935,10 +935,11 @@ export default function ProfileSettingsView({
           {onBack && (
             <button
               type="button"
+              data-glass="back-btn"
               onClick={onBack}
               aria-label="Back"
               title="Back"
-              className="min-w-[42px] min-h-[42px] rounded-2xl bg-white/90 hover:bg-slate-100 border border-slate-200/80 text-slate-800 flex items-center justify-center shadow-2xs transition-colors cursor-pointer shrink-0"
+              className="min-w-[42px] min-h-[42px] rounded-2xl bg-white/60 border border-white/85 text-slate-800 flex items-center justify-center shadow-2xs transition-colors cursor-pointer shrink-0"
             >
               <ArrowLeft className="w-5 h-5" />
             </button>
@@ -1025,7 +1026,7 @@ export default function ProfileSettingsView({
         >
           Account Details
         </h4>
-        <div className="bg-white/95 rounded-2xl border border-slate-200/80 shadow-[0_2px_12px_rgba(15,23,42,0.03)] divide-y divide-slate-100 overflow-hidden">
+        <div data-glass="surface" className="bg-white/60 rounded-2xl border border-white/80 shadow-[0_2px_12px_rgba(15,23,42,0.03)] divide-y divide-slate-200/50 overflow-hidden">
           {/* Profile Info */}
           <div>
             <button
@@ -1228,7 +1229,7 @@ export default function ProfileSettingsView({
         >
           Preferences &amp; Notifications
         </h4>
-        <div className="bg-white/95 rounded-2xl border border-slate-200/80 shadow-[0_2px_12px_rgba(15,23,42,0.03)] divide-y divide-slate-100 overflow-hidden">
+        <div data-glass="surface" className="bg-white/60 rounded-2xl border border-white/80 shadow-[0_2px_12px_rgba(15,23,42,0.03)] divide-y divide-slate-200/50 overflow-hidden">
           {/* Theme Toggle */}
           <div className="px-4 py-3.5 flex items-center justify-between gap-3">
             <div className="flex items-center gap-3 min-w-0">
@@ -1289,7 +1290,7 @@ export default function ProfileSettingsView({
               </div>
             </div>
 
-            <div className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-slate-100 text-slate-800 shrink-0">
+            <div data-glass="control" className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-white/60 text-slate-800 shrink-0">
               <span className="text-sm leading-none" aria-hidden="true">
                 {activeCurrencyObj.flag}
               </span>
@@ -1310,8 +1311,9 @@ export default function ProfileSettingsView({
             </div>
             <button
               type="button"
+              data-glass="control"
               onClick={toggleUnitSystem}
-              className="px-3 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200/80 text-xs font-bold text-slate-700 transition-colors cursor-pointer shrink-0"
+              className="px-3 py-1.5 rounded-xl bg-white/60 text-xs font-bold text-slate-700 transition-colors cursor-pointer shrink-0"
             >
               {unitSystem === 'metric' ? 'Metric (kg / m)' : 'Imperial (lb / ft)'}
             </button>
@@ -1451,7 +1453,7 @@ export default function ProfileSettingsView({
         >
           Data &amp; Backup
         </h4>
-        <div className="bg-white/95 rounded-2xl border border-slate-200/80 shadow-[0_2px_12px_rgba(15,23,42,0.03)] divide-y divide-slate-100 overflow-hidden">
+        <div data-glass="surface" className="bg-white/60 rounded-2xl border border-white/80 shadow-[0_2px_12px_rgba(15,23,42,0.03)] divide-y divide-slate-200/50 overflow-hidden">
           {/* Sync with Cloud */}
           <button
             type="button"
@@ -1518,7 +1520,7 @@ export default function ProfileSettingsView({
         >
           About
         </h4>
-        <div className="bg-white/95 rounded-2xl border border-slate-200/80 shadow-[0_2px_12px_rgba(15,23,42,0.03)] p-5 space-y-4">
+        <div data-glass="surface" className="bg-white/60 rounded-2xl border border-white/80 shadow-[0_2px_12px_rgba(15,23,42,0.03)] p-5 space-y-4">
           <div className="text-center space-y-2.5">
             <span className="block text-[11px] font-extrabold uppercase tracking-[0.12em] text-slate-800">
               About the Developer
@@ -1607,17 +1609,19 @@ export default function ProfileSettingsView({
                 role="dialog"
                 aria-modal="true"
                 aria-labelledby="blocked-push-popup-title"
+                data-glass="backdrop"
                 onClick={() => setSkipBlockedPushPopup(true)}
-                className="fixed inset-0 z-[99999] flex items-center justify-center p-4 bg-slate-950/70 backdrop-blur-xs"
+                className="fixed inset-0 z-[99999] flex items-center justify-center p-4 bg-slate-950/45 backdrop-blur-xl"
               >
                 <motion.div
+                  data-glass="modal"
                   initial={{ opacity: 0, scale: 0.95, y: 12 }}
                   animate={{ opacity: 1, scale: 1, y: 0 }}
                   exit={{ opacity: 0, scale: 0.96, y: 8 }}
                   transition={SPRING_MODAL}
                   style={GPU_STYLE}
                   onClick={(e) => e.stopPropagation()}
-                  className="w-full max-w-md bg-white rounded-3xl border border-slate-200/90 shadow-2xl p-6 space-y-4 relative overflow-hidden"
+                  className="w-full max-w-md bg-white/75 rounded-3xl border border-white/85 shadow-2xl p-6 space-y-4 relative overflow-hidden"
                 >
                   {/* Top Header with Cross (X) Button for Skip */}
                   <div className="flex items-start justify-between gap-3">
@@ -1738,16 +1742,18 @@ export default function ProfileSettingsView({
                     setPendingUpdateModal(null);
                   }
                 }}
-                className="fixed inset-0 z-[99999] flex items-center justify-center p-4 bg-slate-950/70 backdrop-blur-xs"
+                data-glass="backdrop"
+                className="fixed inset-0 z-[99999] flex items-center justify-center p-4 bg-slate-950/45 backdrop-blur-xl"
               >
                 <motion.div
+                  data-glass="modal"
                   initial={{ opacity: 0, scale: 0.95, y: 12 }}
                   animate={{ opacity: 1, scale: 1, y: 0 }}
                   exit={{ opacity: 0, scale: 0.96, y: 8 }}
                   transition={SPRING_MODAL}
                   style={GPU_STYLE}
                   onClick={(e) => e.stopPropagation()}
-                  className="w-full max-w-md bg-white rounded-3xl border border-slate-200/90 shadow-2xl p-6 space-y-4 relative overflow-hidden"
+                  className="w-full max-w-md bg-white/75 rounded-3xl border border-white/85 shadow-2xl p-6 space-y-4 relative overflow-hidden"
                 >
                   {/* Top Header */}
                   <div className="flex items-start justify-between gap-3">
