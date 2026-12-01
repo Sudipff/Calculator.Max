@@ -2807,7 +2807,7 @@ export default function RetailCalc() {
         <div
           aria-hidden="true"
           data-status-bar-shield="true"
-          className="fixed top-0 inset-x-0 h-[env(safe-area-inset-top,0px)] bg-[#f5f7fa] z-[90] pointer-events-none"
+          className="fixed top-0 inset-x-0 h-[env(safe-area-inset-top,0px)] bg-[#f5f7fa]/70 backdrop-blur-2xl z-[90] pointer-events-none"
         />
 
         {/* Main Content Area (No overflow-x-clip on main so position:sticky headers lock directly to the root viewport) */}
@@ -2913,8 +2913,11 @@ export default function RetailCalc() {
               {/* TAB: CALCULATOR MAX HOME DASHBOARD */}
               {activeTab === 'home' && (
                 <>
-                  {/* Main Header scoped inside Home tab — solid flush canvas prevents scrolling text overlap */}
-                  <header className="mobile-edge-header w-full shrink-0 bg-[#f5f7fa] isolate pt-[env(safe-area-inset-top)] sticky top-0 z-50 transition-colors">
+                  {/* Main Header scoped inside Home & Search tab — frosted glass sticky surface */}
+                  <header
+                    data-sticky-home-header="true"
+                    className="mobile-edge-header w-full shrink-0 bg-[#f5f7fa]/60 backdrop-blur-2xl isolate pt-[env(safe-area-inset-top)] sticky top-0 z-50 transition-colors"
+                  >
                     <div className="w-full max-w-7xl mx-auto h-14 px-3 sm:px-4 lg:px-5 flex justify-between items-center gap-3">
                       {/* Left: App Icon + Calculator Max Title */}
                       <h1 className="m-0 flex items-center min-w-0">
@@ -2991,7 +2994,7 @@ export default function RetailCalc() {
                           onChange={(e) => setDashboardSearch(e.target.value)}
                           placeholder="Search calculators, tools..."
                           aria-label="Search calculators, tools, and notes"
-                          className="w-full min-h-[44px] bg-white/95 border border-slate-200/80 rounded-2xl pl-11 pr-12 py-2 text-sm font-medium text-slate-900 placeholder:text-slate-400 shadow-[0_1px_6px_rgba(15,23,42,0.03)] focus:bg-white focus:outline-none focus:border-blue-400 focus:ring-2 focus:ring-blue-100 transition-colors"
+                          className="w-full min-h-[44px] bg-white/80 border border-slate-200/75 rounded-2xl pl-11 pr-12 py-2 text-sm font-medium text-slate-900 placeholder:text-slate-400 shadow-[0_2px_10px_rgba(15,23,42,0.04)] focus:bg-white/95 focus:outline-none focus:border-blue-400 focus:ring-2 focus:ring-blue-100 transition-colors"
                         />
                         {dashboardSearch.length > 0 && (
                           <div className="absolute inset-y-0 right-1.5 flex items-center">
