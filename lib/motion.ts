@@ -63,6 +63,16 @@ export const BACKDROP_TRANSITION: Transition = {
   ease: EASE_120HZ,
 };
 
+export const DELETE_MODAL_TRANSITION: Transition = {
+  duration: 0.36,
+  ease: EASE_120HZ,
+};
+
+export const DELETE_BACKDROP_TRANSITION: Transition = {
+  duration: 0.32,
+  ease: EASE_120HZ,
+};
+
 export const FAST_FADE_TRANSITION: Transition = {
   duration: 0.14,
   ease: EASE_EXPO_OUT,
@@ -78,3 +88,4 @@ export const GPU_STYLE = {
   backfaceVisibility: 'hidden' as const,
   WebkitBackfaceVisibility: 'hidden' as const,
 };
+

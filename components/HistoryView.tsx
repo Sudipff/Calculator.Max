@@ -871,12 +871,17 @@ export default function HistoryView({
               type="button"
               id="history-header-menu-btn"
               onClick={() => setIsHeaderMenuOpen((prev) => !prev)}
-              className="min-w-[42px] min-h-[42px] rounded-2xl bg-white border border-slate-200/90 text-slate-700 hover:bg-slate-50 active:scale-95 flex items-center justify-center shadow-[0_1px_4px_rgba(15,23,42,0.03)] transition-all cursor-pointer"
+              className="relative min-w-[42px] min-h-[42px] rounded-2xl bg-white border border-slate-200/90 text-slate-700 hover:bg-slate-50 active:scale-95 flex items-center justify-center shadow-[0_1px_4px_rgba(15,23,42,0.03)] transition-all cursor-pointer"
               aria-label="History actions menu"
               aria-expanded={isHeaderMenuOpen}
               title="More options"
             >
               <MoreVertical className="w-4.5 h-4.5" />
+              {selectedItemIds.length > 0 && (
+                <span className="absolute -top-1.5 -right-1.5 min-w-[18px] h-[18px] px-1 rounded-full bg-indigo-600 text-white text-[10px] font-extrabold flex items-center justify-center shadow-xs">
+                  {selectedItemIds.length}
+                </span>
+              )}
             </button>
 
             <AnimatePresence>
@@ -888,6 +893,95 @@ export default function HistoryView({
                   transition={{ duration: 0.16, ease: [0.22, 1, 0.36, 1] }}
                   className="absolute right-0 top-full mt-2 w-52 bg-white rounded-2xl border border-slate-200 shadow-xl py-1.5 z-40 origin-top-right"
                 >
+                  {/* 1. Select All */}
+                  <button
+                    type="button"
+                    disabled={filteredHistory.length === 0}
+                    onClick={() => {
+                      setIsHeaderMenuOpen(false);
+                      const allIds = filteredHistory.map((item) => item.id);
+                      setSelectedItemIds((prev) =>
+                        prev.length === allIds.length && allIds.length > 0 ? [] : allIds
+                      );
+                    }}
+                    className="w-full px-3.5 py-2.5 text-left text-xs font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-45 disabled:cursor-not-allowed flex items-center justify-between gap-2 cursor-pointer"
+                  >
+                    <span className="flex items-center gap-2">
+                      <CheckSquare className="w-4 h-4 text-slate-500" />
+                      <span>
+                        {filteredHistory.length > 0 && selectedItemIds.length === filteredHistory.length
+                          ? 'Deselect All'
+                          : 'Select All'}
+                      </span>
+                    </span>
+                    {selectedItemIds.length > 0 && (
+                      <span className="px-1.5 py-0.5 rounded-md bg-indigo-50 text-indigo-700 text-[10px] font-bold">
+                        {selectedItemIds.length}
+                      </span>
+                    )}
+                  </button>
+
+                  {/* 2. Share */}
+                  <button
+                    type="button"
+                    disabled={filteredHistory.length === 0}
+                    onClick={() => {
+                      setIsHeaderMenuOpen(false);
+                      const targetItems =
+                        selectedItemIds.length > 0
+                          ? history.filter((item) => selectedItemIds.includes(item.id))
+                          : filteredHistory;
+                      void handleShareHistoryItems(targetItems);
+                    }}
+                    className="w-full px-3.5 py-2.5 text-left text-xs font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-45 disabled:cursor-not-allowed flex items-center justify-between gap-2 cursor-pointer"
+                  >
+                    <span className="flex items-center gap-2">
+                      <Share2 className="w-4 h-4 text-sky-600" />
+                      <span>Share</span>
+                    </span>
+                    {selectedItemIds.length > 0 && (
+                      <span className="text-[10px] font-bold text-slate-400">
+                        ({selectedItemIds.length})
+                      </span>
+                    )}
+                  </button>
+
+                  {/* 3. Delete */}
+                  <button
+                    type="button"
+                    disabled={history.length === 0}
+                    onClick={() => {
+                      setIsHeaderMenuOpen(false);
+                      if (selectedItemIds.length > 0) {
+                        const selectedItems = history.filter((item) =>
+                          selectedItemIds.includes(item.id)
+                        );
+                        if (selectedItems.length === 0) return;
+                        if (onRequestDeleteBatch) {
+                          onRequestDeleteBatch(selectedItems);
+                        } else if (selectedItems.length === 1) {
+                          onRequestDeleteItem(selectedItems[0]);
+                        }
+                        setSelectedItemIds([]);
+                      } else {
+                        onRequestClearAll();
+                      }
+                    }}
+                    className="w-full px-3.5 py-2.5 text-left text-xs font-bold text-rose-600 hover:bg-rose-50 disabled:opacity-45 disabled:cursor-not-allowed flex items-center justify-between gap-2 cursor-pointer"
+                  >
+                    <span className="flex items-center gap-2">
+                      <Trash2 className="w-4 h-4" />
+                      <span>Delete</span>
+                    </span>
+                    {selectedItemIds.length > 0 && (
+                      <span className="text-[10px] font-extrabold text-rose-600">
+                        ({selectedItemIds.length})
+                      </span>
+                    )}
+                  </button>
+
+                  <div className="my-1 border-t border-slate-100" />
+
                   <button
                     type="button"
                     onClick={() => {
@@ -919,25 +1013,6 @@ export default function HistoryView({
                   </button>
 
                   {filteredHistory.length > 0 && (
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setIsHeaderMenuOpen(false);
-                        const allIds = filteredHistory.map((item) => item.id);
-                        setSelectedItemIds((prev) =>
-                          prev.length === allIds.length ? [] : allIds
-                        );
-                      }}
-                      className="w-full px-3.5 py-2.5 text-left text-xs font-semibold text-slate-700 hover:bg-slate-50 flex items-center gap-2 cursor-pointer"
-                    >
-                      <CheckSquare className="w-4 h-4 text-slate-400" />
-                      <span>
-                        {selectedItemIds.length > 0 ? 'Clear Selection' : 'Select Calculations'}
-                      </span>
-                    </button>
-                  )}
-
-                  {filteredHistory.length > 0 && (
                     <>
                       <div className="my-1 border-t border-slate-100" />
                       <button
@@ -962,23 +1037,6 @@ export default function HistoryView({
                       >
                         <Download className="w-4 h-4 text-indigo-600" />
                         <span>Export CSV Spreadsheet</span>
-                      </button>
-                    </>
-                  )}
-
-                  {history.length > 0 && (
-                    <>
-                      <div className="my-1 border-t border-slate-100" />
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setIsHeaderMenuOpen(false);
-                          onRequestClearAll();
-                        }}
-                        className="w-full px-3.5 py-2.5 text-left text-xs font-bold text-rose-600 hover:bg-rose-50 flex items-center gap-2 cursor-pointer"
-                      >
-                        <Trash2 className="w-4 h-4" />
-                        <span>Clear All History</span>
                       </button>
                     </>
                   )}
@@ -1033,82 +1091,6 @@ export default function HistoryView({
             <ChevronRight className="w-3.5 h-3.5" />
           </button>
         </div>
-
-        {/* Pinned Batch Selection Action Bar inside Sticky Header */}
-        {selectedItemIds.length > 0 && (
-          <div
-            data-multi-select-bar="history"
-            className="bg-slate-900 text-white p-2.5 sm:px-3.5 sm:py-2.5 rounded-2xl shadow-xl flex flex-wrap items-center justify-between gap-2 border border-slate-700"
-          >
-            <div className="flex items-center gap-2">
-              <span className="w-6 h-6 sm:w-7 sm:h-7 rounded-xl bg-indigo-600 text-white flex items-center justify-center text-xs font-black">
-                {selectedItemIds.length}
-              </span>
-              <span className="text-xs font-bold">
-                {selectedItemIds.length} {selectedItemIds.length === 1 ? 'record' : 'records'} selected
-              </span>
-            </div>
-
-            <div className="flex items-center gap-1.5 sm:gap-2 flex-wrap">
-              <button
-                type="button"
-                onClick={() => {
-                  const allIds = filteredHistory.map((item) => item.id);
-                  setSelectedItemIds(
-                    selectedItemIds.length === allIds.length ? [] : allIds
-                  );
-                }}
-                className="px-2.5 sm:px-3 py-1.5 bg-slate-800 hover:bg-slate-700 text-slate-200 font-bold text-xs rounded-xl transition-colors cursor-pointer"
-              >
-                {selectedItemIds.length === filteredHistory.length ? 'Deselect All' : 'Select All'}
-              </button>
-
-              <button
-                type="button"
-                onClick={() => {
-                  const selectedItems = history.filter((item) =>
-                    selectedItemIds.includes(item.id)
-                  );
-                  void handleShareHistoryItems(selectedItems);
-                }}
-                className="px-3 py-1.5 bg-sky-600 hover:bg-sky-700 text-white font-bold text-xs rounded-xl transition-all shadow-xs flex items-center gap-1.5 cursor-pointer"
-              >
-                <Share2 className="w-3.5 h-3.5" />
-                <span>Share</span>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => {
-                  const selectedItems = history.filter((item) =>
-                    selectedItemIds.includes(item.id)
-                  );
-                  if (selectedItems.length === 0) return;
-                  if (onRequestDeleteBatch) {
-                    onRequestDeleteBatch(selectedItems);
-                  } else if (selectedItems.length === 1) {
-                    onRequestDeleteItem(selectedItems[0]);
-                  }
-                  setSelectedItemIds([]);
-                }}
-                className="px-3 py-1.5 bg-rose-600 hover:bg-rose-700 text-white font-extrabold text-xs rounded-xl transition-all shadow-xs flex items-center gap-1.5 cursor-pointer"
-              >
-                <Trash2 className="w-3.5 h-3.5" />
-                <span>Delete ({selectedItemIds.length})</span>
-              </button>
-
-              <button
-                type="button"
-                onClick={handleCancelSelection}
-                className="p-1.5 text-slate-400 hover:text-white rounded-lg cursor-pointer"
-                title="Cancel selection"
-                aria-label="Cancel selection"
-              >
-                <X className="w-4 h-4" />
-              </button>
-            </div>
-          </div>
-        )}
       </div>
 
       {/* Empty States or Chronological Date-Grouped Cards */}

@@ -101,11 +101,12 @@ import {
 } from '../lib/haptics';
 import {
   BACKDROP_TRANSITION,
+  DELETE_BACKDROP_TRANSITION,
+  DELETE_MODAL_TRANSITION,
   GPU_STYLE,
   SCREEN_ENTER_TRANSITION,
   SCREEN_EXIT_TRANSITION,
   SPRING_MODAL,
-  SPRING_SCREEN,
 } from '../lib/motion';
 import { WORLD_CURRENCIES, type CurrencyOption } from '../lib/worldCurrencies';
 
@@ -2802,8 +2803,15 @@ export default function RetailCalc() {
           )}
         </AnimatePresence>
 
-        {/* Main Content Area (Invariant outer container prevents 116px upward layout jumps during screen transitions) */}
-        <main className="flex-1 flex flex-col relative overflow-x-clip p-0">
+        {/* Permanent Status Bar Safe-Area Shield: keeps time, battery percentage, and network icons 100% clear of any overlapping line */}
+        <div
+          aria-hidden="true"
+          data-status-bar-shield="true"
+          className="fixed top-0 inset-x-0 h-[env(safe-area-inset-top,0px)] bg-[#f5f7fa] z-[90] pointer-events-none"
+        />
+
+        {/* Main Content Area (No overflow-x-clip on main so position:sticky headers lock directly to the root viewport) */}
+        <main className="flex-1 flex flex-col relative p-0">
           {/* Pull-to-Refresh Physical Gesture Indicator (Scoped strictly to active pull/refreshing gesture) */}
           {(pullDistance > 8 || isPullRefreshing) && !isNoteFullScreen && (
             <div
@@ -2890,12 +2898,11 @@ export default function RetailCalc() {
               initial="enter"
               animate="center"
               exit="exit"
-              style={GPU_STYLE}
               className={`w-full min-h-[100dvh] flex-1 flex flex-col ${
                 activeTab === 'calculator'
                   ? 'h-[100dvh] max-h-[100dvh] overflow-hidden p-0 pb-0 sm:px-6 sm:py-2 space-y-0'
                   : activeTab === 'profile'
-                  ? 'px-2 sm:px-3 md:px-4 pt-[max(0.5rem,env(safe-area-inset-top))] sm:pt-3 pb-6 space-y-3 sm:space-y-4'
+                  ? 'px-2 sm:px-3 md:px-4 pt-0 pb-6 space-y-3 sm:space-y-4'
                   : activeTab === 'home'
                   ? 'p-0 pb-[calc(5.75rem+env(safe-area-inset-bottom))] space-y-0'
                   : activeTab === 'notes' || activeTab === 'tasks' || activeTab === 'history'
@@ -3317,7 +3324,7 @@ export default function RetailCalc() {
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
-            transition={BACKDROP_TRANSITION}
+            transition={DELETE_BACKDROP_TRANSITION}
             style={{ willChange: 'opacity' }}
             className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/60 backdrop-blur-xs"
             onClick={() => setDeleteConfirmTarget(null)}
@@ -3326,7 +3333,7 @@ export default function RetailCalc() {
               initial={{ opacity: 0, scale: 0.94, y: 14 }}
               animate={{ opacity: 1, scale: 1, y: 0 }}
               exit={{ opacity: 0, scale: 0.95, y: 10 }}
-              transition={SPRING_MODAL}
+              transition={DELETE_MODAL_TRANSITION}
               style={GPU_STYLE}
               onClick={(e) => e.stopPropagation()}
               className="bg-white rounded-3xl shadow-2xl border border-slate-100 max-w-md w-full p-6 relative overflow-hidden"

@@ -13,10 +13,10 @@ export interface AnimatedDeleteButtonProps {
 }
 
 const SHRED_PARTICLES = [
-  { id: 0, startX: 16, endX: -12, delay: 0.02, w: 3.5, h: 3.5, rot: -85 },
-  { id: 1, startX: 28, endX: -8, delay: 0.06, w: 4, h: 3, rot: 110 },
-  { id: 2, startX: 40, endX: -14, delay: 0.1, w: 3, h: 4, rot: -135 },
-  { id: 3, startX: 50, endX: -10, delay: 0.14, w: 3.5, h: 3.5, rot: 145 },
+  { id: 0, startX: 16, endX: -12, delay: 0.06, w: 3.5, h: 3.5, rot: -85 },
+  { id: 1, startX: 28, endX: -8, delay: 0.14, w: 4, h: 3, rot: 110 },
+  { id: 2, startX: 40, endX: -14, delay: 0.22, w: 3, h: 4, rot: -135 },
+  { id: 3, startX: 50, endX: -10, delay: 0.3, w: 3.5, h: 3.5, rot: 145 },
 ];
 
 export default function AnimatedDeleteButton({
@@ -42,16 +42,16 @@ export default function AnimatedDeleteButton({
     timersRef.current.forEach((id) => window.clearTimeout(id));
     timersRef.current = [];
 
-    // Trigger visual deconstruction immediately — zero loading state
+    // Trigger visual deconstruction with a deliberate, controlled cadence
     setPhase('deconstructing');
 
     const t1 = window.setTimeout(() => {
       setPhase('collapsing');
-    }, 330);
+    }, 780);
 
     const t2 = window.setTimeout(() => {
       void onConfirm();
-    }, 560);
+    }, 1180);
 
     timersRef.current = [t1, t2];
   };
@@ -72,15 +72,15 @@ export default function AnimatedDeleteButton({
       onHoverEnd={() => setIsHovered(false)}
       animate={
         isCollapsing
-          ? { scale: 0.72, opacity: 0, y: 3 }
+          ? { scale: 0.78, opacity: 0, y: 3 }
           : isDeconstructing
-            ? { scale: [1, 0.96, 1.02], opacity: 1, y: 0 }
+            ? { scale: [1, 0.97, 1.02, 1], opacity: 1, y: 0 }
             : { scale: 1, opacity: 1, y: 0 }
       }
       transition={
         isCollapsing
-          ? { duration: 0.22, ease: [0.4, 0, 1, 1] }
-          : { duration: 0.24, ease: [0.22, 1, 0.36, 1] }
+          ? { duration: 0.38, ease: [0.32, 0, 0.67, 0] }
+          : { duration: 0.56, ease: [0.22, 1, 0.36, 1] }
       }
       whileTap={!disabled && phase === 'idle' ? { scale: 0.96 } : undefined}
       className={`relative inline-flex items-center justify-center gap-2.5 min-h-[42px] px-5 py-2.5 rounded-full text-white font-bold text-xs sm:text-[13px] tracking-[0.01em] select-none overflow-hidden cursor-pointer disabled:cursor-not-allowed ${className}`}
@@ -107,7 +107,7 @@ export default function AnimatedDeleteButton({
                   ? { rotate: -28, y: -2.5, x: -1 }
                   : { rotate: 0, y: 0, x: 0 }
           }
-          transition={{ duration: isDeconstructing ? 0.18 : 0.22, ease: [0.22, 1, 0.36, 1] }}
+          transition={{ duration: isDeconstructing ? 0.36 : 0.34, ease: [0.22, 1, 0.36, 1] }}
           className="absolute top-[3px] left-[1px] w-[16px] h-[2.2px] rounded-full bg-white origin-left block"
         >
           <span className="absolute -top-[2.6px] left-1/2 -translate-x-1/2 w-[6px] h-[2.4px] rounded-t-[2px] border-t-[1.7px] border-x-[1.7px] border-white block" />
@@ -117,14 +117,14 @@ export default function AnimatedDeleteButton({
         <motion.span
           animate={
             isDeconstructing
-              ? { rotate: [0, -7, 6, -3, 0], scale: [1, 1.08, 1.04] }
+              ? { rotate: [0, -6, 5, -3, 0], scale: [1, 1.07, 1.04, 1.02] }
               : isCollapsing
-                ? { scale: [1.04, 0.85], rotate: 0 }
+                ? { scale: [1.02, 0.88], rotate: 0 }
                 : isHovered
                   ? { rotate: 5, scale: 1.02 }
                   : { rotate: 0, scale: 1 }
           }
-          transition={{ duration: 0.26, ease: 'easeInOut' }}
+          transition={{ duration: isDeconstructing ? 0.62 : 0.36, ease: 'easeInOut' }}
           className="absolute bottom-[1.5px] left-[2.5px] w-[13px] h-[13.5px] rounded-b-[3.5px] rounded-t-[1px] border-[1.75px] border-white block"
         >
           <span className="absolute left-[2.2px] top-[2px] bottom-[2px] w-[1.4px] rounded-full bg-white/85 block" />
@@ -163,11 +163,11 @@ export default function AnimatedDeleteButton({
               transition={
                 isDeconstructing || isCollapsing
                   ? {
-                      duration: 0.28,
-                      delay: (idx / total) * 0.08,
-                      ease: [0.4, 0, 0.2, 1],
+                      duration: 0.54,
+                      delay: (idx / total) * 0.22,
+                      ease: [0.32, 0, 0.2, 1],
                     }
-                  : { duration: 0.18 }
+                  : { duration: 0.24 }
               }
               className="inline-block"
             >
@@ -185,7 +185,7 @@ export default function AnimatedDeleteButton({
             aria-hidden="true"
             initial={{ x: p.startX, y: -4, scale: 0.9, opacity: 0.95, rotate: 0 }}
             animate={{ x: p.endX, y: 12, scale: 0.2, opacity: 0, rotate: p.rot }}
-            transition={{ duration: 0.28, delay: p.delay, ease: [0.4, 0, 0.2, 1] }}
+            transition={{ duration: 0.56, delay: p.delay, ease: [0.32, 0, 0.2, 1] }}
             style={{ width: p.w, height: p.h }}
             className="pointer-events-none absolute left-[24px] top-1/2 rounded-[1px] bg-white/95"
           />

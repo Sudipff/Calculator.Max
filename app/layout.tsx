@@ -36,10 +36,7 @@ export const viewport: Viewport = {
   maximumScale: 5,
   userScalable: true,
   viewportFit: 'cover',
-  themeColor: [
-    { media: '(prefers-color-scheme: dark)', color: '#0b1120' },
-    { media: '(prefers-color-scheme: light)', color: '#f5f7fa' },
-  ],
+  themeColor: '#f5f7fa',
 };
 
 const themeInitScript = `
@@ -55,7 +52,10 @@ const themeInitScript = `
     var tc = theme === 'dark' ? '#0b1120' : '#f5f7fa';
     var metas = document.querySelectorAll('meta[name="theme-color"]');
     if (metas.length > 0) {
-      metas.forEach(function(m) { m.setAttribute('content', tc); });
+      metas.forEach(function(m) {
+        m.removeAttribute('media');
+        m.setAttribute('content', tc);
+      });
     } else {
       var meta = document.createElement('meta');
       meta.name = 'theme-color';
@@ -93,7 +93,7 @@ export default function RootLayout({
         <link rel="icon" type="image/svg+xml" href="/icon.svg" />
         <script dangerouslySetInnerHTML={{ __html: themeInitScript }} />
       </head>
-      <body className="min-h-full w-full max-w-[100vw] overflow-x-clip antialiased transition-colors duration-200">
+      <body className="min-h-full w-full max-w-[100vw] antialiased transition-colors duration-200">
         <ThemeProvider>
           <MotionProvider>
             {children}

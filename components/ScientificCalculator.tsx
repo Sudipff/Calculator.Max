@@ -667,7 +667,7 @@ export default function ScientificCalculator({
             animate={{ opacity: 1, x: 0, transition: SCREEN_ENTER_TRANSITION }}
             exit={{ opacity: 0, x: 14, transition: SCREEN_EXIT_TRANSITION }}
             style={GPU_STYLE}
-            className={`flex-1 min-h-0 h-full max-h-full overflow-hidden flex flex-col rounded-none sm:rounded-[32px] px-4 pt-2 pb-[max(0.85rem,env(safe-area-inset-bottom))] sm:p-4 sm:shadow-[0_18px_50px_rgba(15,23,42,0.08)] transition-colors ${shellBg}`}
+            className={`flex-1 min-h-0 h-full max-h-full overflow-hidden flex flex-col rounded-none sm:rounded-[32px] px-4 pt-[max(0.5rem,env(safe-area-inset-top))] pb-[max(0.85rem,env(safe-area-inset-bottom))] sm:p-4 sm:shadow-[0_18px_50px_rgba(15,23,42,0.08)] transition-colors ${shellBg}`}
           >
           {/* Dedicated Histories Top Bar: Back Arrow Left, Histories Title, Clear Action Right */}
           <div className="flex items-center justify-between h-12 shrink-0">
@@ -717,10 +717,10 @@ export default function ScientificCalculator({
           <AnimatePresence>
             {showClearConfirm && localTape.length > 0 && (
               <motion.div
-                initial={{ opacity: 0, y: -6, scale: 0.98 }}
+                initial={{ opacity: 0, y: -8, scale: 0.96 }}
                 animate={{ opacity: 1, y: 0, scale: 1 }}
-                exit={{ opacity: 0, y: -6, scale: 0.98 }}
-                transition={FAST_FADE_TRANSITION}
+                exit={{ opacity: 0, y: -6, scale: 0.96 }}
+                transition={{ duration: 0.34, ease: [0.22, 1, 0.36, 1] }}
                 style={GPU_STYLE}
                 className={`mt-2 mb-1 px-3.5 py-2.5 rounded-2xl flex items-center justify-between gap-3 border ${
                   isDark
@@ -905,7 +905,7 @@ export default function ScientificCalculator({
             animate={{ opacity: 1, x: 0, transition: SCREEN_ENTER_TRANSITION }}
             exit={{ opacity: 0, x: -12, transition: SCREEN_EXIT_TRANSITION }}
             style={GPU_STYLE}
-            className={`flex-1 min-h-0 h-full max-h-full overflow-hidden flex flex-col justify-between rounded-none sm:rounded-[32px] px-3.5 pt-1.5 pb-[max(0.6rem,env(safe-area-inset-bottom))] sm:px-5 sm:py-3.5 sm:shadow-[0_18px_50px_rgba(15,23,42,0.08)] transition-colors ${shellBg}`}
+            className={`flex-1 min-h-0 h-full max-h-full overflow-hidden flex flex-col justify-between rounded-none sm:rounded-[32px] px-3.5 pt-[max(0.5rem,env(safe-area-inset-top))] pb-[max(0.6rem,env(safe-area-inset-bottom))] sm:px-5 sm:py-3.5 sm:shadow-[0_18px_50px_rgba(15,23,42,0.08)] transition-colors ${shellBg}`}
           >
         {/* Minimalist Top Bar: Back Arrow Left (Home), No Title, Visible Three-Dot Menu Right */}
         <div className="flex items-center justify-between h-10 sm:h-11 shrink-0 relative z-30">

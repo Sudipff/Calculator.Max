@@ -807,11 +807,13 @@ export default function ProfileSettingsView({
             initial={{ opacity: 0, x: -16 }}
             animate={{ opacity: 1, x: 0, transition: SCREEN_ENTER_TRANSITION }}
             exit={{ opacity: 0, x: -12, transition: SCREEN_EXIT_TRANSITION }}
-            style={GPU_STYLE}
             className="w-full max-w-5xl mx-auto px-1 sm:px-2 pb-8 space-y-5"
           >
-      {/* Top Profile Title & Quick Session Control */}
-      <div className="flex items-center justify-between gap-2 pt-1">
+      {/* Top Profile Title & Quick Session Control — Sticky flush header prevents status bar overlap */}
+      <div
+        data-sticky-secondary-header="profile"
+        className="sticky top-0 z-40 isolate -mx-3 sm:-mx-5 px-3 sm:px-5 pt-[max(0.625rem,env(safe-area-inset-top))] pb-2.5 bg-[#f5f7fa] flex items-center justify-between gap-2"
+      >
         <div className="flex items-center gap-2.5 min-w-0">
           {onBack && (
             <button

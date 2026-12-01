@@ -1191,12 +1191,17 @@ export default function TasksView({
               type="button"
               id="tasks-header-menu-btn"
               onClick={() => setShowManagerMenu((prev) => !prev)}
-              className="min-w-[42px] min-h-[42px] rounded-2xl bg-white/95 border border-slate-200/90 text-slate-700 hover:bg-slate-50 active:scale-95 flex items-center justify-center shadow-[0_1px_4px_rgba(15,23,42,0.03)] transition-all cursor-pointer"
+              className="relative min-w-[42px] min-h-[42px] rounded-2xl bg-white/95 border border-slate-200/90 text-slate-700 hover:bg-slate-50 active:scale-95 flex items-center justify-center shadow-[0_1px_4px_rgba(15,23,42,0.03)] transition-all cursor-pointer"
               aria-label="Tasks actions menu"
               aria-expanded={showManagerMenu}
               title="Tasks actions"
             >
               <MoreVertical className="w-4.5 h-4.5" />
+              {selectedTaskIds.length > 0 && (
+                <span className="absolute -top-1.5 -right-1.5 min-w-[18px] h-[18px] px-1 rounded-full bg-blue-600 text-white text-[10px] font-extrabold flex items-center justify-center shadow-xs">
+                  {selectedTaskIds.length}
+                </span>
+              )}
             </button>
 
             <AnimatePresence>
@@ -1208,6 +1213,88 @@ export default function TasksView({
                   transition={{ duration: 0.16, ease: [0.22, 1, 0.36, 1] }}
                   className="absolute right-0 top-full mt-2 w-52 bg-white rounded-2xl border border-slate-200 shadow-xl py-1.5 z-40 origin-top-right"
                 >
+                  {/* 1. Select All */}
+                  <button
+                    type="button"
+                    disabled={filteredTasks.length === 0}
+                    onClick={() => {
+                      setShowManagerMenu(false);
+                      handleSelectAll();
+                    }}
+                    className="w-full px-3.5 py-2.5 text-left text-xs font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-45 disabled:cursor-not-allowed flex items-center justify-between gap-2 cursor-pointer"
+                  >
+                    <span className="flex items-center gap-2">
+                      <CheckCircle2 className="w-3.5 h-3.5 text-slate-500" />
+                      <span>
+                        {filteredTasks.length > 0 && selectedTaskIds.length === filteredTasks.length
+                          ? 'Deselect All'
+                          : 'Select All'}
+                      </span>
+                    </span>
+                    {selectedTaskIds.length > 0 && (
+                      <span className="px-1.5 py-0.5 rounded-md bg-blue-50 text-blue-700 text-[10px] font-bold">
+                        {selectedTaskIds.length}
+                      </span>
+                    )}
+                  </button>
+
+                  {/* 2. Share */}
+                  <button
+                    type="button"
+                    disabled={filteredTasks.length === 0}
+                    onClick={() => {
+                      setShowManagerMenu(false);
+                      const targetTasks =
+                        selectedTaskIds.length > 0
+                          ? tasks.filter((t) => selectedTaskIds.includes(t.id))
+                          : filteredTasks;
+                      void handleShareTasks(targetTasks, false);
+                    }}
+                    className="w-full px-3.5 py-2.5 text-left text-xs font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-45 disabled:cursor-not-allowed flex items-center justify-between gap-2 cursor-pointer"
+                  >
+                    <span className="flex items-center gap-2">
+                      <Share2 className="w-3.5 h-3.5 text-sky-600" />
+                      <span>Share</span>
+                    </span>
+                    {selectedTaskIds.length > 0 && (
+                      <span className="text-[10px] font-bold text-slate-400">
+                        ({selectedTaskIds.length})
+                      </span>
+                    )}
+                  </button>
+
+                  {/* 3. Delete */}
+                  <button
+                    type="button"
+                    disabled={filteredTasks.length === 0 && selectedTaskIds.length === 0}
+                    onClick={() => {
+                      setShowManagerMenu(false);
+                      if (selectedTaskIds.length > 0) {
+                        promptDeleteBatch();
+                      } else if (filteredTasks.length === 1) {
+                        promptDeleteSingle(filteredTasks[0]);
+                      } else if (filteredTasks.length > 1) {
+                        setConfirmDeleteTarget({
+                          type: 'batch',
+                          ids: filteredTasks.map((t) => t.id),
+                        });
+                      }
+                    }}
+                    className="w-full px-3.5 py-2.5 text-left text-xs font-bold text-rose-600 hover:bg-rose-50 disabled:opacity-45 disabled:cursor-not-allowed flex items-center justify-between gap-2 cursor-pointer"
+                  >
+                    <span className="flex items-center gap-2">
+                      <Trash2 className="w-3.5 h-3.5" />
+                      <span>Delete</span>
+                    </span>
+                    {selectedTaskIds.length > 0 && (
+                      <span className="text-[10px] font-extrabold text-rose-600">
+                        ({selectedTaskIds.length})
+                      </span>
+                    )}
+                  </button>
+
+                  <div className="my-1 border-t border-slate-100" />
+
                   {/* Relocated Alert Toggle inside Three-Dot Menu */}
                   <button
                     type="button"
@@ -1238,8 +1325,6 @@ export default function TasksView({
                     </span>
                   </button>
 
-                  <div className="my-1 border-t border-slate-100" />
-
                   <button
                     type="button"
                     onClick={() => {
@@ -1250,18 +1335,6 @@ export default function TasksView({
                   >
                     <FolderPlus className="w-3.5 h-3.5 text-slate-500" />
                     <span>New Task List</span>
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setShowManagerMenu(false);
-                      handleSelectAll();
-                    }}
-                    className="w-full px-3.5 py-2.5 text-left text-xs font-semibold text-slate-700 hover:bg-slate-50 flex items-center gap-2 cursor-pointer"
-                  >
-                    <CheckCircle2 className="w-3.5 h-3.5 text-slate-500" />
-                    <span>{selectedTaskIds.length > 0 ? 'Clear Selection' : 'Select All Tasks'}</span>
                   </button>
 
                   <div className="my-1 border-t border-slate-100" />
@@ -1366,65 +1439,6 @@ export default function TasksView({
             <ChevronRight className="w-3.5 h-3.5" />
           </button>
         </div>
-
-        {/* Pinned Batch Selection Action Bar inside Sticky Header */}
-        {selectedTaskIds.length > 0 && (
-          <div
-            data-multi-select-bar="tasks"
-            className="bg-slate-900 text-white p-2.5 sm:px-3.5 sm:py-2.5 rounded-2xl shadow-xl flex flex-wrap items-center justify-between gap-2 border border-slate-700"
-          >
-            <div className="flex items-center gap-2">
-              <span className="w-6 h-6 sm:w-7 sm:h-7 rounded-xl bg-blue-600 text-white flex items-center justify-center text-xs font-black">
-                {selectedTaskIds.length}
-              </span>
-              <span className="text-xs font-bold">
-                {selectedTaskIds.length} {selectedTaskIds.length === 1 ? 'task' : 'tasks'} selected
-              </span>
-            </div>
-
-            <div className="flex items-center gap-1.5 sm:gap-2 flex-wrap">
-              <button
-                type="button"
-                onClick={handleSelectAll}
-                className="px-2.5 sm:px-3 py-1.5 bg-slate-800 hover:bg-slate-700 text-slate-200 font-bold text-xs rounded-xl transition-colors cursor-pointer"
-              >
-                {selectedTaskIds.length === filteredTasks.length ? 'Deselect All' : 'Select All'}
-              </button>
-
-              <button
-                type="button"
-                onClick={() => {
-                  const selectedTasks = tasks.filter((t) => selectedTaskIds.includes(t.id));
-                  void handleShareTasks(selectedTasks, false);
-                }}
-                className="px-3 py-1.5 bg-sky-600 hover:bg-sky-700 text-white font-bold text-xs rounded-xl transition-all shadow-xs flex items-center gap-1.5 cursor-pointer"
-              >
-                <Share2 className="w-3.5 h-3.5" />
-                <span>Share</span>
-              </button>
-
-              <button
-                type="button"
-                onClick={promptDeleteBatch}
-                disabled={selectedTaskIds.length === 0}
-                className="px-3 py-1.5 bg-rose-600 hover:bg-rose-700 disabled:opacity-40 text-white font-extrabold text-xs rounded-xl transition-all shadow-xs flex items-center gap-1.5 cursor-pointer"
-              >
-                <Trash2 className="w-3.5 h-3.5" />
-                <span>Delete ({selectedTaskIds.length})</span>
-              </button>
-
-              <button
-                type="button"
-                onClick={handleCancelSelection}
-                className="p-1.5 text-slate-400 hover:text-white rounded-lg cursor-pointer"
-                title="Cancel selection"
-                aria-label="Cancel selection"
-              >
-                <X className="w-4 h-4" />
-              </button>
-            </div>
-          </div>
-        )}
       </div>
 
       {/* Clean Vertical Tasks List (Matching History Layout) */}
@@ -2215,14 +2229,14 @@ export default function TasksView({
               initial={{ opacity: 0 }}
               animate={{ opacity: 1 }}
               exit={{ opacity: 0 }}
-              transition={{ duration: 0.18 }}
+              transition={{ duration: 0.32, ease: [0.22, 1, 0.36, 1] }}
               className="fixed inset-0 z-[100000] flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs"
             >
               <motion.div
                 initial={{ opacity: 0, scale: 0.94, y: 12 }}
                 animate={{ opacity: 1, scale: 1, y: 0 }}
                 exit={{ opacity: 0, scale: 0.92, y: 10 }}
-                transition={{ duration: 0.2, ease: [0.22, 1, 0.36, 1] }}
+                transition={{ duration: 0.36, ease: [0.22, 1, 0.36, 1] }}
                 className="w-full max-w-md bg-white rounded-3xl p-6 shadow-2xl border border-slate-200 space-y-4"
               >
                 <div className="flex items-center gap-3">

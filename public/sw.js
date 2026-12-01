@@ -1,11 +1,12 @@
-const CACHE_PREFIX = 'calculator-max-pwa-v8';
+const CACHE_PREFIX = 'calculator-max-pwa-v10';
 let activeCacheName = CACHE_PREFIX;
-let activeDeploymentVersion = 'v8';
+let activeDeploymentVersion = 'v10';
 
 const IS_DEV_HOST =
   self.location.hostname === 'localhost' ||
   self.location.hostname === '127.0.0.1' ||
-  self.location.hostname.startsWith('ais-dev-');
+  self.location.hostname.startsWith('ais-dev-') ||
+  self.location.hostname.startsWith('ais-pre-');
 
 const PUSH_DB_NAME = 'calcMaxPushDB';
 const PUSH_DB_VERSION = 1;

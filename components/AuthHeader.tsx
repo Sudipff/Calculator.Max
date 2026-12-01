@@ -899,11 +899,14 @@ export default function AuthHeader({
       if (typeof window !== 'undefined') {
         localStorage.removeItem('retail_calc_auth_user');
       }
-      // Apply local session & UI state reset synchronously for zero-stutter transition
+      // Apply local session & transition cleanly to the login view after falling animation finishes
       setShowSignOutConfirm(false);
       setUser(null);
-      setShowModal(false);
-      setIsFullPage(false);
+      setActiveTab('google');
+      setError(null);
+      setSuccessMsg(null);
+      setShowModal(true);
+      setIsFullPage(true);
       setConfirmEraseData(false);
       setPrivacyNotice(null);
       syncedUserIdRef.current = null;

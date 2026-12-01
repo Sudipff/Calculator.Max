@@ -201,16 +201,16 @@ export default function AnimatedLogoutButton({
       return;
     }
 
-    // STAGE 2 ('Confirm'): Character runs out from the door and visually falls down off the screen.
-    // The confirmation popup closes & state resets seamlessly on the exact completion frame of the fall.
+    // STAGE 2 ('Confirm'): Character runs out from the door and visually falls all the way down off the screen.
+    // The confirmation popup closes & transitions to the login screen only after the fall is 100% finished.
     confirmCompletedRef.current = false;
     const rect = sceneRef.current?.getBoundingClientRect();
     if (rect && typeof window !== 'undefined') {
       const startX = 8;
       const maxSafeRight = Math.max(18, window.innerWidth - rect.left - 34);
       const runOutX = Math.min(28, maxSafeRight);
-      const fallEndX = Math.min(runOutX + 14, Math.max(runOutX + 4, window.innerWidth - rect.left - 24));
-      const fallDistance = Math.max(420, window.innerHeight - rect.top + 96);
+      const fallEndX = Math.min(runOutX + 16, Math.max(runOutX + 6, window.innerWidth - rect.left - 24));
+      const fallDistance = Math.max(480, window.innerHeight - rect.top + 140);
 
       setPortalFlight({
         left: rect.left,
@@ -226,16 +226,16 @@ export default function AnimatedLogoutButton({
 
     setConfirmPhase('exiting');
 
-    // Phase 2A (0–320ms): Character bursts out from the open doorway
-    // Phase 2B (320–980ms): Character tips off the edge & falls off the bottom of the screen
+    // Phase 2A (0–340ms): Character bursts out from the open doorway
+    // Phase 2B (340–1200ms): Door closes behind character while character tumbles all the way off the bottom of the screen
     const t1 = window.setTimeout(() => {
       setConfirmPhase('falling');
-    }, 320);
+    }, 340);
 
-    // Safety fallback synchronized precisely with fall end (320ms + 660ms = 980ms)
+    // Trigger completion strictly after the full 1180ms exit + fall trajectory has completely finished
     const t2 = window.setTimeout(() => {
       finishConfirmFlight();
-    }, 985);
+    }, 1220);
 
     timersRef.current = [t1, t2];
   };
@@ -476,7 +476,7 @@ export default function AnimatedLogoutButton({
         </span>
       </motion.button>
 
-      {/* Viewport-Fixed Portal for Stage 2 ('Confirm'): Figure runs out of the door & visibly falls off-screen */}
+      {/* Viewport-Fixed Portal for Stage 2 ('Confirm'): Figure runs out of the door & visibly falls all the way off-screen */}
       {portalFlight &&
         typeof document !== 'undefined' &&
         createPortal(
@@ -501,43 +501,24 @@ export default function AnimatedLogoutButton({
                 scale: 1,
                 opacity: 1,
               }}
-              animate={
-                isFalling
-                  ? {
-                      x: [portalFlight.runOutX, portalFlight.runOutX + 8, portalFlight.fallEndX],
-                      y: [-4, 60, portalFlight.fallDistance],
-                      rotate: [22, 128, 252, 345],
-                      scale: [1.14, 1.24, 1.12],
-                      opacity: [1, 1, 1, 0],
-                    }
-                  : {
-                      x: [
-                        portalFlight.startX,
-                        portalFlight.startX + (portalFlight.runOutX - portalFlight.startX) * 0.45,
-                        portalFlight.runOutX,
-                      ],
-                      y: [0, -3.5, -5, -4],
-                      rotate: [4, 12, 18, 22],
-                      scale: [1, 1.06, 1.14],
-                      opacity: 1,
-                    }
-              }
-              transition={
-                isFalling
-                  ? {
-                      duration: 0.66,
-                      ease: [0.42, 0, 0.9, 0.45],
-                      opacity: { duration: 0.66, times: [0, 0.72, 0.92, 1] },
-                    }
-                  : {
-                      duration: 0.32,
-                      ease: 'easeOut',
-                    }
-              }
-              onAnimationComplete={() => {
-                if (isFalling) {
-                  finishConfirmFlight();
-                }
+              animate={{
+                x: [
+                  portalFlight.startX,
+                  portalFlight.startX + (portalFlight.runOutX - portalFlight.startX) * 0.5,
+                  portalFlight.runOutX,
+                  portalFlight.runOutX + 7,
+                  portalFlight.runOutX + 12,
+                  portalFlight.fallEndX,
+                ],
+                y: [0, -3.5, -4.5, 42, portalFlight.fallDistance * 0.48, portalFlight.fallDistance],
+                rotate: [4, 14, 22, 118, 240, 352],
+                scale: [1, 1.07, 1.14, 1.22, 1.16, 1.08],
+                opacity: [1, 1, 1, 1, 0.96, 0],
+              }}
+              transition={{
+                duration: 1.18,
+                times: [0, 0.14, 0.28, 0.48, 0.76, 1],
+                ease: 'easeInOut',
               }}
               className="absolute left-[1px] top-[2px] w-[15px] h-[19px] block drop-shadow-[0_4px_8px_rgba(15,23,42,0.35)]"
             >

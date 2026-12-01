@@ -1076,12 +1076,17 @@ export default function NotesView({
               type="button"
               id="notes-header-menu-btn"
               onClick={() => setShowManagerMenu((prev) => !prev)}
-              className="min-w-[42px] min-h-[42px] rounded-2xl bg-white/95 border border-slate-200/90 text-slate-700 hover:bg-slate-50 active:scale-95 flex items-center justify-center shadow-[0_1px_4px_rgba(15,23,42,0.03)] transition-all cursor-pointer"
+              className="relative min-w-[42px] min-h-[42px] rounded-2xl bg-white/95 border border-slate-200/90 text-slate-700 hover:bg-slate-50 active:scale-95 flex items-center justify-center shadow-[0_1px_4px_rgba(15,23,42,0.03)] transition-all cursor-pointer"
               aria-label="Notes actions menu"
               aria-expanded={showManagerMenu}
               title="Notes actions"
             >
               <MoreVertical className="w-4.5 h-4.5" />
+              {selectedNoteIds.length > 0 && (
+                <span className="absolute -top-1.5 -right-1.5 min-w-[18px] h-[18px] px-1 rounded-full bg-amber-500 text-white text-[10px] font-extrabold flex items-center justify-center shadow-xs">
+                  {selectedNoteIds.length}
+                </span>
+              )}
             </button>
 
             <AnimatePresence>
@@ -1091,8 +1096,90 @@ export default function NotesView({
                   animate={{ opacity: 1, scale: 1, y: 0 }}
                   exit={{ opacity: 0, scale: 0.9, y: -6 }}
                   transition={{ duration: 0.16, ease: [0.22, 1, 0.36, 1] }}
-                  className="absolute right-0 top-full mt-2 w-48 bg-white rounded-2xl border border-slate-200 shadow-xl py-1.5 z-40 origin-top-right"
+                  className="absolute right-0 top-full mt-2 w-52 bg-white rounded-2xl border border-slate-200 shadow-xl py-1.5 z-40 origin-top-right"
                 >
+                  {/* 1. Select All */}
+                  <button
+                    type="button"
+                    disabled={filteredNotes.length === 0}
+                    onClick={() => {
+                      setShowManagerMenu(false);
+                      handleSelectAll();
+                    }}
+                    className="w-full px-3.5 py-2.5 text-left text-xs font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-45 disabled:cursor-not-allowed flex items-center justify-between gap-2 cursor-pointer"
+                  >
+                    <span className="flex items-center gap-2">
+                      <CheckSquare className="w-3.5 h-3.5 text-slate-500" />
+                      <span>
+                        {filteredNotes.length > 0 && selectedNoteIds.length === filteredNotes.length
+                          ? 'Deselect All'
+                          : 'Select All'}
+                      </span>
+                    </span>
+                    {selectedNoteIds.length > 0 && (
+                      <span className="px-1.5 py-0.5 rounded-md bg-amber-50 text-amber-700 text-[10px] font-bold">
+                        {selectedNoteIds.length}
+                      </span>
+                    )}
+                  </button>
+
+                  {/* 2. Share */}
+                  <button
+                    type="button"
+                    disabled={filteredNotes.length === 0}
+                    onClick={() => {
+                      setShowManagerMenu(false);
+                      const targetNotes =
+                        selectedNoteIds.length > 0
+                          ? notes.filter((n) => selectedNoteIds.includes(n.id))
+                          : filteredNotes;
+                      void handleShareNotes(targetNotes, false);
+                    }}
+                    className="w-full px-3.5 py-2.5 text-left text-xs font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-45 disabled:cursor-not-allowed flex items-center justify-between gap-2 cursor-pointer"
+                  >
+                    <span className="flex items-center gap-2">
+                      <Share2 className="w-3.5 h-3.5 text-sky-600" />
+                      <span>Share</span>
+                    </span>
+                    {selectedNoteIds.length > 0 && (
+                      <span className="text-[10px] font-bold text-slate-400">
+                        ({selectedNoteIds.length})
+                      </span>
+                    )}
+                  </button>
+
+                  {/* 3. Delete */}
+                  <button
+                    type="button"
+                    disabled={filteredNotes.length === 0 && selectedNoteIds.length === 0}
+                    onClick={() => {
+                      setShowManagerMenu(false);
+                      if (selectedNoteIds.length > 0) {
+                        promptDeleteBatch();
+                      } else if (filteredNotes.length === 1) {
+                        promptDeleteSingle(filteredNotes[0]);
+                      } else if (filteredNotes.length > 1) {
+                        setConfirmDeleteTarget({
+                          type: 'batch',
+                          ids: filteredNotes.map((n) => n.id),
+                        });
+                      }
+                    }}
+                    className="w-full px-3.5 py-2.5 text-left text-xs font-bold text-rose-600 hover:bg-rose-50 disabled:opacity-45 disabled:cursor-not-allowed flex items-center justify-between gap-2 cursor-pointer"
+                  >
+                    <span className="flex items-center gap-2">
+                      <Trash2 className="w-3.5 h-3.5" />
+                      <span>Delete</span>
+                    </span>
+                    {selectedNoteIds.length > 0 && (
+                      <span className="text-[10px] font-extrabold text-rose-600">
+                        ({selectedNoteIds.length})
+                      </span>
+                    )}
+                  </button>
+
+                  <div className="my-1 border-t border-slate-100" />
+
                   <button
                     type="button"
                     onClick={() => {
@@ -1107,20 +1194,6 @@ export default function NotesView({
                     </span>
                     {onlyPinned && <Check className="w-3.5 h-3.5 text-blue-600" />}
                   </button>
-
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setShowManagerMenu(false);
-                      handleSelectAll();
-                    }}
-                    className="w-full px-3.5 py-2.5 text-left text-xs font-semibold text-slate-700 hover:bg-slate-50 flex items-center gap-2 cursor-pointer"
-                  >
-                    <CheckSquare className="w-3.5 h-3.5 text-slate-500" />
-                    <span>{selectedNoteIds.length > 0 ? 'Clear Selection' : 'Select All Notes'}</span>
-                  </button>
-
-                  <div className="my-1 border-t border-slate-100" />
 
                   <button
                     type="button"
@@ -1199,79 +1272,6 @@ export default function NotesView({
             <ChevronRight className="w-3.5 h-3.5" />
           </button>
         </div>
-
-        {/* Pinned Batch Selection Action Bar inside Sticky Header */}
-        {selectedNoteIds.length > 0 && (
-          <div
-            data-multi-select-bar="notes"
-            className="bg-slate-900 text-white p-2.5 sm:px-3.5 sm:py-2.5 rounded-2xl shadow-xl flex flex-wrap items-center justify-between gap-2 border border-slate-700"
-          >
-            <div className="flex items-center gap-2">
-              <span className="w-6 h-6 sm:w-7 sm:h-7 rounded-xl bg-amber-500 text-white flex items-center justify-center text-xs font-black">
-                {selectedNoteIds.length}
-              </span>
-              <span className="text-xs font-bold">
-                {selectedNoteIds.length} {selectedNoteIds.length === 1 ? 'note' : 'notes'} selected
-              </span>
-            </div>
-
-            <div className="flex items-center gap-1.5 sm:gap-2 flex-wrap">
-              <button
-                type="button"
-                onClick={handleSelectAll}
-                className="px-2.5 sm:px-3 py-1.5 bg-slate-800 hover:bg-slate-700 text-slate-200 font-bold text-xs rounded-xl transition-colors cursor-pointer"
-              >
-                {selectedNoteIds.length === filteredNotes.length ? 'Deselect All' : 'Select All'}
-              </button>
-
-              <div className="hidden sm:flex items-center gap-1 bg-slate-800/90 px-2.5 py-1 rounded-xl border border-slate-700">
-                <span className="text-[10px] font-bold text-slate-300 mr-0.5">Color:</span>
-                {NOTE_COLORS.slice(0, 6).map((c) => (
-                  <button
-                    key={c.id}
-                    type="button"
-                    onClick={() => handleBatchUpdateColor(c.id)}
-                    style={{ backgroundColor: c.hex }}
-                    className="w-4 h-4 rounded-full border border-slate-500 hover:scale-125 transition-transform cursor-pointer"
-                    title={`Color selected notes ${c.name}`}
-                  />
-                ))}
-              </div>
-
-              <button
-                type="button"
-                onClick={() => {
-                  const selectedNotes = notes.filter((n) => selectedNoteIds.includes(n.id));
-                  void handleShareNotes(selectedNotes, false);
-                }}
-                className="px-3 py-1.5 bg-sky-600 hover:bg-sky-700 text-white font-bold text-xs rounded-xl transition-all shadow-xs flex items-center gap-1.5 cursor-pointer"
-              >
-                <Share2 className="w-3.5 h-3.5" />
-                <span>Share</span>
-              </button>
-
-              <button
-                type="button"
-                onClick={promptDeleteBatch}
-                disabled={selectedNoteIds.length === 0}
-                className="px-3 py-1.5 bg-rose-600 hover:bg-rose-700 disabled:opacity-40 text-white font-extrabold text-xs rounded-xl transition-all shadow-xs flex items-center gap-1.5 cursor-pointer"
-              >
-                <Trash2 className="w-3.5 h-3.5" />
-                <span>Delete ({selectedNoteIds.length})</span>
-              </button>
-
-              <button
-                type="button"
-                onClick={handleCancelSelection}
-                className="p-1.5 text-slate-400 hover:text-white rounded-lg cursor-pointer"
-                title="Cancel selection"
-                aria-label="Cancel selection"
-              >
-                <X className="w-4 h-4" />
-              </button>
-            </div>
-          </div>
-        )}
       </div>
 
       {/* Clean Vertical Notes List (Matching History Layout) */}
@@ -1970,14 +1970,14 @@ export default function NotesView({
               initial={{ opacity: 0 }}
               animate={{ opacity: 1 }}
               exit={{ opacity: 0 }}
-              transition={{ duration: 0.18 }}
+              transition={{ duration: 0.32, ease: [0.22, 1, 0.36, 1] }}
               className="fixed inset-0 z-[100000] flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs"
             >
               <motion.div
                 initial={{ opacity: 0, scale: 0.94, y: 12 }}
                 animate={{ opacity: 1, scale: 1, y: 0 }}
                 exit={{ opacity: 0, scale: 0.92, y: 10 }}
-                transition={{ duration: 0.2, ease: [0.22, 1, 0.36, 1] }}
+                transition={{ duration: 0.36, ease: [0.22, 1, 0.36, 1] }}
                 className="w-full max-w-md bg-white rounded-3xl p-6 shadow-2xl border border-slate-200 space-y-4"
               >
                 <div className="flex items-center gap-3">

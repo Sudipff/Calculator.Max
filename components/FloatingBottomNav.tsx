@@ -71,20 +71,19 @@ export default function FloatingBottomNav({
   ];
 
   return (
-    <motion.div
-      key="floating-bottom-nav"
+    <div
       data-floating-bottom-nav-wrapper="true"
-      initial={{ y: 84, opacity: 0, scale: 0.96 }}
-      animate={{ y: 0, opacity: 1, scale: 1 }}
-      exit={{ y: 84, opacity: 0, scale: 0.96 }}
-      transition={SPRING_SCREEN}
-      style={GPU_STYLE}
       className="fixed inset-x-0 bottom-0 z-40 pointer-events-none bg-transparent flex justify-center px-3.5 sm:px-5 pb-[max(0.75rem,env(safe-area-inset-bottom))]"
     >
-      <nav
+      <motion.nav
+        key="floating-bottom-nav"
         aria-label="Primary Bottom Navigation"
         data-floating-bottom-nav="true"
-        className="pointer-events-auto relative w-full max-w-[440px] rounded-full px-1.5 py-1.5"
+        initial={{ y: 80, opacity: 0 }}
+        animate={{ y: 0, opacity: 1 }}
+        exit={{ y: 80, opacity: 0 }}
+        transition={SPRING_SCREEN}
+        className="pointer-events-auto relative w-full max-w-[440px] rounded-full px-1.5 py-1.5 backdrop-blur-2xl"
       >
         <LayoutGroup id="fluid-bottom-nav-group">
           <div className="relative flex h-[50px] w-full items-center justify-around">
@@ -147,7 +146,7 @@ export default function FloatingBottomNav({
             })}
           </div>
         </LayoutGroup>
-      </nav>
-    </motion.div>
+      </motion.nav>
+    </div>
   );
 }
