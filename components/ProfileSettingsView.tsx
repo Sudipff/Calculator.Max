@@ -523,6 +523,45 @@ export default function ProfileSettingsView({
     }
   };
 
+  // Automatically detect available updates in the background when Profile Settings opens or refreshes
+  useEffect(() => {
+    if (typeof window === 'undefined' || !navigator.onLine) return;
+    let cancelled = false;
+
+    const silentProbeUpdate = async () => {
+      try {
+        const res = await fetch(`/api/sw-version?t=${Date.now()}`, {
+          method: 'GET',
+          cache: 'no-store',
+          headers: { Accept: 'application/json' },
+        });
+        if (!res.ok || cancelled) return;
+        const data = await res.json();
+        if (cancelled) return;
+        const serverVersion =
+          typeof data?.version === 'string' && data.version.trim()
+            ? data.version.trim()
+            : 'v12';
+        const releaseVersion =
+          typeof data?.releaseVersion === 'string' && data.releaseVersion.trim()
+            ? data.releaseVersion.trim()
+            : 'v2.5.0';
+        const confirmedKey = `${releaseVersion}:${serverVersion}`;
+        const previouslyConfirmed = localStorage.getItem('calcmax_confirmed_app_version');
+        if (previouslyConfirmed !== confirmedKey) {
+          setAppUpdateStatusText(`Update available (${releaseVersion})`);
+        }
+      } catch {
+        // Ignore silent probe network error
+      }
+    };
+
+    void silentProbeUpdate();
+    return () => {
+      cancelled = true;
+    };
+  }, [refreshSignal]);
+
   const handleManualAppUpdate = async () => {
     if (isUpdatingApp || isInstallingUpdate) return;
 
@@ -540,70 +579,85 @@ export default function ProfileSettingsView({
     setAppUpdateStatusText('Checking...');
 
     const defaultReleaseNotes = [
-      'Offline-first PWA caching with Stale-While-Revalidate for instant startup on slow connections.',
-      'Right-swipe gesture navigation across all 8 calculators and converter tools to quickly return Home.',
-      'Single-screen Scientific Calculator layout with smooth top-fading history and tactile keypad feedback.',
-      'Dynamic 12-hour AM/PM timestamps in Note and Task editor headers with multi-select sharing.',
+      'Enhanced frosted liquid-glass bottom navigation capsule with locked 5-column stability.',
+      'Streamlined logout flow that returns smoothly to Profile Settings after the falling animation.',
+      'Accelerated parallel update detection and instant cache refresh on app update.',
+      'Three-dot selection menu integration for Select All, Share, and Delete across History, Notes, and Tasks.',
     ];
 
     try {
       let registration: ServiceWorkerRegistration | undefined;
       let hasWaitingOrInstallingWorker = false;
 
-      if (typeof window !== 'undefined' && 'serviceWorker' in navigator) {
-        registration = await navigator.serviceWorker.getRegistration('/');
-        if (!registration) {
-          registration = await navigator.serviceWorker.getRegistration();
-        }
+      const swCheckPromise = (async () => {
+        if (typeof window === 'undefined' || !('serviceWorker' in navigator)) return;
+        registration =
+          (await navigator.serviceWorker.getRegistration('/')) ||
+          (await navigator.serviceWorker.getRegistration());
         if (!registration) {
           registration = await navigator.serviceWorker.register('/sw.js', {
             scope: '/',
             updateViaCache: 'none',
           });
         }
-
         if (registration) {
           swRegistrationForUpdateRef.current = registration;
-          await registration.update();
+          await Promise.race([
+            registration.update(),
+            new Promise((resolve) => setTimeout(resolve, 1200)),
+          ]).catch(() => {});
           if (registration.waiting || registration.installing) {
             hasWaitingOrInstallingWorker = true;
           }
         }
-      }
+      })();
 
-      let serverVersion = 'v7';
+      let serverVersion = 'v12';
       let apiCurrentVersion = '';
-      let releaseVersion = 'v2.4.0';
+      let releaseVersion = 'v2.5.0';
       let releaseTitle = 'Calculator Max';
       let releaseNotes = defaultReleaseNotes;
 
-      try {
-        const res = await fetch('/api/sw-version', {
-          method: 'GET',
-          cache: 'no-store',
-          headers: { Accept: 'application/json' },
-        });
-        if (res.ok) {
-          const data = await res.json();
-          if (typeof data?.version === 'string' && data.version.trim()) {
-            serverVersion = data.version.trim();
+      const versionFetchPromise = (async () => {
+        const controller = new AbortController();
+        const timeoutId = setTimeout(() => controller.abort(), 2500);
+        try {
+          const res = await fetch(`/api/sw-version?t=${Date.now()}`, {
+            method: 'GET',
+            cache: 'no-store',
+            headers: {
+              Accept: 'application/json',
+              'Cache-Control': 'no-cache, no-store, must-revalidate',
+            },
+            signal: controller.signal,
+          });
+          if (res.ok) {
+            const data = await res.json();
+            if (typeof data?.version === 'string' && data.version.trim()) {
+              serverVersion = data.version.trim();
+            }
+            if (typeof data?.currentVersion === 'string' && data.currentVersion.trim()) {
+              apiCurrentVersion = data.currentVersion.trim();
+            }
+            if (typeof data?.releaseVersion === 'string' && data.releaseVersion.trim()) {
+              releaseVersion = data.releaseVersion.trim();
+            }
+            if (typeof data?.releaseTitle === 'string' && data.releaseTitle.trim()) {
+              releaseTitle = data.releaseTitle.trim();
+            }
+            if (Array.isArray(data?.releaseNotes) && data.releaseNotes.length > 0) {
+              releaseNotes = data.releaseNotes.filter(
+                (n: unknown): n is string => typeof n === 'string'
+              );
+            }
           }
-          if (typeof data?.currentVersion === 'string' && data.currentVersion.trim()) {
-            apiCurrentVersion = data.currentVersion.trim();
-          }
-          if (typeof data?.releaseVersion === 'string' && data.releaseVersion.trim()) {
-            releaseVersion = data.releaseVersion.trim();
-          }
-          if (typeof data?.releaseTitle === 'string' && data.releaseTitle.trim()) {
-            releaseTitle = data.releaseTitle.trim();
-          }
-          if (Array.isArray(data?.releaseNotes) && data.releaseNotes.length > 0) {
-            releaseNotes = data.releaseNotes.filter((n: unknown): n is string => typeof n === 'string');
-          }
+        } finally {
+          clearTimeout(timeoutId);
         }
-      } catch {
-        // Fallback to built-in release notes metadata
-      }
+      })();
+
+      // Run Service Worker update check and version API query concurrently for maximum speed
+      await Promise.allSettled([swCheckPromise, versionFetchPromise]);
 
       // Dynamically resolve current installed version vs new available release version
       const storedInstalledRelease =
@@ -613,7 +667,7 @@ export default function ProfileSettingsView({
 
       const derivePriorVersion = (targetVer: string): string => {
         const match = targetVer.match(/^v?(\d+)\.(\d+)\.(\d+)$/i);
-        if (!match) return 'v2.3.0';
+        if (!match) return 'v2.4.0';
         const major = Number(match[1]);
         const minor = Number(match[2]);
         const patch = Number(match[3]);
@@ -628,9 +682,6 @@ export default function ProfileSettingsView({
           : apiCurrentVersion && apiCurrentVersion !== releaseVersion
           ? apiCurrentVersion
           : derivePriorVersion(releaseVersion);
-
-      // Smooth visible loading check
-      await new Promise((resolve) => setTimeout(resolve, 500));
 
       const confirmedKey = `${releaseVersion}:${serverVersion}`;
       const previouslyConfirmed =
@@ -679,54 +730,120 @@ export default function ProfileSettingsView({
   const handleConfirmAppUpdate = async () => {
     if (!pendingUpdateModal || isInstallingUpdate) return;
     setIsInstallingUpdate(true);
-    setAppUpdateStatusText('Installing...');
+    setAppUpdateStatusText('Applying update...');
 
     try {
-      const registration =
-        swRegistrationForUpdateRef.current ||
-        (typeof window !== 'undefined' && 'serviceWorker' in navigator
-          ? await navigator.serviceWorker.getRegistration('/')
-          : undefined);
-
-      if (registration) {
-        if (registration.waiting) {
-          registration.waiting.postMessage({ type: 'SKIP_WAITING' });
-        } else if (registration.installing) {
-          const installing = registration.installing;
-          installing.addEventListener('statechange', () => {
-            if (installing.state === 'installed') {
-              (registration.waiting || installing).postMessage({ type: 'SKIP_WAITING' });
-            }
-          });
-        }
-
-        registration.active?.postMessage({
-          type: 'CHECK_FOR_UPDATES',
-          forceRefresh: true,
-        });
-      } else if (typeof window !== 'undefined' && 'serviceWorker' in navigator) {
-        navigator.serviceWorker.controller?.postMessage({
-          type: 'CHECK_FOR_UPDATES',
-          forceRefresh: true,
-        });
-      }
-
-      await new Promise((resolve) => setTimeout(resolve, 650));
+      const targetVersionKey = pendingUpdateModal.version;
+      const installedVer = pendingUpdateModal.releaseVersion;
+      const serverDeploymentVer = targetVersionKey.includes(':')
+        ? targetVersionKey.split(':').slice(1).join(':')
+        : targetVersionKey;
 
       if (typeof window !== 'undefined') {
-        localStorage.setItem('calcmax_confirmed_app_version', pendingUpdateModal.version);
-        localStorage.setItem('calcmax_installed_release_version', pendingUpdateModal.releaseVersion);
+        localStorage.setItem('calcmax_confirmed_app_version', targetVersionKey);
+        localStorage.setItem('calcmax_installed_release_version', installedVer);
+        if (serverDeploymentVer) {
+          localStorage.setItem('calcmax_sw_deployment_version', serverDeploymentVer);
+        }
       }
 
-      const installedVer = pendingUpdateModal.releaseVersion;
+      const swSyncPromise = new Promise<void>((resolve) => {
+        if (typeof window === 'undefined' || !('serviceWorker' in navigator)) {
+          resolve();
+          return;
+        }
+
+        let settled = false;
+        const finish = () => {
+          if (settled) return;
+          settled = true;
+          navigator.serviceWorker.removeEventListener('message', onSwMsg);
+          navigator.serviceWorker.removeEventListener('controllerchange', finish);
+          resolve();
+        };
+
+        const onSwMsg = (e: MessageEvent) => {
+          const t = e.data?.type;
+          if (
+            t === 'CALCMAX_SW_CHECK_COMPLETE' ||
+            t === 'CALCMAX_SW_UPDATED' ||
+            t === 'CALCMAX_SW_ACTIVATED'
+          ) {
+            finish();
+          }
+        };
+
+        navigator.serviceWorker.addEventListener('message', onSwMsg);
+        navigator.serviceWorker.addEventListener('controllerchange', finish);
+        setTimeout(finish, 420);
+
+        void (async () => {
+          const registration =
+            swRegistrationForUpdateRef.current ||
+            (await navigator.serviceWorker.getRegistration('/')) ||
+            (await navigator.serviceWorker.getRegistration());
+
+          if (registration) {
+            if (registration.waiting) {
+              registration.waiting.postMessage({ type: 'SKIP_WAITING' });
+            } else if (registration.installing) {
+              const installing = registration.installing;
+              installing.addEventListener('statechange', () => {
+                if (installing.state === 'installed') {
+                  (registration.waiting || installing).postMessage({ type: 'SKIP_WAITING' });
+                }
+              });
+            }
+            registration.active?.postMessage({
+              type: 'CHECK_FOR_UPDATES',
+              forceRefresh: true,
+            });
+            await registration.update().catch(() => {});
+          } else {
+            navigator.serviceWorker.controller?.postMessage({
+              type: 'CHECK_FOR_UPDATES',
+              forceRefresh: true,
+            });
+          }
+        })();
+      });
+
+      const cachePurgePromise = (async () => {
+        if (typeof window === 'undefined' || !('caches' in window)) return;
+        try {
+          const keys = await window.caches.keys();
+          await Promise.allSettled(
+            keys.map((key) => {
+              if (
+                !key.startsWith('calculator-max-pwa-v12') ||
+                (serverDeploymentVer && !key.endsWith(serverDeploymentVer))
+              ) {
+                return window.caches.delete(key);
+              }
+              return Promise.resolve(false);
+            })
+          );
+        } catch {
+          // Ignore cache deletion error
+        }
+      })();
+
+      await Promise.allSettled([swSyncPromise, cachePurgePromise]);
+
       setPendingUpdateModal(null);
       setAppUpdateStatusText(`Updated • ${installedVer}`);
       showNotification({
         id: 'sw-manual-update',
-        message: `Update ${installedVer} installed & offline cache refreshed`,
+        message: `Update ${installedVer} applied`,
         type: 'success',
-        duration: 2800,
+        duration: 2200,
       });
+
+      if (typeof window !== 'undefined') {
+        setTimeout(() => {
+          window.location.reload();
+        }, 180);
+      }
     } catch {
       showNotification({
         id: 'sw-manual-update',

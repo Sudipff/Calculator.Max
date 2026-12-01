@@ -899,14 +899,14 @@ export default function AuthHeader({
       if (typeof window !== 'undefined') {
         localStorage.removeItem('retail_calc_auth_user');
       }
-      // Apply local session & transition cleanly to the login view after falling animation finishes
+      // Apply local session & stay on Profile Settings view after falling animation finishes
       setShowSignOutConfirm(false);
       setUser(null);
       setActiveTab('google');
       setError(null);
       setSuccessMsg(null);
-      setShowModal(true);
-      setIsFullPage(true);
+      setShowModal(false);
+      setIsFullPage(false);
       setConfirmEraseData(false);
       setPrivacyNotice(null);
       syncedUserIdRef.current = null;

@@ -2,31 +2,33 @@ import { NextResponse } from 'next/server';
 import fs from 'fs';
 import path from 'path';
 
-let resolvedBuildVersion: string | null = null;
-
-const PREVIOUS_RELEASE_VERSION = 'v2.3.0';
-const LATEST_RELEASE_VERSION = 'v2.4.0';
+const PREVIOUS_RELEASE_VERSION = 'v2.4.0';
+const LATEST_RELEASE_VERSION = 'v2.5.0';
 const LATEST_RELEASE_TITLE = 'Calculator Max';
 const LATEST_RELEASE_NOTES = [
-  'Offline-first PWA caching with Stale-While-Revalidate for instant startup on slow connections.',
-  'Right-swipe gesture navigation across all 8 calculators and converter tools to quickly return Home.',
-  'Single-screen Scientific Calculator layout with smooth top-fading history and tactile keypad feedback.',
-  'Dynamic 12-hour AM/PM timestamps in Note and Task editor headers with multi-select sharing.',
+  'Enhanced frosted liquid-glass bottom navigation capsule with locked 5-column stability.',
+  'Streamlined logout flow that returns smoothly to Profile Settings after the falling animation.',
+  'Accelerated parallel update detection and instant cache refresh on app update.',
+  'Three-dot selection menu integration for Select All, Share, and Delete across History, Notes, and Tasks.',
+];
+
+const TRACKED_VERSION_FILES = [
+  'public/sw.js',
+  'app/layout.tsx',
+  'app/page.tsx',
+  'app/globals.css',
+  'components/FloatingBottomNav.tsx',
+  'components/ProfileSettingsView.tsx',
 ];
 
 function getDeploymentVersion(): string {
-  if (resolvedBuildVersion) return resolvedBuildVersion;
-
   const envVersion =
     process.env.VERCEL_GIT_COMMIT_SHA ||
     process.env.VERCEL_DEPLOYMENT_ID ||
     process.env.NEXT_DEPLOYMENT_ID ||
     process.env.BUILD_ID;
 
-  if (envVersion && envVersion.trim()) {
-    resolvedBuildVersion = `v12-${envVersion.trim().slice(0, 20)}`;
-    return resolvedBuildVersion;
-  }
+  let buildIdToken = envVersion && envVersion.trim() ? envVersion.trim().slice(0, 16) : '';
 
   for (const dir of ['.next', 'build']) {
     try {
@@ -34,8 +36,8 @@ function getDeploymentVersion(): string {
       if (fs.existsSync(buildIdPath)) {
         const id = fs.readFileSync(buildIdPath, 'utf8').trim();
         if (id) {
-          resolvedBuildVersion = `v12-${id}`;
-          return resolvedBuildVersion;
+          buildIdToken = id.slice(0, 16);
+          break;
         }
       }
     } catch {
@@ -43,8 +45,25 @@ function getDeploymentVersion(): string {
     }
   }
 
-  resolvedBuildVersion = `v12-${process.env.NODE_ENV || 'prod'}`;
-  return resolvedBuildVersion;
+  let latestMtimeSec = 0;
+  for (const relPath of TRACKED_VERSION_FILES) {
+    try {
+      const fullPath = path.join(process.cwd(), relPath);
+      if (fs.existsSync(fullPath)) {
+        const stat = fs.statSync(fullPath);
+        const sec = Math.floor(stat.mtimeMs / 1000);
+        if (sec > latestMtimeSec) {
+          latestMtimeSec = sec;
+        }
+      }
+    } catch {
+      // Ignore stat errors
+    }
+  }
+
+  const baseId = buildIdToken || (process.env.NODE_ENV || 'prod');
+  const mtimeTag = latestMtimeSec > 0 ? `-${latestMtimeSec.toString(36)}` : '';
+  return `v12-${baseId}${mtimeTag}`;
 }
 
 export const dynamic = 'force-dynamic';

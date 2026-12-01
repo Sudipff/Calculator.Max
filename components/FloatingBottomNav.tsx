@@ -2,8 +2,8 @@
 
 import React from 'react';
 import { Home, Clock, Search, StickyNote, ListTodo } from 'lucide-react';
-import { LayoutGroup, motion } from 'motion/react';
-import { GPU_STYLE, SPRING_PILL, SPRING_SCREEN, SPRING_SNAPPY } from '@/lib/motion';
+import { motion } from 'motion/react';
+import { GPU_STYLE, SPRING_PILL, SPRING_SNAPPY } from '@/lib/motion';
 
 export type BottomNavKey = 'home' | 'history' | 'search' | 'notes' | 'tasks';
 
@@ -70,57 +70,61 @@ export default function FloatingBottomNav({
     },
   ];
 
+  const activeIndex = tabs.findIndex((t) => t.key === activeKey);
+
   return (
     <div
       data-floating-bottom-nav-wrapper="true"
       className="fixed inset-x-0 bottom-0 z-40 pointer-events-none bg-transparent flex justify-center px-3.5 sm:px-5 pb-[max(0.75rem,env(safe-area-inset-bottom))]"
     >
-      <motion.nav
-        key="floating-bottom-nav"
+      <nav
         aria-label="Primary Bottom Navigation"
         data-floating-bottom-nav="true"
-        initial={{ y: 80, opacity: 0 }}
-        animate={{ y: 0, opacity: 1 }}
-        exit={{ y: 80, opacity: 0 }}
-        transition={SPRING_SCREEN}
-        className="pointer-events-auto relative w-full max-w-[440px] rounded-full px-1.5 py-1.5 backdrop-blur-2xl"
+        className="pointer-events-auto relative w-full max-w-[440px] rounded-full px-1.5 py-1.5 overflow-hidden select-none"
       >
-        <LayoutGroup id="fluid-bottom-nav-group">
-          <div className="relative flex h-[50px] w-full items-center justify-around">
-            {tabs.map(({ key, label, ariaLabel, Icon, onSelect }) => {
-              const isActive = activeKey === key;
+        <div className="relative grid grid-cols-5 h-[50px] w-full items-center">
+          {/* Persistent GPU-Accelerated 120Hz Sliding Pill Indicator (Zero layout shift or FLIP scale jump) */}
+          {activeIndex >= 0 && (
+            <motion.div
+              aria-hidden="true"
+              initial={false}
+              animate={{ x: `${activeIndex * 100}%` }}
+              transition={SPRING_PILL}
+              style={GPU_STYLE}
+              className="pointer-events-none absolute inset-y-0.5 left-0 w-1/5 px-1 z-0"
+            >
+              <div className="floating-nav-pill relative w-full h-full rounded-full">
+                <span className="floating-nav-pill-bar absolute bottom-[2px] left-1/2 -translate-x-1/2 h-[2.5px] w-7 rounded-full" />
+              </div>
+            </motion.div>
+          )}
 
-              return (
-                <motion.button
-                  key={key}
-                  type="button"
-                  data-motion-control="true"
-                  whileTap={{ scale: 0.94 }}
+          {tabs.map(({ key, label, ariaLabel, Icon, onSelect }) => {
+            const isActive = activeKey === key;
+
+            return (
+              <button
+                key={key}
+                type="button"
+                data-motion-control="true"
+                onClick={onSelect}
+                aria-label={ariaLabel}
+                aria-current={isActive ? 'page' : undefined}
+                data-nav-active={isActive ? 'true' : 'false'}
+                className="floating-nav-item relative z-10 w-full h-[48px] flex items-center justify-center rounded-full cursor-pointer select-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-500/70"
+              >
+                <motion.span
+                  whileTap={{ scale: 0.92 }}
                   transition={SPRING_SNAPPY}
-                  onClick={onSelect}
-                  aria-label={ariaLabel}
-                  aria-current={isActive ? 'page' : undefined}
-                  data-nav-active={isActive ? 'true' : 'false'}
-                  className="floating-nav-item relative flex-1 h-[48px] flex flex-col items-center justify-center gap-0.5 rounded-full cursor-pointer select-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-500/70"
+                  style={GPU_STYLE}
+                  className="flex flex-col items-center justify-center gap-0.5 w-full h-full"
                 >
-                  {/* Fluid 120Hz Sliding Pill Indicator */}
-                  {isActive && (
-                    <motion.span
-                      layoutId="fluid-bottom-nav-pill"
-                      transition={SPRING_PILL}
-                      style={GPU_STYLE}
-                      className="floating-nav-pill pointer-events-none absolute inset-x-1 inset-y-0.5 rounded-full"
-                      aria-hidden="true"
-                    >
-                      <span className="floating-nav-pill-bar absolute bottom-[2px] left-1/2 -translate-x-1/2 h-[2.5px] w-7 rounded-full" />
-                    </motion.span>
-                  )}
-
                   {/* Tab Icon */}
                   <motion.span
+                    initial={false}
                     animate={{
                       y: isActive ? -1 : 0,
-                      scale: isActive ? 1.07 : 1,
+                      scale: isActive ? 1.06 : 1,
                     }}
                     transition={SPRING_SNAPPY}
                     style={GPU_STYLE}
@@ -133,20 +137,16 @@ export default function FloatingBottomNav({
                     />
                   </motion.span>
 
-                  {/* Tab Label */}
-                  <span
-                    className={`floating-nav-label relative z-10 text-[11px] leading-none tracking-[0.01em] transition-colors duration-150 ${
-                      isActive ? 'font-bold' : 'font-semibold'
-                    }`}
-                  >
+                  {/* Tab Label (Constant font-semibold weight prevents horizontal width shift on tab change) */}
+                  <span className="floating-nav-label relative z-10 text-[11px] font-semibold leading-none tracking-[0.01em] transition-colors duration-150">
                     {label}
                   </span>
-                </motion.button>
-              );
-            })}
-          </div>
-        </LayoutGroup>
-      </motion.nav>
+                </motion.span>
+              </button>
+            );
+          })}
+        </div>
+      </nav>
     </div>
   );
 }

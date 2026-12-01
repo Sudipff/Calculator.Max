@@ -255,7 +255,11 @@ export default function PwaRuntime() {
       const msgType = event.data?.type;
       if (msgType === 'CALCMAX_TRIGGER_OFFLINE_SYNC') {
         void runCloudSync(activeUserId || readCachedUserId());
-      } else if (msgType === 'CALCMAX_SW_UPDATED' || msgType === 'CALCMAX_SW_ACTIVATED') {
+      } else if (
+        msgType === 'CALCMAX_SW_UPDATED' ||
+        msgType === 'CALCMAX_SW_ACTIVATED' ||
+        msgType === 'CALCMAX_SW_CHECK_COMPLETE'
+      ) {
         const incomingVersion =
           typeof event.data?.version === 'string' ? event.data.version : null;
         if (!incomingVersion) return;
@@ -263,7 +267,8 @@ export default function PwaRuntime() {
           const prevVersion = localStorage.getItem('calcmax_sw_deployment_version');
           localStorage.setItem('calcmax_sw_deployment_version', incomingVersion);
           if (
-            msgType === 'CALCMAX_SW_UPDATED' &&
+            (msgType === 'CALCMAX_SW_UPDATED' ||
+              (msgType === 'CALCMAX_SW_CHECK_COMPLETE' && Boolean(event.data?.updated))) &&
             prevVersion &&
             prevVersion !== incomingVersion &&
             !hasReloadedForSwRef.current
@@ -280,10 +285,10 @@ export default function PwaRuntime() {
     navigator.serviceWorker.addEventListener('controllerchange', handleControllerChange);
     navigator.serviceWorker.addEventListener('message', handleSwMessage);
 
-    // Periodically check for newly deployed service worker / cache version while app is open
+    // Periodically check for newly deployed service worker / cache version every 60s while app is open
     const updateCheckInterval = setInterval(() => {
       checkServiceWorkerUpdates();
-    }, 5 * 60 * 1000);
+    }, 60 * 1000);
 
     return () => {
       isMounted = false;

@@ -3294,25 +3294,23 @@ export default function RetailCalc() {
           </AnimatePresence>
         </main>
 
-        {/* Floating Pill Bottom Navigation Bar with Fluid 120Hz Sliding Indicator & Smooth Enter/Exit */}
-        <AnimatePresence initial={false}>
-          {!isNoteFullScreen && !isCalcFullScreen && !isProfileFullScreen && (
-            <FloatingBottomNav
-              activeKey={
-                (isBottomSearchSelected
-                  ? 'search'
-                  : activeTab === 'home' || activeTab === 'history' || activeTab === 'notes' || activeTab === 'tasks'
-                    ? activeTab
-                    : null) as BottomNavKey | null
-              }
-              onSelectHome={() => handleTabChange('home')}
-              onSelectHistory={() => handleTabChange('history')}
-              onSelectSearch={handleFocusDashboardSearch}
-              onSelectNotes={() => handleTabChange('notes')}
-              onSelectTasks={() => handleTabChange('tasks')}
-            />
-          )}
-        </AnimatePresence>
+        {/* Floating Pill Bottom Navigation Bar with Fluid 120Hz Sliding Indicator */}
+        {!isNoteFullScreen && !isCalcFullScreen && !isProfileFullScreen && (
+          <FloatingBottomNav
+            activeKey={
+              (isBottomSearchSelected
+                ? 'search'
+                : activeTab === 'home' || activeTab === 'history' || activeTab === 'notes' || activeTab === 'tasks'
+                  ? activeTab
+                  : null) as BottomNavKey | null
+            }
+            onSelectHome={() => handleTabChange('home')}
+            onSelectHistory={() => handleTabChange('history')}
+            onSelectSearch={handleFocusDashboardSearch}
+            onSelectNotes={() => handleTabChange('notes')}
+            onSelectTasks={() => handleTabChange('tasks')}
+          />
+        )}
       </div>
 
       {/* Delete Confirmation Modal Dialog */}
@@ -3508,6 +3506,10 @@ export default function RetailCalc() {
                     setCurrentUser(null);
                     setHistory(getCalculationHistory());
                     setSignOutSignal((n) => n + 1);
+                    setProfileRefreshSignal((n) => n + 1);
+                    if (activeTab !== 'profile') {
+                      handleTabChange('profile');
+                    }
                   }}
                 />
               </div>
