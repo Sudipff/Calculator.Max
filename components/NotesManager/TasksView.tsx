@@ -1738,7 +1738,8 @@ export default function TasksView({
                       animate={{ opacity: 1, y: 0, scale: 1 }}
                       exit={{ opacity: 0, y: -6, scale: 0.9 }}
                       transition={{ duration: 0.16, ease: [0.22, 1, 0.36, 1] }}
-                      className="absolute right-0 top-full mt-2 w-56 bg-white/95 backdrop-blur-md rounded-2xl border border-slate-200/90 shadow-2xl overflow-hidden divide-y divide-slate-100 z-50 origin-top-right"
+                      data-frosted-glass="true"
+                      className="absolute right-0 top-full mt-2 w-56 bg-white/60 backdrop-blur-2xl rounded-2xl border border-white/80 shadow-2xl overflow-hidden divide-y divide-slate-200/60 z-50 origin-top-right"
                     >
                       <button
                         type="button"

@@ -1430,7 +1430,10 @@ export default function NotesView({
                     transition={{ duration: 0.16, ease: [0.22, 1, 0.36, 1] }}
                     className="absolute right-0 top-full mt-2 w-60 sm:w-64 max-h-[75dvh] overflow-y-auto z-50 space-y-2 origin-top-right"
                   >
-                    <div className="bg-white/95 backdrop-blur-md rounded-2xl border border-slate-200/90 shadow-2xl overflow-hidden divide-y divide-slate-100">
+                    <div
+                      data-frosted-glass="true"
+                      className="bg-white/60 backdrop-blur-2xl rounded-2xl border border-white/80 shadow-2xl overflow-hidden divide-y divide-slate-200/60"
+                    >
                       {/* 1. Delete */}
                       <button
                         type="button"
@@ -1615,7 +1618,8 @@ export default function NotesView({
                           animate={{ opacity: 1, y: 0, scale: 1 }}
                           exit={{ opacity: 0, y: -4, scale: 0.92 }}
                           transition={{ duration: 0.15, ease: [0.22, 1, 0.36, 1] }}
-                          className="bg-white/95 backdrop-blur-md rounded-2xl border border-slate-200/90 shadow-2xl p-3.5 space-y-2.5 origin-top-right"
+                          data-frosted-glass="true"
+                          className="bg-white/60 backdrop-blur-2xl rounded-2xl border border-white/80 shadow-2xl p-3.5 space-y-2.5 origin-top-right"
                         >
                           <div className="flex items-center justify-between">
                             <span className="text-xs font-bold text-slate-900">Note Color</span>
