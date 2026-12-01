@@ -986,7 +986,7 @@ export default function NotesView({
     : NOTE_COLORS[0];
 
   return (
-    <div className="w-full max-w-full min-w-0 space-y-3.5 sm:space-y-4 pb-6">
+    <div className="w-full max-w-full min-w-0 space-y-3 pb-6">
       {/* Sticky Header: Back + Title + Profile Avatar, Search Bar + Three-Dot Menu, and Filter Chips */}
       <div
         data-sticky-secondary-header="notes"
@@ -1005,7 +1005,7 @@ export default function NotesView({
                 <ArrowLeft className="w-5 h-5" />
               </button>
             )}
-            <h2 className="text-xl sm:text-2xl font-black text-slate-900 tracking-tight uppercase truncate">
+            <h2 className="text-lg sm:text-xl font-black text-slate-900 tracking-tight uppercase truncate">
               Notes Manager
             </h2>
           </div>
@@ -1275,24 +1275,24 @@ export default function NotesView({
         )}
       </div>
 
-      {/* Clean Multi-Column Notes Grid */}
+      {/* Compact Multi-Column Notes Grid */}
       {loading ? (
         <div
           aria-busy="true"
           aria-label="Loading notes"
-          className="min-h-[420px] grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 sm:gap-4 w-full min-w-0 items-start"
+          className="min-h-[420px] grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-2.5 sm:gap-3 w-full min-w-0 items-start"
         >
-          {[0, 1, 2].map((slot) => (
+          {[0, 1, 2, 3].map((slot) => (
             <div
               key={slot}
-              className="rounded-2xl p-4 sm:p-5 border border-slate-200/70 bg-white/60 min-h-[144px] sm:min-h-[160px] animate-pulse flex flex-col justify-between"
+              className="rounded-2xl p-3 sm:p-3.5 border border-slate-200/70 bg-white/60 min-h-[118px] sm:min-h-[130px] animate-pulse flex flex-col justify-between"
             >
-              <div className="space-y-2.5">
-                <div className="h-4.5 w-3/4 rounded-md bg-slate-200/80" />
-                <div className="h-3.5 w-full rounded-md bg-slate-100" />
-                <div className="h-3.5 w-5/6 rounded-md bg-slate-100" />
+              <div className="space-y-2">
+                <div className="h-3.5 w-3/4 rounded-md bg-slate-200/80" />
+                <div className="h-2.5 w-full rounded-md bg-slate-100" />
+                <div className="h-2.5 w-5/6 rounded-md bg-slate-100" />
               </div>
-              <div className="h-5 w-16 rounded-md bg-slate-200/70 mt-4" />
+              <div className="h-4 w-12 rounded-md bg-slate-200/70 mt-3" />
             </div>
           ))}
         </div>
@@ -1314,7 +1314,7 @@ export default function NotesView({
         <LayoutGroup id="notes-grid">
           <motion.div
             layout
-            className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 sm:gap-4 w-full min-w-0 items-stretch"
+            className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-2.5 sm:gap-3 w-full min-w-0 items-stretch"
           >
             <AnimatePresence mode="popLayout" initial={false}>
               {filteredNotes.map((note) => renderNoteCard(note))}
@@ -1382,7 +1382,7 @@ export default function NotesView({
               <time
                 dateTime={editingNote.updatedAt || editingNote.createdAt || undefined}
                 data-item-edit-timestamp="note"
-                className={`text-[13px] sm:text-sm font-semibold tabular-nums tracking-tight truncate select-none ${
+                className={`text-xs sm:text-[13px] font-semibold tabular-nums tracking-tight truncate select-none ${
                   isDark ? 'text-slate-300' : 'text-slate-600'
                 }`}
               >
@@ -1741,9 +1741,9 @@ export default function NotesView({
             </div>
           )}
 
-          {/* Clutter-Free Minimalist Note Content Workspace */}
-          <div className="flex-1 overflow-y-auto overscroll-contain w-full max-w-2xl mx-auto px-5 sm:px-8 pt-2 pb-10 flex flex-col gap-4 pb-[max(2.5rem,env(safe-area-inset-bottom))]">
-            <section className="space-y-4 flex-1 flex flex-col min-w-0">
+          {/* Compact Minimalist Note Content Workspace */}
+          <div className="flex-1 overflow-y-auto overscroll-contain w-full max-w-2xl mx-auto px-4 sm:px-6 pt-1 pb-8 flex flex-col gap-3 pb-[max(2rem,env(safe-area-inset-bottom))]">
+            <section className="space-y-3 flex-1 flex flex-col min-w-0">
               <textarea
                 ref={noteTitleRef}
                 rows={1}
@@ -1757,7 +1757,7 @@ export default function NotesView({
                 }}
                 placeholder="Title"
                 aria-label="Note title"
-                className={`w-full bg-transparent font-black text-[26px] sm:text-[32px] leading-[1.25] py-0.5 placeholder:text-slate-400 focus:outline-none tracking-tight resize-none overflow-hidden whitespace-pre-wrap break-words ${
+                className={`w-full bg-transparent font-black text-xl sm:text-2xl leading-snug py-0.5 placeholder:text-slate-400 focus:outline-none tracking-tight resize-none overflow-hidden whitespace-pre-wrap break-words ${
                   isDark ? 'text-slate-100' : 'text-slate-900'
                 }`}
               />
@@ -1768,14 +1768,14 @@ export default function NotesView({
                   onChange={(e) => updateEditingNote((prev) => ({ ...prev, content: e.target.value }))}
                   placeholder="Start writing your note..."
                   rows={12}
-                  className={`w-full flex-1 min-h-[300px] bg-transparent text-[19px] sm:text-[22px] placeholder:text-slate-400 focus:outline-none resize-none leading-[1.68] tracking-[-0.005em] whitespace-pre-wrap break-words ${
+                  className={`w-full flex-1 min-h-[260px] bg-transparent text-sm sm:text-base placeholder:text-slate-400 focus:outline-none resize-none leading-relaxed whitespace-pre-wrap break-words ${
                     isDark ? 'text-slate-100' : 'text-slate-800'
                   }`}
                 />
               ) : (
                 <div className="bg-white/85 rounded-2xl border border-black/10 divide-y divide-black/5 overflow-hidden shadow-[0_1px_4px_rgba(15,23,42,0.03)]">
                   {editingNote.checklistItems.map((ci) => (
-                    <div key={ci.id} className="flex items-center gap-2.5 px-3 py-2.5 group">
+                    <div key={ci.id} className="flex items-center gap-2 px-2.5 py-2 group">
                       <button
                         type="button"
                         onClick={() => {
@@ -1786,13 +1786,13 @@ export default function NotesView({
                             ),
                           }));
                         }}
-                        className="min-h-[40px] min-w-[40px] flex items-center justify-center text-slate-600 hover:text-blue-600 cursor-pointer shrink-0"
+                        className="min-h-[36px] min-w-[36px] flex items-center justify-center text-slate-600 hover:text-blue-600 cursor-pointer shrink-0"
                         aria-label={ci.completed ? 'Mark incomplete' : 'Mark complete'}
                       >
                         {ci.completed ? (
-                          <CheckSquare className="w-5 h-5 text-blue-600" />
+                          <CheckSquare className="w-4.5 h-4.5 text-blue-600" />
                         ) : (
-                          <Square className="w-5 h-5" />
+                          <Square className="w-4.5 h-4.5" />
                         )}
                       </button>
                       <input
@@ -1807,7 +1807,7 @@ export default function NotesView({
                             ),
                           }));
                         }}
-                        className={`flex-1 min-w-0 bg-transparent text-[19px] sm:text-[21px] leading-snug focus:outline-none ${
+                        className={`flex-1 min-w-0 bg-transparent text-sm sm:text-base leading-snug focus:outline-none ${
                           ci.completed ? 'line-through text-slate-400' : 'text-slate-900 font-medium'
                         }`}
                       />
@@ -1819,7 +1819,7 @@ export default function NotesView({
                             checklistItems: prev.checklistItems.filter((item) => item.id !== ci.id),
                           }));
                         }}
-                        className="min-h-[38px] min-w-[38px] flex items-center justify-center text-slate-400 hover:text-rose-600 cursor-pointer shrink-0"
+                        className="min-h-[34px] min-w-[34px] flex items-center justify-center text-slate-400 hover:text-rose-600 cursor-pointer shrink-0"
                         aria-label="Remove checklist item"
                       >
                         <X className="w-4 h-4" />
@@ -1827,8 +1827,8 @@ export default function NotesView({
                     </div>
                   ))}
 
-                  <div className="flex items-center gap-2 px-3 py-2.5 bg-slate-50/70">
-                    <Plus className="w-4 h-4 text-slate-400 shrink-0 ml-2.5" />
+                  <div className="flex items-center gap-2 px-3 py-2 bg-slate-50/70">
+                    <Plus className="w-4 h-4 text-slate-400 shrink-0 ml-2" />
                     <input
                       type="text"
                       value={checklistDraftItem}
@@ -1840,13 +1840,13 @@ export default function NotesView({
                         }
                       }}
                       placeholder="Add list item..."
-                      className="flex-1 min-w-0 bg-transparent text-base sm:text-lg text-slate-900 placeholder:text-slate-400 focus:outline-none py-2"
+                      className="flex-1 min-w-0 bg-transparent text-sm text-slate-900 placeholder:text-slate-400 focus:outline-none py-1.5"
                     />
                     <button
                       type="button"
                       onClick={handleAddChecklistItemToEditor}
                       disabled={!checklistDraftItem.trim()}
-                      className="min-h-[36px] px-3 rounded-lg bg-slate-900 disabled:bg-slate-200 disabled:text-slate-400 text-white text-xs font-bold cursor-pointer whitespace-nowrap shrink-0"
+                      className="min-h-[34px] px-3 rounded-lg bg-slate-900 disabled:bg-slate-200 disabled:text-slate-400 text-white text-xs font-bold cursor-pointer whitespace-nowrap shrink-0"
                     >
                       Add
                     </button>
@@ -1856,9 +1856,9 @@ export default function NotesView({
 
               {/* Contextual Reminder Strip (Only displayed when a reminder is active or user opened Set Reminder from 3-dot menu) */}
               {(editingNote.reminderAt || showFullPageReminder) && (
-                <div className="pt-2 space-y-2.5">
+                <div className="pt-1.5 space-y-2">
                   {editingNote.reminderAt && (
-                    <div className="flex items-center justify-between gap-2 p-3 bg-amber-50/95 text-amber-950 rounded-xl border border-amber-200/90 text-sm font-semibold">
+                    <div className="flex items-center justify-between gap-2 p-2.5 bg-amber-50/95 text-amber-950 rounded-xl border border-amber-200/90 text-xs font-semibold">
                       <span className="flex items-center gap-2 min-w-0">
                         <Clock className="w-4 h-4 text-amber-700 shrink-0" />
                         <span className="truncate">
@@ -2044,7 +2044,7 @@ export default function NotesView({
     const rawPreviewText = note.isChecklist
       ? note.checklistItems.length > 0
         ? note.checklistItems
-            .slice(0, 4)
+            .slice(0, 3)
             .map((ci) => `${ci.completed ? '✓' : '○'} ${ci.text}`)
             .join('\n')
         : 'Empty checklist'
@@ -2088,35 +2088,35 @@ export default function NotesView({
         style={{
           backgroundColor: surface.bg,
           borderColor: isSelected ? '#3b82f6' : surface.border,
-          borderRadius: 18,
+          borderRadius: 16,
         }}
-        className={`group relative h-full rounded-2xl p-4 sm:p-5 border transition-shadow duration-150 hover:shadow-md cursor-pointer flex flex-col justify-between min-h-[144px] sm:min-h-[160px] shadow-[0_2px_8px_rgba(15,23,42,0.04)] select-none overflow-hidden ${
+        className={`group relative h-full rounded-2xl p-3 sm:p-3.5 border transition-shadow duration-150 hover:shadow-md cursor-pointer flex flex-col justify-between min-h-[118px] sm:min-h-[130px] shadow-[0_2px_8px_rgba(15,23,42,0.04)] select-none overflow-hidden ${
           isSelected ? 'ring-2 ring-blue-500 shadow-md' : ''
         }`}
       >
-        {/* Top Section: Multi-line Wrapping Title + Cleanly Aligned Body Preview */}
-        <div className="min-w-0 space-y-2">
-          <div className="flex items-start justify-between gap-2">
-            <div className="flex items-start gap-2 min-w-0 flex-1">
+        {/* Top Section: Compact Title + Clean Body Preview */}
+        <div className="min-w-0 space-y-1.5">
+          <div className="flex items-start justify-between gap-1.5">
+            <div className="flex items-start gap-1.5 min-w-0 flex-1">
               {selectedNoteIds.length > 0 && (
                 <button
                   type="button"
                   onClick={(e) => handleToggleSelectNote(note.id, e)}
-                  className={`mt-1 rounded-md transition-transform hover:scale-110 cursor-pointer shrink-0 ${
+                  className={`mt-0.5 rounded-md transition-transform hover:scale-110 cursor-pointer shrink-0 ${
                     isSelected ? 'text-blue-600' : 'text-slate-500 hover:text-slate-700'
                   }`}
                   aria-label={isSelected ? 'Deselect note' : 'Select note'}
                 >
                   {isSelected ? (
-                    <CheckCircle2 className="w-4.5 h-4.5 fill-blue-600 text-white" />
+                    <CheckCircle2 className="w-4 h-4 fill-blue-600 text-white" />
                   ) : (
-                    <Square className="w-4.5 h-4.5 bg-white/90 rounded-sm" />
+                    <Square className="w-4 h-4 bg-white/90 rounded-sm" />
                   )}
                 </button>
               )}
 
               <h4
-                className={`font-bold text-[17px] sm:text-[19px] tracking-tight leading-[1.35] whitespace-pre-wrap break-words min-w-0 flex-1 ${
+                className={`font-bold text-[13px] sm:text-sm tracking-tight leading-snug line-clamp-2 break-words min-w-0 flex-1 ${
                   isDark ? 'text-slate-100' : 'text-slate-900'
                 }`}
               >
@@ -2126,7 +2126,7 @@ export default function NotesView({
 
             {note.reminderAt && (
               <span
-                className={`shrink-0 mt-1 ${
+                className={`shrink-0 mt-0.5 ${
                   note.isEmergency
                     ? 'text-rose-600'
                     : isOverdue
@@ -2138,13 +2138,13 @@ export default function NotesView({
                   timeStyle: 'short',
                 })}`}
               >
-                <Bell className="w-4 h-4" />
+                <Bell className="w-3.5 h-3.5" />
               </span>
             )}
           </div>
 
           <p
-            className={`text-[14px] sm:text-[15px] leading-[1.55] whitespace-pre-line line-clamp-4 break-words font-normal ${
+            className={`text-[11px] sm:text-xs leading-relaxed whitespace-pre-line line-clamp-3 break-words font-normal ${
               isDark ? 'text-slate-300' : 'text-slate-700'
             }`}
           >
@@ -2152,25 +2152,25 @@ export default function NotesView({
           </p>
         </div>
 
-        {/* Footer Row: Color-Coded Tag Pill + Single-Tap Pin Status */}
-        <div className="pt-3 mt-auto flex items-center justify-between gap-2 min-w-0">
-          <div className="flex items-center gap-1.5 min-w-0">
+        {/* Footer Row: Compact Tag Pill + Single-Tap Pin Status */}
+        <div className="pt-2 mt-auto flex items-center justify-between gap-1.5 min-w-0">
+          <div className="flex items-center gap-1 min-w-0">
             {primaryLabel ? (
               <span
-                className={`inline-flex items-center px-2.5 py-0.5 rounded-md text-xs font-bold truncate max-w-[140px] sm:max-w-[160px] ${getTagColorClass(
+                className={`inline-flex items-center px-2 py-0.5 rounded-md text-[10px] font-bold truncate max-w-[110px] sm:max-w-[130px] ${getTagColorClass(
                   primaryLabel
                 )}`}
               >
                 {primaryLabel}
               </span>
             ) : (
-              <span className="inline-flex items-center px-2.5 py-0.5 rounded-md text-xs font-semibold bg-slate-900/10 text-slate-700 truncate">
+              <span className="inline-flex items-center px-2 py-0.5 rounded-md text-[10px] font-semibold bg-slate-900/10 text-slate-700 truncate">
                 {note.isChecklist ? 'Checklist' : 'Note'}
               </span>
             )}
 
             {extraLabelsCount > 0 && (
-              <span className="text-xs font-bold text-slate-500 shrink-0">
+              <span className="text-[10px] font-bold text-slate-500 shrink-0">
                 +{extraLabelsCount}
               </span>
             )}
@@ -2182,14 +2182,14 @@ export default function NotesView({
               onClick={(e) => handleTogglePin(note.id, e)}
               aria-label={note.isPinned ? 'Unpin note' : 'Pin note'}
               title={note.isPinned ? 'Unpin note' : 'Pin note'}
-              className={`w-7 h-7 rounded-full flex items-center justify-center transition-all shrink-0 cursor-pointer active:scale-90 ${
+              className={`w-6 h-6 rounded-full flex items-center justify-center transition-all shrink-0 cursor-pointer active:scale-90 ${
                 note.isPinned
                   ? 'text-slate-900 hover:bg-black/5'
                   : 'text-slate-400 hover:text-slate-700 hover:bg-black/5'
               }`}
             >
               <Pin
-                className={`w-3.5 h-3.5 rotate-45 transition-transform ${
+                className={`w-3 h-3 rotate-45 transition-transform ${
                   note.isPinned
                     ? 'fill-slate-900 text-slate-900'
                     : 'fill-slate-300/75 text-slate-400'

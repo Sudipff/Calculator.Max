@@ -49,6 +49,7 @@ import TasksView from '../components/NotesManager/TasksView';
 import HistoryView from '../components/HistoryView';
 import HistoryPreviewModal from '../components/HistoryPreviewModal';
 import ProfileSettingsView, { type BackupPayload } from '../components/ProfileSettingsView';
+import AnimatedLogoutButton from '../components/AnimatedLogoutButton';
 import StorageFullModal from '../components/StorageFullModal';
 import {
   dismissNotification,
@@ -3540,17 +3541,13 @@ export default function RetailCalc() {
                 >
                   Cancel
                 </button>
-                <button
-                  type="button"
+                <AnimatedLogoutButton
+                  size="sm"
                   onClick={() => {
                     setShowSignOutConfirm(false);
                     setSignOutSignal((n) => n + 1);
                   }}
-                  className="px-5 py-2.5 rounded-xl bg-rose-600 hover:bg-rose-700 active:scale-95 text-white font-bold text-xs shadow-sm transition-all flex items-center justify-center gap-1.5 cursor-pointer min-h-[40px]"
-                >
-                  <LogOut className="w-3.5 h-3.5" />
-                  <span>Sign Out</span>
-                </button>
+                />
               </div>
             </motion.div>
           </div>

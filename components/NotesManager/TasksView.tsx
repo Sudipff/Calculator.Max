@@ -206,13 +206,11 @@ export default function TasksView({
   const [editDesc, setEditDesc] = useState('');
   const [editDueDate, setEditDueDate] = useState('');
   const [editPriority, setEditPriority] = useState<TaskPriority>('medium');
-  const [isAddingSubtaskInDetail, setIsAddingSubtaskInDetail] = useState(false);
+  const [isDescriptionExpanded, setIsDescriptionExpanded] = useState(false);
   const [detailSubtaskTitle, setDetailSubtaskTitle] = useState('');
   const [isAddingNoteInDetail, setIsAddingNoteInDetail] = useState(false);
   const [detailQuickNote, setDetailQuickNote] = useState('');
   const [showDetailMenu, setShowDetailMenu] = useState(false);
-  const [showDetailPriorityMenu, setShowDetailPriorityMenu] = useState(false);
-  const [showDetailDueMenu, setShowDetailDueMenu] = useState(false);
   const [liveClockMs, setLiveClockMs] = useState<number>(() => Date.now());
 
   // New List Modal
@@ -239,8 +237,6 @@ export default function TasksView({
       }
       if (showDetailMenu && detailMenuRef.current && !detailMenuRef.current.contains(event.target as Node)) {
         setShowDetailMenu(false);
-        setShowDetailPriorityMenu(false);
-        setShowDetailDueMenu(false);
       }
     };
     document.addEventListener('mousedown', onOutsideClick);
@@ -439,13 +435,11 @@ export default function TasksView({
     setDetailTaskId(task.id);
     setIsEditingDetail(false);
     setShowDetailMenu(false);
-    setShowDetailPriorityMenu(false);
-    setShowDetailDueMenu(false);
+    setIsDescriptionExpanded(false);
     setEditTitle(task.title);
     setEditDesc(formatCleanBodyText(task.description || ''));
     setEditPriority(pri);
     setEditDueDate(task.dueDate ? new Date(task.dueDate).toISOString().slice(0, 16) : '');
-    setIsAddingSubtaskInDetail(false);
     setDetailSubtaskTitle('');
     setIsAddingNoteInDetail(false);
     setDetailQuickNote('');
@@ -955,7 +949,6 @@ export default function TasksView({
     saveLocalTasks(updated, currentUser?.id);
     refreshLocalStorageSnapshot(currentUser?.id);
     setDetailSubtaskTitle('');
-    setIsAddingSubtaskInDetail(false);
 
     const parentTask = updated.find((t) => t.id === parentId);
     if (parentTask && currentUser?.id) {
@@ -1108,7 +1101,7 @@ export default function TasksView({
   };
 
   return (
-    <div className="w-full max-w-full min-w-0 space-y-3.5 sm:space-y-4 pb-6">
+    <div className="w-full max-w-full min-w-0 space-y-3 pb-6">
       {/* Sticky Header: Back + Title + Profile Avatar, Search Bar + Three-Dot Menu (with Alert Toggle), Filter Chips, and List Tabs */}
       <div
         data-sticky-secondary-header="tasks"
@@ -1127,7 +1120,7 @@ export default function TasksView({
                 <ArrowLeft className="w-5 h-5" />
               </button>
             )}
-            <h2 className="text-xl sm:text-2xl font-black text-slate-900 tracking-tight uppercase truncate">
+            <h2 className="text-lg sm:text-xl font-black text-slate-900 tracking-tight uppercase truncate">
               Tasks Manager
             </h2>
           </div>
@@ -1435,23 +1428,23 @@ export default function TasksView({
         )}
       </div>
 
-      {/* Clean Multi-Column Task Grid */}
+      {/* Compact Multi-Column Task Grid */}
       {loading ? (
         <div
           aria-busy="true"
           aria-label="Loading tasks"
-          className="min-h-[420px] grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 sm:gap-4 w-full min-w-0 items-start"
+          className="min-h-[420px] grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-2.5 sm:gap-3 w-full min-w-0 items-start"
         >
-          {[0, 1, 2].map((slot) => (
+          {[0, 1, 2, 3].map((slot) => (
             <div
               key={slot}
-              className="rounded-2xl p-4 sm:p-5 border border-slate-200/70 bg-white/60 min-h-[140px] sm:min-h-[156px] animate-pulse flex flex-col justify-between"
+              className="rounded-2xl p-3 sm:p-3.5 border border-slate-200/70 bg-white/60 min-h-[118px] sm:min-h-[130px] animate-pulse flex flex-col justify-between"
             >
-              <div className="space-y-2.5">
-                <div className="h-4.5 w-3/4 rounded-md bg-slate-200/80" />
-                <div className="h-3.5 w-full rounded-md bg-slate-100" />
+              <div className="space-y-2">
+                <div className="h-3.5 w-3/4 rounded-md bg-slate-200/80" />
+                <div className="h-2.5 w-full rounded-md bg-slate-100" />
               </div>
-              <div className="h-5 w-16 rounded-md bg-slate-200/70 mt-4" />
+              <div className="h-4 w-12 rounded-md bg-slate-200/70 mt-3" />
             </div>
           ))}
         </div>
@@ -1470,7 +1463,7 @@ export default function TasksView({
           </p>
         </div>
       ) : (
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 sm:gap-4 w-full min-w-0 items-stretch">
+        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-2.5 sm:gap-3 w-full min-w-0 items-stretch">
           {filteredTasks.map((task) => renderTaskCard(task))}
         </div>
       )}
@@ -1522,7 +1515,7 @@ export default function TasksView({
                 data-task-card="true"
                 onClick={(e) => e.stopPropagation()}
                 onSubmit={handleCreateTask}
-                className="w-full max-w-lg bg-white rounded-t-3xl sm:rounded-3xl shadow-2xl border border-slate-200 p-4 sm:p-6 space-y-4 max-h-[85dvh] overflow-y-auto overscroll-contain pb-[max(1.25rem,env(safe-area-inset-bottom))]"
+                className="w-full max-w-lg bg-white rounded-t-3xl sm:rounded-3xl shadow-2xl border border-slate-200 p-4 sm:p-5 space-y-3.5 max-h-[85dvh] overflow-y-auto overscroll-contain pb-[max(1.25rem,env(safe-area-inset-bottom))]"
               >
             <div className="flex items-center justify-between">
               <h3 className="text-base font-black text-slate-900">New Task</h3>
@@ -1550,15 +1543,15 @@ export default function TasksView({
                 }}
                 placeholder="Task title (e.g. Finish Q3 Report)"
                 aria-label="Task title"
-                className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3.5 py-2.5 text-base font-bold text-slate-900 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-blue-100 focus:border-blue-400 resize-none overflow-hidden whitespace-pre-wrap break-words leading-[1.35]"
+                className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3.5 py-2.5 text-sm font-bold text-slate-900 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-blue-100 focus:border-blue-400 resize-none overflow-hidden whitespace-pre-wrap break-words leading-snug"
               />
 
               <textarea
                 value={newTaskDesc}
                 onChange={(e) => setNewTaskDesc(e.target.value)}
                 placeholder="Description or quick note..."
-                rows={3}
-                className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3.5 py-2.5 text-sm sm:text-base text-slate-700 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-blue-100 focus:border-blue-400 resize-none leading-relaxed"
+                rows={2}
+                className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3.5 py-2.5 text-xs sm:text-sm text-slate-700 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-blue-100 focus:border-blue-400 resize-none leading-relaxed"
               />
 
               {/* Priority Selector */}
@@ -1648,8 +1641,8 @@ export default function TasksView({
               }}
               className="fixed inset-0 z-[99999] w-screen h-[100dvh] flex flex-col overscroll-none touch-manipulation"
             >
-          {/* Minimalist Detail Top Bar: < Back + Dynamic Date & 12h AM/PM Timestamp on left, Consolidated Three-Dot Menu on right */}
-          <header className="sticky top-0 z-20 px-3 sm:px-6 py-2.5 flex items-center justify-between gap-2 shrink-0 pt-[max(0.75rem,env(safe-area-inset-top))]">
+          {/* Compact Detail Top Bar: < Back + Dynamic Date & 12h AM/PM Timestamp on left, Three-Dot Menu on right */}
+          <header className="sticky top-0 z-20 px-3 sm:px-6 py-2 flex items-center justify-between gap-2 shrink-0 pt-[max(0.75rem,env(safe-area-inset-top))]">
             <div className="flex items-center gap-1.5 sm:gap-2 min-w-0">
               <button
                 type="button"
@@ -1666,7 +1659,7 @@ export default function TasksView({
               <time
                 dateTime={detailTask.updatedAt || detailTask.createdAt || undefined}
                 data-item-edit-timestamp="task"
-                className={`text-[13px] sm:text-sm font-semibold tabular-nums tracking-tight truncate select-none ${
+                className={`text-xs sm:text-[13px] font-semibold tabular-nums tracking-tight truncate select-none ${
                   isDark ? 'text-slate-300' : 'text-slate-600'
                 }`}
               >
@@ -1679,7 +1672,7 @@ export default function TasksView({
               </time>
             </div>
 
-            {/* Right Controls: Save pill (when editing) + Consolidated Three-Dot Overflow Menu */}
+            {/* Right Controls: Save pill (when editing) + Three-Dot Menu */}
             <div className="flex items-center gap-2 shrink-0">
               {isEditingDetail && (
                 <button
@@ -1693,9 +1686,9 @@ export default function TasksView({
                       duration: 2000,
                     });
                   }}
-                  className="min-h-[40px] px-3.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs sm:text-sm font-bold flex items-center gap-1.5 shadow-2xs cursor-pointer active:scale-95"
+                  className="min-h-[38px] px-3 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold flex items-center gap-1.5 shadow-2xs cursor-pointer active:scale-95"
                 >
-                  <Check className="w-4 h-4 stroke-[2.5]" />
+                  <Check className="w-3.5 h-3.5 stroke-[2.5]" />
                   <span>Save</span>
                 </button>
               )}
@@ -1704,16 +1697,7 @@ export default function TasksView({
                 <button
                   type="button"
                   id="task-detail-three-dot-btn"
-                  onClick={() => {
-                    setShowDetailMenu((prev) => {
-                      const next = !prev;
-                      if (!next) {
-                        setShowDetailPriorityMenu(false);
-                        setShowDetailDueMenu(false);
-                      }
-                      return next;
-                    });
-                  }}
+                  onClick={() => setShowDetailMenu((prev) => !prev)}
                   aria-label="Task actions menu"
                   aria-expanded={showDetailMenu}
                   title="Task Actions"
@@ -1733,15 +1717,12 @@ export default function TasksView({
                       animate={{ opacity: 1, y: 0, scale: 1 }}
                       exit={{ opacity: 0, y: -6, scale: 0.9 }}
                       transition={{ duration: 0.16, ease: [0.22, 1, 0.36, 1] }}
-                      className="absolute right-0 top-full mt-2 w-64 max-h-[75dvh] overflow-y-auto bg-white/95 backdrop-blur-md rounded-2xl border border-slate-200/90 shadow-2xl divide-y divide-slate-100 z-50 origin-top-right"
+                      className="absolute right-0 top-full mt-2 w-56 bg-white/95 backdrop-blur-md rounded-2xl border border-slate-200/90 shadow-2xl overflow-hidden divide-y divide-slate-100 z-50 origin-top-right"
                     >
-                      {/* 1. Edit / Save */}
                       <button
                         type="button"
                         onClick={async () => {
                           setShowDetailMenu(false);
-                          setShowDetailPriorityMenu(false);
-                          setShowDetailDueMenu(false);
                           if (isEditingDetail) {
                             await handleSaveDetailChanges();
                             showNotification({
@@ -1769,175 +1750,6 @@ export default function TasksView({
                         )}
                       </button>
 
-                      {/* 2. Status Toggle (Active / Completed) */}
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setShowDetailMenu(false);
-                          void handleToggleComplete(detailTask.id);
-                        }}
-                        className="w-full px-4 py-3 text-left text-sm font-medium text-slate-800 hover:bg-slate-50 flex items-center justify-between gap-2 transition-colors cursor-pointer"
-                      >
-                        <span className="flex items-center gap-3">
-                          <CheckCircle2 className="w-4 h-4 text-slate-700 shrink-0" />
-                          <span>{detailTask.completed ? 'Mark as Active' : 'Mark Completed'}</span>
-                        </span>
-                        <span
-                          className={`px-2 py-0.5 rounded-md text-[11px] font-bold shrink-0 ${
-                            detailTask.completed
-                              ? 'bg-emerald-100 text-emerald-800'
-                              : 'bg-slate-100 text-slate-700'
-                          }`}
-                        >
-                          {detailTask.completed ? 'Completed' : 'Active'}
-                        </span>
-                      </button>
-
-                      {/* 3. Priority Tags Selector inside Menu */}
-                      <div>
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setShowDetailPriorityMenu((prev) => !prev);
-                            setShowDetailDueMenu(false);
-                          }}
-                          aria-expanded={showDetailPriorityMenu}
-                          className="w-full px-4 py-3 text-left text-sm font-medium text-slate-800 hover:bg-slate-50 flex items-center justify-between gap-2 transition-colors cursor-pointer"
-                        >
-                          <span className="flex items-center gap-3">
-                            <Flag className="w-4 h-4 text-slate-700 shrink-0" />
-                            <span>Priority</span>
-                          </span>
-                          <span className="flex items-center gap-1.5 shrink-0">
-                            <span
-                              className={`px-2 py-0.5 rounded-md text-[11px] font-bold ${
-                                getPriorityBadgeConfig(resolvePriority(detailTask)).className
-                              }`}
-                            >
-                              {getPriorityBadgeConfig(resolvePriority(detailTask)).label}
-                            </span>
-                            <ChevronRight
-                              className={`w-4 h-4 text-slate-400 transition-transform duration-150 ${
-                                showDetailPriorityMenu ? 'rotate-90 text-slate-700' : ''
-                              }`}
-                            />
-                          </span>
-                        </button>
-
-                        {showDetailPriorityMenu && (
-                          <div className="px-3 pb-3 pt-1 flex items-center gap-1.5 bg-slate-50/70">
-                            {(['high', 'medium', 'low'] as TaskPriority[]).map((pri) => {
-                              const badge = getPriorityBadgeConfig(pri);
-                              const isCurrent = resolvePriority(detailTask) === pri;
-                              return (
-                                <button
-                                  key={pri}
-                                  type="button"
-                                  onClick={() => {
-                                    void handleChangeDetailPriority(pri);
-                                    setShowDetailPriorityMenu(false);
-                                    setShowDetailMenu(false);
-                                  }}
-                                  className={`flex-1 py-1.5 px-2 rounded-lg text-xs font-bold transition-all cursor-pointer ${
-                                    isCurrent
-                                      ? `${badge.className} ring-2 ring-slate-900/20 shadow-2xs`
-                                      : 'bg-white text-slate-700 border border-slate-200 hover:bg-slate-100'
-                                  }`}
-                                >
-                                  {badge.label}
-                                </button>
-                              );
-                            })}
-                          </div>
-                        )}
-                      </div>
-
-                      {/* 4. Due Date & Reminder Picker inside Menu */}
-                      <div>
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setShowDetailDueMenu((prev) => !prev);
-                            setShowDetailPriorityMenu(false);
-                          }}
-                          aria-expanded={showDetailDueMenu}
-                          className="w-full px-4 py-3 text-left text-sm font-medium text-slate-800 hover:bg-slate-50 flex items-center justify-between gap-2 transition-colors cursor-pointer"
-                        >
-                          <span className="flex items-center gap-3">
-                            <Clock className="w-4 h-4 text-slate-700 shrink-0" />
-                            <span>Due Date</span>
-                          </span>
-                          <span className="flex items-center gap-1.5 shrink-0">
-                            <span className="text-[11px] font-semibold text-slate-500">
-                              {formatDueDateShort(detailTask.dueDate) || 'None'}
-                            </span>
-                            <ChevronRight
-                              className={`w-4 h-4 text-slate-400 transition-transform duration-150 ${
-                                showDetailDueMenu ? 'rotate-90 text-slate-700' : ''
-                              }`}
-                            />
-                          </span>
-                        </button>
-
-                        {showDetailDueMenu && (
-                          <div className="px-3 pb-3 pt-1 space-y-2 bg-slate-50/70">
-                            <input
-                              type="datetime-local"
-                              value={editDueDate}
-                              onChange={(e) => {
-                                void handleChangeDetailDueDate(e.target.value);
-                              }}
-                              className="w-full bg-white border border-slate-200 rounded-lg px-2.5 py-1.5 text-xs font-semibold text-slate-800"
-                            />
-                            {editDueDate && (
-                              <button
-                                type="button"
-                                onClick={() => {
-                                  void handleChangeDetailDueDate('');
-                                  setShowDetailDueMenu(false);
-                                }}
-                                className="w-full py-1.5 text-xs font-bold text-rose-600 hover:bg-rose-50 rounded-lg cursor-pointer"
-                              >
-                                Clear Due Date
-                              </button>
-                            )}
-                          </div>
-                        )}
-                      </div>
-
-                      {/* 5. Add Subtask */}
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setShowDetailMenu(false);
-                          setShowDetailPriorityMenu(false);
-                          setShowDetailDueMenu(false);
-                          setIsAddingSubtaskInDetail(true);
-                          setDetailSubtaskTitle('');
-                        }}
-                        className="w-full px-4 py-3 text-left text-sm font-medium text-slate-800 hover:bg-slate-50 flex items-center gap-3 transition-colors cursor-pointer"
-                      >
-                        <ListTodo className="w-4 h-4 text-slate-700 shrink-0" />
-                        <span>Add Subtask</span>
-                      </button>
-
-                      {/* 6. Add Note */}
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setShowDetailMenu(false);
-                          setShowDetailPriorityMenu(false);
-                          setShowDetailDueMenu(false);
-                          setIsAddingNoteInDetail(true);
-                          setDetailQuickNote('');
-                        }}
-                        className="w-full px-4 py-3 text-left text-sm font-medium text-slate-800 hover:bg-slate-50 flex items-center gap-3 transition-colors cursor-pointer"
-                      >
-                        <FileText className="w-4 h-4 text-slate-700 shrink-0" />
-                        <span>Add Note</span>
-                      </button>
-
-                      {/* 7. Share */}
                       <button
                         type="button"
                         onClick={() => {
@@ -1950,7 +1762,6 @@ export default function TasksView({
                         <span>Share</span>
                       </button>
 
-                      {/* 8. Conditional Return to History */}
                       {activeTaskSourceHistory && (
                         <button
                           type="button"
@@ -1963,7 +1774,6 @@ export default function TasksView({
                         </button>
                       )}
 
-                      {/* 9. Delete */}
                       <button
                         type="button"
                         onClick={(e) => {
@@ -1982,22 +1792,22 @@ export default function TasksView({
             </div>
           </header>
 
-          {/* Simplified Individual Task Workspace */}
-          <div className="flex-1 overflow-y-auto overscroll-contain w-full max-w-2xl mx-auto px-5 sm:px-8 pt-2 pb-10 space-y-5 pb-[max(2.5rem,env(safe-area-inset-bottom))]">
-            {/* Multi-line Wrapping Title + Completion Checkbox */}
-            <div className="flex items-start gap-3 min-w-0">
+          {/* Compact Task Detail Workspace */}
+          <div className="flex-1 overflow-y-auto overscroll-contain w-full max-w-2xl mx-auto px-4 sm:px-6 pt-1 pb-8 space-y-3.5 pb-[max(2rem,env(safe-area-inset-bottom))]">
+            {/* Compact Title + Checkbox */}
+            <div className="flex items-start gap-2.5 min-w-0">
               <button
                 type="button"
                 onClick={(e) => handleToggleComplete(detailTask.id, e)}
                 aria-label={detailTask.completed ? 'Mark task incomplete' : 'Mark task complete'}
-                className="mt-1.5 shrink-0 cursor-pointer"
+                className="mt-1 shrink-0 cursor-pointer"
               >
                 {detailTask.completed ? (
-                  <span className="w-6.5 h-6.5 rounded-lg bg-slate-900 text-white flex items-center justify-center shadow-2xs">
-                    <Check className="w-4 h-4 stroke-[3]" />
+                  <span className="w-5.5 h-5.5 rounded-md bg-slate-900 text-white flex items-center justify-center shadow-2xs">
+                    <Check className="w-3.5 h-3.5 stroke-[3]" />
                   </span>
                 ) : (
-                  <span className="w-6.5 h-6.5 rounded-lg border-2 border-slate-500 bg-white/90 flex items-center justify-center hover:border-slate-800" />
+                  <span className="w-5.5 h-5.5 rounded-md border-2 border-slate-500 bg-white/90 flex items-center justify-center hover:border-slate-800" />
                 )}
               </button>
 
@@ -2016,13 +1826,13 @@ export default function TasksView({
                   }}
                   placeholder="Task title"
                   aria-label="Task title"
-                  className={`flex-1 min-w-0 bg-transparent border-b-2 border-blue-500/70 py-0.5 text-[26px] sm:text-[32px] font-black tracking-tight leading-[1.25] focus:outline-none resize-none overflow-hidden whitespace-pre-wrap break-words ${
+                  className={`flex-1 min-w-0 bg-transparent border-b-2 border-blue-500/70 py-0.5 text-xl sm:text-2xl font-black tracking-tight leading-snug focus:outline-none resize-none overflow-hidden whitespace-pre-wrap break-words ${
                     isDark ? 'text-slate-100' : 'text-slate-900'
                   }`}
                 />
               ) : (
                 <h2
-                  className={`flex-1 min-w-0 text-[26px] sm:text-[32px] font-black tracking-tight leading-[1.25] whitespace-pre-wrap break-words ${
+                  className={`flex-1 min-w-0 text-xl sm:text-2xl font-black tracking-tight leading-snug whitespace-pre-wrap break-words ${
                     detailTask.completed
                       ? isDark
                         ? 'line-through text-slate-400'
@@ -2037,9 +1847,67 @@ export default function TasksView({
               )}
             </div>
 
-            {/* Main Body Details (Neatly aligned, prominent & readable) */}
+            {/* Compact Inline Status, Priority & Due Date Bar */}
+            <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
+              <button
+                type="button"
+                onClick={() => void handleToggleComplete(detailTask.id)}
+                className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-bold border transition-colors cursor-pointer ${
+                  detailTask.completed
+                    ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                    : 'bg-white/85 text-slate-700 border-black/10 hover:bg-white'
+                }`}
+              >
+                <CheckCircle2 className="w-3.5 h-3.5" />
+                <span>{detailTask.completed ? 'Completed' : 'Active'}</span>
+              </button>
+
+              <div className="inline-flex items-center gap-1 bg-white/75 border border-black/10 rounded-lg p-0.5">
+                {(['high', 'medium', 'low'] as TaskPriority[]).map((pri) => {
+                  const badge = getPriorityBadgeConfig(pri);
+                  const isCurrent = resolvePriority(detailTask) === pri;
+                  return (
+                    <button
+                      key={pri}
+                      type="button"
+                      onClick={() => void handleChangeDetailPriority(pri)}
+                      className={`px-2 py-0.5 rounded-md text-[11px] font-bold transition-all cursor-pointer ${
+                        isCurrent
+                          ? `${badge.className} shadow-2xs`
+                          : 'text-slate-600 hover:bg-slate-100/80'
+                      }`}
+                    >
+                      {badge.label}
+                    </button>
+                  );
+                })}
+              </div>
+
+              <div className="inline-flex items-center gap-1 bg-white/85 border border-black/10 rounded-lg px-2 py-1 text-[11px] font-semibold text-slate-700">
+                <Calendar className="w-3 h-3 text-slate-500 shrink-0" />
+                <input
+                  type="datetime-local"
+                  value={editDueDate}
+                  onChange={(e) => void handleChangeDetailDueDate(e.target.value)}
+                  aria-label="Task due date"
+                  className="bg-transparent text-[11px] font-semibold text-slate-700 focus:outline-none max-w-[145px]"
+                />
+                {editDueDate && (
+                  <button
+                    type="button"
+                    onClick={() => void handleChangeDetailDueDate('')}
+                    aria-label="Clear due date"
+                    className="text-slate-400 hover:text-rose-600 cursor-pointer"
+                  >
+                    <X className="w-3 h-3" />
+                  </button>
+                )}
+              </div>
+            </div>
+
+            {/* Compact Description / Body Details Card */}
             <div
-              className={`rounded-2xl border p-4 sm:p-6 shadow-2xs ${
+              className={`rounded-2xl border p-3.5 sm:p-4 shadow-2xs ${
                 isDark
                   ? 'bg-slate-800/70 border-slate-700/80'
                   : 'bg-white/90 border-black/10'
@@ -2052,13 +1920,13 @@ export default function TasksView({
                   onChange={(e) => {
                     const target = e.target;
                     target.style.height = 'auto';
-                    target.style.height = `${Math.max(140, target.scrollHeight)}px`;
+                    target.style.height = `${Math.max(110, target.scrollHeight)}px`;
                     setEditDesc(target.value);
                     setLiveClockMs(Date.now());
                   }}
-                  rows={5}
+                  rows={4}
                   placeholder="Add detailed task description or notes..."
-                  className={`w-full min-h-[140px] bg-transparent text-[19px] sm:text-[22px] placeholder:text-slate-400 focus:outline-none resize-none leading-[1.68] tracking-[-0.005em] whitespace-pre-wrap break-words ${
+                  className={`w-full min-h-[110px] bg-transparent text-sm sm:text-base placeholder:text-slate-400 focus:outline-none resize-none leading-relaxed whitespace-pre-wrap break-words ${
                     isDark ? 'text-slate-100' : 'text-slate-800'
                   }`}
                 />
@@ -2068,23 +1936,30 @@ export default function TasksView({
                   if (formattedLines.length === 0) {
                     return (
                       <p
-                        className={`text-[18px] sm:text-[20px] leading-[1.65] ${
+                        className={`text-xs sm:text-sm leading-relaxed ${
                           isDark ? 'text-slate-400' : 'text-slate-500'
                         }`}
                       >
-                        No details added yet. Open the menu (⋯) to edit or add a note.
+                        No details added yet. Tap ⋯ to edit or add a note below.
                       </p>
                     );
                   }
+                  const hasLongDetails =
+                    formattedLines.length > 5 || (detailTask.description || '').length > 240;
+                  const visibleLines =
+                    hasLongDetails && !isDescriptionExpanded
+                      ? formattedLines.slice(0, 5)
+                      : formattedLines;
+
                   return (
-                    <div className="space-y-2.5">
-                      {formattedLines.map((line, idx) =>
+                    <div className="space-y-1.5">
+                      {visibleLines.map((line, idx) =>
                         line.isGap ? (
-                          <div key={idx} className="h-1.5" aria-hidden="true" />
+                          <div key={idx} className="h-1" aria-hidden="true" />
                         ) : line.label ? (
                           <div
                             key={idx}
-                            className={`text-[19px] sm:text-[22px] leading-[1.6] tracking-[-0.005em] break-words ${
+                            className={`text-xs sm:text-sm leading-relaxed break-words ${
                               isDark ? 'text-slate-100' : 'text-slate-800'
                             }`}
                           >
@@ -2100,7 +1975,7 @@ export default function TasksView({
                         ) : (
                           <p
                             key={idx}
-                            className={`text-[19px] sm:text-[22px] leading-[1.65] tracking-[-0.005em] whitespace-pre-wrap break-words ${
+                            className={`text-xs sm:text-sm leading-relaxed whitespace-pre-wrap break-words ${
                               isDark ? 'text-slate-100' : 'text-slate-800'
                             }`}
                           >
@@ -2108,117 +1983,139 @@ export default function TasksView({
                           </p>
                         )
                       )}
+                      {hasLongDetails && (
+                        <button
+                          type="button"
+                          onClick={() => setIsDescriptionExpanded((prev) => !prev)}
+                          className="pt-1 inline-flex items-center gap-1 text-xs font-bold text-blue-600 hover:text-blue-700 cursor-pointer"
+                        >
+                          {isDescriptionExpanded ? (
+                            <>
+                              <ChevronUp className="w-3.5 h-3.5" />
+                              <span>Show less</span>
+                            </>
+                          ) : (
+                            <>
+                              <ChevronDown className="w-3.5 h-3.5" />
+                              <span>Show full details</span>
+                            </>
+                          )}
+                        </button>
+                      )}
                     </div>
                   );
                 })()
               )}
             </div>
 
-            {/* Subtasks Section (Shown only when subtasks exist or Add Subtask was chosen from 3-dot menu) */}
-            {((detailTask.subtasks || []).length > 0 || isAddingSubtaskInDetail) && (
+            {/* Compact Inline Subtasks Section */}
+            <div
+              className={`rounded-2xl border shadow-2xs overflow-hidden p-3.5 sm:p-4 space-y-2.5 ${
+                isDark
+                  ? 'bg-slate-800/70 border-slate-700/80'
+                  : 'bg-white/90 border-black/10'
+              }`}
+            >
               <div
-                className={`rounded-2xl border shadow-2xs overflow-hidden ${
-                  isDark
-                    ? 'bg-slate-800/70 border-slate-700/80'
-                    : 'bg-white/90 border-black/10'
+                className={`text-[11px] font-bold uppercase tracking-wider flex items-center justify-between ${
+                  isDark ? 'text-slate-400' : 'text-slate-500'
                 }`}
               >
-                {(detailTask.subtasks || []).length > 0 && (
-                  <div
-                    className={`px-4 sm:px-5 pt-4 pb-3 space-y-2.5 ${
-                      isAddingSubtaskInDetail
-                        ? isDark
-                          ? 'border-b border-slate-700/80'
-                          : 'border-b border-slate-100'
-                        : ''
-                    }`}
-                  >
-                    <div
-                      className={`text-xs sm:text-[13px] font-bold uppercase tracking-wider ${
-                        isDark ? 'text-slate-400' : 'text-slate-500'
-                      }`}
-                    >
-                      Subtasks ({(detailTask.subtasks || []).filter((s) => s.completed).length}/
-                      {(detailTask.subtasks || []).length})
-                    </div>
-                    {(detailTask.subtasks || []).map((sub) => (
-                      <div key={sub.id} className="flex items-start justify-between gap-2.5 py-1.5">
-                        <div className="flex items-start gap-3 min-w-0 flex-1">
-                          <button
-                            type="button"
-                            onClick={() => handleToggleSubtask(detailTask.id, sub.id)}
-                            className="mt-1 text-slate-500 hover:text-blue-600 cursor-pointer shrink-0"
-                          >
-                            {sub.completed ? (
-                              <CheckCircle2 className="w-5 h-5 text-blue-600" />
-                            ) : (
-                              <Circle className="w-5 h-5" />
-                            )}
-                          </button>
-                          <span
-                            className={`text-[17px] sm:text-[19px] leading-snug break-words min-w-0 flex-1 ${
-                              sub.completed
-                                ? 'line-through text-slate-400'
-                                : isDark
-                                ? 'text-slate-100 font-medium'
-                                : 'text-slate-800 font-medium'
-                            }`}
-                          >
-                            {sub.title}
-                          </span>
-                        </div>
+                <span className="flex items-center gap-1.5">
+                  <ListTodo className="w-3.5 h-3.5" />
+                  <span>
+                    Subtasks ({(detailTask.subtasks || []).filter((s) => s.completed).length}/
+                    {(detailTask.subtasks || []).length})
+                  </span>
+                </span>
+              </div>
+
+              {(detailTask.subtasks || []).length > 0 && (
+                <div className="space-y-1.5">
+                  {(detailTask.subtasks || []).map((sub) => (
+                    <div key={sub.id} className="flex items-start justify-between gap-2 py-1">
+                      <div className="flex items-start gap-2 min-w-0 flex-1">
                         <button
                           type="button"
-                          onClick={() => handleDeleteSubtask(detailTask.id, sub.id)}
-                          className="text-slate-400 hover:text-rose-600 p-1 cursor-pointer shrink-0"
-                          title="Delete subtask"
+                          onClick={() => handleToggleSubtask(detailTask.id, sub.id)}
+                          className="mt-0.5 text-slate-500 hover:text-blue-600 cursor-pointer shrink-0"
                         >
-                          <X className="w-4 h-4" />
+                          {sub.completed ? (
+                            <CheckCircle2 className="w-4 h-4 text-blue-600" />
+                          ) : (
+                            <Circle className="w-4 h-4" />
+                          )}
                         </button>
+                        <span
+                          className={`text-xs sm:text-sm leading-snug break-words min-w-0 flex-1 ${
+                            sub.completed
+                              ? 'line-through text-slate-400'
+                              : isDark
+                              ? 'text-slate-100 font-medium'
+                              : 'text-slate-800 font-medium'
+                          }`}
+                        >
+                          {sub.title}
+                        </span>
                       </div>
-                    ))}
-                  </div>
-                )}
+                      <button
+                        type="button"
+                        onClick={() => handleDeleteSubtask(detailTask.id, sub.id)}
+                        className="text-slate-400 hover:text-rose-600 p-0.5 cursor-pointer shrink-0"
+                        title="Delete subtask"
+                      >
+                        <X className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              )}
 
-                {isAddingSubtaskInDetail && (
-                  <div className="p-3.5 sm:p-4 flex items-center gap-2">
-                    <input
-                      type="text"
-                      autoFocus
-                      value={detailSubtaskTitle}
-                      onChange={(e) => setDetailSubtaskTitle(e.target.value)}
-                      onKeyDown={(e) => {
-                        if (e.key === 'Enter') {
-                          e.preventDefault();
-                          handleAddSubtask(detailTask.id, detailSubtaskTitle);
-                        }
-                      }}
-                      placeholder="Subtask title..."
-                      className="flex-1 bg-slate-50 border border-slate-200 rounded-xl px-3.5 py-2.5 text-base text-slate-800 focus:outline-none focus:ring-1 focus:ring-blue-500"
-                    />
-                    <button
-                      type="button"
-                      onClick={() => handleAddSubtask(detailTask.id, detailSubtaskTitle)}
-                      className="px-4 py-2.5 bg-slate-900 text-white font-bold text-sm rounded-xl cursor-pointer"
-                    >
-                      Add
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setIsAddingSubtaskInDetail(false)}
-                      className="p-2 text-slate-400 hover:text-slate-700 cursor-pointer"
-                    >
-                      <X className="w-4 h-4" />
-                    </button>
-                  </div>
-                )}
+              <div className="flex items-center gap-2 pt-1">
+                <input
+                  type="text"
+                  value={detailSubtaskTitle}
+                  onChange={(e) => setDetailSubtaskTitle(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter') {
+                      e.preventDefault();
+                      handleAddSubtask(detailTask.id, detailSubtaskTitle);
+                    }
+                  }}
+                  placeholder="Add a subtask..."
+                  className="flex-1 min-w-0 bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-xs sm:text-sm text-slate-800 focus:outline-none focus:ring-1 focus:ring-blue-500"
+                />
+                <button
+                  type="button"
+                  onClick={() => handleAddSubtask(detailTask.id, detailSubtaskTitle)}
+                  disabled={!detailSubtaskTitle.trim()}
+                  className="px-3.5 py-2 bg-slate-900 disabled:opacity-40 text-white font-bold text-xs rounded-xl cursor-pointer shrink-0"
+                >
+                  Add
+                </button>
               </div>
-            )}
+            </div>
 
-            {/* Quick Note Composer (Shown only when Add Note is triggered from 3-dot menu) */}
-            {isAddingNoteInDetail && (
+            {/* Compact Inline Quick Note Section */}
+            {!isAddingNoteInDetail ? (
+              <button
+                type="button"
+                onClick={() => {
+                  setIsAddingNoteInDetail(true);
+                  setDetailQuickNote('');
+                }}
+                className={`w-full rounded-2xl border px-3.5 py-2.5 text-xs font-bold flex items-center justify-center gap-1.5 transition-colors cursor-pointer ${
+                  isDark
+                    ? 'bg-slate-800/70 border-slate-700/80 text-slate-200 hover:bg-slate-800'
+                    : 'bg-white/85 border-black/10 text-slate-700 hover:bg-white'
+                }`}
+              >
+                <FileText className="w-3.5 h-3.5" />
+                <span>Add Quick Note</span>
+              </button>
+            ) : (
               <div
-                className={`rounded-2xl border shadow-2xs overflow-hidden p-4 space-y-3 ${
+                className={`rounded-2xl border shadow-2xs overflow-hidden p-3.5 space-y-2.5 ${
                   isDark
                     ? 'bg-slate-800/70 border-slate-700/80'
                     : 'bg-white/90 border-black/10'
@@ -2228,15 +2125,15 @@ export default function TasksView({
                   autoFocus
                   value={detailQuickNote}
                   onChange={(e) => setDetailQuickNote(e.target.value)}
-                  rows={3}
+                  rows={2}
                   placeholder="Write a quick note for this task..."
-                  className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3.5 py-2.5 text-[17px] sm:text-[19px] text-slate-800 focus:outline-none focus:ring-1 focus:ring-blue-500 resize-none leading-relaxed"
+                  className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-xs sm:text-sm text-slate-800 focus:outline-none focus:ring-1 focus:ring-blue-500 resize-none leading-relaxed"
                 />
                 <div className="flex justify-end gap-2">
                   <button
                     type="button"
                     onClick={() => setIsAddingNoteInDetail(false)}
-                    className="px-3.5 py-1.5 text-sm font-bold text-slate-600 hover:bg-slate-100 rounded-lg cursor-pointer"
+                    className="px-3 py-1.5 text-xs font-bold text-slate-600 hover:bg-slate-100 rounded-lg cursor-pointer"
                   >
                     Cancel
                   </button>
@@ -2244,7 +2141,7 @@ export default function TasksView({
                     type="button"
                     onClick={handleAppendNoteInDetail}
                     disabled={!detailQuickNote.trim()}
-                    className="px-4 py-1.5 bg-slate-900 disabled:opacity-40 text-white font-bold text-sm rounded-lg cursor-pointer"
+                    className="px-3.5 py-1.5 bg-slate-900 disabled:opacity-40 text-white font-bold text-xs rounded-lg cursor-pointer"
                   >
                     Save Note
                   </button>
@@ -2418,26 +2315,26 @@ export default function TasksView({
           backgroundColor: surface.bg,
           borderColor: isSelected ? '#3b82f6' : surface.border,
         }}
-        className={`group relative rounded-2xl p-4 sm:p-5 border transition-all duration-150 hover:shadow-md hover:-translate-y-0.5 cursor-pointer flex flex-col justify-between min-h-[140px] sm:min-h-[156px] shadow-[0_2px_8px_rgba(15,23,42,0.04)] select-none overflow-hidden ${
+        className={`group relative rounded-2xl p-3 sm:p-3.5 border transition-all duration-150 hover:shadow-md hover:-translate-y-0.5 cursor-pointer flex flex-col justify-between min-h-[118px] sm:min-h-[130px] shadow-[0_2px_8px_rgba(15,23,42,0.04)] select-none overflow-hidden ${
           isSelected ? 'ring-2 ring-blue-500 shadow-md scale-[1.01]' : ''
         }`}
       >
-        {/* Top Section: Checkbox + Multi-line Wrapping Title + Cleanly Aligned Body Preview */}
-        <div className="min-w-0 space-y-2">
-          <div className="flex items-start gap-2.5">
+        {/* Top Section: Checkbox + Compact Title + Clean Body Snippet / Due Date */}
+        <div className="min-w-0 space-y-1">
+          <div className="flex items-start gap-2">
             {selectedTaskIds.length > 0 ? (
               <button
                 type="button"
                 onClick={(e) => handleToggleSelectTask(task.id, e)}
                 aria-label={isSelected ? 'Deselect task' : 'Select task'}
-                className={`mt-1 shrink-0 cursor-pointer transition-transform hover:scale-110 ${
+                className={`mt-0.5 shrink-0 cursor-pointer transition-transform hover:scale-110 ${
                   isSelected ? 'text-blue-600' : 'text-slate-500 hover:text-slate-700'
                 }`}
               >
                 {isSelected ? (
-                  <CheckCircle2 className="w-4.5 h-4.5 fill-blue-600 text-white" />
+                  <CheckCircle2 className="w-4 h-4 fill-blue-600 text-white" />
                 ) : (
-                  <Square className="w-4.5 h-4.5 bg-white/90 rounded-sm" />
+                  <Square className="w-4 h-4 bg-white/90 rounded-sm" />
                 )}
               </button>
             ) : (
@@ -2445,20 +2342,20 @@ export default function TasksView({
                 type="button"
                 onClick={(e) => handleToggleComplete(task.id, e)}
                 aria-label={task.completed ? 'Mark task incomplete' : 'Mark task complete'}
-                className="w-7 h-7 -ml-1 mt-0.5 rounded-md flex items-center justify-center shrink-0 cursor-pointer active:scale-90 transition-transform"
+                className="w-6 h-6 -ml-0.5 mt-0.5 rounded-md flex items-center justify-center shrink-0 cursor-pointer active:scale-90 transition-transform"
               >
                 {task.completed ? (
-                  <span className="w-5 h-5 rounded-md bg-slate-900 text-white flex items-center justify-center shadow-2xs">
-                    <Check className="w-3.5 h-3.5 stroke-[3]" />
+                  <span className="w-4.5 h-4.5 rounded-md bg-slate-900 text-white flex items-center justify-center shadow-2xs">
+                    <Check className="w-3 h-3 stroke-[3]" />
                   </span>
                 ) : (
-                  <span className="w-5 h-5 rounded-md border-[1.75px] border-slate-500/80 bg-white/85 hover:border-slate-800 transition-colors" />
+                  <span className="w-4.5 h-4.5 rounded-md border-[1.75px] border-slate-500/80 bg-white/85 hover:border-slate-800 transition-colors" />
                 )}
               </button>
             )}
 
             <h4
-              className={`font-bold text-[17px] sm:text-[19px] tracking-tight leading-[1.35] whitespace-pre-wrap break-words min-w-0 flex-1 ${
+              className={`font-bold text-[13px] sm:text-sm tracking-tight leading-snug line-clamp-2 break-words min-w-0 flex-1 ${
                 task.completed
                   ? isDark
                     ? 'line-through text-slate-400'
@@ -2472,11 +2369,11 @@ export default function TasksView({
             </h4>
           </div>
 
-          {/* Cleanly Aligned Body Preview + Due Date */}
-          <div className="pl-8 space-y-1">
+          {/* Compact Body Preview + Due Date */}
+          <div className="pl-6 space-y-0.5">
             {task.description && (
               <p
-                className={`text-[14px] sm:text-[15px] leading-[1.5] whitespace-pre-line line-clamp-3 break-words ${
+                className={`text-[11px] leading-snug whitespace-pre-line line-clamp-2 break-words ${
                   isDark ? 'text-slate-300' : 'text-slate-700'
                 }`}
               >
@@ -2484,7 +2381,7 @@ export default function TasksView({
               </p>
             )}
             <div
-              className={`text-xs sm:text-[13px] font-medium truncate ${
+              className={`text-[11px] font-medium truncate ${
                 isOverdue
                   ? 'text-rose-700 font-semibold'
                   : isDark
@@ -2497,26 +2394,26 @@ export default function TasksView({
           </div>
         </div>
 
-        {/* Bottom Row: Priority Badge + Status Indicator */}
-        <div className="pt-3 mt-auto pl-8 flex items-center justify-between gap-2 min-w-0">
+        {/* Bottom Row: Compact Priority Badge + Status Indicator */}
+        <div className="pt-2 mt-auto pl-6 flex items-center justify-between gap-1.5 min-w-0">
           <span
-            className={`inline-flex items-center px-2.5 py-0.5 rounded-md text-[11px] sm:text-xs font-bold shrink-0 ${badge.className}`}
+            className={`inline-flex items-center px-2 py-0.5 rounded-md text-[10px] font-bold shrink-0 ${badge.className}`}
           >
             {badge.label}
           </span>
 
-          <div className="flex items-center gap-1.5 text-[11px] sm:text-xs font-bold shrink-0">
+          <div className="flex items-center gap-1 text-[10px] sm:text-[11px] font-bold shrink-0">
             {currentUser?.id && task.syncStatus === 'unsynced' && (
               <span
                 title="Saved offline — pending cloud sync"
                 className="text-red-500 flex items-center justify-center"
               >
-                <CloudOff className="w-3.5 h-3.5" />
+                <CloudOff className="w-3 h-3" />
               </span>
             )}
             {task.completed ? (
               <span className="inline-flex items-center gap-1 text-emerald-700">
-                <CheckCircle2 className="w-3.5 h-3.5" />
+                <CheckCircle2 className="w-3 h-3" />
                 <span>Done</span>
               </span>
             ) : subtaskCount > 0 ? (
@@ -2525,7 +2422,7 @@ export default function TasksView({
                   isDark ? 'text-slate-300' : 'text-slate-600'
                 }`}
               >
-                <ListTodo className="w-3.5 h-3.5" />
+                <ListTodo className="w-3 h-3" />
                 <span>
                   {completedSubCount}/{subtaskCount}
                 </span>
@@ -2537,7 +2434,7 @@ export default function TasksView({
                 }`}
                 title={isOverdue ? 'Overdue task' : 'Scheduled task'}
               >
-                <Bell className="w-3.5 h-3.5" />
+                <Bell className="w-3 h-3" />
               </span>
             ) : (
               <span className={isDark ? 'text-slate-400 font-semibold' : 'text-slate-500 font-semibold'}>

@@ -507,3 +507,58 @@ button:active:not(:disabled),
   transform: scale(0.97);
 }
 
+/* Animated Rectangular Log Out Button (Light & Dark Theme Adaptive) */
+[data-logout-btn="true"] {
+  --logout-bg: #1f2335;
+  --logout-bg-hover: #282e46;
+  --logout-border: #161926;
+  --logout-text: #f4f7ff;
+  --logout-door-recess: #121524;
+  --logout-knob: #ffffff;
+  --logout-accent: #6373ff;
+  --logout-accent-back: #4d5de6;
+  background-color: var(--logout-bg);
+  color: var(--logout-text);
+  border-color: var(--logout-border);
+}
+
+[data-logout-btn="true"]:hover:not(:disabled) {
+  background-color: var(--logout-bg-hover);
+}
+
+[data-logout-btn="true"] .logout-door-recess {
+  background-color: var(--logout-door-recess);
+}
+
+[data-logout-btn="true"] .logout-door-leaf,
+[data-logout-btn="true"] .logout-figure-front {
+  background-color: var(--logout-accent);
+}
+
+[data-logout-btn="true"] .logout-figure-back {
+  background-color: var(--logout-accent-back);
+}
+
+[data-logout-btn="true"] .logout-door-knob {
+  background-color: var(--logout-knob);
+}
+
+html[data-theme='dark'] [data-logout-btn="true"] {
+  --logout-bg: #f4f7ff;
+  --logout-bg-hover: #ffffff;
+  --logout-border: #cbd5e1;
+  --logout-text: #1f2335;
+  --logout-door-recess: #1f2335;
+  --logout-knob: #1f2335;
+  --logout-accent: #5e6ef7;
+  --logout-accent-back: #4959e0;
+  background-color: var(--logout-bg) !important;
+  color: var(--logout-text) !important;
+  border-color: var(--logout-border) !important;
+}
+
+html[data-theme='dark'] [data-logout-btn="true"]:hover:not(:disabled) {
+  background-color: var(--logout-bg-hover) !important;
+}
+
+

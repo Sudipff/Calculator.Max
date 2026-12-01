@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { createClient } from '@/utils/supabase/client';
 import { type User as SupabaseUser } from '@supabase/supabase-js';
 import { getAuthProviderInfo } from '@/lib/authProvider';
+import AnimatedLogoutButton from './AnimatedLogoutButton';
 
 import {
   LogIn,
@@ -935,14 +936,11 @@ export default function AuthHeader({
                   </span>
                 </div>
               </button>
-              <button
-                type="button"
+              <AnimatedLogoutButton
                 onClick={triggerSignOutFlow}
-                className="p-1 hover:bg-white/20 rounded-lg text-white/80 hover:text-white transition-colors ml-1 cursor-pointer"
-                title="Sign Out"
-              >
-                <LogOut className="w-3.5 h-3.5" />
-              </button>
+                size="sm"
+                className="ml-1"
+              />
             </div>
           ) : (
             <div className="flex items-center gap-1.5">
@@ -1079,14 +1077,10 @@ export default function AuthHeader({
                         <span>Change Password</span>
                       </button>
                     )}
-                    <button
-                      type="button"
+                    <AnimatedLogoutButton
                       onClick={triggerSignOutFlow}
-                      className="px-5 py-2.5 bg-slate-100 hover:bg-rose-50 text-slate-700 hover:text-rose-600 font-bold rounded-xl border border-slate-200 hover:border-rose-200 transition-all flex items-center justify-center gap-2 cursor-pointer"
-                    >
-                      <LogOut className="w-4 h-4" />
-                      <span>Sign Out</span>
-                    </button>
+                      size="md"
+                    />
                   </div>
 
                   {/* Privacy, Encryption & Compliance Controls */}
@@ -1619,13 +1613,10 @@ export default function AuthHeader({
               >
                 Cancel
               </button>
-              <button
-                type="button"
+              <AnimatedLogoutButton
                 onClick={() => void handleSignOut()}
-                className="px-5 py-2.5 rounded-xl bg-rose-600 hover:bg-rose-700 text-xs font-bold text-white shadow-xs cursor-pointer"
-              >
-                Sign Out
-              </button>
+                size="sm"
+              />
             </div>
           </div>
         </div>,

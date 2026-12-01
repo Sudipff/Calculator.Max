@@ -17,7 +17,6 @@ import {
   Cloud,
   RefreshCw,
   LogIn,
-  LogOut,
   Check,
   Instagram,
   Facebook,
@@ -47,6 +46,7 @@ import {
 import { fetchAndCacheStorageSnapshot } from '../lib/storageSyncClient';
 import { OfflineWifiIndicator } from './PwaRuntime';
 import SubscriptionView, { type SubscriptionPlanId } from './SubscriptionView';
+import AnimatedLogoutButton from './AnimatedLogoutButton';
 import { showNotification } from '@/lib/notifications';
 import { getAuthProviderInfo } from '@/lib/authProvider';
 
@@ -784,14 +784,10 @@ export default function ProfileSettingsView({
         <div className="flex items-center gap-2 shrink-0">
           <OfflineWifiIndicator />
           {currentUser ? (
-            <button
-              type="button"
+            <AnimatedLogoutButton
               onClick={onSignOut}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 min-h-[36px] rounded-xl bg-white/90 hover:bg-rose-50 text-slate-600 hover:text-rose-600 border border-slate-200/80 hover:border-rose-200 text-xs font-bold transition-colors cursor-pointer"
-            >
-              <LogOut className="w-3.5 h-3.5" />
-              <span>Sign Out</span>
-            </button>
+              size="sm"
+            />
           ) : (
             <button
               type="button"

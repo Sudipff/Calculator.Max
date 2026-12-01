@@ -21,6 +21,7 @@ import {
 } from 'lucide-react';
 import { createClient } from '@/utils/supabase/client';
 import { getAuthProviderInfo } from '@/lib/authProvider';
+import AnimatedLogoutButton from '@/components/AnimatedLogoutButton';
 
 type AuthTab = 'google' | 'email_login' | 'email_signup' | 'demo' | 'forgot_password' | 'update_password';
 
@@ -674,15 +675,11 @@ export default function LoginPage() {
                     <span>Change Password</span>
                   </button>
                 )}
-                <button
-                  type="button"
+                <AnimatedLogoutButton
                   onClick={() => setShowSignOutConfirm(true)}
                   disabled={loading}
-                  className="px-5 py-2.5 bg-slate-100 hover:bg-rose-50 text-slate-700 hover:text-rose-600 font-bold text-xs rounded-xl border border-slate-200 hover:border-rose-200 transition-all flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50"
-                >
-                  <LogOut className="w-4 h-4" />
-                  <span>Sign Out</span>
-                </button>
+                  size="md"
+                />
               </div>
               {showSignOutConfirm && (
                 <div className="max-w-sm mx-auto mt-4 bg-white border border-slate-200 rounded-2xl p-4 shadow-lg text-left space-y-3">
@@ -705,14 +702,11 @@ export default function LoginPage() {
                     >
                       Cancel
                     </button>
-                    <button
-                      type="button"
+                    <AnimatedLogoutButton
                       onClick={handleSignOut}
                       disabled={loading}
-                      className="px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-xs font-bold text-white cursor-pointer disabled:opacity-50"
-                    >
-                      Confirm Sign Out
-                    </button>
+                      size="sm"
+                    />
                   </div>
                 </div>
               )}
