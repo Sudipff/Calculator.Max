@@ -2915,7 +2915,7 @@ export default function RetailCalc() {
                 <>
                   {/* Main Header scoped inside Home tab — solid flush canvas prevents scrolling text overlap */}
                   <header className="mobile-edge-header w-full shrink-0 bg-[#f5f7fa] isolate pt-[env(safe-area-inset-top)] sticky top-0 z-50 transition-colors">
-                    <div className="w-full max-w-5xl mx-auto h-14 px-6 sm:px-8 lg:px-10 flex justify-between items-center gap-3">
+                    <div className="w-full max-w-7xl mx-auto h-14 px-3 sm:px-4 lg:px-5 flex justify-between items-center gap-3">
                       {/* Left: App Icon + Calculator Max Title */}
                       <h1 className="m-0 flex items-center min-w-0">
                         <button
@@ -2978,7 +2978,7 @@ export default function RetailCalc() {
                     </div>
 
                     {/* Sticky Full-Width Search Bar pinned inside the Main Header on Home Dashboard */}
-                    <div className="w-full max-w-5xl mx-auto px-6 sm:px-8 lg:px-10 pb-3 pt-0.5">
+                    <div className="w-full max-w-7xl mx-auto px-3 sm:px-4 lg:px-5 pb-3 pt-0.5">
                       <div className="relative w-full">
                         <Search className="w-4 h-4 text-slate-400 absolute left-4 top-1/2 -translate-y-1/2 pointer-events-none" />
                         <input
