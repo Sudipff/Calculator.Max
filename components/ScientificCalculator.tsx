@@ -957,10 +957,10 @@ export default function ScientificCalculator({
                   exit={{ opacity: 0, scale: 0.94, y: -4 }}
                   transition={SPRING_SNAPPY}
                   style={GPU_STYLE}
-                  className={`origin-top-right absolute right-0 top-12 z-40 w-56 rounded-2xl p-1.5 shadow-xl border ${
+                  className={`origin-top-right absolute right-0 top-12 z-[60] w-56 rounded-2xl p-1.5 shadow-2xl border ${
                     isDark
-                      ? 'bg-[#1C1F26]/80 border-zinc-700/80 text-zinc-100'
-                      : 'bg-white/70 border-white/85 text-slate-800'
+                      ? 'bg-[#1C1F26]/95 border-zinc-700/85 text-zinc-100'
+                      : 'bg-white/96 border-slate-200/90 text-slate-800'
                   }`}
                 >
                   <button

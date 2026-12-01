@@ -894,7 +894,7 @@ export default function HistoryView({
                   animate={{ opacity: 1, scale: 1, y: 0 }}
                   exit={{ opacity: 0, scale: 0.9, y: -6 }}
                   transition={{ duration: 0.16, ease: [0.22, 1, 0.36, 1] }}
-                  className="absolute right-0 top-full mt-2 w-52 bg-white/75 backdrop-blur-2xl rounded-2xl border border-white/85 shadow-xl py-1.5 z-40 origin-top-right"
+                  className="absolute right-0 top-full mt-2 w-52 bg-white/96 rounded-2xl border border-slate-200/90 shadow-2xl py-1.5 z-[70] origin-top-right"
                 >
                   {/* 1. Select All */}
                   <button
@@ -1184,10 +1184,12 @@ export default function HistoryView({
                         }
                         onInspectItem(item);
                       }}
-                      className={`min-w-0 bg-white/60 rounded-2xl p-4 sm:p-5 border shadow-[0_2px_10px_rgba(15,23,42,0.04)] transition-all cursor-pointer flex flex-col justify-between gap-3 text-left relative select-none ${
+                      className={`min-w-0 bg-white rounded-2xl p-4 sm:p-5 border shadow-[0_2px_10px_rgba(15,23,42,0.04)] transition-all cursor-pointer flex flex-col justify-between gap-3 text-left relative select-none ${
+                        isMenuOpen ? 'z-30' : 'z-0'
+                      } ${
                         isSelected
                           ? 'border-indigo-600 ring-2 ring-indigo-600/30 bg-indigo-50/35'
-                          : 'border-white/80 hover:border-white hover:shadow-md'
+                          : 'border-slate-200/85 hover:border-slate-300 hover:shadow-md'
                       }`}
                     >
                       {/* Top Card Row: Selection Checkbox (when active) + Category Badge + Timestamp + Favorite Indicator + Card 3-Dot Menu */}
@@ -1256,7 +1258,7 @@ export default function HistoryView({
                                 animate={{ opacity: 1, scale: 1, y: 0 }}
                                 exit={{ opacity: 0, scale: 0.9, y: -6 }}
                                 transition={{ duration: 0.16, ease: [0.22, 1, 0.36, 1] }}
-                                className="absolute right-0 top-full mt-1 w-48 bg-white/75 backdrop-blur-2xl rounded-2xl border border-white/85 shadow-xl py-1.5 z-30 origin-top-right"
+                                className="absolute right-0 top-full mt-1 w-48 bg-white/96 rounded-2xl border border-slate-200/90 shadow-2xl py-1.5 z-[60] origin-top-right"
                               >
                                 <button
                                   type="button"

@@ -2904,10 +2904,10 @@ export default function RetailCalc() {
                   : activeTab === 'profile'
                   ? 'px-2 sm:px-3 md:px-4 pt-0 pb-6 space-y-3 sm:space-y-4'
                   : activeTab === 'home'
-                  ? 'p-0 pb-[calc(7.25rem+env(safe-area-inset-bottom))] space-y-0'
+                  ? 'p-0 pb-[calc(6.5rem+env(safe-area-inset-bottom))] space-y-0'
                   : activeTab === 'notes' || activeTab === 'tasks' || activeTab === 'history'
-                  ? 'px-3 sm:px-6 md:px-8 pt-0 pb-[calc(7.25rem+env(safe-area-inset-bottom))] space-y-0'
-                  : 'px-3 sm:px-6 md:px-8 pt-[max(0.625rem,env(safe-area-inset-top))] sm:pt-4 pb-[calc(7.25rem+env(safe-area-inset-bottom))] space-y-3 sm:space-y-5'
+                  ? 'px-3 sm:px-6 md:px-8 pt-0 pb-[calc(6.5rem+env(safe-area-inset-bottom))] space-y-0'
+                  : 'px-3 sm:px-6 md:px-8 pt-[max(0.625rem,env(safe-area-inset-top))] sm:pt-4 pb-[calc(6.5rem+env(safe-area-inset-bottom))] space-y-3 sm:space-y-5'
               }`}
             >
               {/* TAB: CALCULATOR MAX HOME DASHBOARD */}
@@ -3462,15 +3462,13 @@ export default function RetailCalc() {
             exit={{ opacity: 0 }}
             transition={BACKDROP_TRANSITION}
             style={{ willChange: 'opacity' }}
-            data-glass="backdrop"
             data-logout-confirm-backdrop="true"
-            className="fixed inset-0 z-[100001] flex items-center justify-center p-4 bg-slate-950/25 backdrop-blur-2xl"
+            className="fixed inset-0 z-[100001] flex items-center justify-center p-4 bg-transparent"
             onClick={() => {
               if (!isConfirmingSignOut) setShowSignOutConfirm(false);
             }}
           >
             <motion.div
-              data-glass="modal"
               data-logout-confirm-overlay="true"
               initial={{ opacity: 0, scale: 0.94, y: 14 }}
               animate={{ opacity: 1, scale: 1, y: 0 }}
@@ -3478,10 +3476,10 @@ export default function RetailCalc() {
               transition={SPRING_MODAL}
               style={GPU_STYLE}
               onClick={(e) => e.stopPropagation()}
-              className="bg-white/65 backdrop-blur-2xl rounded-3xl shadow-2xl border border-white/90 max-w-sm w-full p-6 space-y-4"
+              className="rounded-3xl shadow-2xl max-w-sm w-full p-6 space-y-4"
             >
               <div className="flex items-start gap-3.5">
-                <div className="w-11 h-11 rounded-2xl bg-rose-500/12 text-rose-600 flex items-center justify-center shrink-0 border border-rose-500/20 backdrop-blur-md">
+                <div className="w-11 h-11 rounded-2xl bg-rose-500/12 text-rose-600 flex items-center justify-center shrink-0 border border-rose-500/20">
                   <LogOut className="w-5 h-5" />
                 </div>
                 <div className="flex-1 min-w-0">

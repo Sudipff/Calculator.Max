@@ -75,14 +75,14 @@ export default function FloatingBottomNav({
   return (
     <div
       data-floating-bottom-nav-wrapper="true"
-      className="fixed inset-x-0 bottom-0 z-40 pointer-events-none bg-transparent flex justify-center px-2 sm:px-4 pb-[calc(0.625rem+env(safe-area-inset-bottom,0px))]"
+      className="fixed inset-x-0 bottom-0 z-40 pointer-events-none bg-transparent flex justify-center px-2 sm:px-4 pb-[calc(0.5rem+env(safe-area-inset-bottom,0px))]"
     >
       <nav
         aria-label="Primary Bottom Navigation"
         data-floating-bottom-nav="true"
-        className="pointer-events-auto relative w-full max-w-[680px] rounded-full px-2.5 py-2.5 overflow-hidden select-none"
+        className="pointer-events-auto relative w-full max-w-[680px] rounded-full px-2.5 py-1.5 overflow-hidden select-none"
       >
-        <div className="relative grid grid-cols-5 h-[64px] w-full items-center">
+        <div className="relative grid grid-cols-5 h-[54px] w-full items-center">
           {/* Persistent GPU-Accelerated 120Hz Sliding Pill Indicator (Zero layout shift or FLIP scale jump) */}
           {activeIndex >= 0 && (
             <motion.div
@@ -94,7 +94,7 @@ export default function FloatingBottomNav({
               className="pointer-events-none absolute inset-y-0.5 left-0 w-1/5 px-1 z-0"
             >
               <div className="floating-nav-pill relative w-full h-full rounded-full">
-                <span className="floating-nav-pill-bar absolute bottom-[4px] left-1/2 -translate-x-1/2 h-[3px] w-9 rounded-full" />
+                <span className="floating-nav-pill-bar absolute bottom-[3px] left-1/2 -translate-x-1/2 h-[2.5px] w-8 rounded-full" />
               </div>
             </motion.div>
           )}
@@ -111,13 +111,13 @@ export default function FloatingBottomNav({
                 aria-label={ariaLabel}
                 aria-current={isActive ? 'page' : undefined}
                 data-nav-active={isActive ? 'true' : 'false'}
-                className="floating-nav-item relative z-10 w-full h-[62px] min-h-[60px] flex items-center justify-center rounded-full cursor-pointer select-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-500/70"
+                className="floating-nav-item relative z-10 w-full h-[52px] min-h-[50px] flex items-center justify-center rounded-full cursor-pointer select-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-500/70"
               >
                 <motion.span
                   whileTap={{ scale: 0.92 }}
                   transition={SPRING_SNAPPY}
                   style={GPU_STYLE}
-                  className="flex flex-col items-center justify-center gap-1.5 w-full h-full"
+                  className="flex flex-col items-center justify-center gap-1 w-full h-full"
                 >
                   {/* Tab Icon */}
                   <motion.span
@@ -131,14 +131,14 @@ export default function FloatingBottomNav({
                     className="floating-nav-icon relative z-10 flex items-center justify-center"
                   >
                     <Icon
-                      className={`w-[25px] h-[25px] transition-colors duration-150 ${
+                      className={`w-[22px] h-[22px] transition-colors duration-150 ${
                         isActive ? 'stroke-[2.4]' : 'stroke-[2]'
                       }`}
                     />
                   </motion.span>
 
                   {/* Tab Label (Constant font-semibold weight prevents horizontal width shift on tab change) */}
-                  <span className="floating-nav-label relative z-10 text-[12.5px] font-semibold leading-none tracking-[0.01em] transition-colors duration-150">
+                  <span className="floating-nav-label relative z-10 text-[11.5px] font-semibold leading-none tracking-[0.01em] transition-colors duration-150">
                     {label}
                   </span>
                 </motion.span>
