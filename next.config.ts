@@ -2,7 +2,10 @@
 const nextConfig = {
   reactStrictMode: false,
   distDir: process.env.NODE_ENV === 'production' && !process.env.VERCEL ? 'build' : '.next',
-  allowedDevOrigins: ['ais-dev-e6ozjhcsj3jcjn2wushno5-901334434410.asia-southeast1.run.app'],
+  allowedDevOrigins: [
+    'ais-dev-e6ozjhcsj3jcjn2wushno5-901334434410.asia-southeast1.run.app',
+    'ais-pre-e6ozjhcsj3jcjn2wushno5-901334434410.asia-southeast1.run.app',
+  ],
   eslint: {
     ignoreDuringBuilds: true,
   },
@@ -52,7 +55,7 @@ const nextConfig = {
           },
           {
             key: 'Cache-Control',
-            value: 'public, max-age=0, must-revalidate',
+            value: 'no-store, no-cache, must-revalidate, proxy-revalidate',
           },
         ],
       },
@@ -65,7 +68,7 @@ const nextConfig = {
           },
           {
             key: 'Cache-Control',
-            value: 'public, max-age=0, must-revalidate',
+            value: 'no-store, no-cache, must-revalidate, proxy-revalidate',
           },
         ],
       },

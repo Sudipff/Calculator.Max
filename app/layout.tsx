@@ -8,7 +8,7 @@ import MotionProvider from '../components/MotionProvider';
 export const metadata: Metadata = {
   title: 'Calculator Max • All Calculators, Notes & Tasks',
   description: 'Calculator Max with Scientific Calculator, EMI, Wishlist Savings Goal Planner, Notes, Tasks Manager, and Offline Cloud Sync',
-  manifest: '/manifest.webmanifest',
+  manifest: '/manifest.webmanifest?v=12',
   appleWebApp: {
     capable: true,
     statusBarStyle: 'default',
@@ -24,6 +24,7 @@ export const metadata: Metadata = {
   },
   other: {
     'mobile-web-app-capable': 'yes',
+    'msapplication-navbutton-color': '#f5f7fa',
   },
   formatDetection: {
     telephone: false,
@@ -45,12 +46,13 @@ const themeInitScript = `
     var userSet = localStorage.getItem('calculator-max-user-theme-set') === 'true';
     var saved = localStorage.getItem('calculator-max-theme');
     var theme = (userSet && (saved === 'light' || saved === 'dark')) ? saved : 'light';
+    var tc = theme === 'dark' ? '#0b1120' : '#f5f7fa';
     document.documentElement.dataset.theme = theme;
     document.documentElement.classList.toggle('dark', theme === 'dark');
     document.documentElement.style.colorScheme = theme;
+    document.documentElement.style.backgroundColor = tc;
     localStorage.setItem('calculator-max-theme', theme);
-    var tc = theme === 'dark' ? '#0b1120' : '#f5f7fa';
-    var metas = document.querySelectorAll('meta[name="theme-color"]');
+    var metas = document.querySelectorAll('meta[name="theme-color"], meta[name="msapplication-navbutton-color"]');
     if (metas.length > 0) {
       metas.forEach(function(m) {
         m.removeAttribute('media');
@@ -65,7 +67,48 @@ const themeInitScript = `
   } catch (e) {
     document.documentElement.dataset.theme = 'light';
     document.documentElement.classList.remove('dark');
+    document.documentElement.style.backgroundColor = '#f5f7fa';
   }
+  try {
+    if ('caches' in window) {
+      caches.keys().then(function(keys) {
+        var deletedStale = false;
+        var promises = [];
+        keys.forEach(function(key) {
+          if (key.indexOf('calculator-max-pwa-v12') !== 0) {
+            deletedStale = true;
+            promises.push(caches.delete(key));
+          } else {
+            promises.push(
+              caches.open(key).then(function(cache) {
+                return Promise.all([
+                  cache.delete('/manifest.webmanifest', { ignoreSearch: true }),
+                  cache.delete('/manifest.json', { ignoreSearch: true })
+                ]);
+              })
+            );
+          }
+        });
+        Promise.all(promises).then(function() {
+          var alreadyReset = localStorage.getItem('calcmax_sw_hard_reset_v12') === '1';
+          if (!alreadyReset) {
+            localStorage.setItem('calcmax_sw_hard_reset_v12', '1');
+            if ('serviceWorker' in navigator) {
+              navigator.serviceWorker.getRegistrations().then(function(regs) {
+                regs.forEach(function(r) {
+                  if (r.waiting) r.waiting.postMessage({ type: 'SKIP_WAITING' });
+                  r.update().catch(function() {});
+                });
+              });
+            }
+            if (deletedStale) {
+              window.location.reload();
+            }
+          }
+        });
+      });
+    }
+  } catch (e) {}
   try {
     window.__deferredPWAInstallPrompt = window.__deferredPWAInstallPrompt || null;
     window.addEventListener('beforeinstallprompt', function(e) {
@@ -87,13 +130,13 @@ export default function RootLayout({
   children: React.ReactNode;
 }) {
   return (
-    <html lang="en" data-theme="light" suppressHydrationWarning className="h-full w-full">
+    <html lang="en" data-theme="light" suppressHydrationWarning className="h-full w-full bg-[#f5f7fa]">
       <head>
         <meta name="google-site-verification" content="sBlRqa8QMWy3a5OWfUJ5TIzNLT2KncwoxVcztjcKKEM" />
         <link rel="icon" type="image/svg+xml" href="/icon.svg" />
         <script dangerouslySetInnerHTML={{ __html: themeInitScript }} />
       </head>
-      <body className="min-h-full w-full max-w-[100vw] antialiased transition-colors duration-200">
+      <body className="min-h-full w-full max-w-[100vw] bg-[#f5f7fa] antialiased transition-colors duration-200">
         <ThemeProvider>
           <MotionProvider>
             {children}

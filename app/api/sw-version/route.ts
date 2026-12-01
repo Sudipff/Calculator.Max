@@ -24,7 +24,7 @@ function getDeploymentVersion(): string {
     process.env.BUILD_ID;
 
   if (envVersion && envVersion.trim()) {
-    resolvedBuildVersion = envVersion.trim().slice(0, 24);
+    resolvedBuildVersion = `v12-${envVersion.trim().slice(0, 20)}`;
     return resolvedBuildVersion;
   }
 
@@ -34,7 +34,7 @@ function getDeploymentVersion(): string {
       if (fs.existsSync(buildIdPath)) {
         const id = fs.readFileSync(buildIdPath, 'utf8').trim();
         if (id) {
-          resolvedBuildVersion = id;
+          resolvedBuildVersion = `v12-${id}`;
           return resolvedBuildVersion;
         }
       }
@@ -43,7 +43,7 @@ function getDeploymentVersion(): string {
     }
   }
 
-  resolvedBuildVersion = `v10-${process.env.NODE_ENV || 'prod'}`;
+  resolvedBuildVersion = `v12-${process.env.NODE_ENV || 'prod'}`;
   return resolvedBuildVersion;
 }
 
@@ -54,7 +54,7 @@ export async function GET() {
   const version = getDeploymentVersion();
   return NextResponse.json(
     {
-      cachePrefix: 'calculator-max-pwa-v10',
+      cachePrefix: 'calculator-max-pwa-v12',
       version,
       currentVersion: PREVIOUS_RELEASE_VERSION,
       releaseVersion: LATEST_RELEASE_VERSION,

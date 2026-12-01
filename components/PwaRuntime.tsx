@@ -106,7 +106,25 @@ export default function PwaRuntime() {
   }, []);
 
   const checkServiceWorkerUpdates = useCallback(() => {
-    if (typeof window === 'undefined' || !('serviceWorker' in navigator)) return;
+    if (typeof window === 'undefined') return;
+    if ('caches' in window) {
+      window.caches
+        .keys()
+        .then((keys) => {
+          keys.forEach((key) => {
+            if (!key.startsWith('calculator-max-pwa-v12')) {
+              void window.caches.delete(key);
+            } else {
+              void window.caches.open(key).then((cache) => {
+                void cache.delete('/manifest.webmanifest', { ignoreSearch: true });
+                void cache.delete('/manifest.json', { ignoreSearch: true });
+              });
+            }
+          });
+        })
+        .catch(() => {});
+    }
+    if (!('serviceWorker' in navigator)) return;
     if (typeof navigator !== 'undefined' && !navigator.onLine) return;
 
     const reg = swRegistrationRef.current;

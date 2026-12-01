@@ -1,6 +1,6 @@
-const CACHE_PREFIX = 'calculator-max-pwa-v10';
+const CACHE_PREFIX = 'calculator-max-pwa-v12';
 let activeCacheName = CACHE_PREFIX;
-let activeDeploymentVersion = 'v10';
+let activeDeploymentVersion = 'v12';
 
 const IS_DEV_HOST =
   self.location.hostname === 'localhost' ||
@@ -15,8 +15,6 @@ const META_STORE = 'sw_meta';
 
 const PRECACHE_URLS = [
   '/',
-  '/manifest.webmanifest',
-  '/manifest.json',
   '/icon.svg',
   '/pwa-192x192.png',
   '/pwa-512x512.png',
@@ -131,8 +129,13 @@ async function writeMetaValue(key, value) {
 
 async function hydrateSavedCacheVersion() {
   const savedVersion = await readMetaValue('deploymentVersion');
+  const savedCacheName = await readMetaValue('activeCacheName');
   if (savedVersion && typeof savedVersion === 'string') {
     activeDeploymentVersion = savedVersion;
+  }
+  if (savedCacheName && typeof savedCacheName === 'string') {
+    activeCacheName = savedCacheName;
+  } else if (savedVersion && typeof savedVersion === 'string') {
     activeCacheName = `${CACHE_PREFIX}-${savedVersion}`;
   }
 }
@@ -288,8 +291,12 @@ async function syncDeploymentVersionInSW(forceRefresh = false) {
     const serverVersion =
       data && typeof data.version === 'string' && data.version.trim()
         ? data.version.trim()
-        : 'v8';
-    const nextCacheName = `${CACHE_PREFIX}-${serverVersion}`;
+        : 'v12';
+    const serverPrefix =
+      data && typeof data.cachePrefix === 'string' && data.cachePrefix.trim()
+        ? data.cachePrefix.trim()
+        : CACHE_PREFIX;
+    const nextCacheName = `${serverPrefix}-${serverVersion}`;
     const versionChanged =
       serverVersion !== activeDeploymentVersion || activeCacheName !== nextCacheName;
 
@@ -297,6 +304,7 @@ async function syncDeploymentVersionInSW(forceRefresh = false) {
       activeDeploymentVersion = serverVersion;
       activeCacheName = nextCacheName;
       await writeMetaValue('deploymentVersion', serverVersion);
+      await writeMetaValue('activeCacheName', nextCacheName);
       await precacheCoreAssets(nextCacheName);
       await purgeOutdatedCaches(nextCacheName);
 
@@ -806,8 +814,11 @@ self.addEventListener('fetch', (event) => {
 
   if (url.origin !== self.location.origin) return;
 
-  // Never intercept or cache auth, sw-version check, or Next.js dev/HMR/webpack runtime routes
+  // Never intercept or cache sw.js, manifest files, auth, sw-version check, or Next.js dev/HMR/webpack runtime routes
   if (
+    url.pathname === '/sw.js' ||
+    url.pathname === '/manifest.webmanifest' ||
+    url.pathname === '/manifest.json' ||
     url.pathname.startsWith('/auth/') ||
     url.pathname.startsWith('/api/auth/') ||
     url.pathname === '/api/sw-version' ||
@@ -819,7 +830,7 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  // On dev servers (localhost / ais-dev-*), never serve cached HTML or unhashed Next.js dev chunks
+  // On dev servers (localhost / ais-dev-* / ais-pre-*), never serve cached HTML or unhashed Next.js dev chunks
   if (
     IS_DEV_HOST &&
     (request.mode === 'navigate' ||
@@ -854,14 +865,6 @@ self.addEventListener('fetch', (event) => {
     respondWithStaleWhileRevalidate(event, request, url, {
       ignoreSearch: false,
       isRscRequest: true,
-    });
-    return;
-  }
-
-  // Manifest files: Stale-While-Revalidate so app metadata loads instantly and updates in background
-  if (url.pathname === '/manifest.webmanifest' || url.pathname === '/manifest.json') {
-    respondWithStaleWhileRevalidate(event, request, url, {
-      ignoreSearch: true,
     });
     return;
   }

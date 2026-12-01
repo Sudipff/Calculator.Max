@@ -23,14 +23,18 @@ const USER_SET_KEY = 'calculator-max-user-theme-set';
 
 function applyThemeToDom(mode: ThemeMode) {
   if (typeof document === 'undefined') return;
+  const themeColor = mode === 'dark' ? '#0b1120' : '#f5f7fa';
   document.documentElement.dataset.theme = mode;
   document.documentElement.classList.toggle('dark', mode === 'dark');
   document.documentElement.style.colorScheme = mode;
+  document.documentElement.style.backgroundColor = themeColor;
   if (document.body) {
     document.body.dataset.theme = mode;
+    document.body.style.backgroundColor = themeColor;
   }
-  const themeColor = mode === 'dark' ? '#0b1120' : '#f5f7fa';
-  const metas = document.querySelectorAll('meta[name="theme-color"]');
+  const metas = document.querySelectorAll(
+    'meta[name="theme-color"], meta[name="msapplication-navbutton-color"]'
+  );
   if (metas.length > 0) {
     metas.forEach((meta) => {
       meta.removeAttribute('media');
