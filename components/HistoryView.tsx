@@ -791,7 +791,7 @@ export default function HistoryView({
       {/* Sticky Top Header: Title + Profile Avatar, Shortened Search Bar + 3-Dot Menu, and Category Filter Chips */}
       <div
         data-sticky-secondary-header="history"
-        className="sticky top-0 z-30 -mx-3 sm:-mx-6 md:-mx-8 px-3 sm:px-6 md:px-8 pt-2.5 pb-2.5 bg-[#f2f8fc]/95 backdrop-blur-md border-b border-slate-200/70 shadow-[0_2px_10px_rgba(15,23,42,0.03)] space-y-2.5"
+        className="sticky top-0 z-30 -mx-3 sm:-mx-6 md:-mx-8 px-3 sm:px-6 md:px-8 pt-[max(0.625rem,env(safe-area-inset-top))] pb-2.5 bg-[#f5f7fa]/88 backdrop-blur-md space-y-2.5"
       >
         {/* Header Title + Top-Right Profile Avatar */}
         <div className="flex items-center justify-between gap-3 min-w-0">

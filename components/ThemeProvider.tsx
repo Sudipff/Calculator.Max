@@ -29,6 +29,18 @@ function applyThemeToDom(mode: ThemeMode) {
   if (document.body) {
     document.body.dataset.theme = mode;
   }
+  const themeColor = mode === 'dark' ? '#0b1120' : '#f5f7fa';
+  const metas = document.querySelectorAll('meta[name="theme-color"]');
+  if (metas.length > 0) {
+    metas.forEach((meta) => {
+      meta.setAttribute('content', themeColor);
+    });
+  } else {
+    const meta = document.createElement('meta');
+    meta.name = 'theme-color';
+    meta.content = themeColor;
+    document.head.appendChild(meta);
+  }
 }
 
 export function ThemeProvider({ children }: { children: React.ReactNode }) {

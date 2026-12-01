@@ -1009,7 +1009,10 @@ export default function AuthHeader({
                 className="relative bg-white w-full h-[100dvh] min-h-[100dvh] overflow-y-auto overscroll-y-contain flex flex-col md:flex-row flex-1"
               >
                 {/* Mobile Top Header Bar */}
-                <div className="flex md:hidden items-center justify-between px-4 py-3.5 border-b border-slate-100 bg-white/95 backdrop-blur-md sticky top-0 z-30 shrink-0">
+                <div
+                  data-sticky-secondary-header="true"
+                  className="flex md:hidden items-center justify-between px-4 pt-[max(0.875rem,env(safe-area-inset-top))] pb-3 bg-white/88 backdrop-blur-md sticky top-0 z-30 shrink-0"
+                >
                   <div className="flex items-center gap-2">
                     <div className="w-8 h-8 bg-blue-600 rounded-xl flex items-center justify-center text-white shadow-xs">
                       <Calculator className="w-4 h-4" />

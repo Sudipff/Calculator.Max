@@ -37,8 +37,8 @@ export const viewport: Viewport = {
   userScalable: true,
   viewportFit: 'cover',
   themeColor: [
-    { media: '(prefers-color-scheme: dark)', color: '#0f172a' },
-    { media: '(prefers-color-scheme: light)', color: '#2563eb' },
+    { media: '(prefers-color-scheme: dark)', color: '#0b1120' },
+    { media: '(prefers-color-scheme: light)', color: '#f5f7fa' },
   ],
 };
 
@@ -52,6 +52,16 @@ const themeInitScript = `
     document.documentElement.classList.toggle('dark', theme === 'dark');
     document.documentElement.style.colorScheme = theme;
     localStorage.setItem('calculator-max-theme', theme);
+    var tc = theme === 'dark' ? '#0b1120' : '#f5f7fa';
+    var metas = document.querySelectorAll('meta[name="theme-color"]');
+    if (metas.length > 0) {
+      metas.forEach(function(m) { m.setAttribute('content', tc); });
+    } else {
+      var meta = document.createElement('meta');
+      meta.name = 'theme-color';
+      meta.content = tc;
+      document.head.appendChild(meta);
+    }
   } catch (e) {
     document.documentElement.dataset.theme = 'light';
     document.documentElement.classList.remove('dark');

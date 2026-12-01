@@ -2742,7 +2742,7 @@ export default function RetailCalc() {
 
   return (
     <div
-      className={`min-h-[100dvh] w-full bg-gradient-to-br from-[#eef7ff] via-[#f6faf7] to-[#fdf6ef] text-slate-800 flex flex-col sm:items-center font-sans antialiased m-0 p-0 ${
+      className={`min-h-[100dvh] w-full bg-[#f5f7fa] text-slate-800 flex flex-col sm:items-center font-sans antialiased m-0 p-0 ${
         activeTab === 'calculator' ? 'h-[100dvh] max-h-[100dvh] overflow-hidden' : ''
       }`}
     >
@@ -2778,7 +2778,7 @@ export default function RetailCalc() {
               initial={{ opacity: 1 }}
               exit={{ opacity: 0 }}
               transition={{ duration: 0.22, ease: 'easeOut' }}
-              className="fixed inset-0 z-[95] flex flex-col items-center justify-between bg-gradient-to-b from-[#f8fafc] via-[#f1f5f9] to-[#eef2ff] dark:from-[#0b0f19] dark:via-[#0f172a] dark:to-[#111827] px-6 py-10 select-none pointer-events-none"
+              className="fixed inset-0 z-[95] flex flex-col items-center justify-between bg-[#f5f7fa] dark:bg-[#0b1120] px-6 py-10 select-none pointer-events-none"
             >
               <div className="h-12" aria-hidden="true" />
               <div className="flex flex-col items-center justify-center gap-5">
@@ -2901,19 +2901,19 @@ export default function RetailCalc() {
                 activeTab === 'calculator'
                   ? 'h-[100dvh] max-h-[100dvh] overflow-hidden p-0 pb-0 sm:px-6 sm:py-2 space-y-0'
                   : activeTab === 'profile'
-                  ? 'px-2 sm:px-3 md:px-4 pt-2 sm:pt-3 pb-6 space-y-3 sm:space-y-4'
+                  ? 'px-2 sm:px-3 md:px-4 pt-[max(0.5rem,env(safe-area-inset-top))] sm:pt-3 pb-6 space-y-3 sm:space-y-4'
                   : activeTab === 'home'
-                  ? 'p-0 pb-[calc(3.75rem+env(safe-area-inset-bottom))] space-y-0'
+                  ? 'p-0 pb-[calc(5.75rem+env(safe-area-inset-bottom))] space-y-0'
                   : activeTab === 'notes' || activeTab === 'tasks' || activeTab === 'history'
-                  ? 'px-3 sm:px-6 md:px-8 pt-0 pb-[calc(4rem+env(safe-area-inset-bottom))] space-y-0'
-                  : 'px-3 sm:px-6 md:px-8 pt-2.5 sm:pt-4 pb-[calc(4rem+env(safe-area-inset-bottom))] space-y-3 sm:space-y-5'
+                  ? 'px-3 sm:px-6 md:px-8 pt-0 pb-[calc(5.75rem+env(safe-area-inset-bottom))] space-y-0'
+                  : 'px-3 sm:px-6 md:px-8 pt-[max(0.625rem,env(safe-area-inset-top))] sm:pt-4 pb-[calc(5.75rem+env(safe-area-inset-bottom))] space-y-3 sm:space-y-5'
               }`}
             >
               {/* TAB: CALCULATOR MAX HOME DASHBOARD */}
               {activeTab === 'home' && (
                 <>
-                  {/* Main Header scoped inside Home tab so navigating away never snaps <main> upward */}
-                  <header className="mobile-edge-header w-full shrink-0 bg-white/90 backdrop-blur-md border-b border-slate-200/70 shadow-[0_2px_14px_rgba(15,23,42,0.04)] sticky top-0 z-40 transition-colors">
+                  {/* Main Header scoped inside Home tab — flush with app canvas and status bar */}
+                  <header className="mobile-edge-header w-full shrink-0 bg-[#f5f7fa]/88 backdrop-blur-md pt-[env(safe-area-inset-top)] sticky top-0 z-40 transition-colors">
                     <div className="h-14 px-4 sm:px-6 flex justify-between items-center gap-3">
                       {/* Left: App Icon + Calculator Max Title */}
                       <h1 className="m-0 flex items-center min-w-0">
@@ -2990,7 +2990,7 @@ export default function RetailCalc() {
                           onChange={(e) => setDashboardSearch(e.target.value)}
                           placeholder="Search calculators, tools..."
                           aria-label="Search calculators, tools, and notes"
-                          className="w-full min-h-[44px] bg-slate-50/90 border border-slate-200/80 rounded-2xl pl-11 pr-12 py-2 text-sm font-medium text-slate-900 placeholder:text-slate-400 shadow-[0_1px_6px_rgba(15,23,42,0.03)] focus:bg-white focus:outline-none focus:border-blue-400 focus:ring-2 focus:ring-blue-100 transition-colors"
+                          className="w-full min-h-[44px] bg-white/95 border border-slate-200/80 rounded-2xl pl-11 pr-12 py-2 text-sm font-medium text-slate-900 placeholder:text-slate-400 shadow-[0_1px_6px_rgba(15,23,42,0.03)] focus:bg-white focus:outline-none focus:border-blue-400 focus:ring-2 focus:ring-blue-100 transition-colors"
                         />
                         {dashboardSearch.length > 0 && (
                           <div className="absolute inset-y-0 right-1.5 flex items-center">
