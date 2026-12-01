@@ -787,7 +787,7 @@ export default function ProfileSettingsView({
             <AnimatedLogoutButton
               onClick={onSignOut}
               size="sm"
-              animateOnClick={false}
+              variant="trigger"
             />
           ) : (
             <button

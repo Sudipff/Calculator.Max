@@ -561,6 +561,23 @@ html[data-theme='dark'] [data-logout-btn="true"]:hover:not(:disabled) {
   background-color: var(--logout-bg-hover) !important;
 }
 
+/* Viewport-Fixed Falling Character Overlay (Confirm Logout Stage 2) */
+[data-logout-portal="true"] .logout-figure-front {
+  background-color: #6373ff;
+}
+
+[data-logout-portal="true"] .logout-figure-back {
+  background-color: #4d5de6;
+}
+
+html[data-theme='dark'] [data-logout-portal="true"] .logout-figure-front {
+  background-color: #7c8aff !important;
+}
+
+html[data-theme='dark'] [data-logout-portal="true"] .logout-figure-back {
+  background-color: #5e6ef7 !important;
+}
+
 /* Clean White Bottom Navigation Bar with Fluid Sliding Pill (Light & Dark Theme Safe) */
 [data-floating-bottom-nav="true"] {
   background-color: #ffffff !important;

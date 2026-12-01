@@ -41,6 +41,7 @@ export default function LoginPage() {
   const [otpCode, setOtpCode] = useState('');
   const [currentUser, setCurrentUser] = useState<any>(null);
   const [showSignOutConfirm, setShowSignOutConfirm] = useState(false);
+  const [isConfirmingSignOut, setIsConfirmingSignOut] = useState(false);
 
   const supabase = React.useMemo(() => createClient(), []);
 
@@ -679,7 +680,7 @@ export default function LoginPage() {
                   onClick={() => setShowSignOutConfirm(true)}
                   disabled={loading}
                   size="md"
-                  animateOnClick={false}
+                  variant="trigger"
                 />
               </div>
               {showSignOutConfirm && (
@@ -698,14 +699,20 @@ export default function LoginPage() {
                   <div className="flex items-center justify-end gap-2">
                     <button
                       type="button"
+                      disabled={isConfirmingSignOut}
                       onClick={() => setShowSignOutConfirm(false)}
-                      className="px-3.5 py-2 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-xs font-bold text-slate-700 cursor-pointer"
+                      className="px-3.5 py-2 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-xs font-bold text-slate-700 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
                     >
                       Cancel
                     </button>
                     <AnimatedLogoutButton
                       label="Confirm"
-                      onClick={handleSignOut}
+                      variant="confirm"
+                      onAnimationStateChange={setIsConfirmingSignOut}
+                      onClick={() => {
+                        setIsConfirmingSignOut(false);
+                        void handleSignOut();
+                      }}
                       disabled={loading}
                       size="sm"
                     />

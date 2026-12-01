@@ -1,9 +1,24 @@
 'use client';
 
 import React, { useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { motion } from 'motion/react';
 
-type AnimationPhase = 'idle' | 'entering' | 'dropping' | 'closing';
+export type LogoutButtonVariant = 'trigger' | 'confirm';
+
+type TriggerPhase = 'idle' | 'entering' | 'closing';
+type ConfirmPhase = 'idle' | 'exiting' | 'falling';
+
+interface PortalFlight {
+  left: number;
+  top: number;
+  width: number;
+  height: number;
+  startX: number;
+  runOutX: number;
+  fallEndX: number;
+  fallDistance: number;
+}
 
 export interface AnimatedLogoutButtonProps {
   onClick: () => void | Promise<void>;
@@ -12,7 +27,80 @@ export interface AnimatedLogoutButtonProps {
   disabled?: boolean;
   className?: string;
   title?: string;
-  animateOnClick?: boolean;
+  variant?: LogoutButtonVariant;
+  onAnimationStateChange?: (animating: boolean) => void;
+}
+
+function ArticulatedFigure({
+  frontArmRotate,
+  backArmRotate,
+  frontLegRotate,
+  frontCalfRotate,
+  backLegRotate,
+  backCalfRotate,
+  limbTransition,
+}: {
+  frontArmRotate: number | number[];
+  backArmRotate: number | number[];
+  frontLegRotate: number | number[];
+  frontCalfRotate: number | number[];
+  backLegRotate: number | number[];
+  backCalfRotate: number | number[];
+  limbTransition: Record<string, unknown>;
+}) {
+  return (
+    <>
+      {/* Head */}
+      <span className="logout-figure-front absolute left-[6.5px] top-[0.5px] w-[3.8px] h-[3.8px] rounded-full block" />
+
+      {/* Back Arm */}
+      <motion.span
+        animate={{ rotate: backArmRotate }}
+        transition={limbTransition}
+        className="logout-figure-back absolute left-[5.8px] top-[5.2px] w-[2px] h-[4.6px] rounded-full origin-top block"
+      >
+        <span className="logout-figure-back absolute left-0 top-[3.4px] w-[1.8px] h-[3.4px] rounded-full origin-top -rotate-[34deg] block" />
+      </motion.span>
+
+      {/* Back Leg */}
+      <motion.span
+        animate={{ rotate: backLegRotate }}
+        transition={limbTransition}
+        className="logout-figure-back absolute left-[5.4px] top-[10.2px] w-[2.3px] h-[5px] rounded-full origin-top block"
+      >
+        <motion.span
+          animate={{ rotate: backCalfRotate }}
+          transition={limbTransition}
+          className="logout-figure-back absolute left-0 top-[3.7px] w-[2px] h-[4.5px] rounded-full origin-top block"
+        />
+      </motion.span>
+
+      {/* Torso */}
+      <span className="logout-figure-front absolute left-[5.8px] top-[4.6px] w-[3px] h-[6.8px] rounded-full rotate-[14deg] block" />
+
+      {/* Front Leg */}
+      <motion.span
+        animate={{ rotate: frontLegRotate }}
+        transition={limbTransition}
+        className="logout-figure-front absolute left-[6.3px] top-[10.2px] w-[2.3px] h-[5.1px] rounded-full origin-top block"
+      >
+        <motion.span
+          animate={{ rotate: frontCalfRotate }}
+          transition={limbTransition}
+          className="logout-figure-front absolute left-0 top-[3.7px] w-[2px] h-[4.6px] rounded-full origin-top block"
+        />
+      </motion.span>
+
+      {/* Front Arm */}
+      <motion.span
+        animate={{ rotate: frontArmRotate }}
+        transition={limbTransition}
+        className="logout-figure-front absolute left-[7.1px] top-[5.2px] w-[2px] h-[4.7px] rounded-full origin-top block"
+      >
+        <span className="logout-figure-front absolute left-0 top-[3.4px] w-[1.8px] h-[3.6px] rounded-full origin-top -rotate-[26deg] block" />
+      </motion.span>
+    </>
+  );
 }
 
 export default function AnimatedLogoutButton({
@@ -22,10 +110,15 @@ export default function AnimatedLogoutButton({
   disabled = false,
   className = '',
   title,
-  animateOnClick = true,
+  variant = 'trigger',
+  onAnimationStateChange,
 }: AnimatedLogoutButtonProps) {
-  const [phase, setPhase] = useState<AnimationPhase>('idle');
+  const [triggerPhase, setTriggerPhase] = useState<TriggerPhase>('idle');
+  const [confirmPhase, setConfirmPhase] = useState<ConfirmPhase>('idle');
+  const [portalFlight, setPortalFlight] = useState<PortalFlight | null>(null);
   const [isHovered, setIsHovered] = useState(false);
+
+  const sceneRef = useRef<HTMLSpanElement | null>(null);
   const timersRef = useRef<number[]>([]);
 
   useEffect(() => {
@@ -35,46 +128,86 @@ export default function AnimatedLogoutButton({
     };
   }, []);
 
-  const handleClick = () => {
-    if (disabled || phase !== 'idle') return;
+  const clearTimers = () => {
+    timersRef.current.forEach((id) => window.clearTimeout(id));
+    timersRef.current = [];
+  };
 
-    if (!animateOnClick) {
-      void onClick();
+  const handleClick = () => {
+    if (disabled) return;
+    if (variant === 'trigger' && triggerPhase !== 'idle') return;
+    if (variant === 'confirm' && confirmPhase !== 'idle') return;
+
+    clearTimers();
+    onAnimationStateChange?.(true);
+
+    if (variant === 'trigger') {
+      // STAGE 1 ('Log Out'): Character runs into the door, then immediately opens confirmation popup
+      setTriggerPhase('entering');
+
+      const t1 = window.setTimeout(() => {
+        setTriggerPhase('closing');
+      }, 340);
+
+      const t2 = window.setTimeout(() => {
+        onAnimationStateChange?.(false);
+        void onClick();
+      }, 420);
+
+      const t3 = window.setTimeout(() => {
+        setTriggerPhase('idle');
+      }, 880);
+
+      timersRef.current = [t1, t2, t3];
       return;
     }
 
-    timersRef.current.forEach((id) => window.clearTimeout(id));
-    timersRef.current = [];
+    // STAGE 2 ('Confirm'): Character runs out from the door and visually falls down off the screen.
+    // The confirmation popup closes ONLY after the fall animation concludes.
+    const rect = sceneRef.current?.getBoundingClientRect();
+    if (rect && typeof window !== 'undefined') {
+      const startX = 8;
+      const maxSafeRight = Math.max(18, window.innerWidth - rect.left - 34);
+      const runOutX = Math.min(28, maxSafeRight);
+      const fallEndX = Math.min(runOutX + 14, Math.max(runOutX + 4, window.innerWidth - rect.left - 24));
+      const fallDistance = Math.max(420, window.innerHeight - rect.top + 96);
 
-    // Phase 1 (0–320ms): Door opens wide and figure sprints into doorway threshold
-    setPhase('entering');
+      setPortalFlight({
+        left: rect.left,
+        top: rect.top,
+        width: rect.width,
+        height: rect.height,
+        startX,
+        runOutX,
+        fallEndX,
+        fallDistance,
+      });
+    }
 
-    // Phase 2 (320–560ms): Figure steps inside behind door leaf and drops downward with gravity
+    setConfirmPhase('exiting');
+
+    // Phase 2A (0–320ms): Character bursts out from the open doorway
+    // Phase 2B (320–980ms): Character tips off the edge & falls off the bottom of the screen
     const t1 = window.setTimeout(() => {
-      setPhase('dropping');
+      setConfirmPhase('falling');
     }, 320);
 
-    // Phase 3 (560–760ms): Door leaf sweeps closed in front of the dropped figure
+    // Phase 2C (1020ms): Fall animation has completely cleared the screen — now close popup & sign out
     const t2 = window.setTimeout(() => {
-      setPhase('closing');
-    }, 560);
-
-    // Phase 4 (760ms): Execute logout confirmation callback
-    const t3 = window.setTimeout(() => {
+      setPortalFlight(null);
+      setConfirmPhase('idle');
+      onAnimationStateChange?.(false);
       void onClick();
-    }, 760);
+    }, 1020);
 
-    const t4 = window.setTimeout(() => {
-      setPhase('idle');
-    }, 1150);
-
-    timersRef.current = [t1, t2, t3, t4];
+    timersRef.current = [t1, t2];
   };
 
-  const isEntering = phase === 'entering';
-  const isDropping = phase === 'dropping';
-  const isClosing = phase === 'closing';
-  const isAnimating = phase !== 'idle';
+  const isEntering = variant === 'trigger' && triggerPhase === 'entering';
+  const isTriggerClosing = variant === 'trigger' && triggerPhase === 'closing';
+  const isExiting = variant === 'confirm' && confirmPhase === 'exiting';
+  const isFalling = variant === 'confirm' && confirmPhase === 'falling';
+  const isAnimating = isEntering || isTriggerClosing || isExiting || isFalling;
 
   const sizeClasses =
     size === 'sm'
@@ -83,40 +216,54 @@ export default function AnimatedLogoutButton({
 
   // Door swing angle (degrees around right hinge)
   const doorRotateY = isEntering
-    ? 64
-    : isDropping
-      ? 52
-      : isClosing
-        ? 0
-        : isHovered
-          ? 36
-          : 22;
+    ? 68
+    : isTriggerClosing
+      ? 0
+      : isExiting
+        ? 74
+        : isFalling
+          ? 0
+          : variant === 'confirm'
+            ? isHovered
+              ? 52
+              : 42
+            : isHovered
+              ? 36
+              : 22;
 
-  // Figure motion: runs into doorway (x -> 16), then tips & drops straight down behind the door leaf
-  const figureAnimate = isDropping
+  // In-button figure motion (hidden once confirm flight hands off to viewport portal)
+  const inButtonFigureAnimate = isEntering
     ? {
-        x: [16, 17.5, 18.5],
-        y: [-0.5, 8, 25],
-        rotate: [14, 34, 58],
-        scale: [0.95, 0.88, 0.78],
-        opacity: [1, 0.95, 0],
+        x: [0, 5.5, 12, 17.5],
+        y: [0, -1.8, 0.3, -0.4],
+        rotate: [0, 8, 12, 14],
+        scale: [1, 1, 0.96, 0.88],
+        opacity: [1, 1, 0.96, 0],
       }
-    : isClosing
+    : isTriggerClosing
       ? {
-          x: 18.5,
-          y: 26,
-          rotate: 58,
-          scale: 0.75,
+          x: 18,
+          y: 0,
+          rotate: 14,
+          scale: 0.85,
           opacity: 0,
         }
-      : isEntering
-        ? {
-            x: [0, 5.5, 11.5, 16],
-            y: [0, -1.8, 0.4, -0.5],
-            rotate: [0, 8, 12, 14],
-            scale: [1, 1, 0.98, 0.95],
-            opacity: 1,
-          }
+      : variant === 'confirm'
+        ? isHovered
+          ? {
+              x: 10,
+              y: -0.7,
+              rotate: 7,
+              scale: 1,
+              opacity: 1,
+            }
+          : {
+              x: 8,
+              y: 0,
+              rotate: 4,
+              scale: 1,
+              opacity: 1,
+            }
         : isHovered
           ? {
               x: 2.5,
@@ -133,175 +280,213 @@ export default function AnimatedLogoutButton({
               opacity: 1,
             };
 
-  const figureTransition = isEntering
-    ? { duration: 0.32, ease: 'easeInOut' as const }
-    : isDropping
-      ? { duration: 0.24, ease: [0.55, 0.05, 0.85, 0.25] as const }
-      : { duration: 0.2, ease: [0.22, 1, 0.36, 1] as const };
+  const inButtonFigureTransition = isEntering
+    ? { duration: 0.34, ease: 'easeInOut' as const }
+    : { duration: 0.2, ease: [0.22, 1, 0.36, 1] as const };
 
-  // Articulated limb kinematics
-  const frontArmRotate = isEntering
-    ? [-68, 36, -68, 28]
-    : isDropping
-      ? -132
+  // Articulated limb kinematics for both running and mid-air tumbling
+  const isRunning = isEntering || isExiting;
+  const frontArmRotate = isRunning
+    ? [-68, 38, -68, 30]
+    : isFalling
+      ? [-138, -110, -148, -124]
       : isHovered
         ? [-58, -36, -58]
         : -50;
 
-  const backArmRotate = isEntering
-    ? [54, -44, 54, -36]
-    : isDropping
-      ? -115
+  const backArmRotate = isRunning
+    ? [56, -46, 56, -38]
+    : isFalling
+      ? [-118, -146, -108, -138]
       : isHovered
         ? [48, 26, 48]
         : 42;
 
-  const frontLegRotate = isEntering
-    ? [-56, 40, -56, 32]
-    : isDropping
-      ? -28
+  const frontLegRotate = isRunning
+    ? [-56, 42, -56, 34]
+    : isFalling
+      ? [-42, 26, -36, 20]
       : isHovered
         ? [-44, -22, -44]
         : -36;
 
-  const frontCalfRotate = isEntering
+  const frontCalfRotate = isRunning
     ? [20, 62, 20, 56]
-    : isDropping
-      ? 68
+    : isFalling
+      ? [64, 24, 72, 32]
       : isHovered
         ? [24, 38, 24]
         : 28;
 
-  const backLegRotate = isEntering
+  const backLegRotate = isRunning
     ? [48, -50, 48, -42]
-    : isDropping
-      ? 34
+    : isFalling
+      ? [36, -32, 42, -26]
       : isHovered
         ? [40, 18, 40]
         : 34;
 
-  const backCalfRotate = isEntering
+  const backCalfRotate = isRunning
     ? [50, 16, 50, 24]
-    : isDropping
-      ? 58
+    : isFalling
+      ? [32, 68, 26, 62]
       : isHovered
         ? [42, 26, 42]
         : 36;
 
-  const limbTransition = isEntering
+  const limbTransition = isRunning
     ? { duration: 0.32, ease: 'linear' as const }
-    : isDropping
-      ? { duration: 0.22, ease: 'easeIn' as const }
+    : isFalling
+      ? { duration: 0.64, ease: 'easeInOut' as const }
       : isHovered && !isAnimating
         ? { duration: 0.7, repeat: Infinity, ease: 'easeInOut' as const }
         : { duration: 0.2, ease: 'easeOut' as const };
 
   return (
-    <motion.button
-      type="button"
-      data-logout-btn="true"
-      aria-label={label}
-      title={title ?? label}
-      disabled={disabled}
-      onClick={handleClick}
-      onHoverStart={() => setIsHovered(true)}
-      onHoverEnd={() => setIsHovered(false)}
-      whileTap={!disabled ? { scale: 0.97 } : undefined}
-      className={`group relative inline-flex items-center justify-center font-semibold tracking-[0.01em] border shadow-sm select-none overflow-hidden cursor-pointer disabled:opacity-55 disabled:cursor-not-allowed ${sizeClasses} ${className}`}
-    >
-      <motion.span
-        animate={{
-          x: isAnimating ? 3 : 0,
-          opacity: isDropping || isClosing ? 0.78 : 1,
-        }}
-        transition={{ duration: 0.24, ease: [0.22, 1, 0.36, 1] }}
-        className="whitespace-nowrap leading-none"
+    <>
+      <motion.button
+        type="button"
+        data-logout-btn="true"
+        aria-label={label}
+        title={title ?? label}
+        disabled={disabled}
+        onClick={handleClick}
+        onHoverStart={() => setIsHovered(true)}
+        onHoverEnd={() => setIsHovered(false)}
+        whileTap={!disabled && !isAnimating ? { scale: 0.97 } : undefined}
+        className={`group relative inline-flex items-center justify-center font-semibold tracking-[0.01em] border shadow-sm select-none overflow-hidden cursor-pointer disabled:opacity-55 disabled:cursor-not-allowed ${sizeClasses} ${className}`}
       >
-        {label}
-      </motion.span>
-
-      {/* Running Figure & 3-Layer Depth-Stacked Doorway Scene */}
-      <span
-        aria-hidden="true"
-        className={`relative shrink-0 overflow-hidden ${
-          size === 'sm' ? 'w-[30px] h-[22px] scale-95' : 'w-[32px] h-[24px]'
-        }`}
-      >
-        {/* LAYER 1 (z-0): Interior Doorway Recess behind the figure */}
-        <span className="logout-door-recess absolute right-0 top-[1px] z-0 w-[13px] h-[21px] rounded-[2px] block" />
-
-        {/* LAYER 2 (z-10): Articulated Figure that runs into recess and drops down behind the door */}
         <motion.span
-          animate={figureAnimate}
-          transition={figureTransition}
-          className="absolute left-[1px] top-[2px] z-10 w-[15px] h-[19px] block pointer-events-none"
+          animate={{
+            x: isAnimating ? 2 : 0,
+            opacity: isFalling ? 0.75 : 1,
+          }}
+          transition={{ duration: 0.24, ease: [0.22, 1, 0.36, 1] }}
+          className="whitespace-nowrap leading-none"
         >
-          {/* Head */}
-          <span className="logout-figure-front absolute left-[6.5px] top-[0.5px] w-[3.8px] h-[3.8px] rounded-full block" />
-
-          {/* Back Arm */}
-          <motion.span
-            animate={{ rotate: backArmRotate }}
-            transition={limbTransition}
-            className="logout-figure-back absolute left-[5.8px] top-[5.2px] w-[2px] h-[4.6px] rounded-full origin-top block"
-          >
-            <span className="logout-figure-back absolute left-0 top-[3.4px] w-[1.8px] h-[3.4px] rounded-full origin-top -rotate-[34deg] block" />
-          </motion.span>
-
-          {/* Back Leg */}
-          <motion.span
-            animate={{ rotate: backLegRotate }}
-            transition={limbTransition}
-            className="logout-figure-back absolute left-[5.4px] top-[10.2px] w-[2.3px] h-[5px] rounded-full origin-top block"
-          >
-            <motion.span
-              animate={{ rotate: backCalfRotate }}
-              transition={limbTransition}
-              className="logout-figure-back absolute left-0 top-[3.7px] w-[2px] h-[4.5px] rounded-full origin-top block"
-            />
-          </motion.span>
-
-          {/* Torso */}
-          <span className="logout-figure-front absolute left-[5.8px] top-[4.6px] w-[3px] h-[6.8px] rounded-full rotate-[14deg] block" />
-
-          {/* Front Leg */}
-          <motion.span
-            animate={{ rotate: frontLegRotate }}
-            transition={limbTransition}
-            className="logout-figure-front absolute left-[6.3px] top-[10.2px] w-[2.3px] h-[5.1px] rounded-full origin-top block"
-          >
-            <motion.span
-              animate={{ rotate: frontCalfRotate }}
-              transition={limbTransition}
-              className="logout-figure-front absolute left-0 top-[3.7px] w-[2px] h-[4.6px] rounded-full origin-top block"
-            />
-          </motion.span>
-
-          {/* Front Arm */}
-          <motion.span
-            animate={{ rotate: frontArmRotate }}
-            transition={limbTransition}
-            className="logout-figure-front absolute left-[7.1px] top-[5.2px] w-[2px] h-[4.7px] rounded-full origin-top block"
-          >
-            <span className="logout-figure-front absolute left-0 top-[3.4px] w-[1.8px] h-[3.6px] rounded-full origin-top -rotate-[26deg] block" />
-          </motion.span>
+          {label}
         </motion.span>
 
-        {/* LAYER 3 (z-20): 3D Swinging Door Leaf IN FRONT of the dropping figure */}
-        <span className="pointer-events-none absolute right-0 top-[1px] z-20 w-[13px] h-[21px] [perspective:110px]">
-          <motion.span
-            animate={{ rotateY: doorRotateY }}
-            transition={{
-              duration: isClosing ? 0.18 : 0.24,
-              ease: [0.22, 1, 0.36, 1],
-            }}
-            className="logout-door-leaf absolute inset-0 rounded-[2px] origin-right block shadow-[inset_1px_0_0_rgba(255,255,255,0.25)]"
-          >
-            {/* Doorknob */}
-            <span className="logout-door-knob absolute left-[2.5px] top-1/2 -translate-y-1/2 w-[2.5px] h-[2.5px] rounded-full block" />
-          </motion.span>
+        {/* Running Figure & 3-Layer Depth-Stacked Doorway Scene */}
+        <span
+          ref={sceneRef}
+          aria-hidden="true"
+          className={`relative shrink-0 overflow-hidden ${
+            size === 'sm' ? 'w-[30px] h-[22px] scale-95' : 'w-[32px] h-[24px]'
+          }`}
+        >
+          {/* LAYER 1 (z-0): Interior Doorway Recess */}
+          <span className="logout-door-recess absolute right-0 top-[1px] z-0 w-[13px] h-[21px] rounded-[2px] block" />
+
+          {/* LAYER 2 (z-10): In-button Articulated Figure (hands off to viewport portal during Confirm exit+fall) */}
+          {!portalFlight && (
+            <motion.span
+              animate={inButtonFigureAnimate}
+              transition={inButtonFigureTransition}
+              className="absolute left-[1px] top-[2px] z-10 w-[15px] h-[19px] block pointer-events-none"
+            >
+              <ArticulatedFigure
+                frontArmRotate={frontArmRotate}
+                backArmRotate={backArmRotate}
+                frontLegRotate={frontLegRotate}
+                frontCalfRotate={frontCalfRotate}
+                backLegRotate={backLegRotate}
+                backCalfRotate={backCalfRotate}
+                limbTransition={limbTransition}
+              />
+            </motion.span>
+          )}
+
+          {/* LAYER 3 (z-20): 3D Swinging Door Leaf */}
+          <span className="pointer-events-none absolute right-0 top-[1px] z-20 w-[13px] h-[21px] [perspective:110px]">
+            <motion.span
+              animate={{ rotateY: doorRotateY }}
+              transition={{
+                duration: isTriggerClosing || isFalling ? 0.22 : 0.24,
+                ease: [0.22, 1, 0.36, 1],
+              }}
+              className="logout-door-leaf absolute inset-0 rounded-[2px] origin-right block shadow-[inset_1px_0_0_rgba(255,255,255,0.25)]"
+            >
+              {/* Doorknob */}
+              <span className="logout-door-knob absolute left-[2.5px] top-1/2 -translate-y-1/2 w-[2.5px] h-[2.5px] rounded-full block" />
+            </motion.span>
+          </span>
         </span>
-      </span>
-    </motion.button>
+      </motion.button>
+
+      {/* Viewport-Fixed Portal for Stage 2 ('Confirm'): Figure runs out of the door & visibly falls off-screen */}
+      {portalFlight &&
+        typeof document !== 'undefined' &&
+        createPortal(
+          <span
+            aria-hidden="true"
+            data-logout-portal="true"
+            style={{
+              position: 'fixed',
+              left: portalFlight.left,
+              top: portalFlight.top,
+              width: portalFlight.width,
+              height: portalFlight.height,
+              zIndex: 100010,
+              pointerEvents: 'none',
+            }}
+          >
+            <motion.span
+              initial={{
+                x: portalFlight.startX,
+                y: 0,
+                rotate: 4,
+                scale: 1,
+                opacity: 1,
+              }}
+              animate={
+                isFalling
+                  ? {
+                      x: [portalFlight.runOutX, portalFlight.runOutX + 8, portalFlight.fallEndX],
+                      y: [-4, 60, portalFlight.fallDistance],
+                      rotate: [22, 128, 252, 345],
+                      scale: [1.14, 1.24, 1.12],
+                      opacity: [1, 1, 1, 0],
+                    }
+                  : {
+                      x: [
+                        portalFlight.startX,
+                        portalFlight.startX + (portalFlight.runOutX - portalFlight.startX) * 0.45,
+                        portalFlight.runOutX,
+                      ],
+                      y: [0, -3.5, -5, -4],
+                      rotate: [4, 12, 18, 22],
+                      scale: [1, 1.06, 1.14],
+                      opacity: 1,
+                    }
+              }
+              transition={
+                isFalling
+                  ? {
+                      duration: 0.66,
+                      ease: [0.42, 0, 0.9, 0.45],
+                      opacity: { duration: 0.66, times: [0, 0.72, 0.92, 1] },
+                    }
+                  : {
+                      duration: 0.32,
+                      ease: 'easeOut',
+                    }
+              }
+              className="absolute left-[1px] top-[2px] w-[15px] h-[19px] block drop-shadow-[0_4px_8px_rgba(15,23,42,0.35)]"
+            >
+              <ArticulatedFigure
+                frontArmRotate={frontArmRotate}
+                backArmRotate={backArmRotate}
+                frontLegRotate={frontLegRotate}
+                frontCalfRotate={frontCalfRotate}
+                backLegRotate={backLegRotate}
+                backCalfRotate={backCalfRotate}
+                limbTransition={limbTransition}
+              />
+            </motion.span>
+          </span>,
+          document.body
+        )}
+    </>
   );
 }

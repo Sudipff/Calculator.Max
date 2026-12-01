@@ -82,6 +82,7 @@ export default function AuthHeader({
   const [actionLoading, setActionLoading] = useState(false);
   const [confirmEraseData, setConfirmEraseData] = useState(false);
   const [showSignOutConfirm, setShowSignOutConfirm] = useState(false);
+  const [isConfirmingSignOut, setIsConfirmingSignOut] = useState(false);
   const [privacyNotice, setPrivacyNotice] = useState<string | null>(null);
 
   const supabase = createClient();
@@ -940,7 +941,7 @@ export default function AuthHeader({
               <AnimatedLogoutButton
                 onClick={triggerSignOutFlow}
                 size="sm"
-                animateOnClick={false}
+                variant="trigger"
                 className="ml-1"
               />
             </div>
@@ -1082,7 +1083,7 @@ export default function AuthHeader({
                     <AnimatedLogoutButton
                       onClick={triggerSignOutFlow}
                       size="md"
-                      animateOnClick={false}
+                      variant="trigger"
                     />
                   </div>
 
@@ -1588,7 +1589,9 @@ export default function AuthHeader({
       {mounted && showSignOutConfirm && !onRequestSignOut && createPortal(
         <div
           className="fixed inset-0 z-[100001] flex items-center justify-center p-4 bg-slate-950/60 backdrop-blur-xs"
-          onClick={() => setShowSignOutConfirm(false)}
+          onClick={() => {
+            if (!isConfirmingSignOut) setShowSignOutConfirm(false);
+          }}
         >
           <div
             onClick={(e) => e.stopPropagation()}
@@ -1608,14 +1611,20 @@ export default function AuthHeader({
             <div className="flex items-center justify-end gap-2.5 pt-2">
               <button
                 type="button"
+                disabled={isConfirmingSignOut}
                 onClick={() => setShowSignOutConfirm(false)}
-                className="px-4 py-2.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-xs font-bold text-slate-700 cursor-pointer"
+                className="px-4 py-2.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-xs font-bold text-slate-700 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
               >
                 Cancel
               </button>
               <AnimatedLogoutButton
                 label="Confirm"
-                onClick={() => void handleSignOut()}
+                variant="confirm"
+                onAnimationStateChange={setIsConfirmingSignOut}
+                onClick={() => {
+                  setIsConfirmingSignOut(false);
+                  void handleSignOut();
+                }}
                 size="sm"
               />
             </div>

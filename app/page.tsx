@@ -369,6 +369,7 @@ export default function RetailCalc() {
   const [requestedAuthTab, setRequestedAuthTab] = useState<'signin' | 'update_password'>('signin');
   const [signOutSignal, setSignOutSignal] = useState(0);
   const [showSignOutConfirm, setShowSignOutConfirm] = useState(false);
+  const [isConfirmingSignOut, setIsConfirmingSignOut] = useState(false);
   const [notesRefreshSignal, setNotesRefreshSignal] = useState(0);
   const [tasksRefreshSignal, setTasksRefreshSignal] = useState(0);
   const [profileRefreshSignal, setProfileRefreshSignal] = useState(0);
@@ -893,7 +894,7 @@ export default function RetailCalc() {
 
   const handleStepBackHierarchy = useCallback((): boolean => {
     if (showSignOutConfirm) {
-      setShowSignOutConfirm(false);
+      if (!isConfirmingSignOut) setShowSignOutConfirm(false);
       return true;
     }
     if (deleteConfirmTarget) {
@@ -939,6 +940,7 @@ export default function RetailCalc() {
     dashboardSearch,
     deleteConfirmTarget,
     isAuthModalOpen,
+    isConfirmingSignOut,
     isManagerSubOverlayOpen,
     isNoteFullScreen,
     previewHistoryItem,
@@ -3386,7 +3388,9 @@ export default function RetailCalc() {
           <div
             id="signout-confirmation-backdrop"
             className="fixed inset-0 z-[100001] flex items-center justify-center p-4 bg-slate-950/60 backdrop-blur-xs"
-            onClick={() => setShowSignOutConfirm(false)}
+            onClick={() => {
+              if (!isConfirmingSignOut) setShowSignOutConfirm(false);
+            }}
           >
             <motion.div
               initial={{ opacity: 0, scale: 0.95, y: 12 }}
@@ -3413,15 +3417,19 @@ export default function RetailCalc() {
               <div className="flex items-center justify-end gap-2.5 pt-2 border-t border-slate-100">
                 <button
                   type="button"
+                  disabled={isConfirmingSignOut}
                   onClick={() => setShowSignOutConfirm(false)}
-                  className="px-4 py-2.5 rounded-xl border border-slate-200 text-slate-700 bg-white hover:bg-slate-50 font-bold text-xs transition-colors cursor-pointer min-h-[40px]"
+                  className="px-4 py-2.5 rounded-xl border border-slate-200 text-slate-700 bg-white hover:bg-slate-50 font-bold text-xs transition-colors cursor-pointer min-h-[40px] disabled:opacity-50 disabled:cursor-not-allowed"
                 >
                   Cancel
                 </button>
                 <AnimatedLogoutButton
                   label="Confirm"
+                  variant="confirm"
                   size="sm"
+                  onAnimationStateChange={setIsConfirmingSignOut}
                   onClick={() => {
+                    setIsConfirmingSignOut(false);
                     setShowSignOutConfirm(false);
                     setSignOutSignal((n) => n + 1);
                   }}
