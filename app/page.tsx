@@ -2904,10 +2904,10 @@ export default function RetailCalc() {
                   : activeTab === 'profile'
                   ? 'px-2 sm:px-3 md:px-4 pt-0 pb-6 space-y-3 sm:space-y-4'
                   : activeTab === 'home'
-                  ? 'p-0 pb-[calc(5.75rem+env(safe-area-inset-bottom))] space-y-0'
+                  ? 'p-0 pb-[calc(6.25rem+env(safe-area-inset-bottom))] space-y-0'
                   : activeTab === 'notes' || activeTab === 'tasks' || activeTab === 'history'
-                  ? 'px-3 sm:px-6 md:px-8 pt-0 pb-[calc(5.75rem+env(safe-area-inset-bottom))] space-y-0'
-                  : 'px-3 sm:px-6 md:px-8 pt-[max(0.625rem,env(safe-area-inset-top))] sm:pt-4 pb-[calc(5.75rem+env(safe-area-inset-bottom))] space-y-3 sm:space-y-5'
+                  ? 'px-3 sm:px-6 md:px-8 pt-0 pb-[calc(6.25rem+env(safe-area-inset-bottom))] space-y-0'
+                  : 'px-3 sm:px-6 md:px-8 pt-[max(0.625rem,env(safe-area-inset-top))] sm:pt-4 pb-[calc(6.25rem+env(safe-area-inset-bottom))] space-y-3 sm:space-y-5'
               }`}
             >
               {/* TAB: CALCULATOR MAX HOME DASHBOARD */}
@@ -2915,7 +2915,7 @@ export default function RetailCalc() {
                 <>
                   {/* Main Header scoped inside Home tab — solid flush canvas prevents scrolling text overlap */}
                   <header className="mobile-edge-header w-full shrink-0 bg-[#f5f7fa] isolate pt-[env(safe-area-inset-top)] sticky top-0 z-50 transition-colors">
-                    <div className="h-14 px-4 sm:px-6 flex justify-between items-center gap-3">
+                    <div className="w-full max-w-5xl mx-auto h-14 px-6 sm:px-8 lg:px-10 flex justify-between items-center gap-3">
                       {/* Left: App Icon + Calculator Max Title */}
                       <h1 className="m-0 flex items-center min-w-0">
                         <button
@@ -2978,7 +2978,7 @@ export default function RetailCalc() {
                     </div>
 
                     {/* Sticky Full-Width Search Bar pinned inside the Main Header on Home Dashboard */}
-                    <div className="px-4 sm:px-6 pb-3 pt-0.5">
+                    <div className="w-full max-w-5xl mx-auto px-6 sm:px-8 lg:px-10 pb-3 pt-0.5">
                       <div className="relative w-full">
                         <Search className="w-4 h-4 text-slate-400 absolute left-4 top-1/2 -translate-y-1/2 pointer-events-none" />
                         <input
@@ -3328,16 +3328,17 @@ export default function RetailCalc() {
             onClick={() => setDeleteConfirmTarget(null)}
           >
             <motion.div
+              data-delete-modal="true"
               initial={{ opacity: 0, scale: 0.94, y: 14 }}
               animate={{ opacity: 1, scale: 1, y: 0 }}
               exit={{ opacity: 0, scale: 0.95, y: 10 }}
               transition={DELETE_MODAL_TRANSITION}
               style={GPU_STYLE}
               onClick={(e) => e.stopPropagation()}
-              className="bg-white rounded-3xl shadow-2xl border border-slate-100 max-w-md w-full p-6 relative overflow-hidden"
+              className="bg-white rounded-3xl shadow-2xl border border-slate-100 max-w-md w-full p-6 relative overflow-hidden isolate"
             >
               <div className="flex items-start gap-3.5">
-                <div className="w-11 h-11 rounded-2xl bg-rose-50 text-rose-600 border border-rose-200/80 flex items-center justify-center shrink-0 shadow-xs">
+                <div className="w-11 h-11 rounded-2xl bg-rose-50 text-rose-600 border border-rose-200/80 flex items-center justify-center shrink-0 shadow-xs overflow-hidden">
                   <Trash2 className="w-5 h-5 text-rose-600" />
                 </div>
 
@@ -3415,7 +3416,7 @@ export default function RetailCalc() {
               </div>
 
               {/* Action buttons */}
-              <div className="mt-6 flex items-center justify-end gap-3 pt-3 border-t border-slate-100">
+              <div className="relative mt-6 flex items-center justify-end gap-3 pt-3 pb-1 -mb-1 border-t border-slate-100 overflow-hidden">
                 <button
                   type="button"
                   onClick={() => {

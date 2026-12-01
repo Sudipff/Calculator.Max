@@ -355,5 +355,50 @@ export default function PwaRuntime() {
     return () => clearInterval(interval);
   }, [activeUserId]);
 
+  // Strictly block pinch-to-zoom, trackpad zoom, and browser scaling gestures while keeping single-finger taps instant
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+
+    const preventGesture = (event: Event) => {
+      event.preventDefault();
+    };
+
+    const preventMultiTouchZoom = (event: TouchEvent) => {
+      if (event.touches.length > 1) {
+        event.preventDefault();
+      }
+    };
+
+    const preventCtrlWheelZoom = (event: WheelEvent) => {
+      if (event.ctrlKey || event.metaKey) {
+        event.preventDefault();
+      }
+    };
+
+    const preventZoomShortcuts = (event: KeyboardEvent) => {
+      if ((event.ctrlKey || event.metaKey) && ['+', '-', '=', '_', '0'].includes(event.key)) {
+        event.preventDefault();
+      }
+    };
+
+    document.addEventListener('gesturestart', preventGesture, { passive: false });
+    document.addEventListener('gesturechange', preventGesture, { passive: false });
+    document.addEventListener('gestureend', preventGesture, { passive: false });
+    document.addEventListener('touchstart', preventMultiTouchZoom, { passive: false });
+    document.addEventListener('touchmove', preventMultiTouchZoom, { passive: false });
+    window.addEventListener('wheel', preventCtrlWheelZoom, { passive: false });
+    window.addEventListener('keydown', preventZoomShortcuts);
+
+    return () => {
+      document.removeEventListener('gesturestart', preventGesture);
+      document.removeEventListener('gesturechange', preventGesture);
+      document.removeEventListener('gestureend', preventGesture);
+      document.removeEventListener('touchstart', preventMultiTouchZoom);
+      document.removeEventListener('touchmove', preventMultiTouchZoom);
+      window.removeEventListener('wheel', preventCtrlWheelZoom);
+      window.removeEventListener('keydown', preventZoomShortcuts);
+    };
+  }, []);
+
   return null;
 }

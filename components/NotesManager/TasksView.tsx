@@ -2233,14 +2233,15 @@ export default function TasksView({
               className="fixed inset-0 z-[100000] flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs"
             >
               <motion.div
+                data-delete-modal="true"
                 initial={{ opacity: 0, scale: 0.94, y: 12 }}
                 animate={{ opacity: 1, scale: 1, y: 0 }}
                 exit={{ opacity: 0, scale: 0.92, y: 10 }}
                 transition={{ duration: 0.36, ease: [0.22, 1, 0.36, 1] }}
-                className="w-full max-w-md bg-white rounded-3xl p-6 shadow-2xl border border-slate-200 space-y-4"
+                className="relative w-full max-w-md bg-white rounded-3xl p-6 shadow-2xl border border-slate-200 space-y-4 overflow-hidden isolate"
               >
                 <div className="flex items-center gap-3">
-                  <div className="w-11 h-11 rounded-2xl bg-rose-50 text-rose-600 flex items-center justify-center shrink-0 border border-rose-100">
+                  <div className="w-11 h-11 rounded-2xl bg-rose-50 text-rose-600 flex items-center justify-center shrink-0 border border-rose-100 overflow-hidden">
                     <AlertTriangle className="w-5 h-5 text-rose-600" />
                   </div>
                   <div>
@@ -2255,7 +2256,7 @@ export default function TasksView({
                   </div>
                 </div>
 
-                <div className="p-3.5 bg-slate-50 rounded-2xl border border-slate-100 text-xs text-slate-600 leading-relaxed">
+                <div className="p-3.5 bg-slate-50 rounded-2xl border border-slate-100 text-xs text-slate-600 leading-relaxed overflow-hidden">
                   {confirmDeleteTarget.type === 'single' ? (
                     <span>
                       Are you sure you want to delete{' '}
@@ -2273,7 +2274,7 @@ export default function TasksView({
                   )}
                 </div>
 
-                <div className="flex items-center justify-end gap-3 pt-2">
+                <div className="relative flex items-center justify-end gap-3 pt-2 pb-1 -mb-1 overflow-hidden">
                   <button
                     type="button"
                     onClick={() => setConfirmDeleteTarget(null)}

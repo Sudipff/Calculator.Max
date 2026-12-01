@@ -1241,7 +1241,10 @@ export default function AuthHeader({
                   </div>
 
                   {/* Privacy, Encryption & Compliance Controls */}
-                  <div className="w-full max-w-md bg-slate-50 border border-slate-200/80 rounded-2xl p-4 text-left space-y-3 mt-2">
+                  <div
+                    data-delete-modal="true"
+                    className="relative w-full max-w-md bg-slate-50 border border-slate-200/80 rounded-2xl p-4 text-left space-y-3 mt-2 overflow-hidden isolate"
+                  >
                     <div className="flex items-center justify-between gap-2">
                       <div className="flex items-center gap-2 text-xs font-bold text-slate-800">
                         <ShieldCheck className="w-4 h-4 text-emerald-600 shrink-0" />
@@ -1258,7 +1261,7 @@ export default function AuthHeader({
                       </p>
                     )}
 
-                    <div className="flex flex-wrap gap-2">
+                    <div className="flex flex-wrap gap-2 overflow-hidden">
                       <button
                         type="button"
                         onClick={handleExportMyData}
@@ -1280,7 +1283,7 @@ export default function AuthHeader({
                           <span>Erase Cloud Data</span>
                         </button>
                       ) : (
-                        <div className="w-full flex items-center justify-end gap-2 pt-1">
+                        <div className="relative w-full flex items-center justify-end gap-2 pt-1 pb-1 -mb-1 overflow-hidden">
                           <button
                             type="button"
                             onClick={() => setConfirmEraseData(false)}

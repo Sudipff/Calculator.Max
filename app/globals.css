@@ -27,7 +27,10 @@ html {
   min-height: 100dvh;
   max-width: 100vw;
   overflow-x: clip;
+  overscroll-behavior-x: none;
   overscroll-behavior-y: contain;
+  touch-action: pan-x pan-y;
+  -ms-touch-action: pan-x pan-y;
   border: none !important;
   outline: none !important;
   box-shadow: none !important;
@@ -43,8 +46,10 @@ body {
   min-height: 100%;
   min-height: 100dvh;
   max-width: 100vw;
+  overscroll-behavior-x: none;
   overscroll-behavior-y: contain;
-  touch-action: manipulation;
+  touch-action: pan-x pan-y;
+  -ms-touch-action: pan-x pan-y;
   border: none !important;
   outline: none !important;
   box-shadow: none !important;
@@ -534,6 +539,7 @@ a {
   transition-duration: 130ms;
   transition-timing-function: cubic-bezier(0.22, 1, 0.36, 1);
   -webkit-tap-highlight-color: transparent;
+  touch-action: manipulation;
 }
 
 button[data-motion-control="true"],
@@ -739,7 +745,12 @@ html[data-theme='dark'] [data-floating-bottom-nav="true"] .floating-nav-pill-bar
   background-color: #fb7185;
 }
 
-/* Animated 3D Pill Delete Confirmation Button */
+/* Animated 3D Pill Delete Confirmation Button & Strict Pop-Up Containment */
+[data-delete-modal="true"] {
+  overflow: hidden !important;
+  isolation: isolate;
+}
+
 [data-delete-btn="true"] {
   background: linear-gradient(180deg, #434b5c 0%, #2d3340 52%, #222631 100%) !important;
   border: 1px solid rgba(255, 255, 255, 0.14) !important;
@@ -747,6 +758,15 @@ html[data-theme='dark'] [data-floating-bottom-nav="true"] .floating-nav-pill-bar
     0 6px 18px rgba(15, 23, 42, 0.28),
     inset 0 1px 1px rgba(255, 255, 255, 0.24) !important;
   transition: background 220ms ease, box-shadow 220ms ease, border-color 220ms ease;
+  overflow: hidden !important;
+  isolation: isolate;
+}
+
+[data-delete-btn="true"] [data-delete-stage="true"] {
+  overflow: hidden !important;
+  contain: paint;
+  -webkit-clip-path: inset(0 round 9999px);
+  clip-path: inset(0 round 9999px);
 }
 
 [data-delete-btn="true"][data-delete-active="true"],

@@ -194,7 +194,7 @@ export default function DashboardHome({
     showTasksCard;
 
   return (
-    <div className="w-full max-w-5xl mx-auto px-4 pt-4 pb-6 space-y-5 sm:px-6 sm:pt-5 sm:space-y-6">
+    <div className="w-full max-w-5xl mx-auto px-6 pt-4 pb-6 space-y-5 sm:px-8 lg:px-10 sm:pt-5 sm:space-y-6">
       {!hasAnyMatches ? (
         <motion.div
           initial={{ opacity: 0, scale: 0.97 }}
@@ -226,7 +226,7 @@ export default function DashboardHome({
               >
                 All Calculators
               </h2>
-              <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
+              <div className="grid grid-cols-2 lg:grid-cols-4 gap-3.5 sm:gap-4">
                 {filteredCalculators.map((card) => {
                   const Icon = card.icon;
                   return (
@@ -240,17 +240,17 @@ export default function DashboardHome({
                       whileHover={{ y: -2, scale: 1.015 }}
                       whileTap={{ scale: 0.96 }}
                       onClick={() => handleCardTap(card.id)}
-                      className={`group text-left rounded-2xl p-3.5 sm:p-4 border shadow-[0_2px_10px_rgba(15,23,42,0.03)] transition-colors duration-150 cursor-pointer flex flex-col justify-between min-h-[116px] min-w-0 overflow-hidden focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 ${card.cardBg}`}
+                      className={`group text-left rounded-2xl p-4 sm:p-[18px] border shadow-[0_2px_10px_rgba(15,23,42,0.03)] transition-colors duration-150 cursor-pointer flex flex-col justify-between min-h-[132px] sm:min-h-[140px] min-w-0 overflow-hidden focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 ${card.cardBg}`}
                     >
-                      <span className="flex items-center gap-2 mb-2.5">
+                      <span className="flex items-center gap-2.5 mb-3">
                         <span
-                          className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 transition-transform duration-150 group-hover:scale-105 ${card.iconBg} ${card.iconText}`}
+                          className={`w-12 h-12 sm:w-[52px] sm:h-[52px] rounded-2xl flex items-center justify-center shrink-0 transition-transform duration-150 group-hover:scale-105 ${card.iconBg} ${card.iconText}`}
                         >
-                          <Icon className="w-4.5 h-4.5" />
+                          <Icon className="w-6 h-6 sm:w-[26px] sm:h-[26px] stroke-[2.1]" />
                         </span>
                       </span>
                       <span className="block min-w-0 w-full">
-                        <span className="block text-[13px] sm:text-sm font-bold text-slate-900 leading-snug break-words">
+                        <span className="block text-[13.5px] sm:text-sm font-bold text-slate-900 leading-snug break-words">
                           {card.title}
                         </span>
                         <span className="block text-[11px] sm:text-xs text-slate-600 leading-snug mt-0.5 line-clamp-2 break-words">
@@ -273,7 +273,7 @@ export default function DashboardHome({
               >
                 Quick Tools
               </h2>
-              <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
+              <div className="grid grid-cols-2 lg:grid-cols-4 gap-3.5 sm:gap-4">
                 {filteredQuickTools.map((card) => {
                   const Icon = card.icon;
                   const SecondaryIcon = card.secondaryIcon;
@@ -288,22 +288,22 @@ export default function DashboardHome({
                       whileHover={{ y: -2, scale: 1.015 }}
                       whileTap={{ scale: 0.96 }}
                       onClick={() => handleCardTap(card.id)}
-                      className={`group text-left rounded-2xl p-3.5 sm:p-4 border shadow-[0_2px_10px_rgba(15,23,42,0.03)] transition-colors duration-150 cursor-pointer flex flex-col justify-between min-h-[116px] min-w-0 overflow-hidden focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 ${card.cardBg}`}
+                      className={`group text-left rounded-2xl p-4 sm:p-[18px] border shadow-[0_2px_10px_rgba(15,23,42,0.03)] transition-colors duration-150 cursor-pointer flex flex-col justify-between min-h-[132px] sm:min-h-[140px] min-w-0 overflow-hidden focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 ${card.cardBg}`}
                     >
-                      <span className="flex items-center gap-2 mb-2.5">
+                      <span className="flex items-center gap-2.5 mb-3">
                         <span
-                          className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 transition-transform duration-150 group-hover:scale-105 ${card.iconBg} ${card.iconText}`}
+                          className={`w-12 h-12 sm:w-[52px] sm:h-[52px] rounded-2xl flex items-center justify-center shrink-0 transition-transform duration-150 group-hover:scale-105 ${card.iconBg} ${card.iconText}`}
                         >
-                          <Icon className="w-4.5 h-4.5" />
+                          <Icon className="w-6 h-6 sm:w-[26px] sm:h-[26px] stroke-[2.1]" />
                         </span>
                         {SecondaryIcon && (
                           <SecondaryIcon
-                            className={`w-4 h-4 shrink-0 transition-transform duration-150 group-hover:scale-105 ${card.secondaryIconClass || ''}`}
+                            className={`w-5 h-5 sm:w-[22px] sm:h-[22px] stroke-[2.1] shrink-0 transition-transform duration-150 group-hover:scale-105 ${card.secondaryIconClass || ''}`}
                           />
                         )}
                       </span>
                       <span className="block min-w-0 w-full">
-                        <span className="block text-[13px] sm:text-sm font-bold text-slate-900 leading-snug break-words">
+                        <span className="block text-[13.5px] sm:text-sm font-bold text-slate-900 leading-snug break-words">
                           {card.title}
                         </span>
                         <span className="block text-[11px] sm:text-xs text-slate-600 leading-snug mt-0.5 line-clamp-2 break-words">
@@ -321,7 +321,7 @@ export default function DashboardHome({
           {(showMyNotesCard || showTasksCard) && (
             <section
               aria-labelledby="section-notes-manager"
-              className="w-full max-w-full overflow-hidden rounded-2xl bg-white/80 border border-slate-200/80 shadow-[0_2px_12px_rgba(15,23,42,0.03)] p-3.5 sm:p-4 space-y-3"
+              className="w-full max-w-full overflow-hidden rounded-2xl bg-white/80 border border-slate-200/80 shadow-[0_2px_12px_rgba(15,23,42,0.03)] p-4 sm:p-[18px] space-y-3"
             >
               <div className="flex items-center justify-between gap-2 min-w-0">
                 <h2
@@ -344,7 +344,7 @@ export default function DashboardHome({
                 </motion.button>
               </div>
 
-              <div className="grid grid-cols-2 gap-2.5 sm:gap-3 w-full min-w-0 overflow-hidden">
+              <div className="grid grid-cols-2 gap-3 sm:gap-3.5 w-full min-w-0 overflow-hidden">
                 {showMyNotesCard && (
                   <motion.button
                     type="button"
@@ -355,13 +355,15 @@ export default function DashboardHome({
                     whileHover={{ y: -2, scale: 1.015 }}
                     whileTap={{ scale: 0.96 }}
                     onClick={() => handleCardTap('notes')}
-                    className="w-full min-w-0 overflow-hidden text-left rounded-2xl p-3.5 sm:p-4 bg-slate-50/90 hover:bg-slate-100/90 border border-slate-200/80 shadow-[0_1px_6px_rgba(15,23,42,0.03)] transition-colors cursor-pointer flex flex-col justify-between min-h-[96px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
+                    className="group w-full min-w-0 overflow-hidden text-left rounded-2xl p-4 sm:p-[18px] bg-slate-50/90 hover:bg-slate-100/90 border border-slate-200/80 shadow-[0_1px_6px_rgba(15,23,42,0.03)] transition-colors cursor-pointer flex flex-col justify-between min-h-[108px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
                   >
-                    <span className="flex items-center justify-between gap-2 mb-1.5 w-full min-w-0">
-                      <span className="text-xs sm:text-sm font-bold text-slate-900 truncate">
+                    <span className="flex items-center justify-between gap-2 mb-2 w-full min-w-0">
+                      <span className="text-[13.5px] sm:text-sm font-bold text-slate-900 truncate">
                         My Notes
                       </span>
-                      <StickyNote className="w-4 h-4 text-amber-600 shrink-0" />
+                      <span className="w-10 h-10 sm:w-11 sm:h-11 rounded-xl bg-amber-500/15 text-amber-600 flex items-center justify-center shrink-0 transition-transform duration-150 group-hover:scale-105">
+                        <StickyNote className="w-5 h-5 sm:w-[22px] sm:h-[22px] stroke-[2.1]" />
+                      </span>
                     </span>
                     <span className="block text-xs font-medium text-slate-500 tabular-nums truncate">
                       {notes.length} {notes.length === 1 ? 'Item' : 'Items'}
@@ -379,13 +381,15 @@ export default function DashboardHome({
                     whileHover={{ y: -2, scale: 1.015 }}
                     whileTap={{ scale: 0.96 }}
                     onClick={() => handleCardTap('tasks')}
-                    className="w-full min-w-0 overflow-hidden text-left rounded-2xl p-3.5 sm:p-4 bg-[#eef2ff] hover:bg-[#e3e9ff] border border-[#d6defe] shadow-[0_1px_6px_rgba(15,23,42,0.03)] transition-colors cursor-pointer flex flex-col justify-between min-h-[96px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
+                    className="group w-full min-w-0 overflow-hidden text-left rounded-2xl p-4 sm:p-[18px] bg-[#eef2ff] hover:bg-[#e3e9ff] border border-[#d6defe] shadow-[0_1px_6px_rgba(15,23,42,0.03)] transition-colors cursor-pointer flex flex-col justify-between min-h-[108px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
                   >
-                    <span className="flex items-center justify-between gap-2 mb-1.5 w-full min-w-0">
-                      <span className="text-xs sm:text-sm font-bold text-slate-900 truncate">
+                    <span className="flex items-center justify-between gap-2 mb-2 w-full min-w-0">
+                      <span className="text-[13.5px] sm:text-sm font-bold text-slate-900 truncate">
                         Tasks
                       </span>
-                      <ListTodo className="w-4 h-4 text-indigo-600 shrink-0" />
+                      <span className="w-10 h-10 sm:w-11 sm:h-11 rounded-xl bg-indigo-500/15 text-indigo-600 flex items-center justify-center shrink-0 transition-transform duration-150 group-hover:scale-105">
+                        <ListTodo className="w-5 h-5 sm:w-[22px] sm:h-[22px] stroke-[2.1]" />
+                      </span>
                     </span>
                     <span className="block text-xs font-medium text-slate-600 tabular-nums truncate">
                       {tasksCount} {tasksCount === 1 ? 'Task' : 'Tasks'}
