@@ -506,7 +506,11 @@ export default function WishlistPlanner({ currency, triggerVibration, onSaveHist
                   className="space-y-4"
                 >
                   {/* Progress Percentage Bar */}
-                  <div className="bg-slate-50 border border-slate-100 rounded-3xl p-5">
+                  <div
+                    data-glass="panel"
+                    data-component-panel={plan.isCompleted ? 'completed' : 'active'}
+                    className="bg-slate-50/62 border border-white/80 rounded-3xl p-5"
+                  >
                     <div className="flex justify-between items-center mb-2">
                       <span className="text-xs font-bold text-slate-600 uppercase tracking-wider flex items-center gap-1.5">
                         <Award className="w-4 h-4 text-emerald-500" /> Goal Progress
@@ -534,7 +538,12 @@ export default function WishlistPlanner({ currency, triggerVibration, onSaveHist
                   {/* Required Savings Breakdown Cards */}
                   {!plan.isCompleted && (
                     <div className="grid grid-cols-3 gap-2.5">
-                      <div className="bg-emerald-50/80 border border-emerald-100 rounded-2xl p-3.5 text-center">
+                      <div
+                        data-glass="panel"
+                        data-component-panel="active"
+                        data-panel-tone="emerald"
+                        className="bg-emerald-50/68 border border-emerald-200/70 rounded-2xl p-3.5 text-center"
+                      >
                         <p className="text-emerald-800/60 text-[10px] font-bold uppercase tracking-wider mb-1">
                           Per Day
                         </p>
@@ -543,7 +552,12 @@ export default function WishlistPlanner({ currency, triggerVibration, onSaveHist
                         </p>
                       </div>
 
-                      <div className="bg-teal-50/80 border border-teal-100 rounded-2xl p-3.5 text-center">
+                      <div
+                        data-glass="panel"
+                        data-component-panel="active"
+                        data-panel-tone="teal"
+                        className="bg-teal-50/68 border border-teal-200/70 rounded-2xl p-3.5 text-center"
+                      >
                         <p className="text-teal-800/60 text-[10px] font-bold uppercase tracking-wider mb-1">
                           Per Week
                         </p>
@@ -552,7 +566,12 @@ export default function WishlistPlanner({ currency, triggerVibration, onSaveHist
                         </p>
                       </div>
 
-                      <div className="bg-cyan-50/80 border border-cyan-100 rounded-2xl p-3.5 text-center">
+                      <div
+                        data-glass="panel"
+                        data-component-panel="active"
+                        data-panel-tone="cyan"
+                        className="bg-cyan-50/68 border border-cyan-200/70 rounded-2xl p-3.5 text-center"
+                      >
                         <p className="text-cyan-800/60 text-[10px] font-bold uppercase tracking-wider mb-1">
                           Per Month
                         </p>
@@ -564,7 +583,10 @@ export default function WishlistPlanner({ currency, triggerVibration, onSaveHist
                   )}
 
                   {/* Motivational Smart Tip Box */}
-                  <div className="bg-gradient-to-br from-emerald-600 to-teal-700 text-white rounded-3xl p-5 shadow-md relative overflow-hidden">
+                  <div
+                    data-component-panel={plan.isCompleted ? 'completed' : 'active'}
+                    className="bg-gradient-to-br from-emerald-600/88 to-teal-700/88 text-white rounded-3xl p-5 border border-white/20 shadow-md relative overflow-hidden"
+                  >
                     <div className="flex gap-3 items-start">
                       <div>
                         <h3 className="text-xs font-bold uppercase text-emerald-200 tracking-wider mb-1">
@@ -579,7 +601,11 @@ export default function WishlistPlanner({ currency, triggerVibration, onSaveHist
 
                   {/* Recharts Bar Chart Visualization for Savings Pace Scenarios */}
                   {scenarioData.length > 0 && (
-                    <div className="bg-slate-50/80 border border-slate-100 rounded-3xl p-4">
+                    <div
+                      data-glass="panel"
+                      data-component-panel="active"
+                      className="bg-slate-50/62 border border-white/80 rounded-3xl p-4"
+                    >
                       <div className="flex justify-between items-center mb-3">
                         <h3 className="text-xs font-bold text-slate-700 uppercase tracking-wider flex items-center gap-1.5">
                           <BarChart3 className="w-4 h-4 text-emerald-500" /> Savings Pace Comparison
@@ -621,7 +647,12 @@ export default function WishlistPlanner({ currency, triggerVibration, onSaveHist
                       {/* Scenarios Legend */}
                       <div className="grid grid-cols-3 gap-2 pt-2 border-t border-slate-200/60 text-center">
                         {scenarioData.map((sc, idx) => (
-                          <div key={idx} className="bg-white rounded-xl p-2 border border-slate-100 shadow-2xs">
+                          <div
+                            key={idx}
+                            data-glass="panel"
+                            data-component-panel="active"
+                            className="bg-white/65 rounded-xl p-2 border border-white/80 shadow-2xs"
+                          >
                             <p className="text-[10px] font-bold text-slate-400 uppercase">{sc.name}</p>
                             <p className="text-xs font-black text-slate-800">{currency}{sc.monthlyDeposit.toLocaleString()}/m</p>
                             <p className="text-[10px] font-semibold text-emerald-600 mt-0.5">{sc.monthsLabel}</p>
@@ -632,7 +663,10 @@ export default function WishlistPlanner({ currency, triggerVibration, onSaveHist
                   )}
                 </motion.div>
               ) : (
-                <div className="hidden lg:flex flex-col items-center justify-center h-full min-h-[380px] bg-slate-50/80 border border-slate-100 rounded-3xl p-6 text-center space-y-3 relative overflow-hidden">
+                <div
+                  data-glass="panel"
+                  className="hidden lg:flex flex-col items-center justify-center h-full min-h-[380px] bg-slate-50/62 border border-white/80 rounded-3xl p-6 text-center space-y-3 relative overflow-hidden"
+                >
                   <div className="w-28 h-28 relative rounded-2xl overflow-hidden border border-slate-200/80 shadow-sm bg-white p-2">
                     <img
                       src="/empty_state_calc.jpg"
@@ -684,7 +718,8 @@ export default function WishlistPlanner({ currency, triggerVibration, onSaveHist
                 <div
                   key={item.id}
                   data-glass="list-item"
-                  className="bg-white/60 rounded-2xl p-4 shadow-sm border border-white/75 space-y-3 hover:shadow-md transition-shadow flex flex-col justify-between"
+                  data-component-panel={isDone ? 'completed' : 'active'}
+                  className="bg-white/62 rounded-2xl p-4 shadow-sm border border-white/80 space-y-3 hover:shadow-md transition-shadow flex flex-col justify-between"
                 >
                   <div className="space-y-3">
                     <div className="flex justify-between items-start">

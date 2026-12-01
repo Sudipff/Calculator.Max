@@ -243,7 +243,10 @@ export default function AgeCalculator({ triggerVibration, onSaveHistory }: AgeCa
           {/* Primary Age Display Cards */}
           <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
             {/* Years Card */}
-            <div className="bg-gradient-to-br from-rose-500 to-rose-600 rounded-3xl p-6 text-white shadow-lg relative overflow-hidden">
+            <div
+              data-component-panel="completed"
+              className="bg-gradient-to-br from-rose-500/86 to-rose-600/86 rounded-3xl p-6 text-white border border-white/25 shadow-lg relative overflow-hidden"
+            >
               <div className="text-xs uppercase font-bold text-rose-200 tracking-wider mb-1">
                 Completed Years
               </div>
@@ -255,7 +258,10 @@ export default function AgeCalculator({ triggerVibration, onSaveHistory }: AgeCa
             </div>
 
             {/* Months Card */}
-            <div className="bg-gradient-to-br from-pink-500 to-pink-600 rounded-3xl p-6 text-white shadow-lg relative overflow-hidden">
+            <div
+              data-component-panel="active"
+              className="bg-gradient-to-br from-pink-500/86 to-pink-600/86 rounded-3xl p-6 text-white border border-white/25 shadow-lg relative overflow-hidden"
+            >
               <div className="text-xs uppercase font-bold text-pink-200 tracking-wider mb-1">
                 Remaining Months
               </div>
@@ -267,7 +273,10 @@ export default function AgeCalculator({ triggerVibration, onSaveHistory }: AgeCa
             </div>
 
             {/* Days Card */}
-            <div className="bg-gradient-to-br from-purple-500 to-purple-600 rounded-3xl p-6 text-white shadow-lg relative overflow-hidden">
+            <div
+              data-component-panel="active"
+              className="bg-gradient-to-br from-purple-500/86 to-purple-600/86 rounded-3xl p-6 text-white border border-white/25 shadow-lg relative overflow-hidden"
+            >
               <div className="text-xs uppercase font-bold text-purple-200 tracking-wider mb-1">
                 Remaining Days
               </div>
@@ -321,7 +330,10 @@ export default function AgeCalculator({ triggerVibration, onSaveHistory }: AgeCa
           </div>
 
           {/* Next Birthday Countdown Card */}
-          <div className="bg-gradient-to-br from-indigo-900 via-slate-900 to-purple-950 rounded-3xl p-6 md:p-7 text-white shadow-xl relative overflow-hidden">
+          <div
+            data-component-panel="active"
+            className="bg-gradient-to-br from-indigo-900/86 via-slate-900/84 to-purple-950/86 rounded-3xl p-6 md:p-7 text-white border border-white/15 shadow-xl relative overflow-hidden"
+          >
             <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 mb-4">
               <div className="flex items-center gap-3">
                 <div className="w-10 h-10 rounded-xl bg-white/10 flex items-center justify-center text-amber-300">
@@ -415,7 +427,7 @@ export default function AgeCalculator({ triggerVibration, onSaveHistory }: AgeCa
 
             {activeTabSection === 'main' ? (
               <div className="grid grid-cols-2 sm:grid-cols-3 gap-3.5">
-                <div className="bg-slate-50 rounded-2xl p-3.5 border border-slate-100">
+                <div data-glass="panel" data-component-panel="active" className="bg-slate-50/62 rounded-2xl p-3.5 border border-white/80">
                   <span className="text-[11px] font-bold text-slate-400 uppercase tracking-wider block">
                     Total Months
                   </span>
@@ -424,7 +436,7 @@ export default function AgeCalculator({ triggerVibration, onSaveHistory }: AgeCa
                   </span>
                 </div>
 
-                <div className="bg-slate-50 rounded-2xl p-3.5 border border-slate-100">
+                <div data-glass="panel" data-component-panel="active" className="bg-slate-50/62 rounded-2xl p-3.5 border border-white/80">
                   <span className="text-[11px] font-bold text-slate-400 uppercase tracking-wider block">
                     Total Weeks
                   </span>
@@ -436,7 +448,7 @@ export default function AgeCalculator({ triggerVibration, onSaveHistory }: AgeCa
                   </span>
                 </div>
 
-                <div className="bg-slate-50 rounded-2xl p-3.5 border border-slate-100">
+                <div data-glass="panel" data-component-panel="active" className="bg-slate-50/62 rounded-2xl p-3.5 border border-white/80">
                   <span className="text-[11px] font-bold text-slate-400 uppercase tracking-wider block">
                     Total Days
                   </span>
@@ -445,7 +457,7 @@ export default function AgeCalculator({ triggerVibration, onSaveHistory }: AgeCa
                   </span>
                 </div>
 
-                <div className="bg-slate-50 rounded-2xl p-3.5 border border-slate-100">
+                <div data-glass="panel" data-component-panel="active" className="bg-slate-50/62 rounded-2xl p-3.5 border border-white/80">
                   <span className="text-[11px] font-bold text-slate-400 uppercase tracking-wider block">
                     Total Hours
                   </span>
@@ -454,7 +466,7 @@ export default function AgeCalculator({ triggerVibration, onSaveHistory }: AgeCa
                   </span>
                 </div>
 
-                <div className="bg-slate-50 rounded-2xl p-3.5 border border-slate-100">
+                <div data-glass="panel" data-component-panel="active" className="bg-slate-50/62 rounded-2xl p-3.5 border border-white/80">
                   <span className="text-[11px] font-bold text-slate-400 uppercase tracking-wider block">
                     Total Minutes
                   </span>
@@ -463,7 +475,7 @@ export default function AgeCalculator({ triggerVibration, onSaveHistory }: AgeCa
                   </span>
                 </div>
 
-                <div className="bg-slate-50 rounded-2xl p-3.5 border border-slate-100">
+                <div data-glass="panel" data-component-panel="active" className="bg-slate-50/62 rounded-2xl p-3.5 border border-white/80">
                   <span className="text-[11px] font-bold text-slate-400 uppercase tracking-wider block">
                     Total Seconds
                   </span>
@@ -474,7 +486,7 @@ export default function AgeCalculator({ triggerVibration, onSaveHistory }: AgeCa
               </div>
             ) : (
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
-                <div className="bg-rose-50/70 border border-rose-100 rounded-2xl p-4">
+                <div data-glass="panel" data-component-panel="active" data-panel-tone="rose" className="bg-rose-50/66 border border-rose-200/70 rounded-2xl p-4">
                   <div className="text-[11px] font-bold text-rose-700 uppercase tracking-wider flex items-center gap-1.5">
                     <Star className="w-3.5 h-3.5" /> Western Zodiac
                   </div>
@@ -487,7 +499,7 @@ export default function AgeCalculator({ triggerVibration, onSaveHistory }: AgeCa
                   </div>
                 </div>
 
-                <div className="bg-amber-50/70 border border-amber-100 rounded-2xl p-4">
+                <div data-glass="panel" data-component-panel="active" data-panel-tone="amber" className="bg-amber-50/66 border border-amber-200/70 rounded-2xl p-4">
                   <div className="text-[11px] font-bold text-amber-700 uppercase tracking-wider flex items-center gap-1.5">
                     <Compass className="w-3.5 h-3.5" /> Chinese Zodiac
                   </div>
@@ -499,7 +511,7 @@ export default function AgeCalculator({ triggerVibration, onSaveHistory }: AgeCa
                   </div>
                 </div>
 
-                <div className="bg-purple-50/70 border border-purple-100 rounded-2xl p-4">
+                <div data-glass="panel" data-component-panel="active" data-panel-tone="purple" className="bg-purple-50/66 border border-purple-200/70 rounded-2xl p-4">
                   <div className="text-[11px] font-bold text-purple-700 uppercase tracking-wider flex items-center gap-1.5">
                     <Heart className="w-3.5 h-3.5" /> Half Birthday
                   </div>

@@ -696,7 +696,7 @@ export default function SubscriptionView({
           {/* Cloud Item & Byte Breakdown + Backup Management Trigger */}
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 pt-2.5 border-t border-slate-100">
             <div className="grid grid-cols-3 gap-2 flex-1 min-w-0 tabular-nums">
-              <div className="rounded-xl bg-slate-50/90 border border-slate-200/70 px-2.5 py-2 min-w-0">
+              <div data-glass="panel" data-component-panel="active" className="rounded-xl bg-slate-50/62 border border-white/80 px-2.5 py-2 min-w-0">
                 <span className="block text-[10px] font-bold uppercase tracking-wide text-slate-500 truncate">
                   Calculations
                 </span>
@@ -707,7 +707,7 @@ export default function SubscriptionView({
                   </span>
                 </span>
               </div>
-              <div className="rounded-xl bg-slate-50/90 border border-slate-200/70 px-2.5 py-2 min-w-0">
+              <div data-glass="panel" data-component-panel="active" className="rounded-xl bg-slate-50/62 border border-white/80 px-2.5 py-2 min-w-0">
                 <span className="block text-[10px] font-bold uppercase tracking-wide text-slate-500 truncate">
                   Notes
                 </span>
@@ -718,7 +718,7 @@ export default function SubscriptionView({
                   </span>
                 </span>
               </div>
-              <div className="rounded-xl bg-slate-50/90 border border-slate-200/70 px-2.5 py-2 min-w-0">
+              <div data-glass="panel" data-component-panel="active" className="rounded-xl bg-slate-50/62 border border-white/80 px-2.5 py-2 min-w-0">
                 <span className="block text-[10px] font-bold uppercase tracking-wide text-slate-500 truncate">
                   Tasks
                 </span>

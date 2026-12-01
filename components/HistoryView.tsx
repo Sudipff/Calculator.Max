@@ -1184,12 +1184,12 @@ export default function HistoryView({
                         }
                         onInspectItem(item);
                       }}
-                      className={`min-w-0 bg-white rounded-2xl p-4 sm:p-5 border shadow-[0_2px_10px_rgba(15,23,42,0.04)] transition-all cursor-pointer flex flex-col justify-between gap-3 text-left relative select-none ${
+                      className={`min-w-0 bg-white/62 rounded-2xl p-4 sm:p-5 border shadow-[0_2px_10px_rgba(15,23,42,0.04)] transition-all cursor-pointer flex flex-col justify-between gap-3 text-left relative select-none ${
                         isMenuOpen ? 'z-30' : 'z-0'
                       } ${
                         isSelected
-                          ? 'border-indigo-600 ring-2 ring-indigo-600/30 bg-indigo-50/35'
-                          : 'border-slate-200/85 hover:border-slate-300 hover:shadow-md'
+                          ? 'border-indigo-600 ring-2 ring-indigo-600/30 bg-indigo-50/45'
+                          : 'border-white/80 hover:border-slate-300/80 hover:shadow-md'
                       }`}
                     >
                       {/* Top Card Row: Selection Checkbox (when active) + Category Badge + Timestamp + Favorite Indicator + Card 3-Dot Menu */}

@@ -98,7 +98,7 @@ function getTaskCardSurface(
   priority: TaskPriority,
   completed: boolean,
   isDark = false,
-  translucent = false
+  translucent = true
 ): { bg: string; border: string } {
   if (isDark) {
     if (completed) {
@@ -2355,6 +2355,7 @@ export default function TasksView({
         key={task.id}
         data-task-card="true"
         data-task-priority={task.completed ? 'completed' : priority}
+        data-component-panel={task.completed ? 'completed' : 'active'}
         onTouchStart={(e) => handleStartLongPress(task.id, e.touches[0]?.clientX, e.touches[0]?.clientY)}
         onTouchMove={handleTouchMove}
         onTouchEnd={handleCancelLongPress}

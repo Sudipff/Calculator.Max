@@ -364,7 +364,11 @@ export default function CurrencyExchange({
         </div>
 
         {/* Ratio Indicator */}
-        <div className="bg-slate-50 border border-slate-100 rounded-2xl px-3.5 py-2 flex items-center justify-between text-xs text-slate-500 font-medium">
+        <div
+          data-glass="panel"
+          data-component-panel="active"
+          className="bg-slate-50/62 border border-white/80 rounded-2xl px-3.5 py-2 flex items-center justify-between text-xs text-slate-500 font-medium"
+        >
           <span className="flex items-center gap-1.5">
             <Globe className="w-3.5 h-3.5 text-emerald-500" />
             <span>Exchange Ratio:</span>
@@ -402,7 +406,12 @@ export default function CurrencyExchange({
               exit={{ opacity: 0, height: 0 }}
               className="pt-3 border-t border-slate-100 mt-2 overflow-hidden"
             >
-              <div className="bg-emerald-50 rounded-2xl p-4 flex justify-between items-center border border-emerald-100/80 shadow-2xs">
+              <div
+                data-glass="panel"
+                data-component-panel="completed"
+                data-panel-tone="emerald"
+                className="bg-emerald-50/66 rounded-2xl p-4 flex justify-between items-center border border-emerald-200/70 shadow-2xs"
+              >
                 <div>
                   <p className="text-emerald-800/60 text-xs font-bold uppercase tracking-wider mb-1 flex items-center gap-1">
                     <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600" />

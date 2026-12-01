@@ -71,7 +71,7 @@ interface NotesViewProps {
 function getCompactNoteSurface(
   colorId: string,
   isDark = false,
-  translucent = false
+  translucent = true
 ): { bg: string; border: string } {
   if (isDark) {
     if (translucent) {

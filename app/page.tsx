@@ -2339,7 +2339,12 @@ export default function RetailCalc() {
               exit={{ opacity: 0, height: 0 }}
               className="pt-4 border-t border-slate-100 mt-4 overflow-hidden"
             >
-              <div className="bg-emerald-50 rounded-2xl p-4 flex justify-between items-center border border-emerald-100/50">
+              <div
+                data-glass="panel"
+                data-component-panel="completed"
+                data-panel-tone="emerald"
+                className="bg-emerald-50/66 rounded-2xl p-4 flex justify-between items-center border border-emerald-200/70"
+              >
                 <div>
                   <p className="text-emerald-800/60 text-xs font-bold uppercase tracking-wider mb-1">
                     Final Price
@@ -2570,7 +2575,12 @@ export default function RetailCalc() {
               exit={{ opacity: 0, height: 0 }}
               className="pt-4 border-t border-slate-100 mt-4 overflow-hidden"
             >
-              <div className="bg-orange-50 rounded-2xl p-4 flex justify-between items-center border border-orange-100/50">
+              <div
+                data-glass="panel"
+                data-component-panel="completed"
+                data-panel-tone="orange"
+                className="bg-orange-50/66 rounded-2xl p-4 flex justify-between items-center border border-orange-200/70"
+              >
                 <div>
                   <p className="text-orange-800/60 text-xs font-bold uppercase tracking-wider mb-1">
                     You Receive
@@ -2595,7 +2605,12 @@ export default function RetailCalc() {
               exit={{ opacity: 0, height: 0 }}
               className="pt-4 border-t border-slate-100 mt-4 overflow-hidden"
             >
-              <div className="bg-orange-50 rounded-2xl p-4 flex justify-between items-center border border-orange-100/50">
+              <div
+                data-glass="panel"
+                data-component-panel="completed"
+                data-panel-tone="orange"
+                className="bg-orange-50/66 rounded-2xl p-4 flex justify-between items-center border border-orange-200/70"
+              >
                 <div>
                   <p className="text-orange-800/60 text-xs font-bold uppercase tracking-wider mb-1">
                     Total Cost
@@ -2717,7 +2732,12 @@ export default function RetailCalc() {
               exit={{ opacity: 0, height: 0 }}
               className="pt-4 border-t border-slate-100 mt-4 overflow-hidden"
             >
-              <div className="bg-purple-50 rounded-2xl p-4 flex justify-between items-center border border-purple-100/50">
+              <div
+                data-glass="panel"
+                data-component-panel="completed"
+                data-panel-tone="purple"
+                className="bg-purple-50/66 rounded-2xl p-4 flex justify-between items-center border border-purple-200/70"
+              >
                 <div>
                   <p className="text-purple-800/60 text-xs font-bold uppercase tracking-wider mb-1">
                     Converted Result

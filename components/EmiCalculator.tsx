@@ -486,7 +486,10 @@ export default function EmiCalculator({ currency, triggerVibration, onSaveHistor
                 className="space-y-4"
               >
                 {/* Highlight EMI Banner */}
-                <div className="bg-gradient-to-br from-blue-600 via-blue-700 to-indigo-800 text-white rounded-3xl p-5 md:p-6 shadow-lg shadow-blue-500/20 relative overflow-hidden">
+                <div
+                  data-component-panel="active"
+                  className="bg-gradient-to-br from-blue-600/88 via-blue-700/86 to-indigo-800/88 text-white rounded-3xl p-5 md:p-6 border border-white/20 shadow-lg shadow-blue-500/20 relative overflow-hidden"
+                >
                   <div className="absolute right-0 bottom-0 opacity-10 translate-x-4 translate-y-4">
                     <Calculator className="w-32 h-32" />
                   </div>
@@ -515,7 +518,11 @@ export default function EmiCalculator({ currency, triggerVibration, onSaveHistor
 
                 {/* Method Comparison Insight Banner */}
                 {annualRate > 0 && (
-                  <div className="bg-slate-50 border border-slate-200/80 rounded-2xl p-3 text-xs">
+                  <div
+                    data-glass="panel"
+                    data-component-panel="active"
+                    className="bg-slate-50/62 border border-white/80 rounded-2xl p-3 text-xs"
+                  >
                     <div className="flex items-start gap-2">
                       <Info className="w-4 h-4 text-blue-600 shrink-0 mt-0.5" />
                       <div className="space-y-1">
@@ -549,7 +556,11 @@ export default function EmiCalculator({ currency, triggerVibration, onSaveHistor
 
                 {/* Detailed Breakdown Cards */}
                 <div className="grid grid-cols-2 gap-3">
-                  <div className="bg-slate-50 border border-slate-100 rounded-2xl p-3.5">
+                  <div
+                    data-glass="panel"
+                    data-component-panel="active"
+                    className="bg-slate-50/62 border border-white/80 rounded-2xl p-3.5"
+                  >
                     <p className="text-slate-400 text-[11px] font-bold uppercase tracking-wider mb-1">
                       Net Loan Amount
                     </p>
@@ -563,7 +574,12 @@ export default function EmiCalculator({ currency, triggerVibration, onSaveHistor
                     )}
                   </div>
 
-                  <div className="bg-orange-50/70 border border-orange-100 rounded-2xl p-3.5">
+                  <div
+                    data-glass="panel"
+                    data-component-panel="active"
+                    data-panel-tone="orange"
+                    className="bg-orange-50/66 border border-orange-200/70 rounded-2xl p-3.5"
+                  >
                     <p className="text-orange-800/60 text-[11px] font-bold uppercase tracking-wider mb-1">
                       Total Interest
                     </p>
@@ -575,7 +591,12 @@ export default function EmiCalculator({ currency, triggerVibration, onSaveHistor
                     </p>
                   </div>
 
-                  <div className="col-span-2 bg-emerald-50/60 border border-emerald-100 rounded-2xl p-3.5 flex justify-between items-center">
+                  <div
+                    data-glass="panel"
+                    data-component-panel="completed"
+                    data-panel-tone="emerald"
+                    className="col-span-2 bg-emerald-50/66 border border-emerald-200/70 rounded-2xl p-3.5 flex justify-between items-center"
+                  >
                     <div>
                       <p className="text-emerald-800/60 text-[11px] font-bold uppercase tracking-wider mb-0.5">
                         Total Payable (Principal + Interest + DP)
@@ -593,7 +614,11 @@ export default function EmiCalculator({ currency, triggerVibration, onSaveHistor
                 </div>
 
                 {/* Visual Breakdown Section */}
-                <div className="bg-slate-50/80 border border-slate-100 rounded-3xl p-4">
+                <div
+                  data-glass="panel"
+                  data-component-panel="active"
+                  className="bg-slate-50/62 border border-white/80 rounded-3xl p-4"
+                >
                   <div className="flex justify-between items-center mb-3">
                     <h3 className="text-xs font-bold text-slate-700 uppercase tracking-wider flex items-center gap-1.5">
                       <PieChartIcon className="w-4 h-4 text-blue-500" /> Payment Breakdown
