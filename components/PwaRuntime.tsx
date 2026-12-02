@@ -20,6 +20,10 @@ import {
   subscribeToWebPushIfConfigured,
   syncRemindersToDeviceStore,
 } from '@/lib/reminderService';
+import {
+  clearAllBrowserCachesAndDevWorkers,
+  isDevOrPreviewHost,
+} from '@/lib/chunkRecovery';
 
 export function useOnlineStatus(): boolean {
   const [isOnline, setIsOnline] = useState<boolean>(true);
@@ -107,6 +111,10 @@ export default function PwaRuntime() {
 
   const checkServiceWorkerUpdates = useCallback(() => {
     if (typeof window === 'undefined') return;
+    if (isDevOrPreviewHost()) {
+      void clearAllBrowserCachesAndDevWorkers(true);
+      return;
+    }
     if ('caches' in window) {
       window.caches
         .keys()
@@ -186,9 +194,14 @@ export default function PwaRuntime() {
     }
   }, [activeUserId]);
 
-  // Register Service Worker, handle updatefound/controllerchange lifecycle, and SW-to-Window sync messages
+  // Register Service Worker on production hosts; unregister & clear stale caches on dev/preview hosts
   useEffect(() => {
     if (typeof window === 'undefined' || !('serviceWorker' in navigator)) {
+      return;
+    }
+
+    if (isDevOrPreviewHost()) {
+      void clearAllBrowserCachesAndDevWorkers(true);
       return;
     }
 

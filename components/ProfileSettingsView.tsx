@@ -591,6 +591,26 @@ export default function ProfileSettingsView({
 
       const swCheckPromise = (async () => {
         if (typeof window === 'undefined' || !('serviceWorker' in navigator)) return;
+        const host = window.location.hostname.toLowerCase();
+        const isDevPreview =
+          host === 'localhost' ||
+          host === '127.0.0.1' ||
+          host === '::1' ||
+          host === '0.0.0.0' ||
+          host.startsWith('ais-dev-') ||
+          host.startsWith('ais-pre-') ||
+          host.endsWith('.local');
+
+        if (isDevPreview) {
+          const regs = await navigator.serviceWorker.getRegistrations().catch(() => []);
+          await Promise.all(regs.map((r) => r.unregister().catch(() => false)));
+          if ('caches' in window) {
+            const keys = await window.caches.keys().catch(() => []);
+            await Promise.all(keys.map((k) => window.caches.delete(k).catch(() => false)));
+          }
+          return;
+        }
+
         registration =
           (await navigator.serviceWorker.getRegistration('/')) ||
           (await navigator.serviceWorker.getRegistration());

@@ -80,7 +80,109 @@ const themeInitScript = `
     document.documentElement.style.backgroundColor = '#eaf0f8';
   }
   try {
-    if ('caches' in window) {
+    var hostname = (window.location && window.location.hostname ? window.location.hostname : '').toLowerCase();
+    var isDevPreviewHost =
+      hostname === 'localhost' ||
+      hostname === '127.0.0.1' ||
+      hostname === '::1' ||
+      hostname === '0.0.0.0' ||
+      hostname.indexOf('ais-dev-') === 0 ||
+      hostname.indexOf('ais-pre-') === 0 ||
+      hostname.slice(-6) === '.local';
+
+    var RECOVERY_KEY = 'calcmax_chunk_recovery_ts';
+    var RECOVERY_COOLDOWN_MS = 15000;
+    var recoveryInFlight = false;
+
+    var purgeCachesAndDevWorkers = function(unregisterAll) {
+      var tasks = [];
+      try {
+        if ('caches' in window) {
+          tasks.push(
+            caches.keys().then(function(keys) {
+              return Promise.all(keys.map(function(k) { return caches.delete(k); }));
+            }).catch(function() {})
+          );
+        }
+      } catch (e) {}
+      try {
+        if (unregisterAll && 'serviceWorker' in navigator) {
+          tasks.push(
+            navigator.serviceWorker.getRegistrations().then(function(regs) {
+              return Promise.all(regs.map(function(r) { return r.unregister().catch(function() {}); }));
+            }).catch(function() {})
+          );
+        }
+      } catch (e) {}
+      return Promise.all(tasks);
+    };
+
+    var isStaleChunkErrorText = function(text) {
+      if (!text) return false;
+      var s = String(text).toLowerCase();
+      return (
+        s.indexOf("unexpected token '<'") !== -1 ||
+        s.indexOf('unexpected token <') !== -1 ||
+        s.indexOf('chunkloaderror') !== -1 ||
+        s.indexOf('loading chunk') !== -1 ||
+        s.indexOf('loading css chunk') !== -1 ||
+        s.indexOf('failed to fetch dynamically imported module') !== -1 ||
+        s.indexOf('importing a module script failed') !== -1 ||
+        s.indexOf('error loading dynamically imported module') !== -1
+      );
+    };
+
+    var triggerSilentRecovery = function() {
+      if (recoveryInFlight) return;
+      try {
+        var now = Date.now();
+        var prev = Number(sessionStorage.getItem(RECOVERY_KEY) || '0');
+        if (prev && (now - prev) < RECOVERY_COOLDOWN_MS) {
+          return;
+        }
+        sessionStorage.setItem(RECOVERY_KEY, String(now));
+      } catch (e) {
+        return;
+      }
+      recoveryInFlight = true;
+      purgeCachesAndDevWorkers(isDevPreviewHost).finally(function() {
+        window.location.reload();
+      });
+    };
+
+    window.addEventListener('error', function(event) {
+      try {
+        var msg = event && (event.message || (event.error && event.error.message) || '');
+        if (isStaleChunkErrorText(msg)) {
+          triggerSilentRecovery();
+          return;
+        }
+        var target = event && event.target;
+        if (target && target !== window) {
+          var tag = (target.tagName || '').toUpperCase();
+          var src = target.src || target.href || '';
+          if ((tag === 'SCRIPT' || tag === 'LINK') && src.indexOf('/_next/static/') !== -1) {
+            triggerSilentRecovery();
+          }
+        }
+      } catch (e) {}
+    }, true);
+
+    window.addEventListener('unhandledrejection', function(event) {
+      try {
+        var reason = event && event.reason;
+        var text = typeof reason === 'string'
+          ? reason
+          : (reason && ((reason.name || '') + ' ' + (reason.message || ''))) || '';
+        if (isStaleChunkErrorText(text)) {
+          triggerSilentRecovery();
+        }
+      } catch (e) {}
+    });
+
+    if (isDevPreviewHost) {
+      purgeCachesAndDevWorkers(true);
+    } else if ('caches' in window) {
       caches.keys().then(function(keys) {
         var deletedStale = false;
         var promises = [];

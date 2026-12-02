@@ -2,11 +2,31 @@ const CACHE_PREFIX = 'calculator-max-pwa-v12';
 let activeCacheName = CACHE_PREFIX;
 let activeDeploymentVersion = 'v12';
 
+const HOSTNAME = (self.location.hostname || '').toLowerCase();
 const IS_DEV_HOST =
-  self.location.hostname === 'localhost' ||
-  self.location.hostname === '127.0.0.1' ||
-  self.location.hostname.startsWith('ais-dev-') ||
-  self.location.hostname.startsWith('ais-pre-');
+  HOSTNAME === 'localhost' ||
+  HOSTNAME === '127.0.0.1' ||
+  HOSTNAME === '::1' ||
+  HOSTNAME === '0.0.0.0' ||
+  HOSTNAME.startsWith('ais-dev-') ||
+  HOSTNAME.startsWith('ais-pre-') ||
+  HOSTNAME.endsWith('.local');
+
+let devSelfCleanupTriggered = false;
+
+async function cleanupAndUnregisterDevWorker() {
+  try {
+    const keys = await caches.keys();
+    await Promise.all(keys.map((key) => caches.delete(key)));
+  } catch {
+    // Ignore cache cleanup failures
+  }
+  try {
+    await self.registration.unregister();
+  } catch {
+    // Ignore unregister failures
+  }
+}
 
 const PUSH_DB_NAME = 'calcMaxPushDB';
 const PUSH_DB_VERSION = 1;
@@ -471,6 +491,10 @@ async function checkAndScheduleRemindersInSW() {
 
 self.addEventListener('install', (event) => {
   self.skipWaiting();
+  if (IS_DEV_HOST) {
+    event.waitUntil(cleanupAndUnregisterDevWorker());
+    return;
+  }
   event.waitUntil(
     (async () => {
       const updatedByVersion = await syncDeploymentVersionInSW(true);
@@ -482,6 +506,10 @@ self.addEventListener('install', (event) => {
 });
 
 self.addEventListener('activate', (event) => {
+  if (IS_DEV_HOST) {
+    event.waitUntil(cleanupAndUnregisterDevWorker());
+    return;
+  }
   event.waitUntil(
     (async () => {
       await self.clients.claim();
@@ -782,6 +810,14 @@ function respondWithNetworkFirstNavigation(event, request, url, cacheRootAlias =
 }
 
 self.addEventListener('fetch', (event) => {
+  if (IS_DEV_HOST) {
+    if (!devSelfCleanupTriggered) {
+      devSelfCleanupTriggered = true;
+      event.waitUntil(cleanupAndUnregisterDevWorker());
+    }
+    return;
+  }
+
   const { request } = event;
   const url = new URL(request.url);
 
