@@ -11,7 +11,7 @@ export const metadata: Metadata = {
   manifest: '/manifest.webmanifest?v=12',
   appleWebApp: {
     capable: true,
-    statusBarStyle: 'default',
+    statusBarStyle: 'black-translucent',
     title: 'Calculator Max',
   },
   icons: {
@@ -137,7 +137,7 @@ export default function RootLayout({
         <link rel="icon" type="image/svg+xml" href="/icon.svg" />
         <script dangerouslySetInnerHTML={{ __html: themeInitScript }} />
       </head>
-      <body className="min-h-full w-full max-w-[100vw] bg-[#f5f7fa] antialiased transition-colors duration-200">
+      <body className="min-h-full w-full max-w-[100vw] bg-transparent antialiased transition-colors duration-200">
         <ThemeProvider>
           <MotionProvider>
             {children}

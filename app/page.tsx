@@ -2756,12 +2756,12 @@ export default function RetailCalc() {
 
   return (
     <div
-      className={`min-h-[100dvh] w-full bg-transparent text-slate-800 flex flex-col sm:items-center font-sans antialiased m-0 p-0 ${
+      className={`min-h-[100dvh] w-full bg-transparent text-slate-800 flex flex-col font-sans antialiased m-0 p-0 ${
         activeTab === 'calculator' ? 'h-[100dvh] max-h-[100dvh] overflow-hidden' : ''
       }`}
     >
       <div
-        className={`mobile-edge-shell w-full max-w-5xl relative flex-1 flex flex-col min-h-[100dvh] m-0 p-0 ${
+        className={`mobile-edge-shell w-full relative flex-1 flex flex-col min-h-[100dvh] m-0 p-0 ${
           activeTab === 'calculator' ? 'h-[100dvh] max-h-[100dvh] overflow-hidden' : ''
         }`}
       >
@@ -2825,12 +2825,16 @@ export default function RetailCalc() {
           )}
         </AnimatePresence>
 
-        {/* Permanent Status Bar Safe-Area Shield: keeps time, battery percentage, and network icons 100% clear of any overlapping line */}
-        <div
-          aria-hidden="true"
-          data-status-bar-shield="true"
-          className="fixed top-0 inset-x-0 h-[env(safe-area-inset-top,0px)] bg-transparent backdrop-blur-lg z-[90] pointer-events-none"
-        />
+        {/* Translucent Feathered Status Bar Shield for views without a sticky header */}
+        {!['home', 'history', 'notes', 'tasks', 'profile'].includes(activeTab) &&
+          !isNoteFullScreen &&
+          !isCalcFullScreen && (
+            <div
+              aria-hidden="true"
+              data-status-bar-shield="true"
+              className="fixed top-0 inset-x-0 h-[calc(env(safe-area-inset-top,0px)+14px)] bg-transparent z-[90] pointer-events-none"
+            />
+          )}
 
         {/* Main Content Area (No overflow-x-clip on main so position:sticky headers lock directly to the root viewport) */}
         <main className="flex-1 flex flex-col relative p-0">
@@ -2924,12 +2928,13 @@ export default function RetailCalc() {
                 activeTab === 'calculator'
                   ? 'h-[100dvh] max-h-[100dvh] overflow-hidden p-0 pb-0 sm:px-6 sm:py-2 space-y-0'
                   : activeTab === 'profile'
-                  ? 'px-2 sm:px-3 md:px-4 pt-0 pb-6 space-y-3 sm:space-y-4'
-                  : activeTab === 'home'
+                  ? 'p-0 pb-[calc(2rem+env(safe-area-inset-bottom))] space-y-0'
+                  : activeTab === 'home' ||
+                    activeTab === 'notes' ||
+                    activeTab === 'tasks' ||
+                    activeTab === 'history'
                   ? 'p-0 pb-[calc(6.5rem+env(safe-area-inset-bottom))] space-y-0'
-                  : activeTab === 'notes' || activeTab === 'tasks' || activeTab === 'history'
-                  ? 'px-3 sm:px-6 md:px-8 pt-0 pb-[calc(6.5rem+env(safe-area-inset-bottom))] space-y-0'
-                  : 'px-3 sm:px-6 md:px-8 pt-[max(0.625rem,env(safe-area-inset-top))] sm:pt-4 pb-[calc(6.5rem+env(safe-area-inset-bottom))] space-y-3 sm:space-y-5'
+                  : 'w-full max-w-7xl mx-auto px-3 sm:px-6 md:px-8 pt-[max(0.75rem,env(safe-area-inset-top))] sm:pt-5 pb-[calc(6.5rem+env(safe-area-inset-bottom))] space-y-3 sm:space-y-5'
               }`}
             >
               {/* TAB: CALCULATOR MAX HOME DASHBOARD */}

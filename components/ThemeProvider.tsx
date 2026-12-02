@@ -30,7 +30,7 @@ function applyThemeToDom(mode: ThemeMode) {
   document.documentElement.style.backgroundColor = themeColor;
   if (document.body) {
     document.body.dataset.theme = mode;
-    document.body.style.backgroundColor = themeColor;
+    document.body.style.backgroundColor = 'transparent';
   }
   const metas = document.querySelectorAll(
     'meta[name="theme-color"], meta[name="msapplication-navbutton-color"]'

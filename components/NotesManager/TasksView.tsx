@@ -1125,8 +1125,9 @@ export default function TasksView({
       {/* Sticky Header: Back + Title + Profile Avatar, Search Bar + Three-Dot Menu (with Alert Toggle), Filter Chips, and List Tabs */}
       <div
         data-sticky-secondary-header="tasks"
-        className="sticky top-0 z-40 -mx-3 sm:-mx-6 md:-mx-8 px-3 sm:px-6 md:px-8 pt-[max(0.625rem,env(safe-area-inset-top))] pb-2.5 bg-transparent backdrop-blur-lg space-y-2.5 transition-colors"
+        className="sticky top-0 z-40 w-full pt-[max(0.625rem,env(safe-area-inset-top))] pb-3 bg-transparent transition-colors"
       >
+        <div className="w-full max-w-7xl mx-auto px-3 sm:px-6 md:px-8 space-y-2.5">
         <div className="flex items-center justify-between gap-2 min-w-0">
           <div className="flex items-center gap-1.5 min-w-0">
             {onBack && (
@@ -1468,8 +1469,10 @@ export default function TasksView({
             <ChevronRight className="w-3.5 h-3.5" />
           </button>
         </div>
+        </div>
       </div>
 
+      <div className="w-full max-w-7xl mx-auto px-3 sm:px-6 md:px-8">
       {/* Clean Vertical Tasks List (Matching History Layout) */}
       {loading ? (
         <div
@@ -1514,6 +1517,7 @@ export default function TasksView({
           {filteredTasks.map((task) => renderTaskCard(task))}
         </div>
       )}
+      </div>
 
       {/* Large Fixed Floating + Action Button (Portaled to body so parent transforms never unpin it) */}
       {isMounted &&

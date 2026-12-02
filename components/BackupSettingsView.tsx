@@ -147,13 +147,14 @@ export default function BackupSettingsView({
   return (
     <div
       aria-label="Backup Management Settings"
-      className="w-full max-w-5xl mx-auto px-0 pb-8 space-y-4 sm:space-y-5"
+      className="w-full pb-8 space-y-4 sm:space-y-5"
     >
       {/* Top Header Bar: Back Button + "Backup Settings" Title */}
       <div
         data-glass="header"
-        className="sticky top-0 z-40 -mx-3 sm:-mx-5 md:-mx-6 px-3 sm:px-5 md:px-6 pt-[max(0.625rem,env(safe-area-inset-top))] pb-2.5 bg-transparent backdrop-blur-lg flex items-center justify-between gap-3 transition-colors"
+        className="sticky top-0 z-40 w-full pt-[max(0.625rem,env(safe-area-inset-top))] pb-3 bg-transparent transition-colors"
       >
+        <div className="w-full max-w-5xl mx-auto px-3 sm:px-6 flex items-center justify-between gap-3">
         <div className="flex items-center gap-2.5 min-w-0">
           <button
             type="button"
@@ -173,10 +174,11 @@ export default function BackupSettingsView({
         <span className="px-2.5 py-1 rounded-full text-[11px] font-extrabold tracking-wide bg-emerald-50/80 text-emerald-700 border border-emerald-200 whitespace-nowrap shrink-0 tabular-nums">
           {activeBackupCount}/{BACKUP_ITEMS.length} Active
         </span>
+        </div>
       </div>
 
       {/* Independent Backup Permission Toggle Cards */}
-      <section aria-labelledby="backup-permissions-heading" className="w-full space-y-2.5">
+      <section aria-labelledby="backup-permissions-heading" className="w-full max-w-5xl mx-auto px-3 sm:px-6 space-y-2.5">
         <div className="flex items-center justify-between gap-2 px-0.5">
           <h4
             id="backup-permissions-heading"

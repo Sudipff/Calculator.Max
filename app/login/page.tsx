@@ -692,7 +692,7 @@ export default function LoginPage() {
         {/* Mobile Top Bar */}
         <div
           data-sticky-secondary-header="true"
-          className="flex md:hidden items-center justify-between px-4 pt-[max(0.875rem,env(safe-area-inset-top))] pb-3 bg-white isolate sticky top-0 z-40 shrink-0"
+          className="flex md:hidden items-center justify-between px-4 pt-[max(0.875rem,env(safe-area-inset-top))] pb-3 bg-transparent isolate sticky top-0 z-40 shrink-0"
         >
           <div className="flex items-center gap-2">
             <div className="w-8 h-8 bg-blue-600 rounded-xl flex items-center justify-center text-white shadow-xs">

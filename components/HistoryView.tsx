@@ -791,8 +791,9 @@ export default function HistoryView({
       {/* Sticky Top Header: Title + Profile Avatar, Shortened Search Bar + 3-Dot Menu, and Category Filter Chips */}
       <div
         data-sticky-secondary-header="history"
-        className="sticky top-0 z-40 -mx-3 sm:-mx-6 md:-mx-8 px-3 sm:px-6 md:px-8 pt-[max(0.625rem,env(safe-area-inset-top))] pb-2.5 bg-transparent backdrop-blur-lg space-y-2.5 transition-colors"
+        className="sticky top-0 z-40 w-full pt-[max(0.625rem,env(safe-area-inset-top))] pb-3 bg-transparent transition-colors"
       >
+        <div className="w-full max-w-7xl mx-auto px-3 sm:px-6 md:px-8 space-y-2.5">
         {/* Header Title + Top-Right Profile Avatar */}
         <div className="flex items-center justify-between gap-3 min-w-0">
           <div className="flex items-center gap-2 min-w-0">
@@ -1096,8 +1097,10 @@ export default function HistoryView({
             <ChevronRight className="w-3.5 h-3.5" />
           </button>
         </div>
+        </div>
       </div>
 
+      <div className="w-full max-w-7xl mx-auto px-3 sm:px-6 md:px-8 space-y-4">
       {/* Empty States or Chronological Date-Grouped Cards */}
       {history.length === 0 && !transferringState ? (
         <div data-glass="surface" className="min-h-[360px] flex flex-col items-center justify-center bg-white/60 border border-white/80 rounded-3xl p-8 sm:p-10 text-center shadow-xs">
@@ -1473,6 +1476,7 @@ export default function HistoryView({
           Total Items: {filteredHistory.length}
           {filteredHistory.length !== history.length ? ` of ${history.length}` : ''}
         </p>
+      </div>
       </div>
     </div>
   );

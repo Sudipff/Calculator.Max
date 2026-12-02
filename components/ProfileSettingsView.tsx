@@ -924,13 +924,14 @@ export default function ProfileSettingsView({
             initial={{ opacity: 0, x: -16 }}
             animate={{ opacity: 1, x: 0, transition: SCREEN_ENTER_TRANSITION }}
             exit={{ opacity: 0, x: -12, transition: SCREEN_EXIT_TRANSITION }}
-            className="w-full max-w-5xl mx-auto px-1 sm:px-2 pb-8 space-y-5"
+            className="w-full pb-8 space-y-5"
           >
       {/* Top Profile Title & Quick Session Control — Sticky flush header prevents status bar overlap */}
       <div
         data-sticky-secondary-header="profile"
-        className="sticky top-0 z-40 -mx-3 sm:-mx-5 md:-mx-6 px-3 sm:px-5 md:px-6 pt-[max(0.625rem,env(safe-area-inset-top))] pb-2.5 bg-transparent backdrop-blur-lg flex items-center justify-between gap-2 transition-colors"
+        className="sticky top-0 z-40 w-full pt-[max(0.625rem,env(safe-area-inset-top))] pb-3 bg-transparent transition-colors"
       >
+        <div className="w-full max-w-5xl mx-auto px-3 sm:px-6 flex items-center justify-between gap-2">
         <div className="flex items-center gap-2.5 min-w-0">
           {onBack && (
             <button
@@ -968,8 +969,10 @@ export default function ProfileSettingsView({
             </button>
           )}
         </div>
+        </div>
       </div>
 
+      <div className="w-full max-w-5xl mx-auto px-3 sm:px-6 space-y-5">
       {/* User Identity Card: Avatar, Name, Email, Member Status */}
       <section
         aria-label="User Identity"
@@ -1594,6 +1597,7 @@ export default function ProfileSettingsView({
           </div>
         </div>
       </section>
+      </div>
 
       {/* Popup Modal for Blocked Offline Push Reminders with Cross (X) Button to Skip */}
       {typeof document !== 'undefined' &&

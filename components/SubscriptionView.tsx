@@ -537,13 +537,14 @@ export default function SubscriptionView({
             animate={{ opacity: 1, x: 0, transition: SCREEN_ENTER_TRANSITION }}
             exit={{ opacity: 0, x: -12, transition: SCREEN_EXIT_TRANSITION }}
             style={GPU_STYLE}
-            className="w-full max-w-5xl mx-auto px-0 pb-8 space-y-4 sm:space-y-5"
+            className="w-full pb-8 space-y-4 sm:space-y-5"
           >
       {/* Top Header Bar: Back Button + "Subscription" Title */}
       <div
         data-glass="header"
-        className="sticky top-0 z-40 -mx-3 sm:-mx-6 md:-mx-8 px-3 sm:px-6 md:px-8 pt-[max(0.625rem,env(safe-area-inset-top))] pb-3 bg-transparent backdrop-blur-lg flex items-center justify-between gap-3 transition-colors"
+        className="sticky top-0 z-40 w-full pt-[max(0.625rem,env(safe-area-inset-top))] pb-3 bg-transparent transition-colors"
       >
+        <div className="w-full max-w-5xl mx-auto px-3 sm:px-6 flex items-center justify-between gap-3">
         <div className="flex items-center gap-2.5 min-w-0">
           <button
             type="button"
@@ -559,8 +560,10 @@ export default function SubscriptionView({
             Subscription
           </h2>
         </div>
+        </div>
       </div>
 
+      <div className="w-full max-w-5xl mx-auto px-3 sm:px-6 space-y-4 sm:space-y-5">
       {/* User Identity Horizontal Card with Current Membership Badge */}
       <section
         aria-label="Subscriber Profile"
@@ -913,6 +916,7 @@ export default function SubscriptionView({
           ))}
         </div>
       </section>
+      </div>
 
       {/* SECURE PAYMENT GATEWAY MODAL FOR SUBSCRIPTION UPGRADES */}
       {isMounted &&

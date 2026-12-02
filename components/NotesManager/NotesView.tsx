@@ -1037,8 +1037,9 @@ export default function NotesView({
       {/* Sticky Header: Back + Title + Profile Avatar, Search Bar + Three-Dot Menu, and Filter Chips */}
       <div
         data-sticky-secondary-header="notes"
-        className="sticky top-0 z-40 -mx-3 sm:-mx-6 md:-mx-8 px-3 sm:px-6 md:px-8 pt-[max(0.625rem,env(safe-area-inset-top))] pb-2.5 bg-transparent backdrop-blur-lg space-y-2.5 transition-colors"
+        className="sticky top-0 z-40 w-full pt-[max(0.625rem,env(safe-area-inset-top))] pb-3 bg-transparent transition-colors"
       >
+        <div className="w-full max-w-7xl mx-auto px-3 sm:px-6 md:px-8 space-y-2.5">
         <div className="flex items-center justify-between gap-2 min-w-0">
           <div className="flex items-center gap-1.5 min-w-0">
             {onBack && (
@@ -1328,8 +1329,10 @@ export default function NotesView({
             <ChevronRight className="w-3.5 h-3.5" />
           </button>
         </div>
+        </div>
       </div>
 
+      <div className="w-full max-w-7xl mx-auto px-3 sm:px-6 md:px-8">
       {/* Clean Vertical Notes List (Matching History Layout) */}
       {loading ? (
         <div
@@ -1378,6 +1381,7 @@ export default function NotesView({
           </motion.div>
         </LayoutGroup>
       )}
+      </div>
 
       {/* Large Fixed Floating + Action Button (Portaled to body so parent transforms never unpin it) */}
       {isMounted &&
