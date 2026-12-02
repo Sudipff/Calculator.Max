@@ -80,7 +80,7 @@ export default function FloatingBottomNav({
       <nav
         aria-label="Primary Bottom Navigation"
         data-floating-bottom-nav="true"
-        className="pointer-events-auto relative w-full max-w-[680px] rounded-full px-2.5 py-1.5 overflow-hidden select-none bg-white/70 backdrop-blur-[12px]"
+        className="pointer-events-auto relative w-full max-w-[680px] rounded-full px-2.5 py-1.5 overflow-hidden select-none bg-white/75 backdrop-blur-[20px]"
       >
         <div className="relative grid grid-cols-5 h-[54px] w-full items-center">
           {/* Persistent GPU-Accelerated 120Hz Sliding Pill Indicator (Zero layout shift or FLIP scale jump) */}

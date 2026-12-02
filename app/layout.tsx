@@ -39,7 +39,7 @@ export const viewport: Viewport = {
   maximumScale: 1,
   userScalable: false,
   viewportFit: 'cover',
-  interactiveWidget: 'resizes-content',
+  interactiveWidget: 'overlays-content',
   themeColor: [
     { media: '(prefers-color-scheme: light)', color: '#eaf0f8' },
     { media: '(prefers-color-scheme: dark)', color: '#080d1a' },

@@ -853,7 +853,7 @@ export default function HistoryView({
               onChange={(e) => setSearchQuery(e.target.value)}
               placeholder="Search calculations..."
               aria-label="Search calculation history"
-              className="w-full min-h-[42px] bg-white/80 backdrop-blur-[16px] border border-slate-400/70 text-slate-950 font-medium text-xs sm:text-sm rounded-2xl py-2 pl-10 pr-9 shadow-[0_2px_8px_rgba(15,23,42,0.06)] placeholder:text-slate-600 focus:outline-none focus:ring-2 focus:ring-indigo-100 focus:border-indigo-500 transition-all"
+              className="w-full min-h-[42px] bg-white/75 backdrop-blur-[20px] border border-slate-400/70 text-slate-950 font-medium text-xs sm:text-sm rounded-2xl py-2 pl-10 pr-9 shadow-[0_2px_8px_rgba(15,23,42,0.06)] placeholder:text-slate-600 focus:outline-none focus:ring-2 focus:ring-indigo-100 focus:border-indigo-500 transition-all"
             />
             {searchQuery && (
               <button

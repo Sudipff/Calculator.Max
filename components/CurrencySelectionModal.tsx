@@ -151,7 +151,7 @@ export default function CurrencySelectionModal({
                   onChange={(e) => setSearchQuery(e.target.value)}
                   placeholder="Search country, currency, or code (e.g. USD, India)..."
                   aria-label="Search 196 countries and currencies"
-                  className="w-full min-h-[44px] bg-white/95 border border-slate-400 rounded-2xl pl-10 pr-11 py-2 text-sm font-medium text-slate-950 placeholder:text-slate-600 focus:outline-none focus:border-blue-600 focus:ring-2 focus:ring-blue-100 transition-colors"
+                  className="w-full min-h-[44px] bg-white/75 backdrop-blur-[20px] border border-slate-400 rounded-2xl pl-10 pr-11 py-2 text-sm font-medium text-slate-950 placeholder:text-slate-600 focus:outline-none focus:border-blue-600 focus:ring-2 focus:ring-blue-100 transition-colors"
                 />
                 {searchQuery.length > 0 && (
                   <button

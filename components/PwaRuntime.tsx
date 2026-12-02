@@ -409,12 +409,27 @@ export default function PwaRuntime() {
     const viewportMeta = document.querySelector('meta[name="viewport"]');
     if (viewportMeta) {
       const content = viewportMeta.getAttribute('content') || '';
-      if (!content.includes('viewport-fit=cover')) {
-        viewportMeta.setAttribute(
-          'content',
-          content ? `${content}, viewport-fit=cover` : 'width=device-width, initial-scale=1, viewport-fit=cover'
-        );
-      }
+      const directives = content
+        .split(',')
+        .map((part) => part.trim())
+        .filter(Boolean)
+        .filter((part) => !part.toLowerCase().startsWith('interactive-widget='));
+
+      const ensureDirective = (key: string, value: string) => {
+        if (!directives.some((d) => d.toLowerCase().startsWith(`${key}=`))) {
+          directives.push(`${key}=${value}`);
+        }
+      };
+
+      ensureDirective('width', 'device-width');
+      ensureDirective('initial-scale', '1');
+      ensureDirective('minimum-scale', '1');
+      ensureDirective('maximum-scale', '1');
+      ensureDirective('user-scalable', 'no');
+      ensureDirective('viewport-fit', 'cover');
+      directives.push('interactive-widget=overlays-content');
+
+      viewportMeta.setAttribute('content', directives.join(', '));
     }
 
     // Signal native Android WebView / Capacitor / TWA bridges if present

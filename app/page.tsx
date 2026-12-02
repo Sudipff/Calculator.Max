@@ -2941,7 +2941,7 @@ export default function RetailCalc() {
                   {/* Main Header scoped inside Home & Search tab — edge-to-edge transparent sticky blur surface */}
                   <header
                     data-sticky-home-header="true"
-                    className="mobile-edge-header w-full shrink-0 bg-transparent backdrop-blur-[12px] pt-1 sticky top-0 z-[60] transition-colors"
+                    className="mobile-edge-header w-full shrink-0 bg-white/75 backdrop-blur-[20px] pt-1 sticky top-0 z-[60] transition-colors"
                   >
                     <div className="w-full max-w-none h-14 px-3 sm:px-4 lg:px-5 flex justify-between items-center gap-3">
                       {/* Left: App Icon + Calculator Max Title */}
@@ -3020,7 +3020,7 @@ export default function RetailCalc() {
                           onChange={(e) => setDashboardSearch(e.target.value)}
                           placeholder="Search calculators, tools..."
                           aria-label="Search calculators, tools, and notes"
-                          className="w-full min-h-[44px] bg-white/95 border border-slate-400 rounded-2xl pl-11 pr-12 py-2 text-sm font-medium text-slate-950 placeholder:text-slate-600 shadow-[0_2px_10px_rgba(15,23,42,0.06)] focus:outline-none focus:border-blue-600 focus:ring-2 focus:ring-blue-100 transition-colors"
+                          className="w-full min-h-[44px] bg-white/75 backdrop-blur-[20px] border border-slate-400 rounded-2xl pl-11 pr-12 py-2 text-sm font-medium text-slate-950 placeholder:text-slate-600 shadow-[0_2px_10px_rgba(15,23,42,0.06)] focus:outline-none focus:border-blue-600 focus:ring-2 focus:ring-blue-100 transition-colors"
                         />
                         {dashboardSearch.length > 0 && (
                           <div className="absolute inset-y-0 right-1.5 flex items-center">
@@ -3056,7 +3056,7 @@ export default function RetailCalc() {
               {['age', 'emi', 'wishlist', 'discount', 'weight', 'unit', 'currency', 'quick'].includes(activeTab) && (
                 <header
                   data-sticky-secondary-header="tool"
-                  className="sticky top-0 z-[60] w-full pt-2 pb-3 bg-transparent backdrop-blur-[12px] transition-colors"
+                  className="sticky top-0 z-[60] w-full pt-2 pb-3 bg-white/75 backdrop-blur-[20px] transition-colors"
                 >
                   <div className="w-full max-w-none px-2.5 sm:px-4 flex items-center justify-between gap-2.5">
                     <div className="flex items-center gap-2.5 min-w-0">
