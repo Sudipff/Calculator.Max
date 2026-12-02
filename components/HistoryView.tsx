@@ -49,6 +49,7 @@ import {
 } from '../lib/storageSyncClient';
 import type { NoteItem, TaskItem } from '../lib/types/notes-tasks';
 import { OfflineWifiIndicator } from '@/components/PwaRuntime';
+import FrostedMenuPortal from '@/components/FrostedMenuPortal';
 import { showNotification, suppressOfflineSyncNotifications } from '@/lib/notifications';
 import { getBackupPermissions } from '../lib/backupPermissions';
 
@@ -546,7 +547,8 @@ export default function HistoryView({
   const touchStartPosRef = useRef<{ x: number; y: number } | null>(null);
   const isLongPressFiredRef = useRef(false);
 
-  const headerMenuRef = useRef<HTMLDivElement | null>(null);
+  const headerMenuBtnRef = useRef<HTMLButtonElement | null>(null);
+  const openCardMenuBtnRef = useRef<HTMLButtonElement | null>(null);
   const categoryScrollRef = useRef<HTMLDivElement | null>(null);
 
   const handleScrollCategoriesRight = () => {
@@ -562,33 +564,19 @@ export default function HistoryView({
     });
   }, [history]);
 
-  // Close menus on outside pointer click or Escape
+  // Clear batch selection on Escape (menu outside-click & Escape handled by FrostedMenuPortal)
   useEffect(() => {
-    const handlePointerDown = (e: PointerEvent) => {
-      const target = e.target as HTMLElement | null;
-      if (isHeaderMenuOpen && headerMenuRef.current && !headerMenuRef.current.contains(target)) {
-        setIsHeaderMenuOpen(false);
-      }
-      if (openCardMenuId && !target?.closest('[data-card-menu-root="true"]')) {
-        setOpenCardMenuId(null);
-      }
-    };
-
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
-        setIsHeaderMenuOpen(false);
-        setOpenCardMenuId(null);
         setSelectedItemIds([]);
       }
     };
 
-    document.addEventListener('pointerdown', handlePointerDown);
     document.addEventListener('keydown', handleKeyDown);
     return () => {
-      document.removeEventListener('pointerdown', handlePointerDown);
       document.removeEventListener('keydown', handleKeyDown);
     };
-  }, [isHeaderMenuOpen, openCardMenuId]);
+  }, []);
 
   // Long-press detection helpers for touch and mouse
   const handleStartLongPress = (id: string, clientX?: number, clientY?: number) => {
@@ -647,50 +635,50 @@ export default function HistoryView({
     {
       id: 'all',
       label: 'All',
-      activeClass: 'bg-slate-900/85 text-white border-slate-900/90 shadow-xs backdrop-blur-[16px]',
-      inactiveClass: 'bg-white/80 text-slate-800 border-slate-300/70 hover:bg-white/90 backdrop-blur-[16px]',
+      activeClass: 'bg-slate-900/80 text-white border-white/25',
+      inactiveClass: 'bg-white/70 text-slate-800 border-white/80',
     },
     {
       id: 'favorites',
       label: favoritesCount > 0 ? `Favorites (${favoritesCount})` : 'Favorites',
-      activeClass: 'bg-amber-500/85 text-white border-amber-500/90 shadow-xs shadow-amber-500/25 backdrop-blur-[16px]',
-      inactiveClass: 'bg-white/80 text-amber-800 border-amber-300/80 hover:bg-white/90 backdrop-blur-[16px]',
+      activeClass: 'bg-amber-500/80 text-white border-amber-300/60',
+      inactiveClass: 'bg-white/70 text-amber-800 border-amber-300/60',
     },
     {
       id: 'Calculator',
       label: 'Scientific',
-      activeClass: 'bg-violet-600/85 text-white border-violet-600/90 shadow-xs shadow-violet-500/25 backdrop-blur-[16px]',
-      inactiveClass: 'bg-white/80 text-violet-800 border-violet-300/80 hover:bg-white/90 backdrop-blur-[16px]',
+      activeClass: 'bg-violet-600/80 text-white border-violet-300/60',
+      inactiveClass: 'bg-white/70 text-violet-800 border-violet-300/60',
     },
     {
       id: 'Unit',
       label: 'Unit',
-      activeClass: 'bg-amber-600/85 text-white border-amber-600/90 shadow-xs shadow-amber-500/25 backdrop-blur-[16px]',
-      inactiveClass: 'bg-white/80 text-amber-800 border-amber-300/80 hover:bg-white/90 backdrop-blur-[16px]',
+      activeClass: 'bg-amber-600/80 text-white border-amber-300/60',
+      inactiveClass: 'bg-white/70 text-amber-800 border-amber-300/60',
     },
     {
       id: 'EMI',
       label: 'EMI',
-      activeClass: 'bg-emerald-600/85 text-white border-emerald-600/90 shadow-xs shadow-emerald-500/25 backdrop-blur-[16px]',
-      inactiveClass: 'bg-white/80 text-emerald-800 border-emerald-300/80 hover:bg-white/90 backdrop-blur-[16px]',
+      activeClass: 'bg-emerald-600/80 text-white border-emerald-300/60',
+      inactiveClass: 'bg-white/70 text-emerald-800 border-emerald-300/60',
     },
     {
       id: 'Discount',
       label: 'Discount',
-      activeClass: 'bg-rose-600/85 text-white border-rose-600/90 shadow-xs shadow-rose-500/25 backdrop-blur-[16px]',
-      inactiveClass: 'bg-white/80 text-rose-800 border-rose-300/80 hover:bg-white/90 backdrop-blur-[16px]',
+      activeClass: 'bg-rose-600/80 text-white border-rose-300/60',
+      inactiveClass: 'bg-white/70 text-rose-800 border-rose-300/60',
     },
     {
       id: 'Financial',
       label: 'Financial',
-      activeClass: 'bg-indigo-600/85 text-white border-indigo-600/90 shadow-xs shadow-indigo-500/25 backdrop-blur-[16px]',
-      inactiveClass: 'bg-white/80 text-indigo-800 border-indigo-300/80 hover:bg-white/90 backdrop-blur-[16px]',
+      activeClass: 'bg-indigo-600/80 text-white border-indigo-300/60',
+      inactiveClass: 'bg-white/70 text-indigo-800 border-indigo-300/60',
     },
     {
       id: 'Age',
       label: 'Age',
-      activeClass: 'bg-sky-600/85 text-white border-sky-600/90 shadow-xs shadow-sky-500/25 backdrop-blur-[16px]',
-      inactiveClass: 'bg-white/80 text-sky-800 border-sky-300/80 hover:bg-white/90 backdrop-blur-[16px]',
+      activeClass: 'bg-sky-600/80 text-white border-sky-300/60',
+      inactiveClass: 'bg-white/70 text-sky-800 border-sky-300/60',
     },
   ];
 
@@ -868,13 +856,14 @@ export default function HistoryView({
           </div>
 
           {/* Three-Dot Overflow Action Menu replacing dedicated refresh & toolbar clutter */}
-          <div className="relative shrink-0" ref={headerMenuRef}>
+          <div className="relative shrink-0">
             <button
+              ref={headerMenuBtnRef}
               type="button"
               id="history-header-menu-btn"
-              data-glass="control"
+              data-glass={isHeaderMenuOpen ? 'control-active' : 'control'}
               onClick={() => setIsHeaderMenuOpen((prev) => !prev)}
-              className="relative min-w-[42px] min-h-[42px] rounded-2xl bg-white/60 border border-white/85 text-slate-700 hover:bg-white/80 active:scale-95 flex items-center justify-center shadow-[0_1px_4px_rgba(15,23,42,0.03)] transition-all cursor-pointer"
+              className="relative min-w-[42px] min-h-[42px] rounded-2xl text-slate-700 active:scale-95 flex items-center justify-center transition-all cursor-pointer"
               aria-label="History actions menu"
               aria-expanded={isHeaderMenuOpen}
               title="More options"
@@ -887,166 +876,161 @@ export default function HistoryView({
               )}
             </button>
 
-            <AnimatePresence>
-              {isHeaderMenuOpen && (
-                <motion.div
-                  data-frosted-glass="true"
-                  initial={{ opacity: 0, scale: 0.9, y: -6 }}
-                  animate={{ opacity: 1, scale: 1, y: 0 }}
-                  exit={{ opacity: 0, scale: 0.9, y: -6 }}
-                  transition={{ duration: 0.16, ease: [0.22, 1, 0.36, 1] }}
-                  className="absolute right-0 top-full mt-2 w-52 bg-white/96 rounded-2xl border border-slate-200/90 shadow-2xl py-1.5 z-[70] origin-top-right"
-                >
-                  {/* 1. Select All */}
-                  <button
-                    type="button"
-                    disabled={filteredHistory.length === 0}
-                    onClick={() => {
-                      setIsHeaderMenuOpen(false);
-                      const allIds = filteredHistory.map((item) => item.id);
-                      setSelectedItemIds((prev) =>
-                        prev.length === allIds.length && allIds.length > 0 ? [] : allIds
-                      );
-                    }}
-                    className="w-full px-3.5 py-2.5 text-left text-xs font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-45 disabled:cursor-not-allowed flex items-center justify-between gap-2 cursor-pointer"
-                  >
-                    <span className="flex items-center gap-2">
-                      <CheckSquare className="w-4 h-4 text-slate-500" />
-                      <span>
-                        {filteredHistory.length > 0 && selectedItemIds.length === filteredHistory.length
-                          ? 'Deselect All'
-                          : 'Select All'}
-                      </span>
-                    </span>
-                    {selectedItemIds.length > 0 && (
-                      <span className="px-1.5 py-0.5 rounded-md bg-indigo-50 text-indigo-700 text-[10px] font-bold">
-                        {selectedItemIds.length}
-                      </span>
-                    )}
-                  </button>
+            <FrostedMenuPortal
+              open={isHeaderMenuOpen}
+              anchorRef={headerMenuBtnRef}
+              onClose={() => setIsHeaderMenuOpen(false)}
+              widthClassName="w-52"
+              ariaLabel="History actions"
+            >
+              {/* 1. Select All */}
+              <button
+                type="button"
+                disabled={filteredHistory.length === 0}
+                onClick={() => {
+                  setIsHeaderMenuOpen(false);
+                  const allIds = filteredHistory.map((item) => item.id);
+                  setSelectedItemIds((prev) =>
+                    prev.length === allIds.length && allIds.length > 0 ? [] : allIds
+                  );
+                }}
+                className="w-full px-3.5 py-2.5 text-left text-xs font-semibold text-slate-700 disabled:opacity-45 disabled:cursor-not-allowed flex items-center justify-between gap-2 cursor-pointer"
+              >
+                <span className="flex items-center gap-2">
+                  <CheckSquare className="w-4 h-4 text-slate-500" />
+                  <span>
+                    {filteredHistory.length > 0 && selectedItemIds.length === filteredHistory.length
+                      ? 'Deselect All'
+                      : 'Select All'}
+                  </span>
+                </span>
+                {selectedItemIds.length > 0 && (
+                  <span className="px-1.5 py-0.5 rounded-md bg-indigo-50 text-indigo-700 text-[10px] font-bold">
+                    {selectedItemIds.length}
+                  </span>
+                )}
+              </button>
 
-                  {/* 2. Share */}
-                  <button
-                    type="button"
-                    disabled={filteredHistory.length === 0}
-                    onClick={() => {
-                      setIsHeaderMenuOpen(false);
-                      const targetItems =
-                        selectedItemIds.length > 0
-                          ? history.filter((item) => selectedItemIds.includes(item.id))
-                          : filteredHistory;
-                      void handleShareHistoryItems(targetItems);
-                    }}
-                    className="w-full px-3.5 py-2.5 text-left text-xs font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-45 disabled:cursor-not-allowed flex items-center justify-between gap-2 cursor-pointer"
-                  >
-                    <span className="flex items-center gap-2">
-                      <Share2 className="w-4 h-4 text-sky-600" />
-                      <span>Share</span>
-                    </span>
-                    {selectedItemIds.length > 0 && (
-                      <span className="text-[10px] font-bold text-slate-400">
-                        ({selectedItemIds.length})
-                      </span>
-                    )}
-                  </button>
+              {/* 2. Share */}
+              <button
+                type="button"
+                disabled={filteredHistory.length === 0}
+                onClick={() => {
+                  setIsHeaderMenuOpen(false);
+                  const targetItems =
+                    selectedItemIds.length > 0
+                      ? history.filter((item) => selectedItemIds.includes(item.id))
+                      : filteredHistory;
+                  void handleShareHistoryItems(targetItems);
+                }}
+                className="w-full px-3.5 py-2.5 text-left text-xs font-semibold text-slate-700 disabled:opacity-45 disabled:cursor-not-allowed flex items-center justify-between gap-2 cursor-pointer"
+              >
+                <span className="flex items-center gap-2">
+                  <Share2 className="w-4 h-4 text-sky-600" />
+                  <span>Share</span>
+                </span>
+                {selectedItemIds.length > 0 && (
+                  <span className="text-[10px] font-bold text-slate-400">
+                    ({selectedItemIds.length})
+                  </span>
+                )}
+              </button>
 
-                  {/* 3. Delete */}
-                  <button
-                    type="button"
-                    disabled={history.length === 0}
-                    onClick={() => {
-                      setIsHeaderMenuOpen(false);
-                      if (selectedItemIds.length > 0) {
-                        const selectedItems = history.filter((item) =>
-                          selectedItemIds.includes(item.id)
-                        );
-                        if (selectedItems.length === 0) return;
-                        if (onRequestDeleteBatch) {
-                          onRequestDeleteBatch(selectedItems);
-                        } else if (selectedItems.length === 1) {
-                          onRequestDeleteItem(selectedItems[0]);
-                        }
-                        setSelectedItemIds([]);
-                      } else {
-                        onRequestClearAll();
-                      }
-                    }}
-                    className="w-full px-3.5 py-2.5 text-left text-xs font-bold text-rose-600 hover:bg-rose-50 disabled:opacity-45 disabled:cursor-not-allowed flex items-center justify-between gap-2 cursor-pointer"
-                  >
-                    <span className="flex items-center gap-2">
-                      <Trash2 className="w-4 h-4" />
-                      <span>Delete</span>
-                    </span>
-                    {selectedItemIds.length > 0 && (
-                      <span className="text-[10px] font-extrabold text-rose-600">
-                        ({selectedItemIds.length})
-                      </span>
-                    )}
-                  </button>
+              {/* 3. Delete */}
+              <button
+                type="button"
+                disabled={history.length === 0}
+                onClick={() => {
+                  setIsHeaderMenuOpen(false);
+                  if (selectedItemIds.length > 0) {
+                    const selectedItems = history.filter((item) =>
+                      selectedItemIds.includes(item.id)
+                    );
+                    if (selectedItems.length === 0) return;
+                    if (onRequestDeleteBatch) {
+                      onRequestDeleteBatch(selectedItems);
+                    } else if (selectedItems.length === 1) {
+                      onRequestDeleteItem(selectedItems[0]);
+                    }
+                    setSelectedItemIds([]);
+                  } else {
+                    onRequestClearAll();
+                  }
+                }}
+                className="w-full px-3.5 py-2.5 text-left text-xs font-bold text-rose-600 disabled:opacity-45 disabled:cursor-not-allowed flex items-center justify-between gap-2 cursor-pointer"
+              >
+                <span className="flex items-center gap-2">
+                  <Trash2 className="w-4 h-4" />
+                  <span>Delete</span>
+                </span>
+                {selectedItemIds.length > 0 && (
+                  <span className="text-[10px] font-extrabold text-rose-600">
+                    ({selectedItemIds.length})
+                  </span>
+                )}
+              </button>
 
+              <div className="my-1 border-t border-slate-100" />
+
+              <button
+                type="button"
+                onClick={() => {
+                  setSelectedCategory((prev) => (prev === 'favorites' ? 'all' : 'favorites'));
+                  setIsHeaderMenuOpen(false);
+                }}
+                className="w-full px-3.5 py-2.5 text-left text-xs font-semibold text-slate-700 flex items-center justify-between gap-2 cursor-pointer"
+              >
+                <span className="flex items-center gap-2">
+                  <Star
+                    className={`w-4 h-4 ${
+                      selectedCategory === 'favorites'
+                        ? 'text-amber-500 fill-amber-400'
+                        : 'text-slate-400'
+                    }`}
+                  />
+                  <span>Favorites Only</span>
+                </span>
+                {selectedCategory === 'favorites' && <Check className="w-3.5 h-3.5 text-indigo-600" />}
+              </button>
+
+              <button
+                type="button"
+                onClick={handleMenuRefresh}
+                className="w-full px-3.5 py-2.5 text-left text-xs font-semibold text-slate-700 flex items-center gap-2 cursor-pointer"
+              >
+                <RefreshCw className="w-4 h-4 text-slate-400" />
+                <span>Sync & Refresh View</span>
+              </button>
+
+              {filteredHistory.length > 0 && (
+                <>
                   <div className="my-1 border-t border-slate-100" />
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setIsHeaderMenuOpen(false);
+                      onDownloadAllPDF(filteredHistory);
+                    }}
+                    className="w-full px-3.5 py-2.5 text-left text-xs font-semibold text-slate-700 flex items-center gap-2 cursor-pointer"
+                  >
+                    <FileText className="w-4 h-4 text-blue-600" />
+                    <span>Download PDF Report</span>
+                  </button>
 
                   <button
                     type="button"
                     onClick={() => {
-                      setSelectedCategory((prev) => (prev === 'favorites' ? 'all' : 'favorites'));
                       setIsHeaderMenuOpen(false);
+                      onExportCSV(filteredHistory);
                     }}
-                    className="w-full px-3.5 py-2.5 text-left text-xs font-semibold text-slate-700 hover:bg-slate-50 flex items-center justify-between gap-2 cursor-pointer"
+                    className="w-full px-3.5 py-2.5 text-left text-xs font-semibold text-slate-700 flex items-center gap-2 cursor-pointer"
                   >
-                    <span className="flex items-center gap-2">
-                      <Star
-                        className={`w-4 h-4 ${
-                          selectedCategory === 'favorites'
-                            ? 'text-amber-500 fill-amber-400'
-                            : 'text-slate-400'
-                        }`}
-                      />
-                      <span>Favorites Only</span>
-                    </span>
-                    {selectedCategory === 'favorites' && <Check className="w-3.5 h-3.5 text-indigo-600" />}
+                    <Download className="w-4 h-4 text-indigo-600" />
+                    <span>Export CSV Spreadsheet</span>
                   </button>
-
-                  <button
-                    type="button"
-                    onClick={handleMenuRefresh}
-                    className="w-full px-3.5 py-2.5 text-left text-xs font-semibold text-slate-700 hover:bg-slate-50 flex items-center gap-2 cursor-pointer"
-                  >
-                    <RefreshCw className="w-4 h-4 text-slate-400" />
-                    <span>Sync & Refresh View</span>
-                  </button>
-
-                  {filteredHistory.length > 0 && (
-                    <>
-                      <div className="my-1 border-t border-slate-100" />
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setIsHeaderMenuOpen(false);
-                          onDownloadAllPDF(filteredHistory);
-                        }}
-                        className="w-full px-3.5 py-2.5 text-left text-xs font-semibold text-slate-700 hover:bg-slate-50 flex items-center gap-2 cursor-pointer"
-                      >
-                        <FileText className="w-4 h-4 text-blue-600" />
-                        <span>Download PDF Report</span>
-                      </button>
-
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setIsHeaderMenuOpen(false);
-                          onExportCSV(filteredHistory);
-                        }}
-                        className="w-full px-3.5 py-2.5 text-left text-xs font-semibold text-slate-700 hover:bg-slate-50 flex items-center gap-2 cursor-pointer"
-                      >
-                        <Download className="w-4 h-4 text-indigo-600" />
-                        <span>Export CSV Spreadsheet</span>
-                      </button>
-                    </>
-                  )}
-                </motion.div>
+                </>
               )}
-            </AnimatePresence>
+            </FrostedMenuPortal>
           </div>
         </div>
 
@@ -1242,152 +1226,149 @@ export default function HistoryView({
                         >
                           <button
                             type="button"
-                            data-glass="control"
-                            onClick={() =>
-                              setOpenCardMenuId((prev) => (prev === item.id ? null : item.id))
-                            }
-                            className="w-9 h-9 -mr-1.5 -mt-1 rounded-full bg-white/55 text-slate-600 hover:text-slate-900 flex items-center justify-center transition-colors cursor-pointer"
+                            data-glass={isMenuOpen ? 'control-active' : 'control'}
+                            onClick={(e) => {
+                              openCardMenuBtnRef.current = e.currentTarget;
+                              setOpenCardMenuId((prev) => (prev === item.id ? null : item.id));
+                            }}
+                            className="w-9 h-9 -mr-1.5 -mt-1 rounded-full text-slate-600 flex items-center justify-center transition-colors cursor-pointer"
                             aria-label="Calculation actions"
                             aria-expanded={isMenuOpen}
                           >
                             <MoreHorizontal className="w-4 h-4" />
                           </button>
 
-                          <AnimatePresence>
-                            {isMenuOpen && (
-                              <motion.div
-                                data-frosted-glass="true"
-                                initial={{ opacity: 0, scale: 0.9, y: -6 }}
-                                animate={{ opacity: 1, scale: 1, y: 0 }}
-                                exit={{ opacity: 0, scale: 0.9, y: -6 }}
-                                transition={{ duration: 0.16, ease: [0.22, 1, 0.36, 1] }}
-                                className="absolute right-0 top-full mt-1 w-48 bg-white/96 rounded-2xl border border-slate-200/90 shadow-2xl py-1.5 z-[60] origin-top-right"
-                              >
-                                <button
-                                  type="button"
-                                  onClick={() => {
-                                    onToggleFavorite(item.id);
-                                    setOpenCardMenuId(null);
-                                    showNotification({
-                                      id: 'history-favorite',
-                                      message: item.isFavorite
-                                        ? 'Removed from favorites'
-                                        : 'Added to favorites',
-                                      type: 'info',
-                                      duration: 1800,
-                                    });
-                                  }}
-                                  className="w-full px-3.5 py-2 text-left text-xs font-semibold text-slate-700 hover:bg-slate-50 flex items-center gap-2 cursor-pointer"
-                                >
-                                  <Star
-                                    className={`w-3.5 h-3.5 ${
-                                      item.isFavorite
-                                        ? 'text-amber-500 fill-amber-400'
-                                        : 'text-slate-400'
-                                    }`}
-                                  />
-                                  <span>{item.isFavorite ? 'Remove Favorite' : 'Favorite'}</span>
-                                </button>
+                          <FrostedMenuPortal
+                            open={isMenuOpen}
+                            anchorRef={openCardMenuBtnRef}
+                            onClose={() => setOpenCardMenuId(null)}
+                            widthClassName="w-48"
+                            offsetY={6}
+                            ariaLabel="Calculation actions"
+                          >
+                            <button
+                              type="button"
+                              onClick={() => {
+                                onToggleFavorite(item.id);
+                                setOpenCardMenuId(null);
+                                showNotification({
+                                  id: 'history-favorite',
+                                  message: item.isFavorite
+                                    ? 'Removed from favorites'
+                                    : 'Added to favorites',
+                                  type: 'info',
+                                  duration: 1800,
+                                });
+                              }}
+                              className="w-full px-3.5 py-2 text-left text-xs font-semibold text-slate-700 flex items-center gap-2 cursor-pointer"
+                            >
+                              <Star
+                                className={`w-3.5 h-3.5 ${
+                                  item.isFavorite
+                                    ? 'text-amber-500 fill-amber-400'
+                                    : 'text-slate-400'
+                                }`}
+                              />
+                              <span>{item.isFavorite ? 'Remove Favorite' : 'Favorite'}</span>
+                            </button>
 
-                                <button
-                                  type="button"
-                                  onClick={() => void handleCopyItem(item)}
-                                  className="w-full px-3.5 py-2 text-left text-xs font-semibold text-slate-700 hover:bg-slate-50 flex items-center gap-2 cursor-pointer"
-                                >
-                                  {copiedId === item.id ? (
-                                    <Check className="w-3.5 h-3.5 text-emerald-600" />
-                                  ) : (
-                                    <Copy className="w-3.5 h-3.5 text-slate-400" />
-                                  )}
-                                  <span>{copiedId === item.id ? 'Copied!' : 'Copy Result'}</span>
-                                </button>
+                            <button
+                              type="button"
+                              onClick={() => void handleCopyItem(item)}
+                              className="w-full px-3.5 py-2 text-left text-xs font-semibold text-slate-700 flex items-center gap-2 cursor-pointer"
+                            >
+                              {copiedId === item.id ? (
+                                <Check className="w-3.5 h-3.5 text-emerald-600" />
+                              ) : (
+                                <Copy className="w-3.5 h-3.5 text-slate-400" />
+                              )}
+                              <span>{copiedId === item.id ? 'Copied!' : 'Copy Result'}</span>
+                            </button>
 
-                                <button
-                                  type="button"
-                                  onClick={() => {
-                                    setOpenCardMenuId(null);
-                                    onInspectItem(item);
-                                  }}
-                                  className="w-full px-3.5 py-2 text-left text-xs font-semibold text-slate-700 hover:bg-slate-50 flex items-center gap-2 cursor-pointer"
-                                >
-                                  <Eye className="w-3.5 h-3.5 text-slate-400" />
-                                  <span>View Details</span>
-                                </button>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setOpenCardMenuId(null);
+                                onInspectItem(item);
+                              }}
+                              className="w-full px-3.5 py-2 text-left text-xs font-semibold text-slate-700 flex items-center gap-2 cursor-pointer"
+                            >
+                              <Eye className="w-3.5 h-3.5 text-slate-400" />
+                              <span>View Details</span>
+                            </button>
 
-                                <button
-                                  type="button"
-                                  onClick={() =>
-                                    void handleAddHistoryToNote(
-                                      item,
-                                      cleanResult,
-                                      displayTime,
-                                      visual.label,
-                                      itemSavings
-                                    )
-                                  }
-                                  className="w-full px-3.5 py-2 text-left text-xs font-semibold text-slate-700 hover:bg-emerald-50/70 flex items-center gap-2 cursor-pointer"
-                                >
-                                  <StickyNote className="w-3.5 h-3.5 text-emerald-600" />
-                                  <span>Add to Note</span>
-                                </button>
+                            <button
+                              type="button"
+                              onClick={() =>
+                                void handleAddHistoryToNote(
+                                  item,
+                                  cleanResult,
+                                  displayTime,
+                                  visual.label,
+                                  itemSavings
+                                )
+                              }
+                              className="w-full px-3.5 py-2 text-left text-xs font-semibold text-slate-700 flex items-center gap-2 cursor-pointer"
+                            >
+                              <StickyNote className="w-3.5 h-3.5 text-emerald-600" />
+                              <span>Add to Note</span>
+                            </button>
 
-                                <button
-                                  type="button"
-                                  onClick={() =>
-                                    void handleAddHistoryToTask(
-                                      item,
-                                      cleanResult,
-                                      displayTime,
-                                      visual.label,
-                                      itemSavings
-                                    )
-                                  }
-                                  className="w-full px-3.5 py-2 text-left text-xs font-semibold text-slate-700 hover:bg-indigo-50/70 flex items-center gap-2 cursor-pointer"
-                                >
-                                  <CheckSquare className="w-3.5 h-3.5 text-indigo-600" />
-                                  <span>Add to Task</span>
-                                </button>
+                            <button
+                              type="button"
+                              onClick={() =>
+                                void handleAddHistoryToTask(
+                                  item,
+                                  cleanResult,
+                                  displayTime,
+                                  visual.label,
+                                  itemSavings
+                                )
+                              }
+                              className="w-full px-3.5 py-2 text-left text-xs font-semibold text-slate-700 flex items-center gap-2 cursor-pointer"
+                            >
+                              <CheckSquare className="w-3.5 h-3.5 text-indigo-600" />
+                              <span>Add to Task</span>
+                            </button>
 
-                                <button
-                                  type="button"
-                                  onClick={() => {
-                                    setOpenCardMenuId(null);
-                                    onDownloadSinglePDF(item);
-                                  }}
-                                  className="w-full px-3.5 py-2 text-left text-xs font-semibold text-slate-700 hover:bg-slate-50 flex items-center gap-2 cursor-pointer"
-                                >
-                                  <FileText className="w-3.5 h-3.5 text-blue-600" />
-                                  <span>Download PDF</span>
-                                </button>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setOpenCardMenuId(null);
+                                onDownloadSinglePDF(item);
+                              }}
+                              className="w-full px-3.5 py-2 text-left text-xs font-semibold text-slate-700 flex items-center gap-2 cursor-pointer"
+                            >
+                              <FileText className="w-3.5 h-3.5 text-blue-600" />
+                              <span>Download PDF</span>
+                            </button>
 
-                                <button
-                                  type="button"
-                                  onClick={() => {
-                                    setOpenCardMenuId(null);
-                                    void handleShareHistoryItems([item]);
-                                  }}
-                                  className="w-full px-3.5 py-2 text-left text-xs font-semibold text-slate-700 hover:bg-sky-50/70 flex items-center gap-2 cursor-pointer"
-                                >
-                                  <Share2 className="w-3.5 h-3.5 text-sky-600" />
-                                  <span>Share</span>
-                                </button>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setOpenCardMenuId(null);
+                                void handleShareHistoryItems([item]);
+                              }}
+                              className="w-full px-3.5 py-2 text-left text-xs font-semibold text-slate-700 flex items-center gap-2 cursor-pointer"
+                            >
+                              <Share2 className="w-3.5 h-3.5 text-sky-600" />
+                              <span>Share</span>
+                            </button>
 
-                                <div className="my-1 border-t border-slate-100" />
+                            <div className="my-1 border-t border-slate-100" />
 
-                                <button
-                                  type="button"
-                                  onClick={() => {
-                                    setOpenCardMenuId(null);
-                                    onRequestDeleteItem(item);
-                                  }}
-                                  className="w-full px-3.5 py-2 text-left text-xs font-bold text-rose-600 hover:bg-rose-50 flex items-center gap-2 cursor-pointer"
-                                >
-                                  <Trash2 className="w-3.5 h-3.5" />
-                                  <span>Delete</span>
-                                </button>
-                              </motion.div>
-                            )}
-                          </AnimatePresence>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setOpenCardMenuId(null);
+                                onRequestDeleteItem(item);
+                              }}
+                              className="w-full px-3.5 py-2 text-left text-xs font-bold text-rose-600 flex items-center gap-2 cursor-pointer"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
+                              <span>Delete</span>
+                            </button>
+                          </FrostedMenuPortal>
                         </div>
                       </div>
 

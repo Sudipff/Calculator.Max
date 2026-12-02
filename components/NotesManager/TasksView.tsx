@@ -70,6 +70,7 @@ import {
   formatCleanBodyText,
   parseFormattedDetailLines,
 } from '@/lib/historyProvenance';
+import FrostedMenuPortal from '@/components/FrostedMenuPortal';
 
 interface TasksViewProps {
   currentUser: any;
@@ -241,28 +242,14 @@ export default function TasksView({
   const [showManagerMenu, setShowManagerMenu] = useState(false);
 
   // Long-press & auto-resize refs
-  const managerMenuRef = useRef<HTMLDivElement | null>(null);
-  const detailMenuRef = useRef<HTMLDivElement | null>(null);
+  const managerMenuBtnRef = useRef<HTMLButtonElement | null>(null);
+  const detailMenuBtnRef = useRef<HTMLButtonElement | null>(null);
   const detailTitleRef = useRef<HTMLTextAreaElement | null>(null);
   const detailDescRef = useRef<HTMLTextAreaElement | null>(null);
   const newTaskTitleRef = useRef<HTMLTextAreaElement | null>(null);
   const longPressTimerRef = useRef<NodeJS.Timeout | null>(null);
   const isLongPressFiredRef = useRef<boolean>(false);
   const touchStartPosRef = useRef<{ x: number; y: number } | null>(null);
-
-  useEffect(() => {
-    if (!showManagerMenu && !showDetailMenu) return;
-    const onOutsideClick = (event: MouseEvent) => {
-      if (showManagerMenu && managerMenuRef.current && !managerMenuRef.current.contains(event.target as Node)) {
-        setShowManagerMenu(false);
-      }
-      if (showDetailMenu && detailMenuRef.current && !detailMenuRef.current.contains(event.target as Node)) {
-        setShowDetailMenu(false);
-      }
-    };
-    document.addEventListener('mousedown', onOutsideClick);
-    return () => document.removeEventListener('mousedown', onOutsideClick);
-  }, [showManagerMenu, showDetailMenu]);
 
   useEffect(() => {
     setIsMounted(true);
@@ -1210,13 +1197,14 @@ export default function TasksView({
             )}
           </div>
 
-          <div className="relative shrink-0" ref={managerMenuRef}>
+          <div className="relative shrink-0">
             <button
+              ref={managerMenuBtnRef}
               type="button"
               id="tasks-header-menu-btn"
-              data-glass="control"
+              data-glass={showManagerMenu ? 'control-active' : 'control'}
               onClick={() => setShowManagerMenu((prev) => !prev)}
-              className="relative min-w-[42px] min-h-[42px] rounded-2xl bg-white/60 border border-white/75 text-slate-700 hover:bg-slate-50 active:scale-95 flex items-center justify-center shadow-[0_1px_4px_rgba(15,23,42,0.03)] transition-all cursor-pointer"
+              className="relative min-w-[42px] min-h-[42px] rounded-2xl text-slate-700 active:scale-95 flex items-center justify-center transition-all cursor-pointer"
               aria-label="Tasks actions menu"
               aria-expanded={showManagerMenu}
               title="Tasks actions"
@@ -1229,156 +1217,151 @@ export default function TasksView({
               )}
             </button>
 
-            <AnimatePresence>
-              {showManagerMenu && (
-                <motion.div
-                  initial={{ opacity: 0, scale: 0.9, y: -6 }}
-                  animate={{ opacity: 1, scale: 1, y: 0 }}
-                  exit={{ opacity: 0, scale: 0.9, y: -6 }}
-                  transition={{ duration: 0.16, ease: [0.22, 1, 0.36, 1] }}
-                  data-frosted-glass="true"
-                  className="absolute right-0 top-full mt-2 w-52 bg-white/96 rounded-2xl border border-slate-200/90 shadow-2xl py-1.5 z-[70] origin-top-right"
+            <FrostedMenuPortal
+              open={showManagerMenu}
+              anchorRef={managerMenuBtnRef}
+              onClose={() => setShowManagerMenu(false)}
+              widthClassName="w-52"
+              ariaLabel="Tasks actions"
+            >
+              {/* 1. Select All */}
+              <button
+                type="button"
+                disabled={filteredTasks.length === 0}
+                onClick={() => {
+                  setShowManagerMenu(false);
+                  handleSelectAll();
+                }}
+                className="w-full px-3.5 py-2.5 text-left text-xs font-semibold text-slate-700 disabled:opacity-45 disabled:cursor-not-allowed flex items-center justify-between gap-2 cursor-pointer"
+              >
+                <span className="flex items-center gap-2">
+                  <CheckCircle2 className="w-3.5 h-3.5 text-slate-500" />
+                  <span>
+                    {filteredTasks.length > 0 && selectedTaskIds.length === filteredTasks.length
+                      ? 'Deselect All'
+                      : 'Select All'}
+                  </span>
+                </span>
+                {selectedTaskIds.length > 0 && (
+                  <span className="px-1.5 py-0.5 rounded-md bg-blue-50 text-blue-700 text-[10px] font-bold">
+                    {selectedTaskIds.length}
+                  </span>
+                )}
+              </button>
+
+              {/* 2. Share */}
+              <button
+                type="button"
+                disabled={filteredTasks.length === 0}
+                onClick={() => {
+                  setShowManagerMenu(false);
+                  const targetTasks =
+                    selectedTaskIds.length > 0
+                      ? tasks.filter((t) => selectedTaskIds.includes(t.id))
+                      : filteredTasks;
+                  void handleShareTasks(targetTasks, false);
+                }}
+                className="w-full px-3.5 py-2.5 text-left text-xs font-semibold text-slate-700 disabled:opacity-45 disabled:cursor-not-allowed flex items-center justify-between gap-2 cursor-pointer"
+              >
+                <span className="flex items-center gap-2">
+                  <Share2 className="w-3.5 h-3.5 text-sky-600" />
+                  <span>Share</span>
+                </span>
+                {selectedTaskIds.length > 0 && (
+                  <span className="text-[10px] font-bold text-slate-400">
+                    ({selectedTaskIds.length})
+                  </span>
+                )}
+              </button>
+
+              {/* 3. Delete */}
+              <button
+                type="button"
+                disabled={filteredTasks.length === 0 && selectedTaskIds.length === 0}
+                onClick={() => {
+                  setShowManagerMenu(false);
+                  if (selectedTaskIds.length > 0) {
+                    promptDeleteBatch();
+                  } else if (filteredTasks.length === 1) {
+                    promptDeleteSingle(filteredTasks[0]);
+                  } else if (filteredTasks.length > 1) {
+                    setConfirmDeleteTarget({
+                      type: 'batch',
+                      ids: filteredTasks.map((t) => t.id),
+                    });
+                  }
+                }}
+                className="w-full px-3.5 py-2.5 text-left text-xs font-bold text-rose-600 disabled:opacity-45 disabled:cursor-not-allowed flex items-center justify-between gap-2 cursor-pointer"
+              >
+                <span className="flex items-center gap-2">
+                  <Trash2 className="w-3.5 h-3.5" />
+                  <span>Delete</span>
+                </span>
+                {selectedTaskIds.length > 0 && (
+                  <span className="text-[10px] font-extrabold text-rose-600">
+                    ({selectedTaskIds.length})
+                  </span>
+                )}
+              </button>
+
+              <div className="my-1 border-t border-slate-100" />
+
+              {/* Relocated Alert Toggle inside Three-Dot Menu */}
+              <button
+                type="button"
+                id="tasks-notification-toggle-btn"
+                onClick={() => {
+                  void handleToggleAlerts();
+                  setShowManagerMenu(false);
+                }}
+                className="w-full px-3.5 py-2.5 text-left text-xs font-semibold text-slate-700 flex items-center justify-between gap-2 cursor-pointer"
+                title={`Click to ${alertsEnabled ? 'disable' : 'enable'} task push alerts`}
+              >
+                <span className="flex items-center gap-2">
+                  {alertsEnabled ? (
+                    <Bell className="w-3.5 h-3.5 text-emerald-600" />
+                  ) : (
+                    <BellOff className="w-3.5 h-3.5 text-slate-400" />
+                  )}
+                  <span>{alertsEnabled ? 'Alerts On' : 'Alerts Off'}</span>
+                </span>
+                <span
+                  className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
+                    alertsEnabled
+                      ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
+                      : 'bg-slate-100 text-slate-500 border border-slate-200'
+                  }`}
                 >
-                  {/* 1. Select All */}
-                  <button
-                    type="button"
-                    disabled={filteredTasks.length === 0}
-                    onClick={() => {
-                      setShowManagerMenu(false);
-                      handleSelectAll();
-                    }}
-                    className="w-full px-3.5 py-2.5 text-left text-xs font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-45 disabled:cursor-not-allowed flex items-center justify-between gap-2 cursor-pointer"
-                  >
-                    <span className="flex items-center gap-2">
-                      <CheckCircle2 className="w-3.5 h-3.5 text-slate-500" />
-                      <span>
-                        {filteredTasks.length > 0 && selectedTaskIds.length === filteredTasks.length
-                          ? 'Deselect All'
-                          : 'Select All'}
-                      </span>
-                    </span>
-                    {selectedTaskIds.length > 0 && (
-                      <span className="px-1.5 py-0.5 rounded-md bg-blue-50 text-blue-700 text-[10px] font-bold">
-                        {selectedTaskIds.length}
-                      </span>
-                    )}
-                  </button>
+                  {alertsEnabled ? 'ON' : 'OFF'}
+                </span>
+              </button>
 
-                  {/* 2. Share */}
-                  <button
-                    type="button"
-                    disabled={filteredTasks.length === 0}
-                    onClick={() => {
-                      setShowManagerMenu(false);
-                      const targetTasks =
-                        selectedTaskIds.length > 0
-                          ? tasks.filter((t) => selectedTaskIds.includes(t.id))
-                          : filteredTasks;
-                      void handleShareTasks(targetTasks, false);
-                    }}
-                    className="w-full px-3.5 py-2.5 text-left text-xs font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-45 disabled:cursor-not-allowed flex items-center justify-between gap-2 cursor-pointer"
-                  >
-                    <span className="flex items-center gap-2">
-                      <Share2 className="w-3.5 h-3.5 text-sky-600" />
-                      <span>Share</span>
-                    </span>
-                    {selectedTaskIds.length > 0 && (
-                      <span className="text-[10px] font-bold text-slate-400">
-                        ({selectedTaskIds.length})
-                      </span>
-                    )}
-                  </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setShowManagerMenu(false);
+                  setShowNewListModal(true);
+                }}
+                className="w-full px-3.5 py-2.5 text-left text-xs font-semibold text-slate-700 flex items-center gap-2 cursor-pointer"
+              >
+                <FolderPlus className="w-3.5 h-3.5 text-slate-500" />
+                <span>New Task List</span>
+              </button>
 
-                  {/* 3. Delete */}
-                  <button
-                    type="button"
-                    disabled={filteredTasks.length === 0 && selectedTaskIds.length === 0}
-                    onClick={() => {
-                      setShowManagerMenu(false);
-                      if (selectedTaskIds.length > 0) {
-                        promptDeleteBatch();
-                      } else if (filteredTasks.length === 1) {
-                        promptDeleteSingle(filteredTasks[0]);
-                      } else if (filteredTasks.length > 1) {
-                        setConfirmDeleteTarget({
-                          type: 'batch',
-                          ids: filteredTasks.map((t) => t.id),
-                        });
-                      }
-                    }}
-                    className="w-full px-3.5 py-2.5 text-left text-xs font-bold text-rose-600 hover:bg-rose-50 disabled:opacity-45 disabled:cursor-not-allowed flex items-center justify-between gap-2 cursor-pointer"
-                  >
-                    <span className="flex items-center gap-2">
-                      <Trash2 className="w-3.5 h-3.5" />
-                      <span>Delete</span>
-                    </span>
-                    {selectedTaskIds.length > 0 && (
-                      <span className="text-[10px] font-extrabold text-rose-600">
-                        ({selectedTaskIds.length})
-                      </span>
-                    )}
-                  </button>
+              <div className="my-1 border-t border-slate-100" />
 
-                  <div className="my-1 border-t border-slate-100" />
-
-                  {/* Relocated Alert Toggle inside Three-Dot Menu */}
-                  <button
-                    type="button"
-                    id="tasks-notification-toggle-btn"
-                    onClick={() => {
-                      void handleToggleAlerts();
-                      setShowManagerMenu(false);
-                    }}
-                    className="w-full px-3.5 py-2.5 text-left text-xs font-semibold text-slate-700 hover:bg-slate-50 flex items-center justify-between gap-2 cursor-pointer"
-                    title={`Click to ${alertsEnabled ? 'disable' : 'enable'} task push alerts`}
-                  >
-                    <span className="flex items-center gap-2">
-                      {alertsEnabled ? (
-                        <Bell className="w-3.5 h-3.5 text-emerald-600" />
-                      ) : (
-                        <BellOff className="w-3.5 h-3.5 text-slate-400" />
-                      )}
-                      <span>{alertsEnabled ? 'Alerts On' : 'Alerts Off'}</span>
-                    </span>
-                    <span
-                      className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
-                        alertsEnabled
-                          ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
-                          : 'bg-slate-100 text-slate-500 border border-slate-200'
-                      }`}
-                    >
-                      {alertsEnabled ? 'ON' : 'OFF'}
-                    </span>
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setShowManagerMenu(false);
-                      setShowNewListModal(true);
-                    }}
-                    className="w-full px-3.5 py-2.5 text-left text-xs font-semibold text-slate-700 hover:bg-slate-50 flex items-center gap-2 cursor-pointer"
-                  >
-                    <FolderPlus className="w-3.5 h-3.5 text-slate-500" />
-                    <span>New Task List</span>
-                  </button>
-
-                  <div className="my-1 border-t border-slate-100" />
-
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setShowManagerMenu(false);
-                      void handleManualRefreshTasks();
-                    }}
-                    className="w-full px-3.5 py-2.5 text-left text-xs font-semibold text-slate-700 hover:bg-slate-50 flex items-center gap-2 cursor-pointer"
-                  >
-                    <RotateCw className="w-3.5 h-3.5 text-slate-500" />
-                    <span>Sync & Refresh Tasks</span>
-                  </button>
-                </motion.div>
-              )}
-            </AnimatePresence>
+              <button
+                type="button"
+                onClick={() => {
+                  setShowManagerMenu(false);
+                  void handleManualRefreshTasks();
+                }}
+                className="w-full px-3.5 py-2.5 text-left text-xs font-semibold text-slate-700 flex items-center gap-2 cursor-pointer"
+              >
+                <RotateCw className="w-3.5 h-3.5 text-slate-500" />
+                <span>Sync & Refresh Tasks</span>
+              </button>
+            </FrostedMenuPortal>
           </div>
         </div>
 
@@ -1397,10 +1380,10 @@ export default function TasksView({
               type="button"
               data-glass={activeFilter === tab.id ? 'category-active' : 'category'}
               onClick={() => setActiveFilter(tab.id)}
-              className={`px-3.5 py-1.5 rounded-full text-xs font-semibold transition-all whitespace-nowrap shrink-0 cursor-pointer backdrop-blur-[16px] ${
+              className={`px-3.5 py-1.5 rounded-full text-xs font-semibold transition-all whitespace-nowrap shrink-0 cursor-pointer border ${
                 activeFilter === tab.id
-                  ? 'bg-slate-900/85 text-white shadow-2xs font-bold border border-white/25'
-                  : 'bg-white/80 text-slate-700 hover:bg-white/90 border border-white/90'
+                  ? 'bg-slate-900/80 text-white font-bold border-white/25'
+                  : 'bg-white/70 text-slate-700 border-white/80'
               }`}
             >
               {tab.label}
@@ -1418,10 +1401,10 @@ export default function TasksView({
               <div
                 key={list.id}
                 data-glass={activeListId === list.id ? 'tab-active' : 'tab'}
-                className={`shrink-0 inline-flex items-center rounded-xl text-[11px] font-bold transition-all backdrop-blur-[16px] ${
+                className={`shrink-0 inline-flex items-center rounded-xl text-[11px] font-bold transition-all border ${
                   activeListId === list.id
-                    ? 'bg-blue-100/85 text-blue-800 border border-blue-300'
-                    : 'bg-white/80 text-slate-600 hover:bg-white/90 border border-white/90'
+                    ? 'text-blue-800 border-blue-300/70'
+                    : 'text-slate-600 border-white/80'
                 }`}
               >
                 <button
@@ -1451,7 +1434,7 @@ export default function TasksView({
               type="button"
               data-glass="control"
               onClick={() => setShowNewListModal(true)}
-              className="px-2.5 py-1.5 bg-white/60 hover:bg-white/80 text-slate-700 font-bold text-[11px] rounded-xl transition-all shrink-0 cursor-pointer flex items-center gap-1 whitespace-nowrap"
+              className="px-2.5 py-1.5 text-slate-700 font-bold text-[11px] rounded-xl transition-all shrink-0 cursor-pointer flex items-center gap-1 whitespace-nowrap"
             >
               <FolderPlus className="w-3 h-3 text-blue-600" />
               <span>+ List</span>
@@ -1464,7 +1447,7 @@ export default function TasksView({
             onClick={handleScrollListStripRight}
             aria-label="More categories to the right"
             title="More categories"
-            className="absolute right-0 top-1/2 -translate-y-1/2 w-7 h-7 rounded-full bg-white/70 border border-white/80 text-slate-600 hover:text-slate-900 hover:bg-white shadow-xs flex items-center justify-center cursor-pointer shrink-0 z-10"
+            className="absolute right-0 top-1/2 -translate-y-1/2 w-7 h-7 rounded-full text-slate-600 flex items-center justify-center cursor-pointer shrink-0 z-10"
           >
             <ChevronRight className="w-3.5 h-3.5" />
           </button>
@@ -1749,103 +1732,96 @@ export default function TasksView({
                 </button>
               )}
 
-              <div ref={detailMenuRef} className="relative shrink-0">
+              <div className="relative shrink-0">
                 <button
+                  ref={detailMenuBtnRef}
                   type="button"
                   id="task-detail-three-dot-btn"
-                  data-glass={showDetailMenu ? undefined : 'control'}
+                  data-glass={showDetailMenu ? 'control-active' : 'control'}
                   onClick={() => setShowDetailMenu((prev) => !prev)}
                   aria-label="Task actions menu"
                   aria-expanded={showDetailMenu}
                   title="Task Actions"
-                  className={`min-h-[40px] min-w-[44px] px-2.5 rounded-xl border flex items-center justify-center transition-all cursor-pointer shrink-0 active:scale-95 shadow-2xs ${
-                    showDetailMenu
-                      ? 'bg-slate-900 text-white border-slate-900'
-                      : 'bg-white/60 border-white/75 text-slate-700 hover:bg-white'
-                  }`}
+                  className="min-h-[40px] min-w-[44px] px-2.5 rounded-xl flex items-center justify-center transition-all cursor-pointer shrink-0 active:scale-95"
                 >
                   <MoreHorizontal className="w-5 h-5" />
                 </button>
 
-                <AnimatePresence>
-                  {showDetailMenu && (
-                    <motion.div
-                      initial={{ opacity: 0, y: -6, scale: 0.9 }}
-                      animate={{ opacity: 1, y: 0, scale: 1 }}
-                      exit={{ opacity: 0, y: -6, scale: 0.9 }}
-                      transition={{ duration: 0.16, ease: [0.22, 1, 0.36, 1] }}
-                      data-frosted-glass="true"
-                      className="absolute right-0 top-full mt-2 w-56 bg-white/96 rounded-2xl border border-slate-200/90 shadow-2xl overflow-hidden divide-y divide-slate-200/70 z-[70] origin-top-right"
+                <FrostedMenuPortal
+                  open={showDetailMenu}
+                  anchorRef={detailMenuBtnRef}
+                  onClose={() => setShowDetailMenu(false)}
+                  widthClassName="w-56"
+                  ariaLabel="Task actions"
+                  className="overflow-hidden divide-y divide-slate-200/70 py-0"
+                >
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      setShowDetailMenu(false);
+                      if (isEditingDetail) {
+                        await handleSaveDetailChanges();
+                        showNotification({
+                          id: 'tasks-save',
+                          message: 'Task saved',
+                          type: 'success',
+                          duration: 2000,
+                        });
+                      } else {
+                        setIsEditingDetail(true);
+                      }
+                    }}
+                    className="w-full px-4 py-3 text-left text-sm font-medium text-slate-800 flex items-center gap-3 transition-colors cursor-pointer"
+                  >
+                    {isEditingDetail ? (
+                      <>
+                        <Save className="w-4 h-4 text-emerald-600 shrink-0" />
+                        <span>Save Changes</span>
+                      </>
+                    ) : (
+                      <>
+                        <Edit3 className="w-4 h-4 shrink-0" />
+                        <span>Edit Task</span>
+                      </>
+                    )}
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setShowDetailMenu(false);
+                      void handleShareTasks([detailTask], true);
+                    }}
+                    className="w-full px-4 py-3 text-left text-sm font-medium text-slate-800 flex items-center gap-3 transition-colors cursor-pointer"
+                  >
+                    <Share2 className="w-4 h-4 text-sky-600 shrink-0" />
+                    <span>Share</span>
+                  </button>
+
+                  {activeTaskSourceHistory && (
+                    <button
+                      type="button"
+                      onClick={() => void handleReturnTaskToHistory()}
+                      disabled={isReturningToHistory}
+                      className="w-full px-4 py-3 text-left text-sm font-semibold text-blue-700 flex items-center gap-3 transition-colors cursor-pointer disabled:opacity-50"
                     >
-                      <button
-                        type="button"
-                        onClick={async () => {
-                          setShowDetailMenu(false);
-                          if (isEditingDetail) {
-                            await handleSaveDetailChanges();
-                            showNotification({
-                              id: 'tasks-save',
-                              message: 'Task saved',
-                              type: 'success',
-                              duration: 2000,
-                            });
-                          } else {
-                            setIsEditingDetail(true);
-                          }
-                        }}
-                        className="w-full px-4 py-3 text-left text-sm font-medium text-slate-800 hover:bg-slate-50 flex items-center gap-3 transition-colors cursor-pointer"
-                      >
-                        {isEditingDetail ? (
-                          <>
-                            <Save className="w-4 h-4 text-emerald-600 shrink-0" />
-                            <span>Save Changes</span>
-                          </>
-                        ) : (
-                          <>
-                            <Edit3 className="w-4 h-4 text-slate-700 shrink-0" />
-                            <span>Edit Task</span>
-                          </>
-                        )}
-                      </button>
-
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setShowDetailMenu(false);
-                          void handleShareTasks([detailTask], true);
-                        }}
-                        className="w-full px-4 py-3 text-left text-sm font-medium text-slate-800 hover:bg-sky-50/70 flex items-center gap-3 transition-colors cursor-pointer"
-                      >
-                        <Share2 className="w-4 h-4 text-sky-600 shrink-0" />
-                        <span>Share</span>
-                      </button>
-
-                      {activeTaskSourceHistory && (
-                        <button
-                          type="button"
-                          onClick={() => void handleReturnTaskToHistory()}
-                          disabled={isReturningToHistory}
-                          className="w-full px-4 py-3 text-left text-sm font-semibold text-blue-700 hover:bg-blue-50 flex items-center gap-3 transition-colors cursor-pointer disabled:opacity-50"
-                        >
-                          <History className="w-4 h-4 text-blue-600 shrink-0" />
-                          <span>{isReturningToHistory ? 'Returning...' : 'Return to History'}</span>
-                        </button>
-                      )}
-
-                      <button
-                        type="button"
-                        onClick={(e) => {
-                          setShowDetailMenu(false);
-                          promptDeleteSingle(detailTask, e);
-                        }}
-                        className="w-full px-4 py-3 text-left text-sm font-medium text-rose-700 hover:bg-rose-50 flex items-center gap-3 transition-colors cursor-pointer"
-                      >
-                        <Trash2 className="w-4 h-4 text-rose-600 shrink-0" />
-                        <span>Delete</span>
-                      </button>
-                    </motion.div>
+                      <History className="w-4 h-4 text-blue-600 shrink-0" />
+                      <span>{isReturningToHistory ? 'Returning...' : 'Return to History'}</span>
+                    </button>
                   )}
-                </AnimatePresence>
+
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      setShowDetailMenu(false);
+                      promptDeleteSingle(detailTask, e);
+                    }}
+                    className="w-full px-4 py-3 text-left text-sm font-medium text-rose-700 flex items-center gap-3 transition-colors cursor-pointer"
+                  >
+                    <Trash2 className="w-4 h-4 text-rose-600 shrink-0" />
+                    <span>Delete</span>
+                  </button>
+                </FrostedMenuPortal>
               </div>
             </div>
           </header>

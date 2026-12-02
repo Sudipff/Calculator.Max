@@ -828,14 +828,14 @@ html[data-theme='dark'] [data-note-card="true"] .bg-slate-900\/10 {
   color: #cbd5e1 !important;
 }
 
-/* Primary dark buttons & active filter pills in dark mode: high-contrast luminous accent */
-html[data-theme='dark'] button.bg-slate-900:not([role="switch"]) {
+/* Primary dark buttons in dark mode: high-contrast luminous accent (frosted filter chips & controls handled separately) */
+html[data-theme='dark'] button.bg-slate-900:not([role="switch"]):not([data-glass="category-active"]):not([data-glass="control-active"]) {
   background-color: #2563eb !important;
   border-color: #3b82f6 !important;
   color: #ffffff !important;
 }
 
-html[data-theme='dark'] button.bg-slate-900:not([role="switch"]):hover:not(:disabled) {
+html[data-theme='dark'] button.bg-slate-900:not([role="switch"]):not([data-glass="category-active"]):not([data-glass="control-active"]):hover:not(:disabled) {
   background-color: #1d4ed8 !important;
 }
 
@@ -1739,76 +1739,119 @@ html[data-theme='dark'] [role="listbox"] [role="option"][aria-selected="true"] {
   box-shadow: inset 0 0 0 1px rgba(96, 165, 250, 0.42);
 }
 
-/* Uniform Frosted Glass Dropdown Menus & Floating Pop-up Lists (Light & Dark Mode) */
+/* Uniform Frosted Glass Dropdown Menus & Floating Pop-up Lists (Light & Dark Mode — unified with --glass-chrome-* tokens) */
 [data-frosted-glass="true"],
+[data-glass="dropdown"],
 [role="menu"] {
-  background: var(--glass-bg-popup) !important;
-  backdrop-filter: var(--glass-blur-popup) !important;
-  -webkit-backdrop-filter: var(--glass-blur-popup) !important;
-  border: 1px solid rgba(148, 163, 184, 0.48) !important;
+  background: rgba(
+    var(--glass-chrome-rgb, 255, 255, 255),
+    min(0.92, calc(var(--glass-chrome-opacity, 0.7) + 0.04))
+  ) !important;
+  background-color: rgba(
+    var(--glass-chrome-rgb, 255, 255, 255),
+    min(0.92, calc(var(--glass-chrome-opacity, 0.7) + 0.04))
+  ) !important;
+  background-image: none !important;
+  backdrop-filter: blur(var(--glass-chrome-blur, 10px)) saturate(185%) !important;
+  -webkit-backdrop-filter: blur(var(--glass-chrome-blur, 10px)) saturate(185%) !important;
+  border: 1px solid rgba(255, 255, 255, 0.78) !important;
   box-shadow:
     var(--glass-shadow-popup),
+    0 0 0 1px rgba(148, 163, 184, 0.28),
     inset 0 1px 0 rgba(255, 255, 255, 0.94) !important;
   color: #020617 !important;
 }
 
 [data-frosted-glass="true"] button:hover:not(:disabled),
+[data-glass="dropdown"] button:hover:not(:disabled),
 [role="menu"] button:hover:not(:disabled) {
-  background-color: rgba(226, 232, 240, 0.62) !important;
+  background-color: rgba(15, 23, 42, 0.07) !important;
 }
 
 [data-frosted-glass="true"] button.text-rose-600:hover:not(:disabled),
 [data-frosted-glass="true"] button.text-rose-700:hover:not(:disabled),
+[data-glass="dropdown"] button.text-rose-600:hover:not(:disabled),
+[data-glass="dropdown"] button.text-rose-700:hover:not(:disabled),
 [role="menu"] button.text-rose-600:hover:not(:disabled),
 [role="menu"] button.text-rose-700:hover:not(:disabled) {
-  background-color: rgba(255, 228, 230, 0.72) !important;
+  background-color: rgba(244, 63, 94, 0.14) !important;
+}
+
+[data-frosted-glass="true"] .border-slate-100,
+[data-frosted-glass="true"] .border-slate-200,
+[data-glass="dropdown"] .border-slate-100,
+[data-glass="dropdown"] .border-slate-200,
+[role="menu"] .border-slate-100,
+[role="menu"] .border-slate-200 {
+  border-color: rgba(148, 163, 184, 0.28) !important;
 }
 
 html[data-theme='dark'] [data-frosted-glass="true"],
+html[data-theme='dark'] [data-glass="dropdown"],
 html[data-theme='dark'] [role="menu"] {
-  background: var(--glass-bg-popup) !important;
-  backdrop-filter: var(--glass-blur-popup) !important;
-  -webkit-backdrop-filter: var(--glass-blur-popup) !important;
-  border: 1px solid rgba(148, 163, 184, 0.34) !important;
+  background: rgba(
+    var(--glass-chrome-rgb, 15, 23, 42),
+    min(0.92, calc(var(--glass-chrome-opacity, 0.7) + 0.06))
+  ) !important;
+  background-color: rgba(
+    var(--glass-chrome-rgb, 15, 23, 42),
+    min(0.92, calc(var(--glass-chrome-opacity, 0.7) + 0.06))
+  ) !important;
+  background-image: none !important;
+  backdrop-filter: blur(var(--glass-chrome-blur, 10px)) saturate(185%) !important;
+  -webkit-backdrop-filter: blur(var(--glass-chrome-blur, 10px)) saturate(185%) !important;
+  border: 1px solid rgba(148, 163, 184, 0.32) !important;
   box-shadow:
     var(--glass-shadow-popup),
+    0 0 0 1px rgba(2, 6, 23, 0.45),
     inset 0 1px 0 rgba(255, 255, 255, 0.16) !important;
   color: #f8fafc !important;
 }
 
 html[data-theme='dark'] [data-frosted-glass="true"] button,
+html[data-theme='dark'] [data-glass="dropdown"] button,
 html[data-theme='dark'] [role="menu"] button {
   color: #f8fafc !important;
 }
 
 html[data-theme='dark'] [data-frosted-glass="true"] button.text-rose-600,
 html[data-theme='dark'] [data-frosted-glass="true"] button.text-rose-700,
+html[data-theme='dark'] [data-glass="dropdown"] button.text-rose-600,
+html[data-theme='dark'] [data-glass="dropdown"] button.text-rose-700,
 html[data-theme='dark'] [role="menu"] button.text-rose-600,
 html[data-theme='dark'] [role="menu"] button.text-rose-700 {
   color: #fb7185 !important;
 }
 
 html[data-theme='dark'] [data-frosted-glass="true"] button.text-blue-700,
+html[data-theme='dark'] [data-glass="dropdown"] button.text-blue-700,
 html[data-theme='dark'] [role="menu"] button.text-blue-700 {
   color: #60a5fa !important;
 }
 
 html[data-theme='dark'] [data-frosted-glass="true"] button:hover:not(:disabled),
+html[data-theme='dark'] [data-glass="dropdown"] button:hover:not(:disabled),
 html[data-theme='dark'] [role="menu"] button:hover:not(:disabled) {
-  background-color: rgba(51, 65, 85, 0.64) !important;
+  background-color: rgba(148, 163, 184, 0.16) !important;
 }
 
 html[data-theme='dark'] [data-frosted-glass="true"] button.text-rose-600:hover:not(:disabled),
 html[data-theme='dark'] [data-frosted-glass="true"] button.text-rose-700:hover:not(:disabled),
+html[data-theme='dark'] [data-glass="dropdown"] button.text-rose-600:hover:not(:disabled),
+html[data-theme='dark'] [data-glass="dropdown"] button.text-rose-700:hover:not(:disabled),
 html[data-theme='dark'] [role="menu"] button.text-rose-600:hover:not(:disabled),
 html[data-theme='dark'] [role="menu"] button.text-rose-700:hover:not(:disabled) {
-  background-color: rgba(244, 63, 94, 0.20) !important;
+  background-color: rgba(244, 63, 94, 0.22) !important;
 }
 
 html[data-theme='dark'] [data-frosted-glass="true"] .border-slate-100,
 html[data-theme='dark'] [data-frosted-glass="true"] .border-slate-200,
 html[data-theme='dark'] [data-frosted-glass="true"] .divide-slate-200\/70 > :not([hidden]) ~ :not([hidden]),
 html[data-theme='dark'] [data-frosted-glass="true"] .divide-slate-200\/60 > :not([hidden]) ~ :not([hidden]),
+html[data-theme='dark'] [data-glass="dropdown"] .border-slate-100,
+html[data-theme='dark'] [data-glass="dropdown"] .border-slate-200,
+html[data-theme='dark'] [data-glass="dropdown"] .divide-slate-200\/70 > :not([hidden]) ~ :not([hidden]),
+html[data-theme='dark'] [data-glass="dropdown"] .divide-slate-200\/60 > :not([hidden]) ~ :not([hidden]),
 html[data-theme='dark'] [role="menu"] .border-slate-100,
 html[data-theme='dark'] [role="menu"] .border-slate-200 {
   border-color: rgba(148, 163, 184, 0.22) !important;
@@ -1963,53 +2006,97 @@ html[data-theme='dark'] [data-manager-view] input[inputmode="search"]:focus {
   border-color: #60a5fa !important;
 }
 
-/* 8b. Manager Filter Chips, List Tabs & Adjacent Glass Controls */
+/* 8b. Manager Filter Chips, List Tabs & Three-Dot Trigger Controls (Unified with --glass-chrome-* tokens) */
 [data-manager-view] [data-glass="category"],
 [data-manager-view] [data-glass="tab"],
 [data-manager-view] [data-glass="control"],
-[data-manager-view] [role="tab"]:not([aria-selected="true"]) {
-  background: rgba(255, 255, 255, 0.8) !important;
-  background-color: rgba(255, 255, 255, 0.8) !important;
+[data-manager-view] [role="tab"]:not([aria-selected="true"]),
+[data-note-editor="true"] [data-glass="control"],
+[data-task-detail="true"] [data-glass="control"] {
+  background: rgba(
+    var(--glass-chrome-rgb, 255, 255, 255),
+    var(--glass-chrome-opacity, 0.7)
+  ) !important;
+  background-color: rgba(
+    var(--glass-chrome-rgb, 255, 255, 255),
+    var(--glass-chrome-opacity, 0.7)
+  ) !important;
   background-image: none !important;
-  backdrop-filter: blur(16px) !important;
-  -webkit-backdrop-filter: blur(16px) !important;
-  border: 1px solid rgba(148, 163, 184, 0.36) !important;
+  backdrop-filter: blur(var(--glass-chrome-blur, 10px)) saturate(180%) !important;
+  -webkit-backdrop-filter: blur(var(--glass-chrome-blur, 10px)) saturate(180%) !important;
+  border: 1px solid rgba(255, 255, 255, 0.78) !important;
   color: #0f172a !important;
   box-shadow:
-    0 4px 14px -4px rgba(15, 23, 42, 0.10),
-    0 1px 3px rgba(15, 23, 42, 0.05),
-    inset 0 1px 0 rgba(255, 255, 255, 0.96) !important;
+    0 4px 14px -4px rgba(15, 23, 42, 0.11),
+    0 0 0 1px rgba(148, 163, 184, 0.26),
+    inset 0 1px 0 rgba(255, 255, 255, 0.94) !important;
 }
 
 [data-manager-view] [data-glass="category"]:hover:not(:disabled),
 [data-manager-view] [data-glass="tab"]:hover:not(:disabled),
 [data-manager-view] [data-glass="control"]:hover:not(:disabled),
-[data-manager-view] [role="tab"]:not([aria-selected="true"]):hover:not(:disabled) {
-  background: rgba(255, 255, 255, 0.92) !important;
-  background-color: rgba(255, 255, 255, 0.92) !important;
-  border-color: rgba(100, 116, 139, 0.48) !important;
+[data-manager-view] [role="tab"]:not([aria-selected="true"]):hover:not(:disabled),
+[data-note-editor="true"] [data-glass="control"]:hover:not(:disabled),
+[data-task-detail="true"] [data-glass="control"]:hover:not(:disabled) {
+  background: rgba(
+    var(--glass-chrome-rgb, 255, 255, 255),
+    min(0.92, calc(var(--glass-chrome-opacity, 0.7) + 0.14))
+  ) !important;
+  background-color: rgba(
+    var(--glass-chrome-rgb, 255, 255, 255),
+    min(0.92, calc(var(--glass-chrome-opacity, 0.7) + 0.14))
+  ) !important;
+  border-color: rgba(255, 255, 255, 0.92) !important;
 }
 
+/* Active Manager Filter Chips, List Tabs & Open Three-Dot Trigger Controls (Translucent Frosted Accent) */
 [data-manager-view] [data-glass="category-active"],
 [data-manager-view] [data-glass="tab-active"],
-[data-manager-view] [role="tab"][aria-selected="true"] {
-  backdrop-filter: blur(16px) !important;
-  -webkit-backdrop-filter: blur(16px) !important;
+[data-manager-view] [role="tab"][aria-selected="true"],
+[data-manager-view] [data-glass="control-active"],
+[data-note-editor="true"] [data-glass="control-active"],
+[data-task-detail="true"] [data-glass="control-active"] {
+  backdrop-filter: blur(var(--glass-chrome-blur, 10px)) saturate(185%) !important;
+  -webkit-backdrop-filter: blur(var(--glass-chrome-blur, 10px)) saturate(185%) !important;
   box-shadow:
     0 6px 16px -4px rgba(15, 23, 42, 0.22),
     0 2px 5px -1px rgba(15, 23, 42, 0.10),
-    inset 0 1px 0 rgba(255, 255, 255, 0.28) !important;
+    inset 0 1px 0 rgba(255, 255, 255, 0.34) !important;
+}
+
+[data-manager-view] [data-glass="control-active"],
+[data-note-editor="true"] [data-glass="control-active"],
+[data-task-detail="true"] [data-glass="control-active"] {
+  background: rgba(15, 23, 42, 0.80) !important;
+  background-color: rgba(15, 23, 42, 0.80) !important;
+  border: 1px solid rgba(255, 255, 255, 0.28) !important;
+  color: #ffffff !important;
+}
+
+[data-manager-view] [data-glass="tab-active"] {
+  background: rgba(219, 234, 254, min(0.88, calc(var(--glass-chrome-opacity, 0.7) + 0.08))) !important;
+  background-color: rgba(219, 234, 254, min(0.88, calc(var(--glass-chrome-opacity, 0.7) + 0.08))) !important;
+  border: 1px solid rgba(96, 165, 250, 0.55) !important;
+  color: #1e40af !important;
 }
 
 html[data-theme='dark'] [data-manager-view] [data-glass="category"],
 html[data-theme='dark'] [data-manager-view] [data-glass="tab"],
 html[data-theme='dark'] [data-manager-view] [data-glass="control"],
-html[data-theme='dark'] [data-manager-view] [role="tab"]:not([aria-selected="true"]) {
-  background: rgba(30, 41, 59, 0.8) !important;
-  background-color: rgba(30, 41, 59, 0.8) !important;
+html[data-theme='dark'] [data-manager-view] [role="tab"]:not([aria-selected="true"]),
+html[data-theme='dark'] [data-note-editor="true"] [data-glass="control"],
+html[data-theme='dark'] [data-task-detail="true"] [data-glass="control"] {
+  background: rgba(
+    var(--glass-chrome-rgb, 15, 23, 42),
+    var(--glass-chrome-opacity, 0.7)
+  ) !important;
+  background-color: rgba(
+    var(--glass-chrome-rgb, 15, 23, 42),
+    var(--glass-chrome-opacity, 0.7)
+  ) !important;
   background-image: none !important;
-  backdrop-filter: blur(16px) !important;
-  -webkit-backdrop-filter: blur(16px) !important;
+  backdrop-filter: blur(var(--glass-chrome-blur, 10px)) saturate(180%) !important;
+  -webkit-backdrop-filter: blur(var(--glass-chrome-blur, 10px)) saturate(180%) !important;
   border: 1px solid rgba(148, 163, 184, 0.30) !important;
   color: #f1f5f9 !important;
   box-shadow:
@@ -2021,20 +2108,53 @@ html[data-theme='dark'] [data-manager-view] [role="tab"]:not([aria-selected="tru
 html[data-theme='dark'] [data-manager-view] [data-glass="category"]:hover:not(:disabled),
 html[data-theme='dark'] [data-manager-view] [data-glass="tab"]:hover:not(:disabled),
 html[data-theme='dark'] [data-manager-view] [data-glass="control"]:hover:not(:disabled),
-html[data-theme='dark'] [data-manager-view] [role="tab"]:not([aria-selected="true"]):hover:not(:disabled) {
-  background: rgba(51, 65, 85, 0.86) !important;
-  background-color: rgba(51, 65, 85, 0.86) !important;
-  border-color: rgba(148, 163, 184, 0.46) !important;
+html[data-theme='dark'] [data-manager-view] [role="tab"]:not([aria-selected="true"]):hover:not(:disabled),
+html[data-theme='dark'] [data-note-editor="true"] [data-glass="control"]:hover:not(:disabled),
+html[data-theme='dark'] [data-task-detail="true"] [data-glass="control"]:hover:not(:disabled) {
+  background: rgba(
+    30,
+    41,
+    59,
+    min(0.92, calc(var(--glass-chrome-opacity, 0.7) + 0.14))
+  ) !important;
+  background-color: rgba(
+    30,
+    41,
+    59,
+    min(0.92, calc(var(--glass-chrome-opacity, 0.7) + 0.14))
+  ) !important;
+  border-color: rgba(148, 163, 184, 0.48) !important;
 }
 
 html[data-theme='dark'] [data-manager-view] [data-glass="category-active"],
 html[data-theme='dark'] [data-manager-view] [data-glass="tab-active"],
-html[data-theme='dark'] [data-manager-view] [role="tab"][aria-selected="true"] {
-  backdrop-filter: blur(16px) !important;
-  -webkit-backdrop-filter: blur(16px) !important;
+html[data-theme='dark'] [data-manager-view] [role="tab"][aria-selected="true"],
+html[data-theme='dark'] [data-manager-view] [data-glass="control-active"],
+html[data-theme='dark'] [data-note-editor="true"] [data-glass="control-active"],
+html[data-theme='dark'] [data-task-detail="true"] [data-glass="control-active"] {
+  backdrop-filter: blur(var(--glass-chrome-blur, 10px)) saturate(185%) !important;
+  -webkit-backdrop-filter: blur(var(--glass-chrome-blur, 10px)) saturate(185%) !important;
   box-shadow:
     0 6px 18px -4px rgba(2, 6, 23, 0.58),
-    inset 0 1px 0 rgba(255, 255, 255, 0.22) !important;
+    inset 0 1px 0 rgba(255, 255, 255, 0.24) !important;
+}
+
+html[data-theme='dark'] [data-manager-view] [data-glass="category-active"].bg-slate-900\/80,
+html[data-theme='dark'] [data-manager-view] [data-glass="category-active"].bg-slate-900\/85,
+html[data-theme='dark'] [data-manager-view] [data-glass="control-active"],
+html[data-theme='dark'] [data-note-editor="true"] [data-glass="control-active"],
+html[data-theme='dark'] [data-task-detail="true"] [data-glass="control-active"] {
+  background: rgba(37, 99, 235, 0.76) !important;
+  background-color: rgba(37, 99, 235, 0.76) !important;
+  border: 1px solid rgba(147, 197, 253, 0.45) !important;
+  color: #ffffff !important;
+}
+
+html[data-theme='dark'] [data-manager-view] [data-glass="tab-active"] {
+  background: rgba(37, 99, 235, 0.38) !important;
+  background-color: rgba(37, 99, 235, 0.38) !important;
+  border: 1px solid rgba(96, 165, 250, 0.54) !important;
+  color: #dbeafe !important;
 }
 
 /* 8c. Manager Cards (History Cards, Note Cards, Task Cards & Empty/Loading Cards) */

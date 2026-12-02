@@ -55,6 +55,7 @@ import {
 } from '@/lib/storageSyncClient';
 import { resolveNoteSourceHistory, formatCleanBodyText } from '@/lib/historyProvenance';
 import { getBackupPermissions } from '@/lib/backupPermissions';
+import FrostedMenuPortal from '@/components/FrostedMenuPortal';
 
 interface NotesViewProps {
   currentUser: any;
@@ -255,8 +256,8 @@ export default function NotesView({
   const [notificationPerm, setNotificationPerm] = useState<NotificationPermission | 'unsupported'>('default');
   const [liveClockMs, setLiveClockMs] = useState<number>(() => Date.now());
 
-  const managerMenuRef = useRef<HTMLDivElement>(null);
-  const threeDotMenuRef = useRef<HTMLDivElement>(null);
+  const managerMenuBtnRef = useRef<HTMLButtonElement>(null);
+  const threeDotMenuBtnRef = useRef<HTMLButtonElement>(null);
   const noteTitleRef = useRef<HTMLTextAreaElement>(null);
   const longPressTimerRef = useRef<NodeJS.Timeout | null>(null);
   const isLongPressFiredRef = useRef<boolean>(false);
@@ -276,22 +277,6 @@ export default function NotesView({
     window.addEventListener('focus', updatePerm);
     return () => window.removeEventListener('focus', updatePerm);
   }, []);
-
-  // Close manager or editor three-dot popover when clicking outside
-  useEffect(() => {
-    if (!showThreeDotMenu && !showManagerMenu) return;
-    const handleOutsideClick = (event: MouseEvent) => {
-      if (showThreeDotMenu && threeDotMenuRef.current && !threeDotMenuRef.current.contains(event.target as Node)) {
-        setShowThreeDotMenu(false);
-        setShowColorPaletteSubmenu(false);
-      }
-      if (showManagerMenu && managerMenuRef.current && !managerMenuRef.current.contains(event.target as Node)) {
-        setShowManagerMenu(false);
-      }
-    };
-    document.addEventListener('mousedown', handleOutsideClick);
-    return () => document.removeEventListener('mousedown', handleOutsideClick);
-  }, [showThreeDotMenu, showManagerMenu]);
 
   // Layout Optimization: Hide Main Header while full-screen note editor is open and lock background scroll
   useEffect(() => {
@@ -1122,13 +1107,14 @@ export default function NotesView({
             )}
           </div>
 
-          <div className="relative shrink-0" ref={managerMenuRef}>
+          <div className="relative shrink-0">
             <button
+              ref={managerMenuBtnRef}
               type="button"
               id="notes-header-menu-btn"
-              data-glass="control"
+              data-glass={showManagerMenu ? 'control-active' : 'control'}
               onClick={() => setShowManagerMenu((prev) => !prev)}
-              className="relative min-w-[42px] min-h-[42px] rounded-2xl bg-white/60 border border-white/85 text-slate-700 hover:bg-white/80 active:scale-95 flex items-center justify-center shadow-[0_1px_4px_rgba(15,23,42,0.03)] transition-all cursor-pointer"
+              className="relative min-w-[42px] min-h-[42px] rounded-2xl text-slate-700 active:scale-95 flex items-center justify-center transition-all cursor-pointer"
               aria-label="Notes actions menu"
               aria-expanded={showManagerMenu}
               title="Notes actions"
@@ -1141,127 +1127,122 @@ export default function NotesView({
               )}
             </button>
 
-            <AnimatePresence>
-              {showManagerMenu && (
-                <motion.div
-                  data-frosted-glass="true"
-                  initial={{ opacity: 0, scale: 0.9, y: -6 }}
-                  animate={{ opacity: 1, scale: 1, y: 0 }}
-                  exit={{ opacity: 0, scale: 0.9, y: -6 }}
-                  transition={{ duration: 0.16, ease: [0.22, 1, 0.36, 1] }}
-                  className="absolute right-0 top-full mt-2 w-52 bg-white/96 rounded-2xl border border-slate-200/90 shadow-2xl py-1.5 z-[70] origin-top-right"
-                >
-                  {/* 1. Select All */}
-                  <button
-                    type="button"
-                    disabled={filteredNotes.length === 0}
-                    onClick={() => {
-                      setShowManagerMenu(false);
-                      handleSelectAll();
-                    }}
-                    className="w-full px-3.5 py-2.5 text-left text-xs font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-45 disabled:cursor-not-allowed flex items-center justify-between gap-2 cursor-pointer"
-                  >
-                    <span className="flex items-center gap-2">
-                      <CheckSquare className="w-3.5 h-3.5 text-slate-500" />
-                      <span>
-                        {filteredNotes.length > 0 && selectedNoteIds.length === filteredNotes.length
-                          ? 'Deselect All'
-                          : 'Select All'}
-                      </span>
-                    </span>
-                    {selectedNoteIds.length > 0 && (
-                      <span className="px-1.5 py-0.5 rounded-md bg-amber-50 text-amber-700 text-[10px] font-bold">
-                        {selectedNoteIds.length}
-                      </span>
-                    )}
-                  </button>
+            <FrostedMenuPortal
+              open={showManagerMenu}
+              anchorRef={managerMenuBtnRef}
+              onClose={() => setShowManagerMenu(false)}
+              widthClassName="w-52"
+              ariaLabel="Notes actions"
+            >
+              {/* 1. Select All */}
+              <button
+                type="button"
+                disabled={filteredNotes.length === 0}
+                onClick={() => {
+                  setShowManagerMenu(false);
+                  handleSelectAll();
+                }}
+                className="w-full px-3.5 py-2.5 text-left text-xs font-semibold text-slate-700 disabled:opacity-45 disabled:cursor-not-allowed flex items-center justify-between gap-2 cursor-pointer"
+              >
+                <span className="flex items-center gap-2">
+                  <CheckSquare className="w-3.5 h-3.5 text-slate-500" />
+                  <span>
+                    {filteredNotes.length > 0 && selectedNoteIds.length === filteredNotes.length
+                      ? 'Deselect All'
+                      : 'Select All'}
+                  </span>
+                </span>
+                {selectedNoteIds.length > 0 && (
+                  <span className="px-1.5 py-0.5 rounded-md bg-amber-50 text-amber-700 text-[10px] font-bold">
+                    {selectedNoteIds.length}
+                  </span>
+                )}
+              </button>
 
-                  {/* 2. Share */}
-                  <button
-                    type="button"
-                    disabled={filteredNotes.length === 0}
-                    onClick={() => {
-                      setShowManagerMenu(false);
-                      const targetNotes =
-                        selectedNoteIds.length > 0
-                          ? notes.filter((n) => selectedNoteIds.includes(n.id))
-                          : filteredNotes;
-                      void handleShareNotes(targetNotes, false);
-                    }}
-                    className="w-full px-3.5 py-2.5 text-left text-xs font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-45 disabled:cursor-not-allowed flex items-center justify-between gap-2 cursor-pointer"
-                  >
-                    <span className="flex items-center gap-2">
-                      <Share2 className="w-3.5 h-3.5 text-sky-600" />
-                      <span>Share</span>
-                    </span>
-                    {selectedNoteIds.length > 0 && (
-                      <span className="text-[10px] font-bold text-slate-400">
-                        ({selectedNoteIds.length})
-                      </span>
-                    )}
-                  </button>
+              {/* 2. Share */}
+              <button
+                type="button"
+                disabled={filteredNotes.length === 0}
+                onClick={() => {
+                  setShowManagerMenu(false);
+                  const targetNotes =
+                    selectedNoteIds.length > 0
+                      ? notes.filter((n) => selectedNoteIds.includes(n.id))
+                      : filteredNotes;
+                  void handleShareNotes(targetNotes, false);
+                }}
+                className="w-full px-3.5 py-2.5 text-left text-xs font-semibold text-slate-700 disabled:opacity-45 disabled:cursor-not-allowed flex items-center justify-between gap-2 cursor-pointer"
+              >
+                <span className="flex items-center gap-2">
+                  <Share2 className="w-3.5 h-3.5 text-sky-600" />
+                  <span>Share</span>
+                </span>
+                {selectedNoteIds.length > 0 && (
+                  <span className="text-[10px] font-bold text-slate-400">
+                    ({selectedNoteIds.length})
+                  </span>
+                )}
+              </button>
 
-                  {/* 3. Delete */}
-                  <button
-                    type="button"
-                    disabled={filteredNotes.length === 0 && selectedNoteIds.length === 0}
-                    onClick={() => {
-                      setShowManagerMenu(false);
-                      if (selectedNoteIds.length > 0) {
-                        promptDeleteBatch();
-                      } else if (filteredNotes.length === 1) {
-                        promptDeleteSingle(filteredNotes[0]);
-                      } else if (filteredNotes.length > 1) {
-                        setConfirmDeleteTarget({
-                          type: 'batch',
-                          ids: filteredNotes.map((n) => n.id),
-                        });
-                      }
-                    }}
-                    className="w-full px-3.5 py-2.5 text-left text-xs font-bold text-rose-600 hover:bg-rose-50 disabled:opacity-45 disabled:cursor-not-allowed flex items-center justify-between gap-2 cursor-pointer"
-                  >
-                    <span className="flex items-center gap-2">
-                      <Trash2 className="w-3.5 h-3.5" />
-                      <span>Delete</span>
-                    </span>
-                    {selectedNoteIds.length > 0 && (
-                      <span className="text-[10px] font-extrabold text-rose-600">
-                        ({selectedNoteIds.length})
-                      </span>
-                    )}
-                  </button>
+              {/* 3. Delete */}
+              <button
+                type="button"
+                disabled={filteredNotes.length === 0 && selectedNoteIds.length === 0}
+                onClick={() => {
+                  setShowManagerMenu(false);
+                  if (selectedNoteIds.length > 0) {
+                    promptDeleteBatch();
+                  } else if (filteredNotes.length === 1) {
+                    promptDeleteSingle(filteredNotes[0]);
+                  } else if (filteredNotes.length > 1) {
+                    setConfirmDeleteTarget({
+                      type: 'batch',
+                      ids: filteredNotes.map((n) => n.id),
+                    });
+                  }
+                }}
+                className="w-full px-3.5 py-2.5 text-left text-xs font-bold text-rose-600 disabled:opacity-45 disabled:cursor-not-allowed flex items-center justify-between gap-2 cursor-pointer"
+              >
+                <span className="flex items-center gap-2">
+                  <Trash2 className="w-3.5 h-3.5" />
+                  <span>Delete</span>
+                </span>
+                {selectedNoteIds.length > 0 && (
+                  <span className="text-[10px] font-extrabold text-rose-600">
+                    ({selectedNoteIds.length})
+                  </span>
+                )}
+              </button>
 
-                  <div className="my-1 border-t border-slate-100" />
+              <div className="my-1 border-t border-slate-100" />
 
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setShowManagerMenu(false);
-                      setOnlyPinned((prev) => !prev);
-                    }}
-                    className="w-full px-3.5 py-2.5 text-left text-xs font-semibold text-slate-700 hover:bg-slate-50 flex items-center justify-between gap-2 cursor-pointer"
-                  >
-                    <span className="flex items-center gap-2">
-                      <Pin className="w-3.5 h-3.5 text-slate-500" />
-                      <span>Pinned Only</span>
-                    </span>
-                    {onlyPinned && <Check className="w-3.5 h-3.5 text-blue-600" />}
-                  </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setShowManagerMenu(false);
+                  setOnlyPinned((prev) => !prev);
+                }}
+                className="w-full px-3.5 py-2.5 text-left text-xs font-semibold text-slate-700 flex items-center justify-between gap-2 cursor-pointer"
+              >
+                <span className="flex items-center gap-2">
+                  <Pin className="w-3.5 h-3.5 text-slate-500" />
+                  <span>Pinned Only</span>
+                </span>
+                {onlyPinned && <Check className="w-3.5 h-3.5 text-blue-600" />}
+              </button>
 
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setShowManagerMenu(false);
-                      void handleManualRefresh();
-                    }}
-                    className="w-full px-3.5 py-2.5 text-left text-xs font-semibold text-slate-700 hover:bg-slate-50 flex items-center gap-2 cursor-pointer"
-                  >
-                    <RotateCw className="w-3.5 h-3.5 text-slate-500" />
-                    <span>Sync & Refresh Notes</span>
-                  </button>
-                </motion.div>
-              )}
-            </AnimatePresence>
+              <button
+                type="button"
+                onClick={() => {
+                  setShowManagerMenu(false);
+                  void handleManualRefresh();
+                }}
+                className="w-full px-3.5 py-2.5 text-left text-xs font-semibold text-slate-700 flex items-center gap-2 cursor-pointer"
+              >
+                <RotateCw className="w-3.5 h-3.5 text-slate-500" />
+                <span>Sync & Refresh Notes</span>
+              </button>
+            </FrostedMenuPortal>
           </div>
         </div>
 
@@ -1278,10 +1259,10 @@ export default function NotesView({
                 setSelectedLabel(null);
                 setOnlyPinned(false);
               }}
-              className={`px-3 py-1.5 rounded-full text-xs font-semibold transition-all whitespace-nowrap shrink-0 cursor-pointer backdrop-blur-[16px] ${
+              className={`px-3 py-1.5 rounded-full text-xs font-semibold transition-all whitespace-nowrap shrink-0 cursor-pointer border ${
                 selectedLabel === null && !onlyPinned
-                  ? 'bg-slate-900/85 text-white font-bold shadow-2xs border border-white/25'
-                  : 'bg-white/80 text-slate-700 border border-white/90'
+                  ? 'bg-slate-900/80 text-white font-bold border-white/25'
+                  : 'bg-white/70 text-slate-700 border-white/80'
               }`}
             >
               All Notes
@@ -1291,10 +1272,10 @@ export default function NotesView({
               type="button"
               data-glass={onlyPinned ? 'category-active' : 'category'}
               onClick={() => setOnlyPinned((prev) => !prev)}
-              className={`px-3 py-1.5 rounded-full text-xs font-semibold transition-all whitespace-nowrap shrink-0 cursor-pointer flex items-center gap-1.5 backdrop-blur-[16px] ${
+              className={`px-3 py-1.5 rounded-full text-xs font-semibold transition-all whitespace-nowrap shrink-0 cursor-pointer flex items-center gap-1.5 border ${
                 onlyPinned
-                  ? 'bg-slate-900/85 text-white shadow-2xs border border-white/25'
-                  : 'bg-white/80 text-slate-700 border border-white/90'
+                  ? 'bg-slate-900/80 text-white border-white/25'
+                  : 'bg-white/70 text-slate-700 border-white/80'
               }`}
             >
               <Pin className={`w-3 h-3 ${onlyPinned ? 'fill-white text-white' : 'text-slate-700 fill-slate-700'}`} />
@@ -1307,10 +1288,10 @@ export default function NotesView({
                 type="button"
                 data-glass={selectedLabel === lbl ? 'category-active' : 'category'}
                 onClick={() => setSelectedLabel(selectedLabel === lbl ? null : lbl)}
-                className={`px-3 py-1.5 rounded-full text-xs font-semibold transition-all whitespace-nowrap shrink-0 cursor-pointer backdrop-blur-[16px] ${
+                className={`px-3 py-1.5 rounded-full text-xs font-semibold transition-all whitespace-nowrap shrink-0 cursor-pointer border ${
                   selectedLabel === lbl
-                    ? 'bg-slate-900/85 text-white shadow-2xs border border-white/25'
-                    : 'bg-white/80 text-slate-700 border border-white/90'
+                    ? 'bg-slate-900/80 text-white border-white/25'
+                    : 'bg-white/70 text-slate-700 border-white/80'
                 }`}
               >
                 {lbl}
@@ -1324,7 +1305,7 @@ export default function NotesView({
             onClick={handleScrollFilterRight}
             aria-label="More categories to the right"
             title="More categories"
-            className="absolute right-0 top-1/2 -translate-y-1/2 w-7 h-7 rounded-full bg-white/65 border border-white/85 text-slate-600 hover:text-slate-900 shadow-xs flex items-center justify-center cursor-pointer shrink-0 z-10"
+            className="absolute right-0 top-1/2 -translate-y-1/2 w-7 h-7 rounded-full text-slate-600 flex items-center justify-center cursor-pointer shrink-0 z-10"
           >
             <ChevronRight className="w-3.5 h-3.5" />
           </button>
@@ -1460,8 +1441,9 @@ export default function NotesView({
             </div>
 
             {/* Three-Dot Overflow Menu (Delete, Pin, Save, Add Label/Tags, Set Reminder, Note Color, Return to History) */}
-            <div ref={threeDotMenuRef} className="relative shrink-0">
+            <div className="relative shrink-0">
               <button
+                ref={threeDotMenuBtnRef}
                 type="button"
                 id="note-edit-three-dot-btn"
                 onClick={() => {
@@ -1472,253 +1454,251 @@ export default function NotesView({
                   });
                 }}
                 aria-label="Note actions menu"
-                data-glass={showThreeDotMenu ? undefined : 'control'}
+                data-glass={showThreeDotMenu ? 'control-active' : 'control'}
                 aria-expanded={showThreeDotMenu}
                 title="More actions"
-                className={`min-h-[40px] min-w-[44px] px-2.5 rounded-xl border flex items-center justify-center transition-all cursor-pointer shrink-0 active:scale-95 shadow-2xs ${
-                  showThreeDotMenu
-                    ? 'bg-slate-900 text-white border-slate-900'
-                    : 'bg-white/85 backdrop-blur-sm border-black/10 text-slate-700 hover:bg-white'
-                }`}
+                className="min-h-[40px] min-w-[44px] px-2.5 rounded-xl flex items-center justify-center transition-all cursor-pointer shrink-0 active:scale-95"
               >
                 <MoreHorizontal className="w-5 h-5" />
               </button>
 
-              <AnimatePresence>
-                {showThreeDotMenu && (
-                  <motion.div
-                    initial={{ opacity: 0, y: -6, scale: 0.9 }}
-                    animate={{ opacity: 1, y: 0, scale: 1 }}
-                    exit={{ opacity: 0, y: -6, scale: 0.9 }}
-                    transition={{ duration: 0.16, ease: [0.22, 1, 0.36, 1] }}
-                    className="absolute right-0 top-full mt-2 w-60 sm:w-64 max-h-[75dvh] overflow-y-auto z-[70] space-y-2 origin-top-right"
+              <FrostedMenuPortal
+                open={showThreeDotMenu}
+                anchorRef={threeDotMenuBtnRef}
+                onClose={() => {
+                  setShowThreeDotMenu(false);
+                  setShowColorPaletteSubmenu(false);
+                }}
+                widthClassName="w-60 sm:w-64"
+                composite
+                ariaLabel="Note actions"
+              >
+                <div
+                  role="menu"
+                  data-frosted-glass="true"
+                  data-glass="dropdown"
+                  className="rounded-2xl overflow-hidden divide-y divide-slate-200/70"
+                >
+                  {/* 1. Delete */}
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      setShowThreeDotMenu(false);
+                      setShowColorPaletteSubmenu(false);
+                      const isBlankUnsavedDraft =
+                        isNewDraft &&
+                        !hasSavedCurrentNote &&
+                        !editingNote.title.trim() &&
+                        !editingNote.content.trim() &&
+                        editingNote.checklistItems.length === 0;
+                      if (isBlankUnsavedDraft) {
+                        setEditingNote(null);
+                        return;
+                      }
+                      promptDeleteSingle(editingNote, e);
+                    }}
+                    className="w-full px-4 py-3 text-left text-sm font-medium text-rose-600 flex items-center gap-3 transition-colors cursor-pointer"
                   >
-                    <div
-                      role="menu"
-                      data-frosted-glass="true"
-                      className="rounded-2xl overflow-hidden divide-y divide-slate-200/70"
+                    <Trash2 className="w-4 h-4 shrink-0" />
+                    <span>Delete</span>
+                  </button>
+
+                  {/* 2. Pin */}
+                  <button
+                    type="button"
+                    onClick={() => {
+                      updateEditingNote((prev) => ({ ...prev, isPinned: !prev.isPinned }));
+                      setShowThreeDotMenu(false);
+                      setShowColorPaletteSubmenu(false);
+                    }}
+                    className="w-full px-4 py-3 text-left text-sm font-medium text-slate-800 flex items-center justify-between gap-3 transition-colors cursor-pointer"
+                  >
+                    <span className="flex items-center gap-3">
+                      <Pin
+                        className={`w-4 h-4 rotate-45 shrink-0 ${
+                          editingNote.isPinned ? 'fill-current' : ''
+                        }`}
+                      />
+                      <span>{editingNote.isPinned ? 'Unpin' : 'Pin'}</span>
+                    </span>
+                    {editingNote.isPinned && <Check className="w-4 h-4 text-blue-600 shrink-0" />}
+                  </button>
+
+                  {/* 3. Save */}
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      await persistNoteInEditor(false);
+                      setShowThreeDotMenu(false);
+                      setShowColorPaletteSubmenu(false);
+                      showNotification({
+                        id: 'notes-save',
+                        message: 'Note saved',
+                        type: 'success',
+                        duration: 2000,
+                      });
+                    }}
+                    className="w-full px-4 py-3 text-left text-sm font-medium text-slate-800 flex items-center justify-between gap-3 transition-colors cursor-pointer"
+                  >
+                    <span className="flex items-center gap-3">
+                      <Save className="w-4 h-4 shrink-0" />
+                      <span>{!hasSavedCurrentNote || hasUnsavedChanges ? 'Save' : 'Saved'}</span>
+                    </span>
+                    {hasSavedCurrentNote && !hasUnsavedChanges && (
+                      <Check className="w-4 h-4 text-emerald-600 shrink-0" />
+                    )}
+                  </button>
+
+                  {/* 4. Share */}
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setShowThreeDotMenu(false);
+                      setShowColorPaletteSubmenu(false);
+                      void handleShareNotes([editingNote], true);
+                    }}
+                    className="w-full px-4 py-3 text-left text-sm font-medium text-slate-800 flex items-center gap-3 transition-colors cursor-pointer"
+                  >
+                    <Share2 className="w-4 h-4 text-sky-600 shrink-0" />
+                    <span>Share</span>
+                  </button>
+
+                  {/* 5. Add Label/Tags */}
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setShowFullPageTagInput(true);
+                      setShowThreeDotMenu(false);
+                      setShowColorPaletteSubmenu(false);
+                    }}
+                    className="w-full px-4 py-3 text-left text-sm font-medium text-slate-800 flex items-center justify-between gap-3 transition-colors cursor-pointer"
+                  >
+                    <span className="flex items-center gap-3">
+                      <Tag className="w-4 h-4 shrink-0" />
+                      <span>Add Label/Tags</span>
+                    </span>
+                    {editingNote.labels.length > 0 && (
+                      <span className="text-[11px] font-bold text-slate-500">
+                        {editingNote.labels.length}
+                      </span>
+                    )}
+                  </button>
+
+                  {/* 6. Set Reminder */}
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      const perm = await requestNotificationPermission(currentUser?.id);
+                      setNotificationPerm(perm);
+                      setShowFullPageReminder(true);
+                      setShowThreeDotMenu(false);
+                      setShowColorPaletteSubmenu(false);
+                    }}
+                    className="w-full px-4 py-3 text-left text-sm font-medium text-slate-800 flex items-center justify-between gap-3 transition-colors cursor-pointer"
+                  >
+                    <span className="flex items-center gap-3">
+                      <Bell className="w-4 h-4 shrink-0" />
+                      <span>{editingNote.reminderAt ? 'Edit Reminder' : 'Set Reminder'}</span>
+                    </span>
+                    {editingNote.reminderAt && <Check className="w-4 h-4 text-amber-600 shrink-0" />}
+                  </button>
+
+                  {/* 7. Note Color Submenu Trigger */}
+                  <button
+                    type="button"
+                    onClick={() => setShowColorPaletteSubmenu((prev) => !prev)}
+                    aria-expanded={showColorPaletteSubmenu}
+                    className="w-full px-4 py-3 text-left text-sm font-medium text-slate-800 flex items-center justify-between gap-3 transition-colors cursor-pointer"
+                  >
+                    <span className="flex items-center gap-3">
+                      <Palette className="w-4 h-4 shrink-0" />
+                      <span>Note Color</span>
+                    </span>
+                    <span className="flex items-center gap-1.5 shrink-0">
+                      <span
+                        style={{ backgroundColor: getCompactNoteSurface(editingNote.color, false).bg }}
+                        className="w-3.5 h-3.5 rounded-full border border-slate-300"
+                      />
+                      <ChevronRight
+                        className={`w-4 h-4 text-slate-400 transition-transform duration-150 ${
+                          showColorPaletteSubmenu ? 'rotate-90' : ''
+                        }`}
+                      />
+                    </span>
+                  </button>
+
+                  {/* 8. Checklist Toggle */}
+                  <button
+                    type="button"
+                    onClick={() => {
+                      updateEditingNote((prev) => ({ ...prev, isChecklist: !prev.isChecklist }));
+                      setShowThreeDotMenu(false);
+                      setShowColorPaletteSubmenu(false);
+                    }}
+                    className="w-full px-4 py-3 text-left text-sm font-medium text-slate-800 flex items-center gap-3 transition-colors cursor-pointer"
+                  >
+                    <CheckSquare className="w-4 h-4 shrink-0" />
+                    <span>{editingNote.isChecklist ? 'Switch to Text Note' : 'Switch to Checklist'}</span>
+                  </button>
+
+                  {/* 9. Conditional Return to History (Only for notes imported from History) */}
+                  {activeNoteSourceHistory && (
+                    <button
+                      type="button"
+                      onClick={() => void handleReturnNoteToHistory()}
+                      disabled={isReturningToHistory}
+                      className="w-full px-4 py-3 text-left text-sm font-semibold text-blue-700 flex items-center gap-3 transition-colors cursor-pointer disabled:opacity-50"
                     >
-                      {/* 1. Delete */}
-                      <button
-                        type="button"
-                        onClick={(e) => {
-                          setShowThreeDotMenu(false);
-                          setShowColorPaletteSubmenu(false);
-                          const isBlankUnsavedDraft =
-                            isNewDraft &&
-                            !hasSavedCurrentNote &&
-                            !editingNote.title.trim() &&
-                            !editingNote.content.trim() &&
-                            editingNote.checklistItems.length === 0;
-                          if (isBlankUnsavedDraft) {
-                            setEditingNote(null);
-                            return;
-                          }
-                          promptDeleteSingle(editingNote, e);
-                        }}
-                        className="w-full px-4 py-3 text-left text-sm font-medium text-slate-800 hover:bg-rose-50 hover:text-rose-700 flex items-center gap-3 transition-colors cursor-pointer"
-                      >
-                        <Trash2 className="w-4 h-4 text-slate-700 shrink-0" />
-                        <span>Delete</span>
-                      </button>
+                      <History className="w-4 h-4 text-blue-600 shrink-0" />
+                      <span>{isReturningToHistory ? 'Returning...' : 'Return to History'}</span>
+                    </button>
+                  )}
+                </div>
 
-                      {/* 2. Pin */}
-                      <button
-                        type="button"
-                        onClick={() => {
-                          updateEditingNote((prev) => ({ ...prev, isPinned: !prev.isPinned }));
-                          setShowThreeDotMenu(false);
-                          setShowColorPaletteSubmenu(false);
-                        }}
-                        className="w-full px-4 py-3 text-left text-sm font-medium text-slate-800 hover:bg-slate-50 flex items-center justify-between gap-3 transition-colors cursor-pointer"
-                      >
-                        <span className="flex items-center gap-3">
-                          <Pin
-                            className={`w-4 h-4 rotate-45 shrink-0 ${
-                              editingNote.isPinned ? 'fill-slate-900 text-slate-900' : 'text-slate-700'
-                            }`}
-                          />
-                          <span>{editingNote.isPinned ? 'Unpin' : 'Pin'}</span>
+                {/* Floating Note Color Sub-Card */}
+                <AnimatePresence>
+                  {showColorPaletteSubmenu && (
+                    <motion.div
+                      initial={{ opacity: 0, y: -4, scale: 0.92 }}
+                      animate={{ opacity: 1, y: 0, scale: 1 }}
+                      exit={{ opacity: 0, y: -4, scale: 0.92 }}
+                      transition={{ duration: 0.15, ease: [0.22, 1, 0.36, 1] }}
+                      data-frosted-glass="true"
+                      data-glass="dropdown"
+                      className="rounded-2xl p-3.5 space-y-2.5 origin-top-right"
+                    >
+                      <div className="flex items-center justify-between">
+                        <span className="text-xs font-bold text-slate-900">Note Color</span>
+                        <span className="text-[11px] font-medium text-slate-500">
+                          {editingColorTheme.name}
                         </span>
-                        {editingNote.isPinned && <Check className="w-4 h-4 text-blue-600 shrink-0" />}
-                      </button>
-
-                      {/* 3. Save */}
-                      <button
-                        type="button"
-                        onClick={async () => {
-                          await persistNoteInEditor(false);
-                          setShowThreeDotMenu(false);
-                          setShowColorPaletteSubmenu(false);
-                          showNotification({
-                            id: 'notes-save',
-                            message: 'Note saved',
-                            type: 'success',
-                            duration: 2000,
-                          });
-                        }}
-                        className="w-full px-4 py-3 text-left text-sm font-medium text-slate-800 hover:bg-slate-50 flex items-center justify-between gap-3 transition-colors cursor-pointer"
-                      >
-                        <span className="flex items-center gap-3">
-                          <Save className="w-4 h-4 text-slate-700 shrink-0" />
-                          <span>{!hasSavedCurrentNote || hasUnsavedChanges ? 'Save' : 'Saved'}</span>
-                        </span>
-                        {hasSavedCurrentNote && !hasUnsavedChanges && (
-                          <Check className="w-4 h-4 text-emerald-600 shrink-0" />
-                        )}
-                      </button>
-
-                      {/* 4. Share */}
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setShowThreeDotMenu(false);
-                          setShowColorPaletteSubmenu(false);
-                          void handleShareNotes([editingNote], true);
-                        }}
-                        className="w-full px-4 py-3 text-left text-sm font-medium text-slate-800 hover:bg-sky-50/70 flex items-center gap-3 transition-colors cursor-pointer"
-                      >
-                        <Share2 className="w-4 h-4 text-sky-600 shrink-0" />
-                        <span>Share</span>
-                      </button>
-
-                      {/* 4. Add Label/Tags */}
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setShowFullPageTagInput(true);
-                          setShowThreeDotMenu(false);
-                          setShowColorPaletteSubmenu(false);
-                        }}
-                        className="w-full px-4 py-3 text-left text-sm font-medium text-slate-800 hover:bg-slate-50 flex items-center justify-between gap-3 transition-colors cursor-pointer"
-                      >
-                        <span className="flex items-center gap-3">
-                          <Tag className="w-4 h-4 text-slate-700 shrink-0" />
-                          <span>Add Label/Tags</span>
-                        </span>
-                        {editingNote.labels.length > 0 && (
-                          <span className="text-[11px] font-bold text-slate-500">
-                            {editingNote.labels.length}
-                          </span>
-                        )}
-                      </button>
-
-                      {/* 5. Set Reminder */}
-                      <button
-                        type="button"
-                        onClick={async () => {
-                          const perm = await requestNotificationPermission(currentUser?.id);
-                          setNotificationPerm(perm);
-                          setShowFullPageReminder(true);
-                          setShowThreeDotMenu(false);
-                          setShowColorPaletteSubmenu(false);
-                        }}
-                        className="w-full px-4 py-3 text-left text-sm font-medium text-slate-800 hover:bg-slate-50 flex items-center justify-between gap-3 transition-colors cursor-pointer"
-                      >
-                        <span className="flex items-center gap-3">
-                          <Bell className="w-4 h-4 text-slate-700 shrink-0" />
-                          <span>{editingNote.reminderAt ? 'Edit Reminder' : 'Set Reminder'}</span>
-                        </span>
-                        {editingNote.reminderAt && <Check className="w-4 h-4 text-amber-600 shrink-0" />}
-                      </button>
-
-                      {/* 6. Note Color Submenu Trigger */}
-                      <button
-                        type="button"
-                        onClick={() => setShowColorPaletteSubmenu((prev) => !prev)}
-                        aria-expanded={showColorPaletteSubmenu}
-                        className="w-full px-4 py-3 text-left text-sm font-medium text-slate-800 hover:bg-slate-50 flex items-center justify-between gap-3 transition-colors cursor-pointer"
-                      >
-                        <span className="flex items-center gap-3">
-                          <Palette className="w-4 h-4 text-slate-700 shrink-0" />
-                          <span>Note Color</span>
-                        </span>
-                        <span className="flex items-center gap-1.5 shrink-0">
-                          <span
-                            style={{ backgroundColor: getCompactNoteSurface(editingNote.color, false).bg }}
-                            className="w-3.5 h-3.5 rounded-full border border-slate-300"
-                          />
-                          <ChevronRight
-                            className={`w-4 h-4 text-slate-400 transition-transform duration-150 ${
-                              showColorPaletteSubmenu ? 'rotate-90 text-slate-700' : ''
-                            }`}
-                          />
-                        </span>
-                      </button>
-
-                      {/* 7. Checklist Toggle */}
-                      <button
-                        type="button"
-                        onClick={() => {
-                          updateEditingNote((prev) => ({ ...prev, isChecklist: !prev.isChecklist }));
-                          setShowThreeDotMenu(false);
-                          setShowColorPaletteSubmenu(false);
-                        }}
-                        className="w-full px-4 py-3 text-left text-sm font-medium text-slate-800 hover:bg-slate-50 flex items-center gap-3 transition-colors cursor-pointer"
-                      >
-                        <CheckSquare className="w-4 h-4 text-slate-700 shrink-0" />
-                        <span>{editingNote.isChecklist ? 'Switch to Text Note' : 'Switch to Checklist'}</span>
-                      </button>
-
-                      {/* 8. Conditional Return to History (Only for notes imported from History) */}
-                      {activeNoteSourceHistory && (
-                        <button
-                          type="button"
-                          onClick={() => void handleReturnNoteToHistory()}
-                          disabled={isReturningToHistory}
-                          className="w-full px-4 py-3 text-left text-sm font-semibold text-blue-700 hover:bg-blue-50 flex items-center gap-3 transition-colors cursor-pointer disabled:opacity-50"
-                        >
-                          <History className="w-4 h-4 text-blue-600 shrink-0" />
-                          <span>{isReturningToHistory ? 'Returning...' : 'Return to History'}</span>
-                        </button>
-                      )}
-                    </div>
-
-                    {/* Floating Note Color Sub-Card (Matches Reference Design) */}
-                    <AnimatePresence>
-                      {showColorPaletteSubmenu && (
-                        <motion.div
-                          initial={{ opacity: 0, y: -4, scale: 0.92 }}
-                          animate={{ opacity: 1, y: 0, scale: 1 }}
-                          exit={{ opacity: 0, y: -4, scale: 0.92 }}
-                          transition={{ duration: 0.15, ease: [0.22, 1, 0.36, 1] }}
-                          data-frosted-glass="true"
-                          className="bg-white/96 rounded-2xl border border-slate-200/90 shadow-2xl p-3.5 space-y-2.5 origin-top-right"
-                        >
-                          <div className="flex items-center justify-between">
-                            <span className="text-xs font-bold text-slate-900">Note Color</span>
-                            <span className="text-[11px] font-medium text-slate-500">
-                              {editingColorTheme.name}
-                            </span>
-                          </div>
-                          <div className="grid grid-cols-4 gap-2.5 place-items-center">
-                            {NOTE_COLORS.map((c) => {
-                              const isSelectedColor = editingNote.color === c.id;
-                              return (
-                                <button
-                                  key={c.id}
-                                  type="button"
-                                  onClick={() => void handleChangeSavedNoteColor(c.id)}
-                                  style={{ backgroundColor: c.hex }}
-                                  className={`w-9 h-9 rounded-full border-2 transition-transform hover:scale-110 cursor-pointer flex items-center justify-center shadow-2xs ${
-                                    isSelectedColor
-                                      ? 'border-slate-900 scale-105'
-                                      : 'border-slate-300/90'
-                                  }`}
-                                  title={c.name}
-                                  aria-label={`Set note color to ${c.name}`}
-                                >
-                                  {isSelectedColor && <Check className="w-4 h-4 text-slate-900 stroke-[3]" />}
-                                </button>
-                              );
-                            })}
-                          </div>
-                        </motion.div>
-                      )}
-                    </AnimatePresence>
-                  </motion.div>
-                )}
-              </AnimatePresence>
+                      </div>
+                      <div className="grid grid-cols-4 gap-2.5 place-items-center">
+                        {NOTE_COLORS.map((c) => {
+                          const isSelectedColor = editingNote.color === c.id;
+                          return (
+                            <button
+                              key={c.id}
+                              type="button"
+                              onClick={() => void handleChangeSavedNoteColor(c.id)}
+                              style={{ backgroundColor: c.hex }}
+                              className={`w-9 h-9 rounded-full border-2 transition-transform hover:scale-110 cursor-pointer flex items-center justify-center shadow-2xs ${
+                                isSelectedColor
+                                  ? 'border-slate-900 scale-105'
+                                  : 'border-slate-300/90'
+                              }`}
+                              title={c.name}
+                              aria-label={`Set note color to ${c.name}`}
+                            >
+                              {isSelectedColor && <Check className="w-4 h-4 text-slate-900 stroke-[3]" />}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </motion.div>
+                  )}
+                </AnimatePresence>
+              </FrostedMenuPortal>
             </div>
           </header>
 
