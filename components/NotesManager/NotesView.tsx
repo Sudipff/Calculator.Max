@@ -1032,7 +1032,7 @@ export default function NotesView({
                 type="button"
                 data-glass="back-btn"
                 onClick={onBack}
-                className="min-w-[40px] min-h-[40px] flex items-center justify-center rounded-2xl text-slate-700 active:scale-95 transition-all cursor-pointer shrink-0"
+                className="min-w-[42px] min-h-[42px] flex items-center justify-center rounded-2xl text-slate-800 active:scale-95 transition-all cursor-pointer shrink-0"
                 aria-label="Back"
                 title="Back"
               >
@@ -1372,10 +1372,12 @@ export default function NotesView({
             {!editingNote && selectedNoteIds.length === 0 && (
               <button
                 type="button"
+                data-glass="fab"
+                data-fab-tone="amber"
                 onClick={openNewNoteEditor}
                 aria-label="Create new note"
                 title="New Note"
-                className="fixed bottom-24 right-4 sm:right-6 z-[90] w-14 h-14 sm:w-16 sm:h-16 min-w-[56px] min-h-[56px] rounded-full bg-gradient-to-br from-amber-500 to-orange-600 hover:from-amber-600 hover:to-orange-700 active:scale-95 text-white shadow-[0_10px_28px_rgba(245,158,11,0.42)] border-2 border-white/90 flex items-center justify-center transition-all cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-500"
+                className="fixed bottom-24 right-4 sm:right-6 z-[90] w-14 h-14 sm:w-16 sm:h-16 min-w-[56px] min-h-[56px] rounded-full active:scale-95 flex items-center justify-center transition-all cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-500"
               >
                 <Plus className="w-7 h-7 stroke-[2.75]" />
               </button>
@@ -1413,11 +1415,7 @@ export default function NotesView({
                 type="button"
                 data-glass="back-btn"
                 onClick={handleCloseEditor}
-                className={`min-h-[40px] min-w-[40px] flex items-center justify-center rounded-2xl transition-colors cursor-pointer active:scale-95 shrink-0 ${
-                  isDark
-                    ? 'text-slate-100'
-                    : 'text-slate-800'
-                }`}
+                className="min-h-[42px] min-w-[42px] flex items-center justify-center rounded-2xl text-slate-800 transition-colors cursor-pointer active:scale-95 shrink-0"
                 aria-label="Back to notes"
                 title="Back to notes"
               >

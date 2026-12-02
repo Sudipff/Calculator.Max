@@ -550,7 +550,7 @@ export default function SubscriptionView({
             onClick={onClose}
             aria-label="Back to Profile Settings"
             title="Back to Profile Settings"
-            className="min-w-[42px] min-h-[42px] rounded-2xl bg-white/60 hover:bg-white border border-white/75 text-slate-800 flex items-center justify-center shadow-2xs transition-colors cursor-pointer shrink-0"
+            className="min-w-[42px] min-h-[42px] rounded-2xl text-slate-800 flex items-center justify-center transition-colors cursor-pointer shrink-0 active:scale-95"
           >
             <ArrowLeft className="w-5 h-5" />
           </button>

@@ -678,11 +678,7 @@ export default function ScientificCalculator({
                 setShowClearConfirm(false);
                 setShowHistoryPage(false);
               }}
-              className={`min-w-[44px] min-h-[44px] flex items-center justify-center rounded-2xl transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#F97316] ${
-                isDark
-                  ? 'text-zinc-200 hover:text-white hover:bg-zinc-800/80'
-                  : 'text-zinc-800 hover:text-zinc-950 hover:bg-black/5'
-              }`}
+              className="min-w-[42px] min-h-[42px] flex items-center justify-center rounded-2xl transition-colors cursor-pointer active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#F97316]"
               aria-label="Back to calculator"
               title="Back to calculator"
             >
@@ -919,11 +915,7 @@ export default function ScientificCalculator({
             onClick={() => {
               onBackHome?.();
             }}
-            className={`min-w-[44px] min-h-[44px] flex items-center justify-center rounded-2xl transition-colors cursor-pointer ${
-              isDark
-                ? 'text-zinc-200 hover:text-white hover:bg-zinc-800/80'
-                : 'text-zinc-800 hover:text-zinc-950 hover:bg-black/5'
-            }`}
+            className="min-w-[42px] min-h-[42px] flex items-center justify-center rounded-2xl transition-colors cursor-pointer active:scale-95"
             aria-label="Back to home screen"
             title="Back to Home"
           >

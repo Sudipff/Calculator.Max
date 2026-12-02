@@ -1118,6 +1118,7 @@ export default function AuthHeader({
                 {/* Prominent Bottom-Right Back to Calculator Button (pinned cleanly inside shell so zero jump on animation settle) */}
                 <motion.button
                   type="button"
+                  data-glass="back-btn"
                   data-motion-control="true"
                   whileHover={{ y: -2, scale: 1.02 }}
                   whileTap={{ scale: 0.96 }}
@@ -1127,7 +1128,7 @@ export default function AuthHeader({
                     clearGoogleOAuthWatchers(true);
                     setShowModal(false);
                   }}
-                  className="absolute bottom-6 right-6 z-50 flex items-center gap-2.5 px-5 py-3.5 sm:px-6 sm:py-4 min-h-[48px] bg-blue-600 hover:bg-blue-700 text-white font-extrabold text-sm sm:text-base rounded-2xl shadow-[0_10px_28px_rgba(37,99,235,0.38)] border border-blue-400/30 transition-colors cursor-pointer"
+                  className="absolute bottom-6 right-6 z-50 flex items-center gap-2.5 px-5 py-3.5 sm:px-6 sm:py-4 min-h-[48px] font-extrabold text-sm sm:text-base rounded-2xl transition-colors cursor-pointer"
                   title="Close and return to Calculator"
                 >
                   <ArrowLeft className="w-5 h-5 shrink-0" />
@@ -1641,12 +1642,13 @@ export default function AuthHeader({
                     >
                       <button
                         type="button"
+                        data-glass="back-btn"
                         onClick={() => {
                           setActiveTab('email_login');
                           setError(null);
                           setResetSent(false);
                         }}
-                        className="inline-flex items-center gap-1.5 text-xs font-bold text-slate-600 hover:text-slate-900 mb-2 transition-colors cursor-pointer"
+                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold mb-2 transition-colors cursor-pointer"
                       >
                         <ArrowLeft className="w-3.5 h-3.5" />
                         <span>Back to Sign In</span>

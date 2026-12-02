@@ -1122,7 +1122,7 @@ export default function TasksView({
                 type="button"
                 data-glass="back-btn"
                 onClick={onBack}
-                className="min-w-[38px] min-h-[38px] -ml-1 flex items-center justify-center rounded-xl text-slate-700 hover:bg-slate-200/60 active:scale-95 transition-all cursor-pointer shrink-0"
+                className="min-w-[42px] min-h-[42px] flex items-center justify-center rounded-2xl text-slate-800 active:scale-95 transition-all cursor-pointer shrink-0"
                 aria-label="Back"
                 title="Back"
               >
@@ -1510,6 +1510,8 @@ export default function TasksView({
             {!detailTask && !isCreateModalOpen && selectedTaskIds.length === 0 && (
               <button
                 type="button"
+                data-glass="fab"
+                data-fab-tone="blue"
                 onClick={() => {
                   const quota = checkStorageQuotaBeforeAdd(currentUser?.id);
                   if (!quota.allowed) {
@@ -1520,7 +1522,7 @@ export default function TasksView({
                 }}
                 aria-label="Create new task"
                 title="New Task"
-                className="fixed bottom-24 right-4 sm:right-6 z-[90] w-14 h-14 sm:w-16 sm:h-16 min-w-[56px] min-h-[56px] rounded-full bg-gradient-to-br from-blue-600 to-indigo-600 hover:from-blue-700 hover:to-indigo-700 active:scale-95 text-white shadow-[0_10px_28px_rgba(37,99,235,0.42)] border-2 border-white/90 flex items-center justify-center transition-all cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
+                className="fixed bottom-24 right-4 sm:right-6 z-[90] w-14 h-14 sm:w-16 sm:h-16 min-w-[56px] min-h-[56px] rounded-full active:scale-95 flex items-center justify-center transition-all cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
               >
                 <Plus className="w-7 h-7 stroke-[2.75]" />
               </button>
@@ -1686,9 +1688,7 @@ export default function TasksView({
                 type="button"
                 data-glass="back-btn"
                 onClick={() => handleCloseDetailFromBackRef.current?.()}
-                className={`min-h-[40px] min-w-[40px] rounded-xl flex items-center justify-center transition-colors cursor-pointer active:scale-95 shrink-0 ${
-                  isDark ? 'text-slate-100 hover:bg-white/10' : 'text-slate-800 hover:bg-black/5'
-                }`}
+                className="min-h-[42px] min-w-[42px] rounded-2xl text-slate-800 flex items-center justify-center transition-colors cursor-pointer active:scale-95 shrink-0"
                 aria-label="Back to tasks"
                 title="Back to tasks"
               >

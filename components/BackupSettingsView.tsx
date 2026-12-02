@@ -162,7 +162,7 @@ export default function BackupSettingsView({
             onClick={onBack}
             aria-label="Back to Subscription"
             title="Back to Subscription"
-            className="min-w-[42px] min-h-[42px] rounded-2xl bg-white/60 border border-white/85 text-slate-800 flex items-center justify-center shadow-2xs transition-colors cursor-pointer shrink-0"
+            className="min-w-[42px] min-h-[42px] rounded-2xl text-slate-800 flex items-center justify-center transition-colors cursor-pointer shrink-0 active:scale-95"
           >
             <ArrowLeft className="w-5 h-5" />
           </button>
