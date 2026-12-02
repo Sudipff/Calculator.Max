@@ -726,6 +726,20 @@ export default function RetailCalc() {
     setIsClient(true);
     const splashTimer = setTimeout(() => {
       setShowStartupSplash(false);
+      try {
+        const appliedVer = sessionStorage.getItem('calcmax_app_update_applied');
+        if (appliedVer) {
+          sessionStorage.removeItem('calcmax_app_update_applied');
+          showNotification({
+            id: 'sw-manual-update',
+            message: `Update ${appliedVer} applied`,
+            type: 'success',
+            duration: 2400,
+          });
+        }
+      } catch {
+        // Ignore sessionStorage restrictions
+      }
     }, 320);
     const savedCurrency = localStorage.getItem('retail-calc-currency');
     if (savedCurrency) setCurrency(savedCurrency);

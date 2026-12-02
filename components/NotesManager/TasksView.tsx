@@ -2181,15 +2181,15 @@ export default function TasksView({
                   onClick={(e) => handleToggleComplete(detailTask.id, e)}
                   aria-label={detailTask.completed ? 'Mark task incomplete' : 'Mark task complete'}
                   title={detailTask.completed ? 'Completed — tap to mark active' : 'Active — tap to mark complete'}
-                  className="mt-1.5 shrink-0 cursor-pointer active:scale-90 transition-transform focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 rounded-xl"
+                  className="mt-1 p-1 shrink-0 cursor-pointer active:scale-90 transition-transform focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 rounded-xl"
                 >
                   {detailTask.completed ? (
-                    <span className="w-7 h-7 rounded-[9px] bg-gradient-to-br from-emerald-500 to-teal-600 border-2 border-emerald-500 text-white flex items-center justify-center ring-2 ring-emerald-500/30 shadow-[0_3px_10px_rgba(16,185,129,0.42)] transition-all">
-                      <Check className="w-[17px] h-[17px] stroke-[3.25]" />
+                    <span className="w-6 h-6 rounded-[8px] bg-gradient-to-br from-emerald-500 to-teal-600 border-2 border-emerald-500 text-white flex items-center justify-center ring-2 ring-emerald-500/25 shadow-[0_2px_8px_rgba(16,185,129,0.36)] transition-all">
+                      <Check className="w-4 h-4 stroke-[3.25]" />
                     </span>
                   ) : (
                     <span
-                      className={`w-7 h-7 rounded-[9px] border-[2.5px] flex items-center justify-center shadow-[0_2px_6px_rgba(15,23,42,0.14)] transition-all ${
+                      className={`w-6 h-6 rounded-[8px] border-[2.25px] flex items-center justify-center shadow-[0_1px_5px_rgba(15,23,42,0.12)] transition-all ${
                         resolvePriority(detailTask) === 'high'
                           ? isDark
                             ? 'border-rose-400 bg-slate-900/90 ring-2 ring-rose-500/25 hover:bg-rose-950/60'
@@ -2589,15 +2589,15 @@ export default function TasksView({
                           aria-checked={sub.completed}
                           aria-label={sub.completed ? 'Mark subtask incomplete' : 'Mark subtask complete'}
                           onClick={() => handleToggleSubtask(detailTask.id, sub.id)}
-                          className="mt-0.5 cursor-pointer shrink-0 active:scale-90 transition-transform"
+                          className="p-0.5 mt-0.5 cursor-pointer shrink-0 active:scale-90 transition-transform rounded-lg"
                         >
                           {sub.completed ? (
-                            <span className="w-6 h-6 rounded-lg bg-gradient-to-br from-emerald-500 to-teal-600 border-2 border-emerald-500 text-white flex items-center justify-center ring-2 ring-emerald-500/25 shadow-[0_2px_8px_rgba(16,185,129,0.36)]">
+                            <span className="w-[21px] h-[21px] rounded-[6px] bg-gradient-to-br from-emerald-500 to-teal-600 border-2 border-emerald-500 text-white flex items-center justify-center ring-2 ring-emerald-500/20 shadow-[0_2px_6px_rgba(16,185,129,0.3)]">
                               <Check className="w-3.5 h-3.5 stroke-[3.25]" />
                             </span>
                           ) : (
                             <span
-                              className={`w-6 h-6 rounded-lg border-[2.25px] flex items-center justify-center shadow-xs transition-colors ${
+                              className={`w-[21px] h-[21px] rounded-[6px] border-2 flex items-center justify-center shadow-xs transition-colors ${
                                 isDark
                                   ? 'border-sky-400 bg-slate-900/90 ring-2 ring-sky-500/20 hover:bg-sky-950/60'
                                   : 'border-blue-600 bg-white ring-2 ring-blue-500/15 hover:bg-blue-50'
@@ -2983,7 +2983,7 @@ export default function TasksView({
           backgroundColor: surface.bg,
           borderColor: isSelected ? '#3b82f6' : surface.border,
         }}
-        className={`group relative w-full max-h-[188px] sm:max-h-[196px] rounded-2xl p-4 border backdrop-blur-[16px] transition-all duration-150 hover:shadow-md cursor-pointer flex flex-col gap-2 shadow-[0_2px_8px_rgba(15,23,42,0.04)] select-none overflow-hidden ${
+        className={`group relative w-full max-h-[188px] sm:max-h-[196px] rounded-2xl px-4 py-4 sm:px-5 sm:py-4 border backdrop-blur-[16px] transition-all duration-150 hover:shadow-md cursor-pointer flex flex-col gap-2.5 shadow-[0_2px_8px_rgba(15,23,42,0.04)] select-none overflow-hidden ${
           isSelected ? 'ring-2 ring-blue-500 shadow-md' : ''
         }`}
       >
@@ -3050,14 +3050,14 @@ export default function TasksView({
           </div>
         </div>
 
-        {/* Main Row: Checkbox + Strictly Clamped 2-Line Title & 2-Line Description */}
-        <div className="flex items-start gap-2.5 min-w-0 flex-1 overflow-hidden">
+        {/* Main Row: Checkbox with Internal Padding + Strictly Clamped 2-Line Title & 2-Line Description */}
+        <div className="flex items-start gap-3 min-w-0 flex-1">
           {selectedTaskIds.length > 0 ? (
             <button
               type="button"
               onClick={(e) => handleToggleSelectTask(task.id, e)}
               aria-label={isSelected ? 'Deselect task' : 'Select task'}
-              className={`mt-1 shrink-0 cursor-pointer transition-transform hover:scale-110 ${
+              className={`w-8 h-8 p-1 mt-0.5 rounded-xl flex items-center justify-center shrink-0 cursor-pointer transition-transform hover:scale-105 ${
                 isSelected ? 'text-blue-600' : 'text-slate-500 hover:text-slate-700'
               }`}
             >
@@ -3075,15 +3075,15 @@ export default function TasksView({
               onClick={(e) => handleToggleComplete(task.id, e)}
               aria-label={task.completed ? 'Mark task incomplete' : 'Mark task complete'}
               title={task.completed ? 'Completed — tap to mark active' : 'Active — tap to mark complete'}
-              className="w-8 h-8 -ml-1 mt-0.5 rounded-xl flex items-center justify-center shrink-0 cursor-pointer active:scale-90 transition-transform focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
+              className="w-8 h-8 p-1 mt-0.5 rounded-xl flex items-center justify-center shrink-0 cursor-pointer active:scale-90 transition-transform focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
             >
               {task.completed ? (
-                <span className="w-7 h-7 rounded-[9px] bg-gradient-to-br from-emerald-500 to-teal-600 border-2 border-emerald-500 text-white flex items-center justify-center ring-2 ring-emerald-500/30 shadow-[0_3px_10px_rgba(16,185,129,0.42)] transition-all">
-                  <Check className="w-[17px] h-[17px] stroke-[3.25]" />
+                <span className="w-[22px] h-[22px] rounded-[7px] bg-gradient-to-br from-emerald-500 to-teal-600 border-2 border-emerald-500 text-white flex items-center justify-center ring-2 ring-emerald-500/25 shadow-[0_2px_6px_rgba(16,185,129,0.34)] transition-all">
+                  <Check className="w-3.5 h-3.5 stroke-[3.25]" />
                 </span>
               ) : (
                 <span
-                  className={`w-7 h-7 rounded-[9px] border-[2.5px] flex items-center justify-center shadow-[0_2px_6px_rgba(15,23,42,0.14)] transition-all ${
+                  className={`w-[22px] h-[22px] rounded-[7px] border-2 flex items-center justify-center shadow-[0_1px_4px_rgba(15,23,42,0.12)] transition-all ${
                     priority === 'high'
                       ? isDark
                         ? 'border-rose-400 bg-slate-900/90 ring-2 ring-rose-500/25 group-hover:bg-rose-950/60'

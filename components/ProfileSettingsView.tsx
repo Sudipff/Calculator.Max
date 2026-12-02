@@ -1,7 +1,8 @@
 'use client';
 
 import React, { useEffect, useRef, useState } from 'react';
-import { createPortal } from 'react-dom';
+import { createPortal, flushSync } from 'react-dom';
+import Image from 'next/image';
 import {
   ArrowLeft,
   User,
@@ -146,6 +147,8 @@ export default function ProfileSettingsView({
   const [pendingSyncCount, setPendingSyncCount] = useState(0);
   const [isUpdatingApp, setIsUpdatingApp] = useState(false);
   const [isInstallingUpdate, setIsInstallingUpdate] = useState(false);
+  const [showUpdateLoadingScreen, setShowUpdateLoadingScreen] = useState(false);
+  const [updatingReleaseVersion, setUpdatingReleaseVersion] = useState('');
   const [appUpdateStatusText, setAppUpdateStatusText] = useState('');
   const [pendingUpdateModal, setPendingUpdateModal] = useState<{
     version: string;
@@ -750,21 +753,33 @@ export default function ProfileSettingsView({
 
   const handleConfirmAppUpdate = async () => {
     if (!pendingUpdateModal || isInstallingUpdate) return;
-    setIsInstallingUpdate(true);
-    setAppUpdateStatusText('Applying update...');
+
+    const targetVersionKey = pendingUpdateModal.version;
+    const installedVer = pendingUpdateModal.releaseVersion;
+    const serverDeploymentVer = targetVersionKey.includes(':')
+      ? targetVersionKey.split(':').slice(1).join(':')
+      : targetVersionKey;
+
+    // Synchronously flush the full-screen loading screen in the exact click frame for zero-delay transition
+    flushSync(() => {
+      setUpdatingReleaseVersion(installedVer);
+      setShowUpdateLoadingScreen(true);
+      setIsInstallingUpdate(true);
+      setPendingUpdateModal(null);
+      setAppUpdateStatusText('Applying update...');
+    });
 
     try {
-      const targetVersionKey = pendingUpdateModal.version;
-      const installedVer = pendingUpdateModal.releaseVersion;
-      const serverDeploymentVer = targetVersionKey.includes(':')
-        ? targetVersionKey.split(':').slice(1).join(':')
-        : targetVersionKey;
-
       if (typeof window !== 'undefined') {
         localStorage.setItem('calcmax_confirmed_app_version', targetVersionKey);
         localStorage.setItem('calcmax_installed_release_version', installedVer);
         if (serverDeploymentVer) {
           localStorage.setItem('calcmax_sw_deployment_version', serverDeploymentVer);
+        }
+        try {
+          sessionStorage.setItem('calcmax_app_update_applied', installedVer);
+        } catch {
+          // Ignore sessionStorage restrictions
         }
       }
 
@@ -796,7 +811,7 @@ export default function ProfileSettingsView({
 
         navigator.serviceWorker.addEventListener('message', onSwMsg);
         navigator.serviceWorker.addEventListener('controllerchange', finish);
-        setTimeout(finish, 420);
+        setTimeout(finish, 320);
 
         void (async () => {
           const registration =
@@ -851,29 +866,18 @@ export default function ProfileSettingsView({
 
       await Promise.allSettled([swSyncPromise, cachePurgePromise]);
 
-      setPendingUpdateModal(null);
-      setAppUpdateStatusText(`Updated • ${installedVer}`);
-      showNotification({
-        id: 'sw-manual-update',
-        message: `Update ${installedVer} applied`,
-        type: 'success',
-        duration: 2200,
-      });
-
       if (typeof window !== 'undefined') {
-        setTimeout(() => {
-          window.location.reload();
-        }, 180);
+        window.location.reload();
       }
     } catch {
+      setShowUpdateLoadingScreen(false);
+      setIsInstallingUpdate(false);
       showNotification({
         id: 'sw-manual-update',
         message: 'Failed to complete update installation',
         type: 'error',
         duration: 2600,
       });
-    } finally {
-      setIsInstallingUpdate(false);
     }
   };
 
@@ -1885,6 +1889,77 @@ export default function ProfileSettingsView({
           </motion.div>
         )}
       </AnimatePresence>
+
+      {/* Instant Zero-Delay Full-Screen Update Loading Screen (Synchronously mounted via flushSync on Confirm Update) */}
+      {showUpdateLoadingScreen &&
+        typeof document !== 'undefined' &&
+        createPortal(
+          <div
+            role="status"
+            aria-live="polite"
+            aria-label="Calculator Max updating loading screen"
+            className={`fixed inset-0 z-[100010] flex flex-col items-center justify-between px-6 py-10 select-none ${
+              themeMode === 'dark' ? 'bg-[#0b1120] text-white' : 'bg-[#f5f7fa] text-slate-900'
+            }`}
+          >
+            <div className="h-12" aria-hidden="true" />
+            <div className="flex flex-col items-center justify-center gap-5">
+              <div className="relative flex items-center justify-center">
+                <span
+                  aria-hidden="true"
+                  className={`absolute -inset-2.5 rounded-[28px] border-2 animate-spin ${
+                    themeMode === 'dark'
+                      ? 'border-blue-400/20 border-t-blue-400'
+                      : 'border-blue-500/25 border-t-blue-600'
+                  }`}
+                />
+                <div
+                  className={`w-20 h-20 rounded-3xl shadow-[0_12px_32px_rgba(37,99,235,0.16)] border flex items-center justify-center p-2 ${
+                    themeMode === 'dark'
+                      ? 'bg-slate-900 border-slate-800'
+                      : 'bg-white border-slate-200/80'
+                  }`}
+                >
+                  <Image
+                    src="/pwa-192x192.png"
+                    alt="Calculator Max Logo"
+                    width={64}
+                    height={64}
+                    priority
+                    className="w-16 h-16 rounded-2xl object-contain"
+                    referrerPolicy="no-referrer"
+                  />
+                </div>
+              </div>
+              <p
+                className={`text-sm font-bold tracking-tight tabular-nums ${
+                  themeMode === 'dark' ? 'text-slate-300' : 'text-slate-600'
+                }`}
+              >
+                {updatingReleaseVersion
+                  ? `Updating to ${updatingReleaseVersion}...`
+                  : 'Applying update...'}
+              </p>
+            </div>
+            <div className="w-full flex flex-col items-center justify-end pb-4 sm:pb-6 text-center">
+              <p
+                className={`text-[11px] font-bold uppercase tracking-[0.2em] mb-1 ${
+                  themeMode === 'dark' ? 'text-blue-400' : 'text-blue-600'
+                }`}
+              >
+                Smart Retail &amp; Math Suite
+              </p>
+              <p
+                className={`text-2xl sm:text-3xl font-extrabold tracking-tight leading-tight m-0 ${
+                  themeMode === 'dark' ? 'text-white' : 'text-slate-900'
+                }`}
+              >
+                Calculator Max
+              </p>
+            </div>
+          </div>,
+          document.body
+        )}
 
       <CurrencySelectionModal
         isOpen={showCurrencyModal}
