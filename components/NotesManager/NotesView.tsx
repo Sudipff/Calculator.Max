@@ -1048,10 +1048,11 @@ export default function NotesView({
             <OfflineWifiIndicator />
             <motion.button
               type="button"
+              data-glass="profile-icon"
               whileTap={{ scale: 0.92 }}
               whileHover={{ scale: 1.04 }}
               onClick={() => onOpenProfile?.()}
-              className="min-w-[44px] min-h-[44px] flex items-center justify-center rounded-full hover:bg-slate-200/60 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
+              className="w-[42px] h-[42px] min-w-[42px] min-h-[42px] flex items-center justify-center rounded-full transition-all cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 shrink-0"
               aria-label="Open Profile & Account Settings"
               title={
                 currentUser
@@ -1063,20 +1064,18 @@ export default function NotesView({
                 <img
                   src={currentUser.user_metadata.avatar_url}
                   alt={currentUser.user_metadata?.full_name || 'Profile'}
-                  className="w-9 h-9 rounded-full border border-slate-200 object-cover shadow-xs"
+                  className="w-8 h-8 rounded-full object-cover"
                   referrerPolicy="no-referrer"
                 />
               ) : currentUser ? (
-                <span className="w-9 h-9 rounded-full bg-slate-900 text-white font-bold text-sm flex items-center justify-center shadow-xs">
+                <span className="font-extrabold text-sm leading-none">
                   {(
                     (currentUser.user_metadata?.full_name || currentUser.email || 'U')[0] ||
                     'U'
                   ).toUpperCase()}
                 </span>
               ) : (
-                <span className="w-9 h-9 rounded-full bg-slate-900 text-white flex items-center justify-center shadow-xs">
-                  <User className="w-4.5 h-4.5" />
-                </span>
+                <User className="w-[18px] h-[18px] stroke-[2.2]" />
               )}
             </motion.button>
           </div>
@@ -1400,22 +1399,24 @@ export default function NotesView({
               data-note-editor="true"
               data-note-color={editingNote.color || 'default'}
               style={{
-                backgroundColor: getCompactNoteSurface(editingNote.color, isDark, false).bg,
+                ...(editingNote.color && editingNote.color !== 'default'
+                  ? { backgroundColor: getCompactNoteSurface(editingNote.color, isDark, false).bg }
+                  : {}),
                 willChange: 'transform, opacity',
               }}
-              className="fixed inset-0 z-[99999] w-screen h-[100dvh] flex flex-col overscroll-none select-text touch-manipulation transition-colors duration-200"
+              className="fixed inset-0 z-[99999] w-screen h-[100dvh] flex flex-col overflow-y-auto overscroll-contain select-text touch-manipulation transition-colors duration-200"
             >
-          {/* Minimalist Top Bar: Back Trigger + Dynamic Date & 12h AM/PM Timestamp on Left, Three-Dot Menu Trigger on Right */}
+          {/* Minimalist Top Bar: Frosted Back Button + Dynamic Date & 12h AM/PM Timestamp on Left, Frosted Three-Dot Menu Trigger on Right */}
           <header
             data-glass="header"
-            className="sticky top-0 z-40 px-3 sm:px-6 pt-3 pb-2 bg-transparent backdrop-blur-lg flex items-center justify-between gap-2 shrink-0"
+            className="sticky top-0 z-40 px-3 sm:px-6 pt-3 pb-2 bg-transparent flex items-center justify-between gap-2 shrink-0"
           >
             <div className="flex items-center gap-2 min-w-0">
               <button
                 type="button"
                 data-glass="back-btn"
                 onClick={handleCloseEditor}
-                className="min-h-[42px] min-w-[42px] flex items-center justify-center rounded-2xl text-slate-800 transition-colors cursor-pointer active:scale-95 shrink-0"
+                className="min-h-[42px] min-w-[42px] flex items-center justify-center rounded-2xl text-slate-800 transition-all cursor-pointer active:scale-95 shrink-0"
                 aria-label="Back to notes"
                 title="Back to notes"
               >
@@ -1455,7 +1456,7 @@ export default function NotesView({
                 data-glass={showThreeDotMenu ? 'control-active' : 'control'}
                 aria-expanded={showThreeDotMenu}
                 title="More actions"
-                className="min-h-[40px] min-w-[44px] px-2.5 rounded-xl flex items-center justify-center transition-all cursor-pointer shrink-0 active:scale-95"
+                className="min-h-[42px] min-w-[42px] rounded-2xl flex items-center justify-center transition-all cursor-pointer shrink-0 active:scale-95"
               >
                 <MoreHorizontal className="w-5 h-5" />
               </button>
@@ -1790,7 +1791,7 @@ export default function NotesView({
           )}
 
           {/* Compact Minimalist Note Content Workspace */}
-          <div className="flex-1 overflow-y-auto overscroll-contain w-full max-w-none px-4 sm:px-6 pt-1 pb-8 flex flex-col gap-3">
+          <div className="flex-1 w-full max-w-none px-4 sm:px-6 pt-1 pb-8 flex flex-col gap-3">
             <section className="space-y-3 flex-1 flex flex-col min-w-0">
               <textarea
                 ref={noteTitleRef}
@@ -2089,15 +2090,16 @@ export default function NotesView({
     const surface = getCompactNoteSurface(note.color, isDark);
     const isOverdue = note.reminderAt && new Date(note.reminderAt) < new Date();
     const isSelected = selectedNoteIds.includes(note.id);
+    const normalizedTitle = (note.title || '').replace(/\s+/g, ' ').trim() || 'Untitled Note';
 
     const rawPreviewText = note.isChecklist
       ? note.checklistItems.length > 0
         ? note.checklistItems
-            .slice(0, 3)
-            .map((ci) => `${ci.completed ? '✓' : '○'} ${ci.text}`)
+            .slice(0, 2)
+            .map((ci) => `${ci.completed ? '✓' : '○'} ${(ci.text || '').replace(/\s+/g, ' ').trim()}`)
             .join('\n')
         : 'Empty checklist'
-      : formatCleanBodyText(note.content) || 'Tap to add details...';
+      : formatCleanBodyText(note.content).replace(/\n{2,}/g, '\n') || 'Tap to add details...';
 
     const primaryLabel = note.labels[0] || null;
     const extraLabelsCount = note.labels.length > 1 ? note.labels.length - 1 : 0;
@@ -2141,13 +2143,13 @@ export default function NotesView({
           borderColor: isSelected ? '#3b82f6' : surface.border,
           borderRadius: 16,
         }}
-        className={`group relative w-full rounded-2xl p-4 sm:p-5 border backdrop-blur-[16px] transition-shadow duration-150 hover:shadow-md cursor-pointer flex flex-col gap-2.5 shadow-[0_2px_8px_rgba(15,23,42,0.04)] select-none overflow-hidden ${
+        className={`group relative w-full max-h-[168px] sm:max-h-[176px] rounded-2xl p-4 border backdrop-blur-[16px] transition-shadow duration-150 hover:shadow-md cursor-pointer flex flex-col gap-2 shadow-[0_2px_8px_rgba(15,23,42,0.04)] select-none overflow-hidden ${
           isSelected ? 'ring-2 ring-blue-500 shadow-md' : ''
         }`}
       >
-        {/* Top Metadata Row (Matches History Card Header Rhythm) */}
-        <div className="flex items-center justify-between gap-2 min-w-0">
-          <div className="flex items-center gap-2 min-w-0">
+        {/* Top Metadata Row (Strictly Single-Line) */}
+        <div className="flex items-center justify-between gap-2 min-w-0 shrink-0">
+          <div className="flex items-center gap-2 min-w-0 flex-nowrap overflow-hidden">
             {selectedNoteIds.length > 0 && (
               <button
                 type="button"
@@ -2244,18 +2246,18 @@ export default function NotesView({
           </div>
         </div>
 
-        {/* Main Content: Prominent Multi-Line Wrapping Title + Clean Readable Preview */}
-        <div className="min-w-0 space-y-1.5">
+        {/* Main Content: Strictly Clamped 2-Line Title + 2-Line Preview */}
+        <div className="min-w-0 flex-1 overflow-hidden space-y-1">
           <h4
-            className={`font-extrabold text-[17px] sm:text-[18px] tracking-tight leading-snug whitespace-pre-wrap break-words ${
+            className={`font-extrabold text-[16px] sm:text-[17px] tracking-tight leading-snug line-clamp-2 break-words ${
               isDark ? 'text-slate-100' : 'text-slate-900'
             }`}
           >
-            {note.title?.trim() || 'Untitled Note'}
+            {normalizedTitle}
           </h4>
 
           <p
-            className={`text-[14px] sm:text-[15px] leading-relaxed whitespace-pre-line line-clamp-3 break-words font-normal ${
+            className={`text-[13.5px] sm:text-[14px] leading-snug whitespace-pre-line line-clamp-2 break-words font-normal ${
               isDark ? 'text-slate-300' : 'text-slate-700'
             }`}
           >

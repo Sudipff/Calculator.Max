@@ -1008,6 +1008,7 @@ export default function AuthHeader({
       {headless ? null : compactProfile ? (
         <button
           type="button"
+          data-glass="profile-icon"
           onClick={() => {
             if (onProfileTrigger) {
               onProfileTrigger();
@@ -1016,7 +1017,7 @@ export default function AuthHeader({
               setIsFullPage(true);
             }
           }}
-          className="min-w-[44px] min-h-[44px] flex items-center justify-center rounded-full hover:bg-slate-100/80 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
+          className="w-[42px] h-[42px] min-w-[42px] min-h-[42px] flex items-center justify-center rounded-full transition-all cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 shrink-0"
           aria-label="Open Profile & Account Settings"
           title={user ? `Profile: ${user.user_metadata?.full_name || user.email}` : 'Profile & Sign In'}
         >
@@ -1025,17 +1026,16 @@ export default function AuthHeader({
               <img
                 src={user.user_metadata.avatar_url}
                 alt={user.user_metadata?.full_name || 'Profile'}
-                className="w-9 h-9 rounded-full border border-slate-200 object-cover shadow-xs"
+                className="w-8 h-8 rounded-full object-cover"
+                referrerPolicy="no-referrer"
               />
             ) : (
-              <span className="w-9 h-9 rounded-full bg-slate-900 text-white font-bold text-sm flex items-center justify-center shadow-xs">
+              <span className="font-extrabold text-sm leading-none">
                 {((user.user_metadata?.full_name || user.email || 'U')[0] || 'U').toUpperCase()}
               </span>
             )
           ) : (
-            <span className="w-9 h-9 rounded-full bg-slate-900 text-white flex items-center justify-center shadow-xs">
-              <User className="w-4.5 h-4.5" />
-            </span>
+            <User className="w-[18px] h-[18px] stroke-[2.2]" />
           )}
         </button>
       ) : (
@@ -1079,11 +1079,12 @@ export default function AuthHeader({
             <div className="flex items-center gap-1.5">
               <button
                 type="button"
+                data-glass="signin-btn"
                 onClick={() => {
                   setShowModal(true);
                   setIsFullPage(true);
                 }}
-                className="flex items-center gap-1.5 bg-white text-blue-600 hover:bg-blue-50 px-3 py-1.5 sm:px-4 sm:py-2 rounded-2xl font-bold text-xs sm:text-sm shadow-sm transition-all hover:scale-105 active:scale-95 cursor-pointer"
+                className="flex items-center gap-1.5 px-3.5 py-2 sm:px-4 sm:py-2 rounded-2xl font-bold text-xs sm:text-sm transition-all hover:scale-105 active:scale-95 cursor-pointer"
               >
                 <LogIn className="w-4 h-4" />
                 <span>Sign In</span>

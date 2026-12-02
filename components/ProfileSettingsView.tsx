@@ -981,8 +981,9 @@ export default function ProfileSettingsView({
           ) : (
             <button
               type="button"
+              data-glass="signin-btn"
               onClick={() => onOpenAuthModal('signin')}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 min-h-[36px] rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold transition-colors cursor-pointer"
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 min-h-[40px] rounded-2xl text-xs font-extrabold transition-all cursor-pointer active:scale-95"
             >
               <LogIn className="w-3.5 h-3.5" />
               <span>Sign In</span>
@@ -1000,14 +1001,22 @@ export default function ProfileSettingsView({
       >
         <div className="relative">
           {avatarUrl ? (
-            <img
-              src={avatarUrl}
-              alt={displayName}
-              className="w-20 h-20 rounded-full object-cover ring-4 ring-white shadow-md border border-slate-200"
-              referrerPolicy="no-referrer"
-            />
+            <div
+              data-glass="profile-icon"
+              className="w-[84px] h-[84px] rounded-full p-1 flex items-center justify-center"
+            >
+              <img
+                src={avatarUrl}
+                alt={displayName}
+                className="w-full h-full rounded-full object-cover"
+                referrerPolicy="no-referrer"
+              />
+            </div>
           ) : (
-            <div className="w-20 h-20 rounded-full bg-gradient-to-br from-blue-600 to-indigo-700 text-white ring-4 ring-white shadow-md flex items-center justify-center text-2xl font-black">
+            <div
+              data-glass="profile-icon"
+              className="w-[84px] h-[84px] rounded-full flex items-center justify-center text-2xl font-black"
+            >
               {(displayName[0] || 'U').toUpperCase()}
             </div>
           )}
@@ -1125,10 +1134,12 @@ export default function ProfileSettingsView({
                         </p>
                         <button
                           type="button"
+                          data-glass="signin-btn"
                           onClick={() => onOpenAuthModal('signin')}
-                          className="px-3.5 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold shrink-0 cursor-pointer"
+                          className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-extrabold shrink-0 cursor-pointer transition-all active:scale-95"
                         >
-                          Sign In
+                          <LogIn className="w-3.5 h-3.5" />
+                          <span>Sign In</span>
                         </button>
                       </div>
                     )}
@@ -1198,8 +1209,9 @@ export default function ProfileSettingsView({
                     ) : (
                       <button
                         type="button"
+                        data-glass="signin-btn"
                         onClick={() => onOpenAuthModal('signin')}
-                        className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-xs font-bold text-white transition-colors cursor-pointer"
+                        className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-extrabold transition-all cursor-pointer active:scale-95"
                       >
                         <LogIn className="w-3.5 h-3.5" />
                         <span>Sign In to Manage Password</span>

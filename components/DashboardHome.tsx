@@ -369,7 +369,7 @@ export default function DashboardHome({
                     whileHover={{ y: -2, scale: 1.015 }}
                     whileTap={{ scale: 0.96 }}
                     onClick={() => handleCardTap('notes')}
-                    className="group w-full min-w-0 overflow-hidden text-left rounded-2xl p-4 sm:p-5 bg-gradient-to-br from-amber-100/95 via-yellow-50/90 to-orange-100/85 hover:from-amber-200/90 hover:to-amber-100 border border-amber-300/80 shadow-[0_1px_6px_rgba(15,23,42,0.03)] transition-colors cursor-pointer flex flex-col justify-between min-h-[128px] sm:min-h-[136px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
+                    className="group w-full min-w-0 overflow-hidden text-left rounded-2xl p-4 sm:p-5 bg-gradient-to-br from-amber-100/95 via-yellow-50/90 to-orange-100/85 hover:from-amber-200/90 hover:to-amber-100 border border-amber-300/80 shadow-[0_1px_6px_rgba(15,23,42,0.03)] transition-colors cursor-pointer flex flex-col justify-between min-h-[128px] sm:min-h-[136px] max-h-[144px] sm:max-h-[152px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
                   >
                     <span className="flex items-center justify-between gap-2 mb-2.5 w-full min-w-0">
                       <span className="text-[15px] sm:text-base font-bold text-slate-900 truncate">
@@ -396,7 +396,7 @@ export default function DashboardHome({
                     whileHover={{ y: -2, scale: 1.015 }}
                     whileTap={{ scale: 0.96 }}
                     onClick={() => handleCardTap('tasks')}
-                    className="group w-full min-w-0 overflow-hidden text-left rounded-2xl p-4 sm:p-5 bg-gradient-to-br from-indigo-100/95 via-blue-50/90 to-violet-100/90 hover:from-indigo-200/90 hover:to-blue-100 border border-indigo-300/80 shadow-[0_1px_6px_rgba(15,23,42,0.03)] transition-colors cursor-pointer flex flex-col justify-between min-h-[128px] sm:min-h-[136px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
+                    className="group w-full min-w-0 overflow-hidden text-left rounded-2xl p-4 sm:p-5 bg-gradient-to-br from-indigo-100/95 via-blue-50/90 to-violet-100/90 hover:from-indigo-200/90 hover:to-blue-100 border border-indigo-300/80 shadow-[0_1px_6px_rgba(15,23,42,0.03)] transition-colors cursor-pointer flex flex-col justify-between min-h-[128px] sm:min-h-[136px] max-h-[144px] sm:max-h-[152px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
                   >
                     <span className="flex items-center justify-between gap-2 mb-2.5 w-full min-w-0">
                       <span className="text-[15px] sm:text-base font-bold text-slate-900 truncate">

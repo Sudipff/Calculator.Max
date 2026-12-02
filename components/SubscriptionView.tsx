@@ -570,14 +570,22 @@ export default function SubscriptionView({
       >
         <div className="relative shrink-0">
           {avatarUrl ? (
-            <img
-              src={avatarUrl}
-              alt={displayName}
-              referrerPolicy="no-referrer"
-              className="w-16 h-16 sm:w-20 sm:h-20 rounded-full object-cover ring-3 ring-blue-500/30 shadow-md border border-slate-200"
-            />
+            <div
+              data-glass="profile-icon"
+              className="w-16 h-16 sm:w-20 sm:h-20 rounded-full p-1 flex items-center justify-center"
+            >
+              <img
+                src={avatarUrl}
+                alt={displayName}
+                referrerPolicy="no-referrer"
+                className="w-full h-full rounded-full object-cover"
+              />
+            </div>
           ) : (
-            <div className="w-16 h-16 sm:w-20 sm:h-20 rounded-full bg-gradient-to-br from-blue-600 via-indigo-600 to-slate-800 text-white ring-3 ring-blue-500/30 shadow-md flex items-center justify-center text-xl sm:text-2xl font-black">
+            <div
+              data-glass="profile-icon"
+              className="w-16 h-16 sm:w-20 sm:h-20 rounded-full flex items-center justify-center text-xl sm:text-2xl font-black"
+            >
               {(displayName[0] || 'U').toUpperCase()}
             </div>
           )}

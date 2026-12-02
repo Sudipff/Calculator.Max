@@ -768,10 +768,29 @@ html[data-theme='dark'] [data-task-card="true"]:not([data-task-detail="true"]) {
   color: #f8fafc !important;
 }
 
+[data-note-editor="true"][data-note-color="default"],
+[data-task-create="true"] {
+  background-color: #eaf0f8 !important;
+  background-image:
+    radial-gradient(at 12% 8%, rgba(56, 189, 248, 0.20) 0px, transparent 52%),
+    radial-gradient(at 88% 12%, rgba(168, 85, 247, 0.16) 0px, transparent 48%),
+    radial-gradient(at 50% 90%, rgba(16, 185, 129, 0.14) 0px, transparent 54%) !important;
+}
+
 html[data-theme='dark'] [data-note-editor="true"],
-html[data-theme='dark'] [data-task-detail="true"] {
+html[data-theme='dark'] [data-task-detail="true"],
+html[data-theme='dark'] [data-task-create="true"] {
   background-color: #0b1120 !important;
   color: #f8fafc !important;
+}
+
+html[data-theme='dark'] [data-note-editor="true"][data-note-color="default"],
+html[data-theme='dark'] [data-task-create="true"] {
+  background-color: #080d1a !important;
+  background-image:
+    radial-gradient(at 14% 10%, rgba(59, 130, 246, 0.22) 0px, transparent 50%),
+    radial-gradient(at 86% 16%, rgba(168, 85, 247, 0.18) 0px, transparent 48%),
+    radial-gradient(at 50% 88%, rgba(16, 185, 129, 0.14) 0px, transparent 54%) !important;
 }
 
 html[data-theme='dark'] article[data-note-color="mint"],
@@ -828,14 +847,14 @@ html[data-theme='dark'] [data-note-card="true"] .bg-slate-900\/10 {
   color: #cbd5e1 !important;
 }
 
-/* Primary dark buttons in dark mode: high-contrast luminous accent (frosted filter chips & controls handled separately) */
-html[data-theme='dark'] button.bg-slate-900:not([role="switch"]):not([data-glass="category-active"]):not([data-glass="control-active"]) {
+/* Primary dark buttons in dark mode: high-contrast luminous accent (frosted filter chips, sign-in, profile & controls handled separately) */
+html[data-theme='dark'] button.bg-slate-900:not([role="switch"]):not([data-glass="category-active"]):not([data-glass="control-active"]):not([data-glass="signin-btn"]):not([data-glass="profile-icon"]) {
   background-color: #2563eb !important;
   border-color: #3b82f6 !important;
   color: #ffffff !important;
 }
 
-html[data-theme='dark'] button.bg-slate-900:not([role="switch"]):not([data-glass="category-active"]):not([data-glass="control-active"]):hover:not(:disabled) {
+html[data-theme='dark'] button.bg-slate-900:not([role="switch"]):not([data-glass="category-active"]):not([data-glass="control-active"]):not([data-glass="signin-btn"]):not([data-glass="profile-icon"]):hover:not(:disabled) {
   background-color: #1d4ed8 !important;
 }
 
@@ -850,7 +869,9 @@ html[data-theme='dark'] select {
 html[data-theme='dark'] [data-note-editor="true"] input.bg-transparent,
 html[data-theme='dark'] [data-note-editor="true"] textarea.bg-transparent,
 html[data-theme='dark'] [data-task-detail="true"] input.bg-transparent,
-html[data-theme='dark'] [data-task-detail="true"] textarea.bg-transparent {
+html[data-theme='dark'] [data-task-detail="true"] textarea.bg-transparent,
+html[data-theme='dark'] [data-task-create="true"] input.bg-transparent,
+html[data-theme='dark'] [data-task-create="true"] textarea.bg-transparent {
   background-color: transparent !important;
   color: #f8fafc !important;
 }
@@ -1296,13 +1317,28 @@ html[data-theme='dark'] [data-glass="header"] {
 /* Standalone & portalled full-screen overlays outside <main>: apply top/bottom safe-area insets directly without negative offset */
 [data-note-editor="true"] [data-glass="header"],
 [data-task-detail="true"] [data-glass="header"],
+[data-task-create="true"] [data-glass="header"],
 [data-sticky-secondary-header="true"] {
   margin-top: 0 !important;
   padding-top: calc(var(--safe-inset-top) + 0.75rem) !important;
 }
 
+/* Note View & New Task Header: keep header free of a parent backdrop-root so its frosted Back button and controls live-blur scrolling content underneath */
+[data-note-editor="true"] [data-glass="header"],
+html[data-theme='dark'] [data-note-editor="true"] [data-glass="header"],
+[data-task-create="true"] [data-glass="header"],
+html[data-theme='dark'] [data-task-create="true"] [data-glass="header"] {
+  background: transparent !important;
+  background-color: transparent !important;
+  background-image: none !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+  box-shadow: none !important;
+}
+
 [data-note-editor="true"],
-[data-task-detail="true"] {
+[data-task-detail="true"],
+[data-task-create="true"] {
   padding-bottom: var(--safe-inset-bottom);
   padding-left: var(--safe-inset-left);
   padding-right: var(--safe-inset-right);
@@ -1640,7 +1676,156 @@ html[data-theme='dark'] [data-glass="fab"][data-fab-tone="blue"] {
     inset 0 1.5px 1.5px rgba(255, 255, 255, 0.20) !important;
 }
 
-/* 3c. SMALL ACTION CONTROLS & SELECT TRIGGERS (Uniform frosted glass with high-contrast readability & floating depth) */
+/* 3c. SIGN-IN OPTIONS & PROFILE ICONS (Unified frosted glass with --glass-chrome-* tokens) */
+[data-glass="signin-btn"] {
+  background: rgba(
+    var(--glass-chrome-rgb, 255, 255, 255),
+    var(--glass-chrome-opacity, 0.7)
+  ) !important;
+  background-color: rgba(
+    var(--glass-chrome-rgb, 255, 255, 255),
+    var(--glass-chrome-opacity, 0.7)
+  ) !important;
+  background-image: none !important;
+  backdrop-filter: blur(var(--glass-chrome-blur, 10px)) saturate(185%) !important;
+  -webkit-backdrop-filter: blur(var(--glass-chrome-blur, 10px)) saturate(185%) !important;
+  border: 1px solid rgba(255, 255, 255, 0.84) !important;
+  color: #1d4ed8 !important;
+  box-shadow:
+    0 6px 18px -4px rgba(37, 99, 235, 0.18),
+    0 2px 6px -1px rgba(15, 23, 42, 0.08),
+    0 0 0 1px rgba(59, 130, 246, 0.28),
+    inset 0 1px 0 rgba(255, 255, 255, 0.96) !important;
+}
+
+[data-glass="signin-btn"]:hover:not(:disabled) {
+  background: rgba(
+    var(--glass-chrome-rgb, 255, 255, 255),
+    min(0.92, calc(var(--glass-chrome-opacity, 0.7) + 0.14))
+  ) !important;
+  background-color: rgba(
+    var(--glass-chrome-rgb, 255, 255, 255),
+    min(0.92, calc(var(--glass-chrome-opacity, 0.7) + 0.14))
+  ) !important;
+  border-color: rgba(255, 255, 255, 0.96) !important;
+  color: #1e40af !important;
+  box-shadow:
+    0 8px 22px -4px rgba(37, 99, 235, 0.24),
+    0 2px 6px -1px rgba(15, 23, 42, 0.10),
+    0 0 0 1px rgba(59, 130, 246, 0.42),
+    inset 0 1px 0 rgba(255, 255, 255, 0.98) !important;
+}
+
+html[data-theme='dark'] [data-glass="signin-btn"] {
+  background: rgba(
+    var(--glass-chrome-rgb, 15, 23, 42),
+    var(--glass-chrome-opacity, 0.7)
+  ) !important;
+  background-color: rgba(
+    var(--glass-chrome-rgb, 15, 23, 42),
+    var(--glass-chrome-opacity, 0.7)
+  ) !important;
+  background-image: none !important;
+  backdrop-filter: blur(var(--glass-chrome-blur, 10px)) saturate(185%) !important;
+  -webkit-backdrop-filter: blur(var(--glass-chrome-blur, 10px)) saturate(185%) !important;
+  border: 1px solid rgba(96, 165, 250, 0.42) !important;
+  color: #93c5fd !important;
+  box-shadow:
+    0 8px 20px -4px rgba(2, 6, 23, 0.60),
+    0 2px 8px -2px rgba(59, 130, 246, 0.24),
+    inset 0 1px 0 rgba(255, 255, 255, 0.18) !important;
+}
+
+html[data-theme='dark'] [data-glass="signin-btn"]:hover:not(:disabled) {
+  background: rgba(
+    30,
+    41,
+    59,
+    min(0.92, calc(var(--glass-chrome-opacity, 0.7) + 0.14))
+  ) !important;
+  background-color: rgba(
+    30,
+    41,
+    59,
+    min(0.92, calc(var(--glass-chrome-opacity, 0.7) + 0.14))
+  ) !important;
+  border-color: rgba(147, 197, 253, 0.60) !important;
+  color: #dbeafe !important;
+}
+
+[data-glass="profile-icon"] {
+  background: rgba(
+    var(--glass-chrome-rgb, 255, 255, 255),
+    var(--glass-chrome-opacity, 0.7)
+  ) !important;
+  background-color: rgba(
+    var(--glass-chrome-rgb, 255, 255, 255),
+    var(--glass-chrome-opacity, 0.7)
+  ) !important;
+  background-image: none !important;
+  backdrop-filter: blur(var(--glass-chrome-blur, 10px)) saturate(185%) !important;
+  -webkit-backdrop-filter: blur(var(--glass-chrome-blur, 10px)) saturate(185%) !important;
+  border: 1.5px solid rgba(255, 255, 255, 0.86) !important;
+  color: #0f172a !important;
+  box-shadow:
+    0 6px 16px -4px rgba(15, 23, 42, 0.15),
+    0 0 0 1px rgba(148, 163, 184, 0.28),
+    inset 0 1px 1px rgba(255, 255, 255, 0.96) !important;
+}
+
+[data-glass="profile-icon"]:hover:not(:disabled) {
+  background: rgba(
+    var(--glass-chrome-rgb, 255, 255, 255),
+    min(0.92, calc(var(--glass-chrome-opacity, 0.7) + 0.14))
+  ) !important;
+  background-color: rgba(
+    var(--glass-chrome-rgb, 255, 255, 255),
+    min(0.92, calc(var(--glass-chrome-opacity, 0.7) + 0.14))
+  ) !important;
+  border-color: rgba(255, 255, 255, 0.96) !important;
+  box-shadow:
+    0 8px 20px -4px rgba(15, 23, 42, 0.20),
+    0 0 0 1px rgba(100, 116, 139, 0.38),
+    inset 0 1px 1px rgba(255, 255, 255, 0.98) !important;
+}
+
+html[data-theme='dark'] [data-glass="profile-icon"] {
+  background: rgba(
+    var(--glass-chrome-rgb, 15, 23, 42),
+    var(--glass-chrome-opacity, 0.7)
+  ) !important;
+  background-color: rgba(
+    var(--glass-chrome-rgb, 15, 23, 42),
+    var(--glass-chrome-opacity, 0.7)
+  ) !important;
+  background-image: none !important;
+  backdrop-filter: blur(var(--glass-chrome-blur, 10px)) saturate(185%) !important;
+  -webkit-backdrop-filter: blur(var(--glass-chrome-blur, 10px)) saturate(185%) !important;
+  border: 1.5px solid rgba(148, 163, 184, 0.36) !important;
+  color: #f8fafc !important;
+  box-shadow:
+    0 6px 18px -4px rgba(2, 6, 23, 0.58),
+    0 1px 3px rgba(2, 6, 23, 0.34),
+    inset 0 1px 1px rgba(255, 255, 255, 0.18) !important;
+}
+
+html[data-theme='dark'] [data-glass="profile-icon"]:hover:not(:disabled) {
+  background: rgba(
+    30,
+    41,
+    59,
+    min(0.92, calc(var(--glass-chrome-opacity, 0.7) + 0.14))
+  ) !important;
+  background-color: rgba(
+    30,
+    41,
+    59,
+    min(0.92, calc(var(--glass-chrome-opacity, 0.7) + 0.14))
+  ) !important;
+  border-color: rgba(148, 163, 184, 0.54) !important;
+}
+
+/* 3d. SMALL ACTION CONTROLS & SELECT TRIGGERS (Uniform frosted glass with high-contrast readability & floating depth) */
 [data-glass="control"],
 select {
   background: var(--glass-bg-control) !important;
@@ -1804,7 +1989,10 @@ html[data-theme='dark'] [data-glass="list-item"]:not(.border-indigo-600) {
 }
 
 [data-note-card="true"]:not([data-note-editor="true"]),
-[data-task-card="true"]:not([data-task-detail="true"]) {
+[data-task-card="true"]:not([data-task-detail="true"]):not([data-task-create="true"]) {
+  max-height: 176px;
+  overflow: hidden;
+  box-sizing: border-box;
   backdrop-filter: var(--glass-blur-uniform) !important;
   -webkit-backdrop-filter: var(--glass-blur-uniform) !important;
   box-shadow:
@@ -1813,7 +2001,10 @@ html[data-theme='dark'] [data-glass="list-item"]:not(.border-indigo-600) {
 }
 
 html[data-theme='dark'] [data-note-card="true"]:not([data-note-editor="true"]),
-html[data-theme='dark'] [data-task-card="true"]:not([data-task-detail="true"]) {
+html[data-theme='dark'] [data-task-card="true"]:not([data-task-detail="true"]):not([data-task-create="true"]) {
+  max-height: 176px;
+  overflow: hidden;
+  box-sizing: border-box;
   backdrop-filter: var(--glass-blur-uniform) !important;
   -webkit-backdrop-filter: var(--glass-blur-uniform) !important;
   box-shadow:
@@ -2213,7 +2404,9 @@ html[data-theme='dark'] [data-manager-view] input[inputmode="search"]:focus {
 [data-manager-view] [data-glass="control"],
 [data-manager-view] [role="tab"]:not([aria-selected="true"]),
 [data-note-editor="true"] [data-glass="control"],
-[data-task-detail="true"] [data-glass="control"] {
+[data-task-detail="true"] [data-glass="control"],
+[data-task-create="true"] [data-glass="control"],
+[data-task-create="true"] [data-glass="category"] {
   background: rgba(
     var(--glass-chrome-rgb, 255, 255, 255),
     var(--glass-chrome-opacity, 0.7)
@@ -2238,7 +2431,9 @@ html[data-theme='dark'] [data-manager-view] input[inputmode="search"]:focus {
 [data-manager-view] [data-glass="control"]:hover:not(:disabled),
 [data-manager-view] [role="tab"]:not([aria-selected="true"]):hover:not(:disabled),
 [data-note-editor="true"] [data-glass="control"]:hover:not(:disabled),
-[data-task-detail="true"] [data-glass="control"]:hover:not(:disabled) {
+[data-task-detail="true"] [data-glass="control"]:hover:not(:disabled),
+[data-task-create="true"] [data-glass="control"]:hover:not(:disabled),
+[data-task-create="true"] [data-glass="category"]:hover:not(:disabled) {
   background: rgba(
     var(--glass-chrome-rgb, 255, 255, 255),
     min(0.92, calc(var(--glass-chrome-opacity, 0.7) + 0.14))
@@ -2256,7 +2451,9 @@ html[data-theme='dark'] [data-manager-view] input[inputmode="search"]:focus {
 [data-manager-view] [role="tab"][aria-selected="true"],
 [data-manager-view] [data-glass="control-active"],
 [data-note-editor="true"] [data-glass="control-active"],
-[data-task-detail="true"] [data-glass="control-active"] {
+[data-task-detail="true"] [data-glass="control-active"],
+[data-task-create="true"] [data-glass="control-active"],
+[data-task-create="true"] [data-glass="category-active"] {
   backdrop-filter: blur(var(--glass-chrome-blur, 10px)) saturate(185%) !important;
   -webkit-backdrop-filter: blur(var(--glass-chrome-blur, 10px)) saturate(185%) !important;
   box-shadow:
@@ -2267,7 +2464,8 @@ html[data-theme='dark'] [data-manager-view] input[inputmode="search"]:focus {
 
 [data-manager-view] [data-glass="control-active"],
 [data-note-editor="true"] [data-glass="control-active"],
-[data-task-detail="true"] [data-glass="control-active"] {
+[data-task-detail="true"] [data-glass="control-active"],
+[data-task-create="true"] [data-glass="control-active"] {
   background: rgba(15, 23, 42, 0.80) !important;
   background-color: rgba(15, 23, 42, 0.80) !important;
   border: 1px solid rgba(255, 255, 255, 0.28) !important;
@@ -2286,7 +2484,9 @@ html[data-theme='dark'] [data-manager-view] [data-glass="tab"],
 html[data-theme='dark'] [data-manager-view] [data-glass="control"],
 html[data-theme='dark'] [data-manager-view] [role="tab"]:not([aria-selected="true"]),
 html[data-theme='dark'] [data-note-editor="true"] [data-glass="control"],
-html[data-theme='dark'] [data-task-detail="true"] [data-glass="control"] {
+html[data-theme='dark'] [data-task-detail="true"] [data-glass="control"],
+html[data-theme='dark'] [data-task-create="true"] [data-glass="control"],
+html[data-theme='dark'] [data-task-create="true"] [data-glass="category"] {
   background: rgba(
     var(--glass-chrome-rgb, 15, 23, 42),
     var(--glass-chrome-opacity, 0.7)
@@ -2311,7 +2511,9 @@ html[data-theme='dark'] [data-manager-view] [data-glass="tab"]:hover:not(:disabl
 html[data-theme='dark'] [data-manager-view] [data-glass="control"]:hover:not(:disabled),
 html[data-theme='dark'] [data-manager-view] [role="tab"]:not([aria-selected="true"]):hover:not(:disabled),
 html[data-theme='dark'] [data-note-editor="true"] [data-glass="control"]:hover:not(:disabled),
-html[data-theme='dark'] [data-task-detail="true"] [data-glass="control"]:hover:not(:disabled) {
+html[data-theme='dark'] [data-task-detail="true"] [data-glass="control"]:hover:not(:disabled),
+html[data-theme='dark'] [data-task-create="true"] [data-glass="control"]:hover:not(:disabled),
+html[data-theme='dark'] [data-task-create="true"] [data-glass="category"]:hover:not(:disabled) {
   background: rgba(
     30,
     41,
@@ -2332,7 +2534,9 @@ html[data-theme='dark'] [data-manager-view] [data-glass="tab-active"],
 html[data-theme='dark'] [data-manager-view] [role="tab"][aria-selected="true"],
 html[data-theme='dark'] [data-manager-view] [data-glass="control-active"],
 html[data-theme='dark'] [data-note-editor="true"] [data-glass="control-active"],
-html[data-theme='dark'] [data-task-detail="true"] [data-glass="control-active"] {
+html[data-theme='dark'] [data-task-detail="true"] [data-glass="control-active"],
+html[data-theme='dark'] [data-task-create="true"] [data-glass="control-active"],
+html[data-theme='dark'] [data-task-create="true"] [data-glass="category-active"] {
   backdrop-filter: blur(var(--glass-chrome-blur, 10px)) saturate(185%) !important;
   -webkit-backdrop-filter: blur(var(--glass-chrome-blur, 10px)) saturate(185%) !important;
   box-shadow:
@@ -2344,7 +2548,9 @@ html[data-theme='dark'] [data-manager-view] [data-glass="category-active"].bg-sl
 html[data-theme='dark'] [data-manager-view] [data-glass="category-active"].bg-slate-900\/85,
 html[data-theme='dark'] [data-manager-view] [data-glass="control-active"],
 html[data-theme='dark'] [data-note-editor="true"] [data-glass="control-active"],
-html[data-theme='dark'] [data-task-detail="true"] [data-glass="control-active"] {
+html[data-theme='dark'] [data-task-detail="true"] [data-glass="control-active"],
+html[data-theme='dark'] [data-task-create="true"] [data-glass="control-active"],
+html[data-theme='dark'] [data-task-create="true"] [data-glass="category-active"] {
   background: rgba(37, 99, 235, 0.76) !important;
   background-color: rgba(37, 99, 235, 0.76) !important;
   border: 1px solid rgba(147, 197, 253, 0.45) !important;

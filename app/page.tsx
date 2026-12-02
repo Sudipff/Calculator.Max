@@ -2971,10 +2971,11 @@ export default function RetailCalc() {
                         <OfflineWifiIndicator />
                         <motion.button
                           type="button"
+                          data-glass="profile-icon"
                           whileTap={{ scale: 0.92 }}
                           whileHover={{ scale: 1.04 }}
                           onClick={() => handleTabChange('profile')}
-                          className="min-w-[44px] min-h-[44px] flex items-center justify-center rounded-full hover:bg-slate-100/80 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
+                          className="w-[42px] h-[42px] min-w-[42px] min-h-[42px] flex items-center justify-center rounded-full transition-all cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 shrink-0"
                           aria-label="Open Profile & Account Settings"
                           title={
                             currentUser
@@ -2986,20 +2987,18 @@ export default function RetailCalc() {
                             <img
                               src={currentUser.user_metadata.avatar_url}
                               alt={currentUser.user_metadata?.full_name || 'Profile'}
-                              className="w-9 h-9 rounded-full border border-slate-200 object-cover shadow-xs"
+                              className="w-8 h-8 rounded-full object-cover"
                               referrerPolicy="no-referrer"
                             />
                           ) : currentUser ? (
-                            <span className="w-9 h-9 rounded-full bg-slate-900 text-white font-bold text-sm flex items-center justify-center shadow-xs">
+                            <span className="font-extrabold text-sm leading-none">
                               {(
                                 (currentUser.user_metadata?.full_name || currentUser.email || 'U')[0] ||
                                 'U'
                               ).toUpperCase()}
                             </span>
                           ) : (
-                            <span className="w-9 h-9 rounded-full bg-slate-900 text-white flex items-center justify-center shadow-xs">
-                              <User className="w-4.5 h-4.5" />
-                            </span>
+                            <User className="w-[18px] h-[18px] stroke-[2.2]" />
                           )}
                         </motion.button>
                       </div>
@@ -3095,10 +3094,11 @@ export default function RetailCalc() {
 
                     <motion.button
                       type="button"
+                      data-glass="profile-icon"
                       whileTap={{ scale: 0.92 }}
                       whileHover={{ scale: 1.04 }}
                       onClick={() => handleTabChange('profile')}
-                      className="min-w-[44px] min-h-[44px] flex items-center justify-center rounded-full hover:bg-slate-100/80 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 shrink-0"
+                      className="w-[42px] h-[42px] min-w-[42px] min-h-[42px] flex items-center justify-center rounded-full transition-all cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 shrink-0"
                       aria-label="Open Profile & Account Settings"
                       title="Profile & Account Settings"
                     >
@@ -3106,20 +3106,18 @@ export default function RetailCalc() {
                         <img
                           src={currentUser.user_metadata.avatar_url}
                           alt={currentUser.user_metadata?.full_name || 'Profile'}
-                          className="w-9 h-9 rounded-full border border-slate-200 object-cover shadow-xs"
+                          className="w-8 h-8 rounded-full object-cover"
                           referrerPolicy="no-referrer"
                         />
                       ) : currentUser ? (
-                        <span className="w-9 h-9 rounded-full bg-slate-900 text-white font-bold text-sm flex items-center justify-center shadow-xs">
+                        <span className="font-extrabold text-sm leading-none">
                           {(
                             (currentUser.user_metadata?.full_name || currentUser.email || 'U')[0] ||
                             'U'
                           ).toUpperCase()}
                         </span>
                       ) : (
-                        <span className="w-9 h-9 rounded-full bg-slate-900 text-white flex items-center justify-center shadow-xs">
-                          <User className="w-4.5 h-4.5" />
-                        </span>
+                        <User className="w-[18px] h-[18px] stroke-[2.2]" />
                       )}
                     </motion.button>
                   </div>

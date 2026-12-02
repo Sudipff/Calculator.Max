@@ -321,14 +321,23 @@ export default function TasksView({
     el.style.height = `${el.scrollHeight}px`;
   }, [isCreateModalOpen, newTaskTitle]);
 
-  // Lock background scroll while partial overlay for creating new tasks is open without hiding main layout
+  // Lock background scroll while full-page New Task view is open and support Escape to close
   useEffect(() => {
     if (!isCreateModalOpen) return;
     const originalBodyOverflow = document.body.style.overflow;
     const originalHtmlOverflow = document.documentElement.style.overflow;
     document.body.style.overflow = 'hidden';
     document.documentElement.style.overflow = 'hidden';
+
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        resetCreateModalRef.current?.();
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
     return () => {
+      window.removeEventListener('keydown', handleKeyDown);
       document.body.style.overflow = originalBodyOverflow;
       document.documentElement.style.overflow = originalHtmlOverflow;
     };
@@ -346,6 +355,7 @@ export default function TasksView({
 
   const lastCloseSignalRef = useRef(closeEditorSignal);
   const handleCloseDetailFromBackRef = useRef<(() => void) | null>(null);
+  const resetCreateModalRef = useRef<(() => void) | null>(null);
 
   // Close overlays cleanly when back navigation fires so user returns to Tasks Manager
   useEffect(() => {
@@ -358,7 +368,7 @@ export default function TasksView({
       } else if (showNewListModal) {
         setShowNewListModal(false);
       } else if (isCreateModalOpen) {
-        setIsCreateModalOpen(false);
+        resetCreateModalRef.current?.();
       } else if (detailTaskId) {
         handleCloseDetailFromBackRef.current?.();
       } else if (selectedTaskIds.length > 0) {
@@ -546,7 +556,15 @@ export default function TasksView({
     }
   };
 
-  // Reset Quick Create Modal
+  const formatLocalDateTimePreset = (daysOffset: number, hours: number, minutes = 0) => {
+    const d = new Date();
+    d.setDate(d.getDate() + daysOffset);
+    d.setHours(hours, minutes, 0, 0);
+    const pad = (n: number) => String(n).padStart(2, '0');
+    return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+  };
+
+  // Reset Full-Page New Task View
   const resetCreateModal = () => {
     setNewTaskTitle('');
     setNewTaskDesc('');
@@ -554,6 +572,7 @@ export default function TasksView({
     setNewTaskPriority('medium');
     setIsCreateModalOpen(false);
   };
+  resetCreateModalRef.current = resetCreateModal;
 
   // Create Task immediately to localStorage, sync/queue with Supabase
   const handleCreateTask = async (e?: React.FormEvent) => {
@@ -1138,10 +1157,11 @@ export default function TasksView({
             <OfflineWifiIndicator />
             <motion.button
               type="button"
+              data-glass="profile-icon"
               whileTap={{ scale: 0.92 }}
               whileHover={{ scale: 1.04 }}
               onClick={() => onOpenProfile?.()}
-              className="min-w-[44px] min-h-[44px] flex items-center justify-center rounded-full hover:bg-slate-200/60 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
+              className="w-[42px] h-[42px] min-w-[42px] min-h-[42px] flex items-center justify-center rounded-full transition-all cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 shrink-0"
               aria-label="Open Profile & Account Settings"
               title={
                 currentUser
@@ -1153,20 +1173,18 @@ export default function TasksView({
                 <img
                   src={currentUser.user_metadata.avatar_url}
                   alt={currentUser.user_metadata?.full_name || 'Profile'}
-                  className="w-9 h-9 rounded-full border border-slate-200 object-cover shadow-xs"
+                  className="w-8 h-8 rounded-full object-cover"
                   referrerPolicy="no-referrer"
                 />
               ) : currentUser ? (
-                <span className="w-9 h-9 rounded-full bg-slate-900 text-white font-bold text-sm flex items-center justify-center shadow-xs">
+                <span className="font-extrabold text-sm leading-none">
                   {(
                     (currentUser.user_metadata?.full_name || currentUser.email || 'U')[0] ||
                     'U'
                   ).toUpperCase()}
                 </span>
               ) : (
-                <span className="w-9 h-9 rounded-full bg-slate-900 text-white flex items-center justify-center shadow-xs">
-                  <User className="w-4.5 h-4.5" />
-                </span>
+                <User className="w-[18px] h-[18px] stroke-[2.2]" />
               )}
             </motion.button>
           </div>
@@ -1531,127 +1549,258 @@ export default function TasksView({
           document.body
         )}
 
-      {/* Quick Create Task Partial Overlay Modal / Sheet */}
+      {/* FULL-PAGE NEW TASK CREATION VIEW (Keyboard-Safe Dedicated Screen) */}
       {isMounted && typeof document !== 'undefined' && createPortal(
         <AnimatePresence>
           {isCreateModalOpen && (
-            <motion.div
-              data-glass="backdrop"
-              initial={{ opacity: 0 }}
-              animate={{ opacity: 1 }}
-              exit={{ opacity: 0 }}
-              transition={{ duration: 0.18 }}
-              className="fixed inset-0 z-[99990] flex items-end sm:items-center justify-center p-0 sm:p-4 bg-slate-950/45 backdrop-blur-xl"
-              onClick={resetCreateModal}
+            <motion.form
+              key="new-task-full-page"
+              data-task-create="true"
+              initial={{ opacity: 0, x: '100%' }}
+              animate={{ opacity: 1, x: 0 }}
+              exit={{ opacity: 0, x: '100%' }}
+              transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
+              onSubmit={handleCreateTask}
+              className={`fixed inset-0 z-[99999] w-screen h-[100dvh] flex flex-col overflow-hidden overscroll-none touch-manipulation ${
+                isDark ? 'text-slate-100' : 'text-slate-900'
+              }`}
             >
-              <motion.form
-                initial={{ opacity: 0, y: 28, scale: 0.98 }}
-                animate={{ opacity: 1, y: 0, scale: 1 }}
-                exit={{ opacity: 0, y: 24, scale: 0.98 }}
-                transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
-                data-glass="modal"
-                onClick={(e) => e.stopPropagation()}
-                onSubmit={handleCreateTask}
-                className="w-full max-w-lg bg-white/75 rounded-t-3xl sm:rounded-3xl shadow-2xl border border-white/80 p-4 sm:p-5 space-y-3.5 max-h-[85dvh] overflow-y-auto overscroll-contain pb-5"
+              {/* Sticky Top Bar: Frosted Back Button + Title + Always-Reachable Add Task Action */}
+              <div
+                data-glass="header"
+                className="shrink-0 flex items-center justify-between gap-3 px-4 sm:px-6 pb-3"
               >
-            <div className="flex items-center justify-between">
-              <h3 className="text-base font-black text-slate-900">New Task</h3>
-              <button
-                type="button"
-                onClick={resetCreateModal}
-                className="p-1.5 text-slate-400 hover:text-slate-700 rounded-lg cursor-pointer"
-                aria-label="Close new task modal"
-              >
-                <X className="w-4 h-4" />
-              </button>
-            </div>
+                <div className="flex items-center gap-3 min-w-0">
+                  <button
+                    type="button"
+                    data-glass="back-btn"
+                    onClick={resetCreateModal}
+                    aria-label="Back to Tasks"
+                    className="w-10 h-10 rounded-full flex items-center justify-center shrink-0 cursor-pointer active:scale-95 transition-transform"
+                  >
+                    <ArrowLeft className="w-5 h-5" />
+                  </button>
+                  <div className="min-w-0">
+                    <h2 className="text-base sm:text-lg font-black tracking-tight truncate">
+                      New Task
+                    </h2>
+                    <p
+                      className={`text-[11px] font-semibold truncate ${
+                        isDark ? 'text-slate-400' : 'text-slate-500'
+                      }`}
+                    >
+                      {taskLists.find((l) => l.id === activeListId)?.name || 'My Tasks'}
+                    </p>
+                  </div>
+                </div>
 
-            <div className="space-y-3">
-              <textarea
-                ref={newTaskTitleRef}
-                rows={1}
-                autoFocus
-                value={newTaskTitle}
-                onChange={(e) => {
-                  const target = e.target;
-                  target.style.height = 'auto';
-                  target.style.height = `${target.scrollHeight}px`;
-                  setNewTaskTitle(target.value);
-                }}
-                placeholder="Task title (e.g. Finish Q3 Report)"
-                aria-label="Task title"
-                className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3.5 py-2.5 text-sm font-bold text-slate-900 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-blue-100 focus:border-blue-400 resize-none overflow-hidden whitespace-pre-wrap break-words leading-snug"
-              />
+                <button
+                  type="submit"
+                  disabled={!newTaskTitle.trim()}
+                  className="min-h-[40px] px-4 sm:px-5 rounded-xl bg-slate-900 hover:bg-slate-800 disabled:opacity-40 text-white font-extrabold text-xs sm:text-sm shadow-sm cursor-pointer active:scale-95 transition-all shrink-0 inline-flex items-center gap-1.5"
+                >
+                  <Check className="w-4 h-4 stroke-[2.75]" />
+                  <span>Add Task</span>
+                </button>
+              </div>
 
-              <textarea
-                value={newTaskDesc}
-                onChange={(e) => setNewTaskDesc(e.target.value)}
-                placeholder="Description or quick note..."
-                rows={2}
-                className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3.5 py-2.5 text-xs sm:text-sm text-slate-700 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-blue-100 focus:border-blue-400 resize-none leading-relaxed"
-              />
-
-              {/* Priority Selector */}
-              <div className="space-y-1.5">
-                <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500 flex items-center gap-1.5">
-                  <Flag className="w-3.5 h-3.5" />
-                  <span>Priority</span>
-                </span>
-                <div className="grid grid-cols-3 gap-2">
-                  {(['high', 'medium', 'low'] as TaskPriority[]).map((pri) => {
-                    const badge = getPriorityBadgeConfig(pri);
-                    const active = newTaskPriority === pri;
-                    return (
-                      <button
-                        key={pri}
-                        type="button"
-                        onClick={() => setNewTaskPriority(pri)}
-                        className={`py-2 px-3 rounded-xl text-xs font-bold border transition-all cursor-pointer ${
-                          active
-                            ? 'border-slate-900 ring-2 ring-slate-900/15 bg-slate-900 text-white'
-                            : 'border-slate-200 bg-slate-50 text-slate-700 hover:bg-slate-100'
+              {/* Dedicated Full-Page Scrollable Entry Canvas with Generous Above-Keyboard Runway */}
+              <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain px-4 sm:px-6 pt-2 pb-[44vh] sm:pb-28">
+                <div className="max-w-2xl mx-auto w-full space-y-5">
+                  {/* Primary Title & Description Writing Canvas */}
+                  <div
+                    data-glass="surface"
+                    className="rounded-2xl p-4 sm:p-5 border border-white/75 space-y-3"
+                  >
+                    <div className="space-y-1.5">
+                      <label
+                        htmlFor="new-task-title-input"
+                        className={`text-[11px] font-bold uppercase tracking-wider flex items-center gap-1.5 ${
+                          isDark ? 'text-slate-400' : 'text-slate-500'
                         }`}
                       >
-                        {badge.label}
+                        <Edit3 className="w-3.5 h-3.5" />
+                        <span>Task Title</span>
+                      </label>
+                      <textarea
+                        id="new-task-title-input"
+                        ref={newTaskTitleRef}
+                        rows={2}
+                        autoFocus
+                        value={newTaskTitle}
+                        onChange={(e) => {
+                          const target = e.target;
+                          target.style.height = 'auto';
+                          target.style.height = `${target.scrollHeight}px`;
+                          setNewTaskTitle(target.value);
+                        }}
+                        placeholder="What needs to be done?"
+                        aria-label="Task title"
+                        className={`w-full bg-transparent border-0 p-0 text-xl sm:text-2xl font-black tracking-tight focus:outline-none focus:ring-0 resize-none overflow-hidden whitespace-pre-wrap break-words leading-snug scroll-mb-40 ${
+                          isDark
+                            ? 'text-slate-100 placeholder:text-slate-500'
+                            : 'text-slate-900 placeholder:text-slate-400'
+                        }`}
+                      />
+                    </div>
+
+                    <div
+                      className={`border-t pt-3 space-y-1.5 ${
+                        isDark ? 'border-slate-700/60' : 'border-slate-200/80'
+                      }`}
+                    >
+                      <label
+                        htmlFor="new-task-desc-input"
+                        className={`text-[11px] font-bold uppercase tracking-wider flex items-center gap-1.5 ${
+                          isDark ? 'text-slate-400' : 'text-slate-500'
+                        }`}
+                      >
+                        <FileText className="w-3.5 h-3.5" />
+                        <span>Description</span>
+                      </label>
+                      <textarea
+                        id="new-task-desc-input"
+                        value={newTaskDesc}
+                        onChange={(e) => setNewTaskDesc(e.target.value)}
+                        placeholder="Add notes, details, or action steps..."
+                        rows={5}
+                        className={`w-full min-h-[132px] bg-transparent border-0 p-0 text-sm sm:text-base focus:outline-none focus:ring-0 resize-y leading-relaxed scroll-mb-40 ${
+                          isDark
+                            ? 'text-slate-200 placeholder:text-slate-500'
+                            : 'text-slate-700 placeholder:text-slate-400'
+                        }`}
+                      />
+                    </div>
+                  </div>
+
+                  {/* Priority Selector */}
+                  <div className="space-y-2">
+                    <span
+                      className={`text-[11px] font-bold uppercase tracking-wider flex items-center gap-1.5 px-1 ${
+                        isDark ? 'text-slate-400' : 'text-slate-500'
+                      }`}
+                    >
+                      <Flag className="w-3.5 h-3.5" />
+                      <span>Priority</span>
+                    </span>
+                    <div className="grid grid-cols-3 gap-2.5">
+                      {(['high', 'medium', 'low'] as TaskPriority[]).map((pri) => {
+                        const badge = getPriorityBadgeConfig(pri);
+                        const active = newTaskPriority === pri;
+                        return (
+                          <button
+                            key={pri}
+                            type="button"
+                            data-glass={active ? 'control-active' : 'category'}
+                            onClick={() => setNewTaskPriority(pri)}
+                            className="min-h-[44px] py-2.5 px-3 rounded-xl text-xs sm:text-sm font-bold transition-all cursor-pointer active:scale-95 flex items-center justify-center gap-1.5"
+                          >
+                            <span
+                              className={`w-2 h-2 rounded-full shrink-0 ${
+                                pri === 'high'
+                                  ? 'bg-rose-500'
+                                  : pri === 'medium'
+                                  ? 'bg-amber-500'
+                                  : 'bg-emerald-500'
+                              }`}
+                            />
+                            <span>{badge.label}</span>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+
+                  {/* Due Date & Reminder */}
+                  <div
+                    data-glass="surface"
+                    className="rounded-2xl p-4 border border-white/75 space-y-3"
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <span
+                        className={`text-[11px] font-bold uppercase tracking-wider flex items-center gap-1.5 ${
+                          isDark ? 'text-slate-400' : 'text-slate-500'
+                        }`}
+                      >
+                        <Calendar className="w-3.5 h-3.5" />
+                        <span>Due Date &amp; Reminder</span>
+                      </span>
+                      {newTaskDueDate && (
+                        <button
+                          type="button"
+                          onClick={() => setNewTaskDueDate('')}
+                          className="text-[11px] font-bold text-rose-500 hover:text-rose-600 cursor-pointer px-1.5 py-0.5 rounded-md"
+                        >
+                          Clear
+                        </button>
+                      )}
+                    </div>
+
+                    <input
+                      type="datetime-local"
+                      value={newTaskDueDate}
+                      onChange={(e) => setNewTaskDueDate(e.target.value)}
+                      className={`w-full min-h-[44px] rounded-xl px-3.5 py-2.5 text-sm font-semibold border focus:outline-none focus:ring-2 focus:ring-blue-400/40 scroll-mb-36 ${
+                        isDark
+                          ? 'bg-slate-900/70 border-slate-700 text-slate-100'
+                          : 'bg-white/80 border-slate-200/90 text-slate-800'
+                      }`}
+                    />
+
+                    <div className="flex items-center gap-2 flex-wrap">
+                      <button
+                        type="button"
+                        data-glass="category"
+                        onClick={() => setNewTaskDueDate(formatLocalDateTimePreset(0, 18, 0))}
+                        className="px-3 py-1.5 rounded-xl text-xs font-bold cursor-pointer active:scale-95 transition-transform inline-flex items-center gap-1.5"
+                      >
+                        <Clock className="w-3.5 h-3.5" />
+                        <span>Today 6:00 PM</span>
                       </button>
-                    );
-                  })}
+                      <button
+                        type="button"
+                        data-glass="category"
+                        onClick={() => setNewTaskDueDate(formatLocalDateTimePreset(1, 9, 0))}
+                        className="px-3 py-1.5 rounded-xl text-xs font-bold cursor-pointer active:scale-95 transition-transform inline-flex items-center gap-1.5"
+                      >
+                        <Clock className="w-3.5 h-3.5" />
+                        <span>Tomorrow 9:00 AM</span>
+                      </button>
+                    </div>
+                  </div>
+
+                  {/* Target List Selector (Shown when multiple task lists exist) */}
+                  {taskLists.length > 1 && (
+                    <div className="space-y-2">
+                      <span
+                        className={`text-[11px] font-bold uppercase tracking-wider flex items-center gap-1.5 px-1 ${
+                          isDark ? 'text-slate-400' : 'text-slate-500'
+                        }`}
+                      >
+                        <ListTodo className="w-3.5 h-3.5" />
+                        <span>Save To List</span>
+                      </span>
+                      <div className="flex items-center gap-2 overflow-x-auto pb-1 no-scrollbar">
+                        {taskLists.map((list) => {
+                          const isTarget = list.id === activeListId;
+                          return (
+                            <button
+                              key={list.id}
+                              type="button"
+                              data-glass={isTarget ? 'control-active' : 'category'}
+                              onClick={() => setActiveListId(list.id)}
+                              className="shrink-0 min-h-[38px] px-3.5 py-1.5 rounded-xl text-xs font-bold cursor-pointer active:scale-95 transition-transform"
+                            >
+                              {list.name}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  )}
                 </div>
               </div>
-
-              {/* Due Date & Reminder */}
-              <div className="space-y-1.5">
-                <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500 flex items-center gap-1.5">
-                  <Calendar className="w-3.5 h-3.5" />
-                  <span>Due Date &amp; Reminder</span>
-                </span>
-                <input
-                  type="datetime-local"
-                  value={newTaskDueDate}
-                  onChange={(e) => setNewTaskDueDate(e.target.value)}
-                  className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-xs font-semibold text-slate-700 focus:outline-none focus:ring-2 focus:ring-blue-100"
-                />
-              </div>
-            </div>
-
-            <div className="flex items-center justify-end gap-2 pt-2 border-t border-slate-100">
-              <button
-                type="button"
-                onClick={resetCreateModal}
-                className="px-4 py-2 text-xs font-bold text-slate-600 hover:bg-slate-100 rounded-xl cursor-pointer"
-              >
-                Cancel
-              </button>
-              <button
-                type="submit"
-                disabled={!newTaskTitle.trim()}
-                className="px-5 py-2.5 bg-slate-900 hover:bg-slate-800 disabled:opacity-40 text-white font-extrabold text-xs rounded-xl shadow-xs cursor-pointer transition-all"
-              >
-                Add Task
-              </button>
-            </div>
-              </motion.form>
-            </motion.div>
+            </motion.form>
           )}
         </AnimatePresence>,
         document.body
@@ -2329,6 +2478,10 @@ export default function TasksView({
     const subtaskCount = task.subtasks?.length || 0;
     const completedSubCount = (task.subtasks || []).filter((s) => s.completed).length;
     const isSelected = selectedTaskIds.includes(task.id);
+    const normalizedTitle = (task.title || '').replace(/\s+/g, ' ').trim() || 'Untitled Task';
+    const cleanedDescription = task.description
+      ? formatCleanBodyText(task.description).replace(/\n{2,}/g, '\n')
+      : '';
 
     return (
       <article
@@ -2357,13 +2510,13 @@ export default function TasksView({
           backgroundColor: surface.bg,
           borderColor: isSelected ? '#3b82f6' : surface.border,
         }}
-        className={`group relative w-full rounded-2xl p-4 sm:p-5 border backdrop-blur-[16px] transition-all duration-150 hover:shadow-md cursor-pointer flex flex-col gap-2.5 shadow-[0_2px_8px_rgba(15,23,42,0.04)] select-none overflow-hidden ${
+        className={`group relative w-full max-h-[168px] sm:max-h-[176px] rounded-2xl p-4 border backdrop-blur-[16px] transition-all duration-150 hover:shadow-md cursor-pointer flex flex-col gap-2 shadow-[0_2px_8px_rgba(15,23,42,0.04)] select-none overflow-hidden ${
           isSelected ? 'ring-2 ring-blue-500 shadow-md' : ''
         }`}
       >
-        {/* Top Metadata Row (Matches History Card Header Rhythm) */}
-        <div className="flex items-center justify-between gap-2 min-w-0">
-          <div className="flex items-center gap-2 min-w-0 flex-wrap">
+        {/* Top Metadata Row (Strictly Single-Line) */}
+        <div className="flex items-center justify-between gap-2 min-w-0 shrink-0">
+          <div className="flex items-center gap-2 min-w-0 flex-nowrap overflow-hidden">
             <span
               className={`inline-flex items-center px-2 py-0.5 rounded-md text-[11px] font-bold shrink-0 ${badge.className}`}
             >
@@ -2424,8 +2577,8 @@ export default function TasksView({
           </div>
         </div>
 
-        {/* Main Row: Checkbox + Prominent Multi-Line Wrapping Title & Readable Description */}
-        <div className="flex items-start gap-2.5 min-w-0">
+        {/* Main Row: Checkbox + Strictly Clamped 2-Line Title & 2-Line Description */}
+        <div className="flex items-start gap-2.5 min-w-0 flex-1 overflow-hidden">
           {selectedTaskIds.length > 0 ? (
             <button
               type="button"
@@ -2458,9 +2611,9 @@ export default function TasksView({
             </button>
           )}
 
-          <div className="min-w-0 flex-1 space-y-1">
+          <div className="min-w-0 flex-1 overflow-hidden space-y-1">
             <h4
-              className={`font-extrabold text-[17px] sm:text-[18px] tracking-tight leading-snug whitespace-pre-wrap break-words ${
+              className={`font-extrabold text-[16px] sm:text-[17px] tracking-tight leading-snug line-clamp-2 break-words ${
                 task.completed
                   ? isDark
                     ? 'line-through text-slate-400'
@@ -2470,16 +2623,16 @@ export default function TasksView({
                   : 'text-slate-900'
               }`}
             >
-              {task.title}
+              {normalizedTitle}
             </h4>
 
-            {task.description && (
+            {cleanedDescription && (
               <p
-                className={`text-[14px] sm:text-[15px] leading-relaxed whitespace-pre-line line-clamp-3 break-words ${
+                className={`text-[13.5px] sm:text-[14px] leading-snug whitespace-pre-line line-clamp-2 break-words ${
                   isDark ? 'text-slate-300' : 'text-slate-700'
                 }`}
               >
-                {formatCleanBodyText(task.description)}
+                {cleanedDescription}
               </p>
             )}
           </div>
