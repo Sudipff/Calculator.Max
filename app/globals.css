@@ -18,9 +18,9 @@
   --glass-blur-uniform: blur(20px) saturate(185%) contrast(103%);
   --glass-blur-soft: blur(24px) saturate(190%) contrast(103%);
   --glass-blur-subtle: blur(18px) saturate(180%) contrast(102%);
-  --glass-blur-floating-bar: blur(22px) saturate(200%) contrast(104%);
-  --glass-blur-bar: var(--glass-blur-floating-bar);
-  --glass-blur-nav: var(--glass-blur-floating-bar);
+  --glass-blur-floating-bar: blur(12px);
+  --glass-blur-bar: blur(12px);
+  --glass-blur-nav: blur(12px);
   --glass-blur-overlay: blur(22px) saturate(165%);
   --glass-bg: linear-gradient(
     180deg,
@@ -301,9 +301,9 @@ html[data-theme='dark'] {
   --glass-blur-uniform: blur(22px) saturate(190%) contrast(105%);
   --glass-blur-soft: blur(26px) saturate(195%) contrast(105%);
   --glass-blur-subtle: blur(20px) saturate(185%) contrast(104%);
-  --glass-blur-floating-bar: blur(24px) saturate(205%) contrast(106%);
-  --glass-blur-bar: var(--glass-blur-floating-bar);
-  --glass-blur-nav: var(--glass-blur-floating-bar);
+  --glass-blur-floating-bar: blur(12px);
+  --glass-blur-bar: blur(12px);
+  --glass-blur-nav: blur(12px);
   --glass-blur-overlay: blur(24px) saturate(170%);
   --glass-bg: linear-gradient(
     180deg,
@@ -979,8 +979,15 @@ html[data-theme='dark'] [data-logout-portal="true"] .logout-figure-back {
   background-color: #5e6ef7 !important;
 }
 
-/* Floating Transparent Frosted Glass Capsule Navigation Bar (elevated above system bars with scrolling content blurring underneath) */
+/* Sticky Transparent Frosted Glass Capsule Navigation Bar (uniform sticky positioning, high z-index, zero solid fill, blur(12px)) */
 [data-floating-bottom-nav-wrapper="true"] {
+  position: sticky !important;
+  bottom: 0 !important;
+  left: 0;
+  right: 0;
+  width: 100%;
+  z-index: 50 !important;
+  margin-top: calc(-5.375rem - var(--safe-inset-bottom)) !important;
   background: transparent !important;
   background-color: transparent !important;
   background-image: none !important;
@@ -992,15 +999,11 @@ html[data-theme='dark'] [data-logout-portal="true"] .logout-figure-back {
 }
 
 [data-floating-bottom-nav="true"] {
-  background: linear-gradient(
-    180deg,
-    rgba(255, 255, 255, 0.04) 0%,
-    rgba(255, 255, 255, 0.01) 50%,
-    rgba(255, 255, 255, 0.03) 100%
-  ) !important;
+  background: transparent !important;
   background-color: transparent !important;
-  backdrop-filter: var(--glass-blur-nav) !important;
-  -webkit-backdrop-filter: var(--glass-blur-nav) !important;
+  background-image: none !important;
+  backdrop-filter: blur(12px) !important;
+  -webkit-backdrop-filter: blur(12px) !important;
   border: 1px solid rgba(255, 255, 255, 0.54) !important;
   box-shadow:
     0 12px 32px -8px rgba(15, 23, 42, 0.14),
@@ -1015,12 +1018,7 @@ html[data-theme='dark'] [data-logout-portal="true"] .logout-figure-back {
   inset: 0;
   border-radius: inherit;
   pointer-events: none;
-  background: linear-gradient(
-    135deg,
-    rgba(255, 255, 255, 0.12) 0%,
-    rgba(255, 255, 255, 0) 44%,
-    rgba(255, 255, 255, 0.05) 100%
-  );
+  background: transparent !important;
   z-index: 0;
 }
 
@@ -1050,15 +1048,11 @@ html[data-theme='dark'] [data-logout-portal="true"] .logout-figure-back {
 }
 
 html[data-theme='dark'] [data-floating-bottom-nav="true"] {
-  background: linear-gradient(
-    180deg,
-    rgba(15, 23, 42, 0.06) 0%,
-    rgba(15, 23, 42, 0.02) 52%,
-    rgba(15, 23, 42, 0.04) 100%
-  ) !important;
+  background: transparent !important;
   background-color: transparent !important;
-  backdrop-filter: var(--glass-blur-nav) !important;
-  -webkit-backdrop-filter: var(--glass-blur-nav) !important;
+  background-image: none !important;
+  backdrop-filter: blur(12px) !important;
+  -webkit-backdrop-filter: blur(12px) !important;
   border: 1px solid rgba(255, 255, 255, 0.20) !important;
   box-shadow:
     0 14px 36px -8px rgba(2, 6, 23, 0.48),
@@ -1068,12 +1062,7 @@ html[data-theme='dark'] [data-floating-bottom-nav="true"] {
 }
 
 html[data-theme='dark'] [data-floating-bottom-nav="true"]::before {
-  background: linear-gradient(
-    135deg,
-    rgba(255, 255, 255, 0.12) 0%,
-    rgba(255, 255, 255, 0) 46%,
-    rgba(148, 163, 184, 0.04) 100%
-  );
+  background: transparent !important;
 }
 
 html[data-theme='dark'] [data-floating-bottom-nav="true"] .floating-nav-item[data-nav-active="false"] .floating-nav-icon,
@@ -1144,7 +1133,7 @@ html[data-theme='dark'] [data-floating-bottom-nav="true"] .floating-nav-pill-bar
    and logout confirmation scoping) remain intact.
    ========================================================================== */
 
-/* 1. STICKY TOP HEADERS (Fully edge-to-edge & translucent with unified feathered backdrop-blur so scrolling content flows smoothly behind with zero cutoff line) */
+/* 1. STICKY TOP HEADERS (Uniform sticky positioning, high z-index, completely transparent with continuous backdrop-filter: blur(12px)) */
 header[data-sticky-home-header="true"],
 [data-sticky-secondary-header],
 [data-glass="header"],
@@ -1153,6 +1142,7 @@ html[data-theme='dark'] [data-sticky-secondary-header],
 html[data-theme='dark'] [data-glass="header"] {
   position: sticky !important;
   top: 0 !important;
+  z-index: 50 !important;
   background: transparent !important;
   background-color: transparent !important;
   backdrop-filter: none !important;
@@ -1168,13 +1158,13 @@ header[data-sticky-home-header="true"]::before,
 [data-glass="header"]::before {
   content: "";
   position: absolute;
-  inset: 0 calc(-1 * var(--safe-inset-right)) -22px calc(-1 * var(--safe-inset-left));
+  inset: 0 calc(-1 * var(--safe-inset-right)) -18px calc(-1 * var(--safe-inset-left));
   pointer-events: none;
   z-index: -1;
   background: transparent !important;
   background-color: transparent !important;
-  backdrop-filter: var(--glass-blur-floating-bar) !important;
-  -webkit-backdrop-filter: var(--glass-blur-floating-bar) !important;
+  backdrop-filter: blur(12px) !important;
+  -webkit-backdrop-filter: blur(12px) !important;
   -webkit-mask-image: linear-gradient(180deg, #000 0%, #000 76%, transparent 100%);
   mask-image: linear-gradient(180deg, #000 0%, #000 76%, transparent 100%);
 }

@@ -2849,7 +2849,7 @@ export default function RetailCalc() {
               style={{
                 transform: `translate(-50%, ${isPullRefreshing ? 12 : Math.max(4, Math.min(28, pullDistance * 0.35))}px)`,
               }}
-              className="fixed top-[calc(3.5rem+env(safe-area-inset-top,0px))] left-1/2 z-50 pointer-events-none transition-transform duration-150"
+              className="fixed top-[calc(3.5rem+env(safe-area-inset-top,0px))] left-1/2 z-[60] pointer-events-none transition-transform duration-150"
             >
               <div data-frosted-glass="true" className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-white/70 border border-white/85 shadow-lg text-xs font-bold text-slate-800 whitespace-nowrap">
                 {isPullRefreshing ? (
@@ -3426,7 +3426,7 @@ export default function RetailCalc() {
             transition={DELETE_BACKDROP_TRANSITION}
             style={{ willChange: 'opacity' }}
             data-glass="backdrop"
-            className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/40 backdrop-blur-xl"
+            className="fixed inset-0 z-[80] flex items-center justify-center p-4 bg-slate-950/40 backdrop-blur-xl"
             onClick={() => setDeleteConfirmTarget(null)}
           >
             <motion.div

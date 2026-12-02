@@ -676,7 +676,7 @@ export default function HistoryPreviewModal({
           animate={{ opacity: 1 }}
           exit={{ opacity: 0 }}
           transition={{ duration: 0.2 }}
-          className="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4 bg-slate-950/45 backdrop-blur-xl overscroll-none touch-none select-none sm:select-auto"
+          className="fixed inset-0 z-[80] flex items-end sm:items-center justify-center p-0 sm:p-4 bg-slate-950/45 backdrop-blur-xl overscroll-none touch-none select-none sm:select-auto"
           onPointerDown={(e) => {
             pointerDownOnBackdropRef.current = e.target === e.currentTarget;
           }}

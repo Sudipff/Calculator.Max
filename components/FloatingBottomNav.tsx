@@ -75,12 +75,12 @@ export default function FloatingBottomNav({
   return (
     <div
       data-floating-bottom-nav-wrapper="true"
-      className="fixed inset-x-0 bottom-0 z-40 pointer-events-none bg-transparent flex justify-center px-2 sm:px-4 pb-[calc(1.125rem+env(safe-area-inset-bottom,0px))]"
+      className="sticky inset-x-0 bottom-0 z-50 w-full pointer-events-none bg-transparent flex justify-center px-2 sm:px-4 pb-[calc(1.125rem+env(safe-area-inset-bottom,0px))]"
     >
       <nav
         aria-label="Primary Bottom Navigation"
         data-floating-bottom-nav="true"
-        className="pointer-events-auto relative w-full max-w-[680px] rounded-full px-2.5 py-1.5 overflow-hidden select-none"
+        className="pointer-events-auto relative w-full max-w-[680px] rounded-full px-2.5 py-1.5 overflow-hidden select-none bg-transparent backdrop-blur-[12px]"
       >
         <div className="relative grid grid-cols-5 h-[54px] w-full items-center">
           {/* Persistent GPU-Accelerated 120Hz Sliding Pill Indicator (Zero layout shift or FLIP scale jump) */}
