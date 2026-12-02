@@ -1467,7 +1467,7 @@ export default function NotesView({
               <time
                 dateTime={editingNote.updatedAt || editingNote.createdAt || undefined}
                 data-item-edit-timestamp="note"
-                className={`text-[13.5px] sm:text-sm font-semibold tabular-nums tracking-tight truncate select-none ${
+                className={`text-[15.5px] sm:text-base font-semibold tabular-nums tracking-tight truncate select-none ${
                   isDark ? 'text-slate-300' : 'text-slate-600'
                 }`}
               >
@@ -1509,7 +1509,7 @@ export default function NotesView({
                   setShowThreeDotMenu(false);
                   setShowColorPaletteSubmenu(false);
                 }}
-                widthClassName="w-64 sm:w-72"
+                widthClassName="w-72 sm:w-80"
                 composite
                 ariaLabel="Note actions"
               >
@@ -1537,9 +1537,9 @@ export default function NotesView({
                       }
                       promptDeleteSingle(editingNote, e);
                     }}
-                    className="w-full px-4 py-3 text-left text-[15px] font-semibold text-rose-600 flex items-center gap-3 transition-colors cursor-pointer"
+                    className="w-full px-4 py-3.5 text-left text-base sm:text-[17px] font-semibold text-rose-600 flex items-center gap-3 transition-colors cursor-pointer"
                   >
-                    <Trash2 className="w-[18px] h-[18px] stroke-[2.1] shrink-0" />
+                    <Trash2 className="w-5 h-5 stroke-[2.1] shrink-0" />
                     <span>Delete</span>
                   </button>
 
@@ -1551,17 +1551,17 @@ export default function NotesView({
                       setShowThreeDotMenu(false);
                       setShowColorPaletteSubmenu(false);
                     }}
-                    className="w-full px-4 py-3 text-left text-[15px] font-semibold text-slate-800 flex items-center justify-between gap-3 transition-colors cursor-pointer"
+                    className="w-full px-4 py-3.5 text-left text-base sm:text-[17px] font-semibold text-slate-800 flex items-center justify-between gap-3 transition-colors cursor-pointer"
                   >
                     <span className="flex items-center gap-3">
                       <Pin
-                        className={`w-[18px] h-[18px] stroke-[2.1] rotate-45 shrink-0 ${
+                        className={`w-5 h-5 stroke-[2.1] rotate-45 shrink-0 ${
                           editingNote.isPinned ? 'fill-current' : ''
                         }`}
                       />
                       <span>{editingNote.isPinned ? 'Unpin' : 'Pin'}</span>
                     </span>
-                    {editingNote.isPinned && <Check className="w-[18px] h-[18px] stroke-[2.4] text-blue-600 shrink-0" />}
+                    {editingNote.isPinned && <Check className="w-5 h-5 stroke-[2.4] text-blue-600 shrink-0" />}
                   </button>
 
                   {/* 3. Save */}
@@ -1578,14 +1578,14 @@ export default function NotesView({
                         duration: 2000,
                       });
                     }}
-                    className="w-full px-4 py-3 text-left text-[15px] font-semibold text-slate-800 flex items-center justify-between gap-3 transition-colors cursor-pointer"
+                    className="w-full px-4 py-3.5 text-left text-base sm:text-[17px] font-semibold text-slate-800 flex items-center justify-between gap-3 transition-colors cursor-pointer"
                   >
                     <span className="flex items-center gap-3">
-                      <Save className="w-[18px] h-[18px] stroke-[2.1] shrink-0" />
+                      <Save className="w-5 h-5 stroke-[2.1] shrink-0" />
                       <span>{!hasSavedCurrentNote || hasUnsavedChanges ? 'Save' : 'Saved'}</span>
                     </span>
                     {hasSavedCurrentNote && !hasUnsavedChanges && (
-                      <Check className="w-[18px] h-[18px] stroke-[2.4] text-emerald-600 shrink-0" />
+                      <Check className="w-5 h-5 stroke-[2.4] text-emerald-600 shrink-0" />
                     )}
                   </button>
 
@@ -1597,9 +1597,9 @@ export default function NotesView({
                       setShowColorPaletteSubmenu(false);
                       void handleShareNotes([editingNote], true);
                     }}
-                    className="w-full px-4 py-3 text-left text-[15px] font-semibold text-slate-800 flex items-center gap-3 transition-colors cursor-pointer"
+                    className="w-full px-4 py-3.5 text-left text-base sm:text-[17px] font-semibold text-slate-800 flex items-center gap-3 transition-colors cursor-pointer"
                   >
-                    <Share2 className="w-[18px] h-[18px] stroke-[2.1] text-sky-600 shrink-0" />
+                    <Share2 className="w-5 h-5 stroke-[2.1] text-sky-600 shrink-0" />
                     <span>Share</span>
                   </button>
 
@@ -1611,14 +1611,14 @@ export default function NotesView({
                       setShowThreeDotMenu(false);
                       setShowColorPaletteSubmenu(false);
                     }}
-                    className="w-full px-4 py-3 text-left text-[15px] font-semibold text-slate-800 flex items-center justify-between gap-3 transition-colors cursor-pointer"
+                    className="w-full px-4 py-3.5 text-left text-base sm:text-[17px] font-semibold text-slate-800 flex items-center justify-between gap-3 transition-colors cursor-pointer"
                   >
                     <span className="flex items-center gap-3">
-                      <Tag className="w-[18px] h-[18px] stroke-[2.1] shrink-0" />
+                      <Tag className="w-5 h-5 stroke-[2.1] shrink-0" />
                       <span>Add Label/Tags</span>
                     </span>
                     {editingNote.labels.length > 0 && (
-                      <span className="text-xs font-bold text-slate-500">
+                      <span className="text-sm font-bold text-slate-500">
                         {editingNote.labels.length}
                       </span>
                     )}
@@ -1634,13 +1634,13 @@ export default function NotesView({
                       setShowThreeDotMenu(false);
                       setShowColorPaletteSubmenu(false);
                     }}
-                    className="w-full px-4 py-3 text-left text-[15px] font-semibold text-slate-800 flex items-center justify-between gap-3 transition-colors cursor-pointer"
+                    className="w-full px-4 py-3.5 text-left text-base sm:text-[17px] font-semibold text-slate-800 flex items-center justify-between gap-3 transition-colors cursor-pointer"
                   >
                     <span className="flex items-center gap-3">
-                      <BellRing className="w-[18px] h-[18px] stroke-[2.1] shrink-0" />
+                      <BellRing className="w-5 h-5 stroke-[2.1] shrink-0" />
                       <span>{editingNote.reminderAt ? 'Edit Reminder' : 'Set Reminder'}</span>
                     </span>
-                    {editingNote.reminderAt && <Check className="w-[18px] h-[18px] stroke-[2.4] text-amber-600 shrink-0" />}
+                    {editingNote.reminderAt && <Check className="w-5 h-5 stroke-[2.4] text-amber-600 shrink-0" />}
                   </button>
 
                   {/* 7. Note Color Submenu Trigger */}
@@ -1648,10 +1648,10 @@ export default function NotesView({
                     type="button"
                     onClick={() => setShowColorPaletteSubmenu((prev) => !prev)}
                     aria-expanded={showColorPaletteSubmenu}
-                    className="w-full px-4 py-3 text-left text-[15px] font-semibold text-slate-800 flex items-center justify-between gap-3 transition-colors cursor-pointer"
+                    className="w-full px-4 py-3.5 text-left text-base sm:text-[17px] font-semibold text-slate-800 flex items-center justify-between gap-3 transition-colors cursor-pointer"
                   >
                     <span className="flex items-center gap-3">
-                      <Palette className="w-[18px] h-[18px] stroke-[2.1] shrink-0" />
+                      <Palette className="w-5 h-5 stroke-[2.1] shrink-0" />
                       <span>Note Color</span>
                     </span>
                     <span className="flex items-center gap-1.5 shrink-0">
@@ -1660,7 +1660,7 @@ export default function NotesView({
                         className="w-4 h-4 rounded-full border border-slate-300"
                       />
                       <ChevronRight
-                        className={`w-[18px] h-[18px] text-slate-400 transition-transform duration-150 ${
+                        className={`w-5 h-5 text-slate-400 transition-transform duration-150 ${
                           showColorPaletteSubmenu ? 'rotate-90' : ''
                         }`}
                       />
@@ -1675,9 +1675,9 @@ export default function NotesView({
                       setShowThreeDotMenu(false);
                       setShowColorPaletteSubmenu(false);
                     }}
-                    className="w-full px-4 py-3 text-left text-[15px] font-semibold text-slate-800 flex items-center gap-3 transition-colors cursor-pointer"
+                    className="w-full px-4 py-3.5 text-left text-base sm:text-[17px] font-semibold text-slate-800 flex items-center gap-3 transition-colors cursor-pointer"
                   >
-                    <ListChecks className="w-[18px] h-[18px] stroke-[2.1] shrink-0" />
+                    <ListChecks className="w-5 h-5 stroke-[2.1] shrink-0" />
                     <span>{editingNote.isChecklist ? 'Switch to Text Note' : 'Switch to Checklist'}</span>
                   </button>
 
@@ -1687,9 +1687,9 @@ export default function NotesView({
                       type="button"
                       onClick={() => void handleReturnNoteToHistory()}
                       disabled={isReturningToHistory}
-                      className="w-full px-4 py-3 text-left text-[15px] font-semibold text-blue-700 flex items-center gap-3 transition-colors cursor-pointer disabled:opacity-50"
+                      className="w-full px-4 py-3.5 text-left text-base sm:text-[17px] font-semibold text-blue-700 flex items-center gap-3 transition-colors cursor-pointer disabled:opacity-50"
                     >
-                      <History className="w-[18px] h-[18px] stroke-[2.1] text-blue-600 shrink-0" />
+                      <History className="w-5 h-5 stroke-[2.1] text-blue-600 shrink-0" />
                       <span>{isReturningToHistory ? 'Returning...' : 'Return to History'}</span>
                     </button>
                   )}
@@ -1708,8 +1708,8 @@ export default function NotesView({
                       className="rounded-2xl p-3.5 space-y-2.5 origin-top-right"
                     >
                       <div className="flex items-center justify-between">
-                        <span className="text-xs font-bold text-slate-900">Note Color</span>
-                        <span className="text-[11px] font-medium text-slate-500">
+                        <span className="text-[15px] font-bold text-slate-900">Note Color</span>
+                        <span className="text-sm font-medium text-slate-500">
                           {editingColorTheme.name}
                         </span>
                       </div>
@@ -1746,11 +1746,11 @@ export default function NotesView({
           {(editingNote.labels.length > 0 || showFullPageTagInput) && (
             <div className="w-full px-3 sm:px-6 pb-2 shrink-0 space-y-2">
               {editingNote.labels.length > 0 && (
-                <div className="flex flex-wrap items-center gap-1.5 pl-1">
+                <div className="flex flex-wrap items-center gap-2 pl-1">
                   {editingNote.labels.map((lbl) => (
                     <span
                       key={lbl}
-                      className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-bold shadow-2xs ${getTagColorClass(
+                      className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-sm sm:text-[15px] font-bold shadow-2xs ${getTagColorClass(
                         lbl
                       )}`}
                     >
@@ -1766,7 +1766,7 @@ export default function NotesView({
                         aria-label={`Remove tag ${lbl}`}
                         className="hover:opacity-70 cursor-pointer p-0.5"
                       >
-                        <X className="w-3 h-3" />
+                        <X className="w-3.5 h-3.5" />
                       </button>
                     </span>
                   ))}
@@ -1774,16 +1774,16 @@ export default function NotesView({
               )}
 
               {showFullPageTagInput && (
-                <div className="w-full max-w-md bg-white/90 rounded-2xl border border-black/10 p-3 space-y-2.5 shadow-xs">
+                <div className="w-full max-w-md bg-white/90 rounded-2xl border border-black/10 p-3.5 space-y-3 shadow-xs">
                   <div className="flex items-center justify-between gap-2">
-                    <span className="text-xs font-bold text-slate-700 flex items-center gap-1.5">
-                      <Tag className="w-3.5 h-3.5 text-slate-500" />
+                    <span className="text-[15px] font-bold text-slate-700 flex items-center gap-1.5">
+                      <Tag className="w-4 h-4 text-slate-500" />
                       <span>Add Label / Tags</span>
                     </span>
                     <button
                       type="button"
                       onClick={() => setShowFullPageTagInput(false)}
-                      className="text-xs font-bold text-blue-700 hover:bg-blue-50 px-2 py-1 rounded-lg cursor-pointer"
+                      className="text-[15px] font-bold text-blue-700 hover:bg-blue-50 px-2.5 py-1 rounded-lg cursor-pointer"
                     >
                       Done
                     </button>
@@ -1801,18 +1801,18 @@ export default function NotesView({
                         }
                       }}
                       placeholder="Type tag name (e.g. Work, Math, Shopping)"
-                      className="flex-1 min-w-0 min-h-[38px] bg-slate-50 border border-slate-200 rounded-xl px-3 text-xs font-medium text-slate-900 placeholder:text-slate-400 focus:outline-none focus:border-slate-400"
+                      className="flex-1 min-w-0 min-h-[44px] bg-slate-50 border border-slate-200 rounded-xl px-3.5 text-[15px] sm:text-base font-medium text-slate-900 placeholder:text-slate-400 focus:outline-none focus:border-slate-400"
                     />
                     <button
                       type="button"
                       onClick={() => handleAddTagInEditor()}
                       disabled={!fullPageNewTag.trim()}
-                      className="min-h-[38px] px-3.5 bg-slate-900 disabled:bg-slate-200 disabled:text-slate-400 text-white text-xs font-bold rounded-xl cursor-pointer whitespace-nowrap shrink-0"
+                      className="min-h-[44px] px-4 bg-slate-900 disabled:bg-slate-200 disabled:text-slate-400 text-white text-[15px] font-bold rounded-xl cursor-pointer whitespace-nowrap shrink-0"
                     >
                       Add
                     </button>
                   </div>
-                  <div className="flex flex-wrap items-center gap-1.5">
+                  <div className="flex flex-wrap items-center gap-2">
                     {['Work', 'Personal', 'Shopping', 'Food', 'Math']
                       .filter((preset) => !editingNote.labels.includes(preset))
                       .map((preset) => (
@@ -1820,7 +1820,7 @@ export default function NotesView({
                           key={preset}
                           type="button"
                           onClick={() => handleAddTagInEditor(preset)}
-                          className="px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-[11px] font-semibold cursor-pointer transition-colors"
+                          className="px-3 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-sm font-semibold cursor-pointer transition-colors"
                         >
                           + {preset}
                         </button>
@@ -1918,11 +1918,11 @@ export default function NotesView({
                         }}
                         placeholder="Title"
                         aria-label="Note title"
-                        className={`w-full bg-transparent font-black text-2xl sm:text-[28px] leading-snug py-0.5 placeholder:text-slate-400 focus:outline-none tracking-tight resize-none overflow-hidden whitespace-pre-wrap break-words ${
+                        className={`w-full bg-transparent font-black text-[28px] sm:text-[34px] leading-snug py-0.5 placeholder:text-slate-400 focus:outline-none tracking-tight resize-none overflow-hidden whitespace-pre-wrap break-words ${
                           isDark ? 'text-slate-100' : 'text-slate-900'
                         }`}
                       />
-                      <div className="flex items-center justify-between gap-2 text-xs font-semibold tabular-nums">
+                      <div className="flex items-center justify-between gap-2 text-sm sm:text-[15px] font-semibold tabular-nums">
                         <span
                           className={
                             titleWords >= MAX_TITLE_WORDS
@@ -2011,7 +2011,7 @@ export default function NotesView({
                         }}
                         placeholder="Start writing your note..."
                         rows={10}
-                        className={`w-full min-h-[280px] bg-transparent text-base sm:text-[17px] placeholder:text-slate-400 focus:outline-none resize-none overflow-hidden leading-relaxed whitespace-pre-wrap break-words ${
+                        className={`w-full min-h-[280px] bg-transparent text-[17.5px] sm:text-[19px] placeholder:text-slate-400 focus:outline-none resize-none overflow-hidden leading-[1.7] whitespace-pre-wrap break-words ${
                           isDark ? 'text-slate-100' : 'text-slate-800'
                         }`}
                       />
@@ -2104,7 +2104,7 @@ export default function NotesView({
                                     }));
                                   }
                                 }}
-                                className={`flex-1 min-w-0 bg-transparent text-base sm:text-[17px] leading-snug focus:outline-none ${
+                                className={`flex-1 min-w-0 bg-transparent text-[17.5px] sm:text-[19px] leading-snug focus:outline-none ${
                                   ci.completed ? 'line-through text-slate-400' : 'text-slate-900 font-medium'
                                 }`}
                               />
@@ -2195,13 +2195,13 @@ export default function NotesView({
                                 ? `Reached ${MAX_BODY_WORDS}-word limit`
                                 : 'Add list item...'
                             }
-                            className="flex-1 min-w-0 bg-transparent text-[15px] sm:text-base text-slate-900 placeholder:text-slate-400 focus:outline-none py-1.5"
+                            className="flex-1 min-w-0 bg-transparent text-[17px] sm:text-[18px] text-slate-900 placeholder:text-slate-400 focus:outline-none py-1.5"
                           />
                           <button
                             type="button"
                             onClick={handleAddChecklistItemToEditor}
                             disabled={!checklistDraftItem.trim() || bodyWords >= MAX_BODY_WORDS}
-                            className="min-h-[36px] px-3.5 rounded-lg bg-slate-900 disabled:bg-slate-200 disabled:text-slate-400 text-white text-sm font-bold cursor-pointer whitespace-nowrap shrink-0"
+                            className="min-h-[40px] px-4 rounded-lg bg-slate-900 disabled:bg-slate-200 disabled:text-slate-400 text-white text-[15.5px] font-bold cursor-pointer whitespace-nowrap shrink-0"
                           >
                             Add
                           </button>
@@ -2214,11 +2214,11 @@ export default function NotesView({
 
               {/* Contextual Reminder Strip (Only displayed when a reminder is active or user opened Set Reminder from 3-dot menu) */}
               {(editingNote.reminderAt || showFullPageReminder) && (
-                <div className="pt-1.5 space-y-2">
+                <div className="pt-1.5 space-y-2.5">
                   {editingNote.reminderAt && (
-                    <div className="flex items-center justify-between gap-2 p-3 bg-amber-50/95 text-amber-950 rounded-xl border border-amber-200/90 text-[13.5px] sm:text-sm font-semibold">
+                    <div className="flex items-center justify-between gap-2 p-3.5 bg-amber-50/95 text-amber-950 rounded-xl border border-amber-200/90 text-[15.5px] sm:text-base font-semibold">
                       <span className="flex items-center gap-2 min-w-0">
-                        <Clock3 className="w-[18px] h-[18px] stroke-[2.15] text-amber-700 shrink-0" />
+                        <Clock3 className="w-5 h-5 stroke-[2.15] text-amber-700 shrink-0" />
                         <span className="truncate">
                           {new Date(editingNote.reminderAt).toLocaleString([], {
                             dateStyle: 'medium',
@@ -2234,7 +2234,7 @@ export default function NotesView({
                         onClick={() =>
                           updateEditingNote((prev) => ({ ...prev, reminderAt: null, isEmergency: false }))
                         }
-                        className="text-sm font-bold text-rose-600 hover:text-rose-700 px-2.5 py-1 rounded-lg hover:bg-rose-50 cursor-pointer shrink-0"
+                        className="text-[15px] font-bold text-rose-600 hover:text-rose-700 px-2.5 py-1 rounded-lg hover:bg-rose-50 cursor-pointer shrink-0"
                       >
                         Remove
                       </button>
@@ -2242,23 +2242,23 @@ export default function NotesView({
                   )}
 
                   {showFullPageReminder && (
-                    <div className="bg-white/90 rounded-2xl border border-black/10 p-3.5 space-y-2.5 shadow-xs">
+                    <div className="bg-white/90 rounded-2xl border border-black/10 p-4 space-y-3 shadow-xs">
                       <div className="flex items-center justify-between gap-2">
-                        <span className="text-sm font-bold text-slate-700 flex items-center gap-2">
-                          <BellRing className="w-4 h-4 stroke-[2.15] text-slate-500" />
+                        <span className="text-base font-bold text-slate-700 flex items-center gap-2">
+                          <BellRing className="w-[18px] h-[18px] stroke-[2.15] text-slate-500" />
                           <span>Set Reminder</span>
                         </span>
                         <button
                           type="button"
                           onClick={() => setShowFullPageReminder(false)}
-                          className="text-sm font-bold text-blue-700 hover:bg-blue-50 px-2.5 py-1 rounded-lg cursor-pointer"
+                          className="text-base font-bold text-blue-700 hover:bg-blue-50 px-2.5 py-1 rounded-lg cursor-pointer"
                         >
                           Done
                         </button>
                       </div>
 
                       {notificationPerm !== 'granted' && notificationPerm !== 'unsupported' && (
-                        <div className="flex items-center justify-between gap-2 p-2.5 bg-indigo-50/90 text-indigo-950 rounded-xl border border-indigo-200/80 text-[11px]">
+                        <div className="flex items-center justify-between gap-2 p-3 bg-indigo-50/90 text-indigo-950 rounded-xl border border-indigo-200/80 text-sm">
                           <span className="font-medium leading-snug">
                             {notificationPerm === 'denied'
                               ? 'Notifications are blocked in browser settings.'
@@ -2271,7 +2271,7 @@ export default function NotesView({
                                 const perm = await requestNotificationPermission(currentUser?.id);
                                 setNotificationPerm(perm);
                               }}
-                              className="px-2.5 py-1 rounded-lg bg-slate-900 text-white font-bold text-[11px] shrink-0 cursor-pointer"
+                              className="px-3 py-1.5 rounded-lg bg-slate-900 text-white font-bold text-sm shrink-0 cursor-pointer"
                             >
                               Allow
                             </button>
@@ -2291,16 +2291,16 @@ export default function NotesView({
                               reminderAt: e.target.value ? new Date(e.target.value).toISOString() : null,
                             }));
                           }}
-                          className="flex-1 min-h-[40px] bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-xs font-semibold text-slate-900 focus:outline-none focus:border-slate-400"
+                          className="flex-1 min-h-[46px] bg-slate-50 border border-slate-200 rounded-xl px-3.5 py-2 text-[15px] sm:text-base font-semibold text-slate-900 focus:outline-none focus:border-slate-400"
                         />
-                        <label className="flex items-center gap-2 text-xs font-semibold text-rose-700 cursor-pointer select-none min-h-[36px]">
+                        <label className="flex items-center gap-2 text-[15px] font-semibold text-rose-700 cursor-pointer select-none min-h-[40px]">
                           <input
                             type="checkbox"
                             checked={!!editingNote.isEmergency}
                             onChange={(e) =>
                               updateEditingNote((prev) => ({ ...prev, isEmergency: e.target.checked }))
                             }
-                            className="rounded text-rose-600"
+                            className="w-4 h-4 rounded text-rose-600"
                           />
                           <span>Emergency Alarm</span>
                         </label>
@@ -2344,18 +2344,18 @@ export default function NotesView({
                     <AlertTriangle className="w-5 h-5 text-rose-600" />
                   </div>
                   <div>
-                    <h3 className="text-base font-black text-slate-900">
+                    <h3 className="text-lg font-black text-slate-900">
                       {confirmDeleteTarget.type === 'single'
                         ? 'Delete Note Permanently?'
                         : `Delete ${confirmDeleteTarget.ids.length} Selected Notes?`}
                     </h3>
-                    <p className="text-xs text-slate-500">
+                    <p className="text-sm text-slate-500">
                       This action requires explicit approval and cannot be reversed.
                     </p>
                   </div>
                 </div>
 
-                <div className="p-3.5 bg-slate-50 rounded-2xl border border-slate-100 text-xs text-slate-600 leading-relaxed overflow-hidden">
+                <div className="p-4 bg-slate-50 rounded-2xl border border-slate-100 text-[15px] text-slate-600 leading-relaxed overflow-hidden">
                   {confirmDeleteTarget.type === 'single' ? (
                     <span>
                       Are you sure you want to delete{' '}
@@ -2377,7 +2377,7 @@ export default function NotesView({
                   <button
                     type="button"
                     onClick={() => setConfirmDeleteTarget(null)}
-                    className="px-4 py-2.5 text-xs font-bold text-slate-600 hover:bg-slate-100 rounded-xl transition-colors cursor-pointer min-h-[42px]"
+                    className="px-4 py-2.5 text-[15px] font-bold text-slate-600 hover:bg-slate-100 rounded-xl transition-colors cursor-pointer min-h-[44px]"
                   >
                     Cancel
                   </button>
