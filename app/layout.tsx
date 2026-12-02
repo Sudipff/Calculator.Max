@@ -79,6 +79,21 @@ const themeInitScript = `
     document.documentElement.classList.remove('dark');
     document.documentElement.style.backgroundColor = '#eaf0f8';
   }
+  /* TEMPORARY: Glassmorphism Lab pre-paint hydration — safe to remove with GlassmorphismLabSection */
+  try {
+    var savedGlassRaw = localStorage.getItem('calcmax-glass-tuning-v1');
+    if (savedGlassRaw) {
+      var savedGlass = JSON.parse(savedGlassRaw);
+      if (savedGlass && typeof savedGlass.opacity === 'number' && isFinite(savedGlass.opacity)) {
+        var clampedOpacity = Math.min(1, Math.max(0, Math.round(savedGlass.opacity * 100) / 100));
+        document.documentElement.style.setProperty('--glass-chrome-opacity', String(clampedOpacity));
+      }
+      if (savedGlass && typeof savedGlass.blur === 'number' && isFinite(savedGlass.blur)) {
+        var clampedBlur = Math.min(32, Math.max(0, Math.round(savedGlass.blur)));
+        document.documentElement.style.setProperty('--glass-chrome-blur', clampedBlur + 'px');
+      }
+    }
+  } catch (e) {}
   try {
     var hostname = (window.location && window.location.hostname ? window.location.hostname : '').toLowerCase();
     var isDevPreviewHost =

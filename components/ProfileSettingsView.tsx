@@ -29,6 +29,7 @@ import {
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
 import { createClient } from '@/utils/supabase/client';
+import GlassmorphismLabSection from './GlassmorphismLabSection';
 import type { HistoryItem } from '../lib/historyStorage';
 import {
   playReminderChime,
@@ -1242,6 +1243,9 @@ export default function ProfileSettingsView({
           </div>
         </div>
       </section>
+
+      {/* TEMPORARY MODULAR GLASSMORPHISM LAB (Safe to remove this single line when tuning is complete) */}
+      <GlassmorphismLabSection />
 
       {/* GROUP 2: PREFERENCES & NOTIFICATIONS */}
       <section aria-labelledby="profile-preferences" className="space-y-2">

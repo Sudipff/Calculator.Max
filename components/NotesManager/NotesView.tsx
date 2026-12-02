@@ -1108,7 +1108,7 @@ export default function NotesView({
               onChange={(e) => setSearchQuery(e.target.value)}
               placeholder="Search your notes..."
               aria-label="Search your notes"
-              className="w-full min-h-[42px] bg-white/75 backdrop-blur-[20px] border border-slate-400/70 text-slate-950 font-medium text-xs sm:text-sm rounded-2xl py-2 pl-10 pr-9 shadow-[0_2px_8px_rgba(15,23,42,0.06)] placeholder:text-slate-600 focus:outline-none focus:ring-2 focus:ring-blue-100 focus:border-blue-600 transition-all"
+              className="w-full min-h-[42px] bg-white/70 backdrop-blur-[10px] border border-slate-400/70 text-slate-950 font-medium text-xs sm:text-sm rounded-2xl py-2 pl-10 pr-9 shadow-[0_2px_8px_rgba(15,23,42,0.06)] placeholder:text-slate-600 focus:outline-none focus:ring-2 focus:ring-blue-100 focus:border-blue-600 transition-all"
             />
             {searchQuery && (
               <button
