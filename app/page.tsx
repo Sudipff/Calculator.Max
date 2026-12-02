@@ -1111,13 +1111,14 @@ export default function RetailCalc() {
 
   const isCalcFullScreen = activeTab === 'calculator';
   const isProfileFullScreen = activeTab === 'profile';
+  const showFloatingBottomNav = !isNoteFullScreen && !isCalcFullScreen && !isProfileFullScreen;
 
   useEffect(() => {
-    setBottomNavVisible(!isNoteFullScreen && !isCalcFullScreen && !isProfileFullScreen);
+    setBottomNavVisible(showFloatingBottomNav);
     return () => {
       setBottomNavVisible(false);
     };
-  }, [isNoteFullScreen, isCalcFullScreen, isProfileFullScreen]);
+  }, [showFloatingBottomNav]);
 
   const handleRefreshActiveView = useCallback(async () => {
     if (isPullRefreshingRef.current) return;
@@ -2830,12 +2831,16 @@ export default function RetailCalc() {
             <div
               aria-hidden="true"
               data-status-bar-shield="true"
-              className="fixed top-0 inset-x-0 h-4 bg-transparent z-[90] pointer-events-none"
+              className="fixed top-0 inset-x-0 h-[max(1rem,calc(env(safe-area-inset-top,0px)+0.5rem))] bg-transparent z-[90] pointer-events-none"
             />
           )}
 
-        {/* Main Content Area (Ignores system padding and disables clipping so content extends edge-to-edge and scrolls smoothly behind bars) */}
-        <main data-main-layout="true" className="w-full max-w-none flex-1 flex flex-col relative m-0 p-0 overflow-visible">
+        {/* Main Content Area (Applies safe-area inset padding while keeping overflow visible so content scrolls smoothly behind status and navigation bars without layout shift or clipping) */}
+        <main
+          data-main-layout="true"
+          data-has-bottom-nav={showFloatingBottomNav ? 'true' : 'false'}
+          className="w-full max-w-none flex-1 flex flex-col relative m-0 overflow-visible"
+        >
           {/* Pull-to-Refresh Physical Gesture Indicator (Scoped strictly to active pull/refreshing gesture) */}
           {(pullDistance > 8 || isPullRefreshing) && !isNoteFullScreen && (
             <div
@@ -2844,7 +2849,7 @@ export default function RetailCalc() {
               style={{
                 transform: `translate(-50%, ${isPullRefreshing ? 12 : Math.max(4, Math.min(28, pullDistance * 0.35))}px)`,
               }}
-              className="fixed top-14 left-1/2 z-50 pointer-events-none transition-transform duration-150"
+              className="fixed top-[calc(3.5rem+env(safe-area-inset-top,0px))] left-1/2 z-50 pointer-events-none transition-transform duration-150"
             >
               <div data-frosted-glass="true" className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-white/70 border border-white/85 shadow-lg text-xs font-bold text-slate-800 whitespace-nowrap">
                 {isPullRefreshing ? (
@@ -2922,8 +2927,10 @@ export default function RetailCalc() {
               initial="enter"
               animate="center"
               exit="exit"
-              className={`w-full max-w-none min-h-[100dvh] flex-1 flex flex-col m-0 p-0 overflow-visible space-y-0 ${
-                activeTab === 'calculator' ? 'h-[100dvh] max-h-[100dvh]' : ''
+              className={`w-full max-w-none flex-1 flex flex-col m-0 p-0 overflow-visible space-y-0 ${
+                activeTab === 'calculator'
+                  ? 'min-h-0 h-[calc(100dvh-var(--safe-inset-top)-var(--safe-inset-bottom))] max-h-[calc(100dvh-var(--safe-inset-top)-var(--safe-inset-bottom))]'
+                  : 'min-h-[calc(100dvh-var(--safe-inset-top)-var(--safe-inset-bottom))]'
               }`}
             >
               {/* TAB: CALCULATOR MAX HOME DASHBOARD */}
@@ -3315,7 +3322,7 @@ export default function RetailCalc() {
         </main>
 
         {/* Floating Pill Bottom Navigation Bar with Fluid 120Hz Sliding Indicator */}
-        {!isNoteFullScreen && !isCalcFullScreen && !isProfileFullScreen && (
+        {showFloatingBottomNav && (
           <FloatingBottomNav
             activeKey={
               (isBottomSearchSelected

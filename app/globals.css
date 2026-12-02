@@ -6,6 +6,12 @@
   --foreground-rgb: 0, 0, 0;
   --background-start-rgb: 214, 219, 220;
   --background-end-rgb: 255, 255, 255;
+  /* Safe-Area Insets & Floating Bar Clearance */
+  --safe-inset-top: env(safe-area-inset-top, 0px);
+  --safe-inset-bottom: env(safe-area-inset-bottom, 0px);
+  --safe-inset-left: env(safe-area-inset-left, 0px);
+  --safe-inset-right: env(safe-area-inset-right, 0px);
+  --bottom-nav-clearance: 5.5rem;
   /* Comprehensive Unified Frosted Glass System (Light Mode) */
   --glass-blur: blur(32px) saturate(205%) contrast(104%);
   --glass-blur-popup: blur(24px) saturate(195%) contrast(104%);
@@ -143,9 +149,8 @@ body {
   box-shadow: none !important;
 }
 
-/* Edge-to-edge full-bleed layout: ignore system window insets & disable clipping */
+/* Edge-to-edge full-bleed outer shell: disable clipping so content extends behind system bars */
 .mobile-edge-shell,
-[data-main-layout="true"],
 [data-edge-view="true"] {
   width: 100% !important;
   max-width: none !important;
@@ -157,6 +162,28 @@ body {
   border-radius: 0 !important;
   border: none !important;
   box-shadow: none !important;
+}
+
+/* Main container: apply safe-area insets directly while keeping overflow visible so content scrolls smoothly behind status & navigation bars without shifting layout or clipping */
+[data-main-layout="true"] {
+  width: 100% !important;
+  max-width: none !important;
+  margin: 0 !important;
+  padding-top: var(--safe-inset-top) !important;
+  padding-bottom: var(--safe-inset-bottom) !important;
+  padding-left: var(--safe-inset-left) !important;
+  padding-right: var(--safe-inset-right) !important;
+  overflow: visible !important;
+  clip-path: none !important;
+  contain: none !important;
+  border-radius: 0 !important;
+  border: none !important;
+  box-shadow: none !important;
+}
+
+/* Reserve bottom navigation clearance inside main container only when floating nav is visible */
+[data-main-layout="true"][data-has-bottom-nav="true"] {
+  padding-bottom: calc(var(--safe-inset-bottom) + var(--bottom-nav-clearance)) !important;
 }
 
 .mobile-edge-header {
@@ -974,6 +1001,9 @@ html[data-theme='dark'] [data-logout-portal="true"] .logout-figure-back {
   background-image: none !important;
   box-shadow: none !important;
   border: none !important;
+  padding-bottom: calc(0.5rem + var(--safe-inset-bottom)) !important;
+  padding-left: calc(0.5rem + var(--safe-inset-left)) !important;
+  padding-right: calc(0.5rem + var(--safe-inset-right)) !important;
 }
 
 [data-floating-bottom-nav="true"] {
@@ -1151,7 +1181,7 @@ header[data-sticky-home-header="true"]::before,
 [data-glass="header"]::before {
   content: "";
   position: absolute;
-  inset: 0 0 -18px 0;
+  inset: 0 calc(-1 * var(--safe-inset-right)) -18px calc(-1 * var(--safe-inset-left));
   pointer-events: none;
   z-index: -1;
   background: var(--glass-bg-header);
@@ -1159,6 +1189,29 @@ header[data-sticky-home-header="true"]::before,
   -webkit-backdrop-filter: var(--glass-blur-bar);
   -webkit-mask-image: linear-gradient(180deg, #000 0%, #000 72%, transparent 100%);
   mask-image: linear-gradient(180deg, #000 0%, #000 72%, transparent 100%);
+}
+
+/* Zero-shift sticky headers inside <main>: cancel main's top safe-area offset while preserving safe-area padding internally so headers stay anchored at y=0 from scrollY=0 with zero jump */
+[data-main-layout="true"] header[data-sticky-home-header="true"],
+[data-main-layout="true"] [data-sticky-secondary-header],
+[data-main-layout="true"] [data-glass="header"] {
+  margin-top: calc(-1 * var(--safe-inset-top)) !important;
+  padding-top: calc(var(--safe-inset-top) + 0.375rem) !important;
+}
+
+/* Standalone & portalled full-screen overlays outside <main>: apply top/bottom safe-area insets directly without negative offset */
+[data-note-editor="true"] [data-glass="header"],
+[data-task-detail="true"] [data-glass="header"],
+[data-sticky-secondary-header="true"] {
+  margin-top: 0 !important;
+  padding-top: calc(var(--safe-inset-top) + 0.75rem) !important;
+}
+
+[data-note-editor="true"],
+[data-task-detail="true"] {
+  padding-bottom: var(--safe-inset-bottom);
+  padding-left: var(--safe-inset-left);
+  padding-right: var(--safe-inset-right);
 }
 
 /* 2. SEARCH BARS (Uniform semi-transparent frosted glass with backdrop blur, solid contrast border & floating shadow) */
