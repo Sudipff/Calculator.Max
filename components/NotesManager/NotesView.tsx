@@ -1450,7 +1450,7 @@ export default function NotesView({
           {/* Minimalist Top Bar: Frosted Back Button + Dynamic Date & 12h AM/PM Timestamp on Left, Frosted Three-Dot Menu Trigger on Right */}
           <header
             data-glass="header"
-            className="sticky top-0 z-40 px-3 sm:px-6 pt-3 pb-2 bg-transparent flex items-center justify-between gap-2 shrink-0"
+            className="sticky top-0 z-40 px-3 sm:px-6 pt-3 pb-3 bg-transparent flex items-center justify-between gap-2 shrink-0"
           >
             <div className="flex items-center gap-2.5 min-w-0">
               <button
@@ -1744,7 +1744,7 @@ export default function NotesView({
 
           {/* Relocated Tag Chips Directly Below Header Near Back Button */}
           {(editingNote.labels.length > 0 || showFullPageTagInput) && (
-            <div className="w-full px-3 sm:px-6 pb-2 shrink-0 space-y-2">
+            <div className="w-full px-3 sm:px-6 pt-2 pb-2 shrink-0 space-y-2">
               {editingNote.labels.length > 0 && (
                 <div className="flex flex-wrap items-center gap-2 pl-1">
                   {editingNote.labels.map((lbl) => (
@@ -1832,7 +1832,7 @@ export default function NotesView({
           )}
 
           {/* Compact Minimalist Note Content Workspace */}
-          <div className="flex-1 w-full max-w-none px-4 sm:px-6 pt-1 pb-[42vh] sm:pb-28 flex flex-col gap-3">
+          <div className="flex-1 w-full max-w-none px-4 sm:px-6 pt-4 sm:pt-5 pb-[42vh] sm:pb-28 flex flex-col gap-3">
             <section className="space-y-3 flex-1 flex flex-col min-w-0">
               {(() => {
                 const titleWords = countWords(editingNote.title);
@@ -2011,7 +2011,7 @@ export default function NotesView({
                         }}
                         placeholder="Start writing your note..."
                         rows={10}
-                        className={`w-full min-h-[280px] bg-transparent text-[17.5px] sm:text-[19px] placeholder:text-slate-400 focus:outline-none resize-none overflow-hidden leading-[1.7] whitespace-pre-wrap break-words ${
+                        className={`w-full min-h-[280px] bg-transparent text-[21px] sm:text-[23px] placeholder:text-slate-400 focus:outline-none resize-none overflow-hidden leading-[1.65] whitespace-pre-wrap break-words ${
                           isDark ? 'text-slate-100' : 'text-slate-800'
                         }`}
                       />
@@ -2104,7 +2104,7 @@ export default function NotesView({
                                     }));
                                   }
                                 }}
-                                className={`flex-1 min-w-0 bg-transparent text-[17.5px] sm:text-[19px] leading-snug focus:outline-none ${
+                                className={`flex-1 min-w-0 bg-transparent text-[20px] sm:text-[22px] leading-snug focus:outline-none ${
                                   ci.completed ? 'line-through text-slate-400' : 'text-slate-900 font-medium'
                                 }`}
                               />
@@ -2195,7 +2195,7 @@ export default function NotesView({
                                 ? `Reached ${MAX_BODY_WORDS}-word limit`
                                 : 'Add list item...'
                             }
-                            className="flex-1 min-w-0 bg-transparent text-[17px] sm:text-[18px] text-slate-900 placeholder:text-slate-400 focus:outline-none py-1.5"
+                            className="flex-1 min-w-0 bg-transparent text-[19px] sm:text-[21px] text-slate-900 placeholder:text-slate-400 focus:outline-none py-1.5"
                           />
                           <button
                             type="button"
