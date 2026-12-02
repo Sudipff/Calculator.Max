@@ -30,7 +30,6 @@ import {
   Save,
   CloudOff,
   User,
-  ChevronRight,
   History,
   Share2,
 } from 'lucide-react';
@@ -39,6 +38,7 @@ import { TaskItem, TaskList, TaskPriority, type SourceHistoryMeta } from '@/lib/
 import { formatTasksForShare, shareTextContent } from '@/lib/shareUtils';
 import { showNotification, suppressOfflineSyncNotifications } from '@/lib/notifications';
 import AnimatedDeleteButton from '../AnimatedDeleteButton';
+import HorizontalFadeBar from '../HorizontalFadeBar';
 import {
   fetchTasks,
   getLocalTasks,
@@ -1121,11 +1121,6 @@ export default function TasksView({
       });
   }, [tasks, activeListId, activeFilter, searchQuery]);
 
-  const listStripScrollRef = useRef<HTMLDivElement | null>(null);
-  const handleScrollListStripRight = () => {
-    listStripScrollRef.current?.scrollBy({ left: 150, behavior: 'smooth' });
-  };
-
   return (
     <div data-manager-view="tasks" className="w-full max-w-none min-w-0 space-y-3 pb-4 overflow-visible">
       {/* Sticky Header: Back + Title + Profile Avatar, Search Bar + Three-Dot Menu (with Alert Toggle), Filter Chips, and List Tabs */}
@@ -1383,8 +1378,13 @@ export default function TasksView({
           </div>
         </div>
 
-        {/* Interactive Status & Priority Filter Bar: All, Active, Completed, Priority */}
-        <div className="flex items-center gap-1.5 sm:gap-2 overflow-x-auto pb-0.5 scrollbar-none min-h-[34px]">
+        {/* Interactive Status & Priority Filter Bar: All, Active, Completed, Priority (Horizontal Edge Fade) */}
+        <HorizontalFadeBar
+          ariaLabel="Filter tasks by status"
+          showScrollButton={false}
+          className="min-h-[34px]"
+          trackClassName="gap-1.5 sm:gap-2 pb-0.5 min-h-[34px]"
+        >
           {(
             [
               { id: 'all', label: 'All' },
@@ -1407,69 +1407,60 @@ export default function TasksView({
               {tab.label}
             </button>
           ))}
-        </div>
+        </HorizontalFadeBar>
 
-        {/* Compact Task List Tabs Strip (Preserves custom list management) with right-side scroll indicator icon */}
-        <div className="relative flex items-center min-w-0 min-h-[34px]">
-          <div
-            ref={listStripScrollRef}
-            className="flex items-center gap-1.5 overflow-x-auto pr-9 scrollbar-none min-h-[34px]"
-          >
-            {taskLists.map((list) => (
-              <div
-                key={list.id}
-                data-glass={activeListId === list.id ? 'tab-active' : 'tab'}
-                className={`shrink-0 inline-flex items-center rounded-xl text-[11px] font-bold transition-all border ${
-                  activeListId === list.id
-                    ? 'text-blue-800 border-blue-300/70'
-                    : 'text-slate-600 border-white/80'
+        {/* Compact Task List Tabs Strip with Horizontal Edge Fade & Non-Overlapping Right Chevron */}
+        <HorizontalFadeBar
+          ariaLabel="Task lists"
+          showScrollButton
+          scrollStep={150}
+          watchKey={taskLists.length}
+          className="min-h-[34px]"
+          trackClassName="gap-1.5 min-h-[34px]"
+        >
+          {taskLists.map((list) => (
+            <div
+              key={list.id}
+              data-glass={activeListId === list.id ? 'tab-active' : 'tab'}
+              className={`shrink-0 inline-flex items-center rounded-xl text-[11px] font-bold transition-all border ${
+                activeListId === list.id
+                  ? 'text-blue-800 border-blue-300/70'
+                  : 'text-slate-600 border-white/80'
+              }`}
+            >
+              <button
+                type="button"
+                onClick={() => setActiveListId(list.id)}
+                className={`py-1.5 cursor-pointer flex items-center gap-1 whitespace-nowrap ${
+                  !list.isDefault ? 'pl-2.5 pr-1' : 'px-2.5'
                 }`}
               >
+                <span>{list.name}</span>
+              </button>
+              {!list.isDefault && (
                 <button
                   type="button"
-                  onClick={() => setActiveListId(list.id)}
-                  className={`py-1.5 cursor-pointer flex items-center gap-1 whitespace-nowrap ${
-                    !list.isDefault ? 'pl-2.5 pr-1' : 'px-2.5'
-                  }`}
+                  onClick={() => handleDeleteList(list.id)}
+                  className="mr-1.5 p-0.5 rounded-md text-slate-400 hover:text-rose-600 hover:bg-rose-50 cursor-pointer transition-colors"
+                  aria-label={`Delete ${list.name} list`}
+                  title="Delete list"
                 >
-                  <span>{list.name}</span>
+                  <X className="w-3 h-3" />
                 </button>
-                {!list.isDefault && (
-                  <button
-                    type="button"
-                    onClick={() => handleDeleteList(list.id)}
-                    className="mr-1.5 p-0.5 rounded-md text-slate-400 hover:text-rose-600 hover:bg-rose-50 cursor-pointer transition-colors"
-                    aria-label={`Delete ${list.name} list`}
-                    title="Delete list"
-                  >
-                    <X className="w-3 h-3" />
-                  </button>
-                )}
-              </div>
-            ))}
-
-            <button
-              type="button"
-              data-glass="control"
-              onClick={() => setShowNewListModal(true)}
-              className="px-2.5 py-1.5 text-slate-700 font-bold text-[11px] rounded-xl transition-all shrink-0 cursor-pointer flex items-center gap-1 whitespace-nowrap"
-            >
-              <FolderPlus className="w-3 h-3 text-blue-600" />
-              <span>+ List</span>
-            </button>
-          </div>
+              )}
+            </div>
+          ))}
 
           <button
             type="button"
             data-glass="control"
-            onClick={handleScrollListStripRight}
-            aria-label="More categories to the right"
-            title="More categories"
-            className="absolute right-0 top-1/2 -translate-y-1/2 w-7 h-7 rounded-full text-slate-600 flex items-center justify-center cursor-pointer shrink-0 z-10"
+            onClick={() => setShowNewListModal(true)}
+            className="px-2.5 py-1.5 text-slate-700 font-bold text-[11px] rounded-xl transition-all shrink-0 cursor-pointer flex items-center gap-1 whitespace-nowrap"
           >
-            <ChevronRight className="w-3.5 h-3.5" />
+            <FolderPlus className="w-3 h-3 text-blue-600" />
+            <span>+ List</span>
           </button>
-        </div>
+        </HorizontalFadeBar>
         </div>
       </div>
 
@@ -1780,7 +1771,12 @@ export default function TasksView({
                         <ListTodo className="w-3.5 h-3.5" />
                         <span>Save To List</span>
                       </span>
-                      <div className="flex items-center gap-2 overflow-x-auto pb-1 no-scrollbar">
+                      <HorizontalFadeBar
+                        ariaLabel="Save task to list"
+                        showScrollButton={false}
+                        watchKey={taskLists.length}
+                        trackClassName="gap-2 pb-1"
+                      >
                         {taskLists.map((list) => {
                           const isTarget = list.id === activeListId;
                           return (
@@ -1795,7 +1791,7 @@ export default function TasksView({
                             </button>
                           );
                         })}
-                      </div>
+                      </HorizontalFadeBar>
                     </div>
                   )}
                 </div>

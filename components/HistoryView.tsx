@@ -25,12 +25,12 @@ import {
   CalendarDays,
   CloudOff,
   User,
-  ChevronRight,
   CheckSquare,
   StickyNote,
   Share2,
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
+import HorizontalFadeBar from './HorizontalFadeBar';
 import { HistoryItem, parseSavedAmountFromText } from '../lib/historyStorage';
 import { formatHistoryItemsForShare, shareTextContent } from '../lib/shareUtils';
 import {
@@ -549,11 +549,6 @@ export default function HistoryView({
 
   const headerMenuBtnRef = useRef<HTMLButtonElement | null>(null);
   const openCardMenuBtnRef = useRef<HTMLButtonElement | null>(null);
-  const categoryScrollRef = useRef<HTMLDivElement | null>(null);
-
-  const handleScrollCategoriesRight = () => {
-    categoryScrollRef.current?.scrollBy({ left: 160, behavior: 'smooth' });
-  };
 
   // Prune stale selected IDs if history items are deleted
   useEffect(() => {
@@ -1033,53 +1028,42 @@ export default function HistoryView({
           </div>
         </div>
 
-        {/* Category Filter Chips (Horizontal Single-Line Controls with Right-Edge More Categories Icon) */}
-        <div className="relative flex items-center min-w-0">
-          <div
-            ref={categoryScrollRef}
-            role="tablist"
-            aria-label="Filter history by category"
-            className="flex items-center gap-1.5 sm:gap-2 overflow-x-auto pr-9 scrollbar-none"
-          >
-            {categoryChips.map((chip) => {
-              const isActive = selectedCategory === chip.id;
-              return (
-                <button
-                  key={chip.id}
-                  type="button"
-                  role="tab"
-                  aria-selected={isActive}
-                  data-glass={isActive ? 'category-active' : 'category'}
-                  data-history-chip-active={isActive ? 'true' : undefined}
-                  onClick={() => setSelectedCategory(chip.id)}
-                  className={`px-3.5 py-1.5 min-h-[34px] rounded-full text-xs font-semibold border transition-all whitespace-nowrap shrink-0 flex items-center gap-1.5 cursor-pointer ${
-                    isActive ? chip.activeClass : chip.inactiveClass
-                  }`}
-                >
-                  {chip.id === 'favorites' && (
-                    <Star
-                      className={`w-3.5 h-3.5 ${
-                        isActive ? 'fill-white text-white' : 'fill-amber-400 text-amber-500'
-                      }`}
-                    />
-                  )}
-                  <span>{chip.label}</span>
-                </button>
-              );
-            })}
-          </div>
-
-          <button
-            type="button"
-            data-glass="control"
-            onClick={handleScrollCategoriesRight}
-            aria-label="More categories to the right"
-            title="More categories"
-            className="absolute right-0 top-1/2 -translate-y-1/2 w-7 h-7 rounded-full bg-white/65 border border-white/85 text-slate-600 hover:text-slate-900 shadow-xs flex items-center justify-center cursor-pointer shrink-0 z-10"
-          >
-            <ChevronRight className="w-3.5 h-3.5" />
-          </button>
-        </div>
+        {/* Category Filter Chips (Horizontal Edge-Faded Scroll Strip with Non-Overlapping Right Chevron) */}
+        <HorizontalFadeBar
+          role="tablist"
+          ariaLabel="Filter history by category"
+          showScrollButton
+          scrollStep={160}
+          watchKey={categoryChips.length}
+          trackClassName="gap-1.5 sm:gap-2 min-h-[34px]"
+        >
+          {categoryChips.map((chip) => {
+            const isActive = selectedCategory === chip.id;
+            return (
+              <button
+                key={chip.id}
+                type="button"
+                role="tab"
+                aria-selected={isActive}
+                data-glass={isActive ? 'category-active' : 'category'}
+                data-history-chip-active={isActive ? 'true' : undefined}
+                onClick={() => setSelectedCategory(chip.id)}
+                className={`px-3.5 py-1.5 min-h-[34px] rounded-full text-xs font-semibold border transition-all whitespace-nowrap shrink-0 flex items-center gap-1.5 cursor-pointer ${
+                  isActive ? chip.activeClass : chip.inactiveClass
+                }`}
+              >
+                {chip.id === 'favorites' && (
+                  <Star
+                    className={`w-3.5 h-3.5 ${
+                      isActive ? 'fill-white text-white' : 'fill-amber-400 text-amber-500'
+                    }`}
+                  />
+                )}
+                <span>{chip.label}</span>
+              </button>
+            );
+          })}
+        </HorizontalFadeBar>
         </div>
       </div>
 

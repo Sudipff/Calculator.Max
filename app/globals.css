@@ -2607,3 +2607,80 @@ html[data-theme='dark'] [data-manager-view] [data-glass="surface"]:not(.border-i
   border: 1px solid rgba(148, 163, 184, 0.28) !important;
 }
 
+/* 8d. Horizontal Edge Mask / Fade-Out for Category Filter & List Tab Bars (Notes, Tasks, History) */
+[data-edge-fade="horizontal"] {
+  -webkit-mask-repeat: no-repeat;
+  mask-repeat: no-repeat;
+  -webkit-mask-size: 100% 100%;
+  mask-size: 100% 100%;
+}
+
+[data-edge-fade="horizontal"][data-fade-left="false"][data-fade-right="false"] {
+  -webkit-mask-image: none;
+  mask-image: none;
+}
+
+[data-edge-fade="horizontal"][data-fade-left="false"][data-fade-right="true"] {
+  -webkit-mask-image: linear-gradient(
+    to right,
+    #000 0%,
+    #000 calc(100% - 48px),
+    rgba(0, 0, 0, 0.72) calc(100% - 26px),
+    rgba(0, 0, 0, 0.24) calc(100% - 10px),
+    transparent 100%
+  );
+  mask-image: linear-gradient(
+    to right,
+    #000 0%,
+    #000 calc(100% - 48px),
+    rgba(0, 0, 0, 0.72) calc(100% - 26px),
+    rgba(0, 0, 0, 0.24) calc(100% - 10px),
+    transparent 100%
+  );
+}
+
+[data-edge-fade="horizontal"][data-fade-left="true"][data-fade-right="false"] {
+  -webkit-mask-image: linear-gradient(
+    to right,
+    transparent 0%,
+    rgba(0, 0, 0, 0.24) 10px,
+    rgba(0, 0, 0, 0.72) 26px,
+    #000 44px,
+    #000 100%
+  );
+  mask-image: linear-gradient(
+    to right,
+    transparent 0%,
+    rgba(0, 0, 0, 0.24) 10px,
+    rgba(0, 0, 0, 0.72) 26px,
+    #000 44px,
+    #000 100%
+  );
+}
+
+[data-edge-fade="horizontal"][data-fade-left="true"][data-fade-right="true"] {
+  -webkit-mask-image: linear-gradient(
+    to right,
+    transparent 0%,
+    rgba(0, 0, 0, 0.24) 10px,
+    rgba(0, 0, 0, 0.72) 26px,
+    #000 44px,
+    #000 calc(100% - 48px),
+    rgba(0, 0, 0, 0.72) calc(100% - 26px),
+    rgba(0, 0, 0, 0.24) calc(100% - 10px),
+    transparent 100%
+  );
+  mask-image: linear-gradient(
+    to right,
+    transparent 0%,
+    rgba(0, 0, 0, 0.24) 10px,
+    rgba(0, 0, 0, 0.72) 26px,
+    #000 44px,
+    #000 calc(100% - 48px),
+    rgba(0, 0, 0, 0.72) calc(100% - 26px),
+    rgba(0, 0, 0, 0.24) calc(100% - 10px),
+    transparent 100%
+  );
+}
+
+

@@ -34,6 +34,7 @@ import { NoteItem, NOTE_COLORS, type SourceHistoryMeta } from '@/lib/types/notes
 import { formatNotesForShare, shareTextContent } from '@/lib/shareUtils';
 import { showNotification, suppressOfflineSyncNotifications } from '@/lib/notifications';
 import AnimatedDeleteButton from '../AnimatedDeleteButton';
+import HorizontalFadeBar from '../HorizontalFadeBar';
 import {
   fetchNotes,
   getLocalNotes,
@@ -1008,11 +1009,6 @@ export default function NotesView({
       });
   }, [notes, searchQuery, selectedLabel, onlyPinned]);
 
-  const filterBarScrollRef = useRef<HTMLDivElement | null>(null);
-  const handleScrollFilterRight = () => {
-    filterBarScrollRef.current?.scrollBy({ left: 150, behavior: 'smooth' });
-  };
-
   const editingColorTheme = editingNote
     ? NOTE_COLORS.find((c) => c.id === editingNote.color) || NOTE_COLORS[0]
     : NOTE_COLORS[0];
@@ -1245,70 +1241,61 @@ export default function NotesView({
           </div>
         </div>
 
-        {/* Interactive Filter Pills: All Notes, Pinned, + Labels with right-side scroll indicator icon */}
-        <div className="relative flex items-center min-w-0 min-h-[34px]">
-          <div
-            ref={filterBarScrollRef}
-            className="flex items-center gap-1.5 sm:gap-2 overflow-x-auto pr-9 scrollbar-none min-h-[34px]"
+        {/* Interactive Filter Pills: All Notes, Pinned, + Labels with Horizontal Edge Fade */}
+        <HorizontalFadeBar
+          ariaLabel="Filter notes by category"
+          showScrollButton
+          scrollStep={150}
+          watchKey={allLabels.length}
+          className="min-h-[34px]"
+          trackClassName="gap-1.5 sm:gap-2 min-h-[34px]"
+        >
+          <button
+            type="button"
+            data-glass={selectedLabel === null && !onlyPinned ? 'category-active' : 'category'}
+            onClick={() => {
+              setSelectedLabel(null);
+              setOnlyPinned(false);
+            }}
+            className={`px-3 py-1.5 rounded-full text-xs font-semibold transition-all whitespace-nowrap shrink-0 cursor-pointer border ${
+              selectedLabel === null && !onlyPinned
+                ? 'bg-slate-900/80 text-white font-bold border-white/25'
+                : 'bg-white/70 text-slate-700 border-white/80'
+            }`}
           >
-            <button
-              type="button"
-              data-glass={selectedLabel === null && !onlyPinned ? 'category-active' : 'category'}
-              onClick={() => {
-                setSelectedLabel(null);
-                setOnlyPinned(false);
-              }}
-              className={`px-3 py-1.5 rounded-full text-xs font-semibold transition-all whitespace-nowrap shrink-0 cursor-pointer border ${
-                selectedLabel === null && !onlyPinned
-                  ? 'bg-slate-900/80 text-white font-bold border-white/25'
-                  : 'bg-white/70 text-slate-700 border-white/80'
-              }`}
-            >
-              All Notes
-            </button>
+            All Notes
+          </button>
 
+          <button
+            type="button"
+            data-glass={onlyPinned ? 'category-active' : 'category'}
+            onClick={() => setOnlyPinned((prev) => !prev)}
+            className={`px-3 py-1.5 rounded-full text-xs font-semibold transition-all whitespace-nowrap shrink-0 cursor-pointer flex items-center gap-1.5 border ${
+              onlyPinned
+                ? 'bg-slate-900/80 text-white border-white/25'
+                : 'bg-white/70 text-slate-700 border-white/80'
+            }`}
+          >
+            <Pin className={`w-3 h-3 ${onlyPinned ? 'fill-white text-white' : 'text-slate-700 fill-slate-700'}`} />
+            <span>Pinned</span>
+          </button>
+
+          {allLabels.map((lbl) => (
             <button
+              key={lbl}
               type="button"
-              data-glass={onlyPinned ? 'category-active' : 'category'}
-              onClick={() => setOnlyPinned((prev) => !prev)}
-              className={`px-3 py-1.5 rounded-full text-xs font-semibold transition-all whitespace-nowrap shrink-0 cursor-pointer flex items-center gap-1.5 border ${
-                onlyPinned
+              data-glass={selectedLabel === lbl ? 'category-active' : 'category'}
+              onClick={() => setSelectedLabel(selectedLabel === lbl ? null : lbl)}
+              className={`px-3 py-1.5 rounded-full text-xs font-semibold transition-all whitespace-nowrap shrink-0 cursor-pointer border ${
+                selectedLabel === lbl
                   ? 'bg-slate-900/80 text-white border-white/25'
                   : 'bg-white/70 text-slate-700 border-white/80'
               }`}
             >
-              <Pin className={`w-3 h-3 ${onlyPinned ? 'fill-white text-white' : 'text-slate-700 fill-slate-700'}`} />
-              <span>Pinned</span>
+              {lbl}
             </button>
-
-            {allLabels.map((lbl) => (
-              <button
-                key={lbl}
-                type="button"
-                data-glass={selectedLabel === lbl ? 'category-active' : 'category'}
-                onClick={() => setSelectedLabel(selectedLabel === lbl ? null : lbl)}
-                className={`px-3 py-1.5 rounded-full text-xs font-semibold transition-all whitespace-nowrap shrink-0 cursor-pointer border ${
-                  selectedLabel === lbl
-                    ? 'bg-slate-900/80 text-white border-white/25'
-                    : 'bg-white/70 text-slate-700 border-white/80'
-                }`}
-              >
-                {lbl}
-              </button>
-            ))}
-          </div>
-
-          <button
-            type="button"
-            data-glass="control"
-            onClick={handleScrollFilterRight}
-            aria-label="More categories to the right"
-            title="More categories"
-            className="absolute right-0 top-1/2 -translate-y-1/2 w-7 h-7 rounded-full text-slate-600 flex items-center justify-center cursor-pointer shrink-0 z-10"
-          >
-            <ChevronRight className="w-3.5 h-3.5" />
-          </button>
-        </div>
+          ))}
+        </HorizontalFadeBar>
         </div>
       </div>
 
