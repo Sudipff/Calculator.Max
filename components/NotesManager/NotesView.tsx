@@ -1445,7 +1445,7 @@ export default function NotesView({
                   : {}),
                 willChange: 'transform, opacity',
               }}
-              className="fixed inset-0 z-[99999] w-screen h-[100dvh] flex flex-col overflow-y-auto overscroll-contain select-text touch-manipulation transition-colors duration-200"
+              className="fixed inset-0 z-[99999] w-screen h-[100dvh] flex flex-col overflow-hidden overscroll-none select-text touch-manipulation transition-colors duration-200"
             >
           {/* Minimalist Top Bar: Frosted Back Button + Dynamic Date & 12h AM/PM Timestamp on Left, Frosted Three-Dot Menu Trigger on Right */}
           <header
@@ -1742,97 +1742,97 @@ export default function NotesView({
             </div>
           </header>
 
-          {/* Relocated Tag Chips Directly Below Header Near Back Button */}
-          {(editingNote.labels.length > 0 || showFullPageTagInput) && (
-            <div className="w-full px-3 sm:px-6 pt-2 pb-2 shrink-0 space-y-2">
-              {editingNote.labels.length > 0 && (
-                <div className="flex flex-wrap items-center gap-2 pl-1">
-                  {editingNote.labels.map((lbl) => (
-                    <span
-                      key={lbl}
-                      className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-sm sm:text-[15px] font-bold shadow-2xs ${getTagColorClass(
-                        lbl
-                      )}`}
-                    >
-                      <span>{lbl}</span>
+          {/* Scrollable Note Content Workspace with Top Padding Matching Task View Layout */}
+          <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain w-full max-w-none px-4 sm:px-6 pt-6 sm:pt-8 pb-[42vh] sm:pb-28 flex flex-col gap-3">
+            {/* Tag Chips & Inline Tag Input Inside Top-Padded Note Workspace */}
+            {(editingNote.labels.length > 0 || showFullPageTagInput) && (
+              <div className="w-full pb-1 shrink-0 space-y-2">
+                {editingNote.labels.length > 0 && (
+                  <div className="flex flex-wrap items-center gap-2">
+                    {editingNote.labels.map((lbl) => (
+                      <span
+                        key={lbl}
+                        className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-sm sm:text-[15px] font-bold shadow-2xs ${getTagColorClass(
+                          lbl
+                        )}`}
+                      >
+                        <span>{lbl}</span>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            updateEditingNote((prev) => ({
+                              ...prev,
+                              labels: prev.labels.filter((l) => l !== lbl),
+                            }))
+                          }
+                          aria-label={`Remove tag ${lbl}`}
+                          className="hover:opacity-70 cursor-pointer p-0.5"
+                        >
+                          <X className="w-3.5 h-3.5" />
+                        </button>
+                      </span>
+                    ))}
+                  </div>
+                )}
+
+                {showFullPageTagInput && (
+                  <div className="w-full max-w-md bg-white/90 rounded-2xl border border-black/10 p-3.5 space-y-3 shadow-xs">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-[15px] font-bold text-slate-700 flex items-center gap-1.5">
+                        <Tag className="w-4 h-4 text-slate-500" />
+                        <span>Add Label / Tags</span>
+                      </span>
                       <button
                         type="button"
-                        onClick={() =>
-                          updateEditingNote((prev) => ({
-                            ...prev,
-                            labels: prev.labels.filter((l) => l !== lbl),
-                          }))
-                        }
-                        aria-label={`Remove tag ${lbl}`}
-                        className="hover:opacity-70 cursor-pointer p-0.5"
+                        onClick={() => setShowFullPageTagInput(false)}
+                        className="text-[15px] font-bold text-blue-700 hover:bg-blue-50 px-2.5 py-1 rounded-lg cursor-pointer"
                       >
-                        <X className="w-3.5 h-3.5" />
+                        Done
                       </button>
-                    </span>
-                  ))}
-                </div>
-              )}
+                    </div>
+                    <div className="flex items-center gap-2">
+                      <input
+                        type="text"
+                        autoFocus
+                        value={fullPageNewTag}
+                        onChange={(e) => setFullPageNewTag(e.target.value)}
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter') {
+                            e.preventDefault();
+                            handleAddTagInEditor();
+                          }
+                        }}
+                        placeholder="Type tag name (e.g. Work, Math, Shopping)"
+                        className="flex-1 min-w-0 min-h-[44px] bg-slate-50 border border-slate-200 rounded-xl px-3.5 text-[15px] sm:text-base font-medium text-slate-900 placeholder:text-slate-400 focus:outline-none focus:border-slate-400"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => handleAddTagInEditor()}
+                        disabled={!fullPageNewTag.trim()}
+                        className="min-h-[44px] px-4 bg-slate-900 disabled:bg-slate-200 disabled:text-slate-400 text-white text-[15px] font-bold rounded-xl cursor-pointer whitespace-nowrap shrink-0"
+                      >
+                        Add
+                      </button>
+                    </div>
+                    <div className="flex flex-wrap items-center gap-2">
+                      {['Work', 'Personal', 'Shopping', 'Food', 'Math']
+                        .filter((preset) => !editingNote.labels.includes(preset))
+                        .map((preset) => (
+                          <button
+                            key={preset}
+                            type="button"
+                            onClick={() => handleAddTagInEditor(preset)}
+                            className="px-3 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-sm font-semibold cursor-pointer transition-colors"
+                          >
+                            + {preset}
+                          </button>
+                        ))}
+                    </div>
+                  </div>
+                )}
+              </div>
+            )}
 
-              {showFullPageTagInput && (
-                <div className="w-full max-w-md bg-white/90 rounded-2xl border border-black/10 p-3.5 space-y-3 shadow-xs">
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="text-[15px] font-bold text-slate-700 flex items-center gap-1.5">
-                      <Tag className="w-4 h-4 text-slate-500" />
-                      <span>Add Label / Tags</span>
-                    </span>
-                    <button
-                      type="button"
-                      onClick={() => setShowFullPageTagInput(false)}
-                      className="text-[15px] font-bold text-blue-700 hover:bg-blue-50 px-2.5 py-1 rounded-lg cursor-pointer"
-                    >
-                      Done
-                    </button>
-                  </div>
-                  <div className="flex items-center gap-2">
-                    <input
-                      type="text"
-                      autoFocus
-                      value={fullPageNewTag}
-                      onChange={(e) => setFullPageNewTag(e.target.value)}
-                      onKeyDown={(e) => {
-                        if (e.key === 'Enter') {
-                          e.preventDefault();
-                          handleAddTagInEditor();
-                        }
-                      }}
-                      placeholder="Type tag name (e.g. Work, Math, Shopping)"
-                      className="flex-1 min-w-0 min-h-[44px] bg-slate-50 border border-slate-200 rounded-xl px-3.5 text-[15px] sm:text-base font-medium text-slate-900 placeholder:text-slate-400 focus:outline-none focus:border-slate-400"
-                    />
-                    <button
-                      type="button"
-                      onClick={() => handleAddTagInEditor()}
-                      disabled={!fullPageNewTag.trim()}
-                      className="min-h-[44px] px-4 bg-slate-900 disabled:bg-slate-200 disabled:text-slate-400 text-white text-[15px] font-bold rounded-xl cursor-pointer whitespace-nowrap shrink-0"
-                    >
-                      Add
-                    </button>
-                  </div>
-                  <div className="flex flex-wrap items-center gap-2">
-                    {['Work', 'Personal', 'Shopping', 'Food', 'Math']
-                      .filter((preset) => !editingNote.labels.includes(preset))
-                      .map((preset) => (
-                        <button
-                          key={preset}
-                          type="button"
-                          onClick={() => handleAddTagInEditor(preset)}
-                          className="px-3 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-sm font-semibold cursor-pointer transition-colors"
-                        >
-                          + {preset}
-                        </button>
-                      ))}
-                  </div>
-                </div>
-              )}
-            </div>
-          )}
-
-          {/* Compact Minimalist Note Content Workspace */}
-          <div className="flex-1 w-full max-w-none px-4 sm:px-6 pt-4 sm:pt-5 pb-[42vh] sm:pb-28 flex flex-col gap-3">
             <section className="space-y-3 flex-1 flex flex-col min-w-0">
               {(() => {
                 const titleWords = countWords(editingNote.title);

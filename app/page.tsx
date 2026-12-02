@@ -2794,7 +2794,7 @@ export default function RetailCalc() {
           }}
         />
 
-        {/* Startup Loading Screen Overlay: Displays "Calculator Max" clearly at the bottom during startup */}
+        {/* Startup Loading Screen Overlay: GPU-composited orbital spinner & seamless handoff from update loading screen */}
         <AnimatePresence>
           {showStartupSplash && (
             <motion.div
@@ -2803,30 +2803,45 @@ export default function RetailCalc() {
               aria-live="polite"
               aria-label="Calculator Max loading screen"
               initial={{ opacity: 1 }}
-              exit={{ opacity: 0 }}
-              transition={{ duration: 0.22, ease: 'easeOut' }}
-              className="fixed inset-0 z-[95] flex flex-col items-center justify-between bg-[#f5f7fa] dark:bg-[#0b1120] px-6 py-10 select-none pointer-events-none"
+              exit={{ opacity: 0, scale: 1.015 }}
+              transition={{ duration: 0.28, ease: [0.22, 1, 0.36, 1] }}
+              style={{ willChange: 'opacity, transform', contain: 'layout style paint' }}
+              className="fixed inset-0 z-[100010] flex flex-col items-center justify-between bg-[#f5f7fa] dark:bg-[#0b1120] px-6 py-10 select-none pointer-events-none overflow-hidden"
             >
-              <div className="h-12" aria-hidden="true" />
-              <div className="flex flex-col items-center justify-center gap-5">
-                <div className="relative flex items-center justify-center">
+              {/* Subtle static radial ambient glow */}
+              <div
+                aria-hidden="true"
+                className="pointer-events-none absolute inset-0"
+                style={{
+                  background:
+                    'radial-gradient(circle at 50% 46%, rgba(37, 99, 235, 0.12) 0%, rgba(79, 70, 229, 0.04) 28%, rgba(245, 247, 250, 0) 62%)',
+                }}
+              />
+              <div className="h-12 relative z-10" aria-hidden="true" />
+              <div className="relative z-10 flex flex-col items-center justify-center gap-6">
+                <div className="relative w-[116px] h-[116px] flex items-center justify-center">
                   <span
                     aria-hidden="true"
-                    className="absolute -inset-2.5 rounded-[28px] border-2 border-blue-500/25 border-t-blue-600 dark:border-blue-400/20 dark:border-t-blue-400 animate-spin"
+                    className="absolute inset-0 rounded-full border border-blue-600/12 dark:border-blue-400/15"
                   />
-                  <div className="w-20 h-20 rounded-3xl bg-white dark:bg-slate-900 shadow-[0_12px_32px_rgba(37,99,235,0.16)] border border-slate-200/80 dark:border-slate-800 flex items-center justify-center p-2">
+                  <span
+                    aria-hidden="true"
+                    className="calcmax-spinner-ring calcmax-spinner-ring-auto"
+                  />
+                  <div className="relative z-10 w-[76px] h-[76px] rounded-[22px] bg-white dark:bg-slate-900 shadow-[0_14px_34px_rgba(37,99,235,0.16)] border border-slate-200/90 dark:border-slate-700/80 flex items-center justify-center p-2">
                     <Image
                       src="/pwa-192x192.png"
                       alt="Calculator Max Logo"
-                      width={64}
-                      height={64}
-                      className="w-16 h-16 rounded-2xl object-contain"
+                      width={60}
+                      height={60}
+                      priority
+                      className="w-[60px] h-[60px] rounded-[16px] object-contain"
                       referrerPolicy="no-referrer"
                     />
                   </div>
                 </div>
               </div>
-              <div className="w-full flex flex-col items-center justify-end pb-4 sm:pb-6 text-center">
+              <div className="relative z-10 w-full flex flex-col items-center justify-end pb-4 sm:pb-6 text-center">
                 <p className="text-[11px] font-bold uppercase tracking-[0.2em] text-blue-600 dark:text-blue-400 mb-1">
                   Smart Retail &amp; Math Suite
                 </p>

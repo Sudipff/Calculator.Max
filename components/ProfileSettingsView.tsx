@@ -770,6 +770,16 @@ export default function ProfileSettingsView({
     });
 
     try {
+      // Yield two animation frames so the browser paints the loading screen entrance and locks
+      // the GPU orbital spinner at 60/120fps before any storage, cache, or Service Worker work runs
+      if (typeof window !== 'undefined' && typeof window.requestAnimationFrame === 'function') {
+        await new Promise<void>((resolve) => {
+          window.requestAnimationFrame(() => {
+            window.requestAnimationFrame(() => resolve());
+          });
+        });
+      }
+
       if (typeof window !== 'undefined') {
         localStorage.setItem('calcmax_confirmed_app_version', targetVersionKey);
         localStorage.setItem('calcmax_installed_release_version', installedVer);
@@ -864,7 +874,11 @@ export default function ProfileSettingsView({
         }
       })();
 
-      await Promise.allSettled([swSyncPromise, cachePurgePromise]);
+      const minSmoothDisplayPromise = new Promise<void>((resolve) => {
+        setTimeout(resolve, 420);
+      });
+
+      await Promise.allSettled([swSyncPromise, cachePurgePromise, minSmoothDisplayPromise]);
 
       if (typeof window !== 'undefined') {
         window.location.reload();
@@ -1776,7 +1790,11 @@ export default function ProfileSettingsView({
                 initial={{ opacity: 0 }}
                 animate={{ opacity: 1 }}
                 exit={{ opacity: 0 }}
-                transition={BACKDROP_TRANSITION}
+                transition={
+                  showUpdateLoadingScreen || isInstallingUpdate
+                    ? { duration: 0.04, ease: 'linear' }
+                    : BACKDROP_TRANSITION
+                }
                 role="dialog"
                 aria-modal="true"
                 aria-labelledby="app-update-release-notes-title"
@@ -1785,15 +1803,21 @@ export default function ProfileSettingsView({
                     setPendingUpdateModal(null);
                   }
                 }}
-                data-glass="backdrop"
-                className="fixed inset-0 z-[99999] flex items-center justify-center p-4 bg-slate-950/45 backdrop-blur-xl"
+                data-glass={showUpdateLoadingScreen || isInstallingUpdate ? undefined : 'backdrop'}
+                className={`fixed inset-0 z-[99999] flex items-center justify-center p-4 bg-slate-950/45 ${
+                  showUpdateLoadingScreen || isInstallingUpdate ? '' : 'backdrop-blur-xl'
+                }`}
               >
                 <motion.div
                   data-glass="modal"
                   initial={{ opacity: 0, scale: 0.95, y: 12 }}
                   animate={{ opacity: 1, scale: 1, y: 0 }}
                   exit={{ opacity: 0, scale: 0.96, y: 8 }}
-                  transition={SPRING_MODAL}
+                  transition={
+                    showUpdateLoadingScreen || isInstallingUpdate
+                      ? { duration: 0.04, ease: 'linear' }
+                      : SPRING_MODAL
+                  }
                   style={GPU_STYLE}
                   onClick={(e) => e.stopPropagation()}
                   className="w-full max-w-md bg-white/75 rounded-3xl border border-white/85 shadow-2xl p-6 space-y-4 relative overflow-hidden"
@@ -1890,7 +1914,7 @@ export default function ProfileSettingsView({
         )}
       </AnimatePresence>
 
-      {/* Instant Zero-Delay Full-Screen Update Loading Screen (Synchronously mounted via flushSync on Confirm Update) */}
+      {/* Smooth GPU-Composited Full-Screen Update Loading Screen (Synchronously mounted via flushSync on Confirm Update) */}
       {showUpdateLoadingScreen &&
         typeof document !== 'undefined' &&
         createPortal(
@@ -1898,39 +1922,62 @@ export default function ProfileSettingsView({
             role="status"
             aria-live="polite"
             aria-label="Calculator Max updating loading screen"
-            className={`fixed inset-0 z-[100010] flex flex-col items-center justify-between px-6 py-10 select-none ${
+            className={`calcmax-loading-overlay fixed inset-0 z-[100010] flex flex-col items-center justify-between px-6 py-10 select-none overflow-hidden ${
               themeMode === 'dark' ? 'bg-[#0b1120] text-white' : 'bg-[#f5f7fa] text-slate-900'
             }`}
           >
-            <div className="h-12" aria-hidden="true" />
-            <div className="flex flex-col items-center justify-center gap-5">
-              <div className="relative flex items-center justify-center">
+            {/* Subtle static radial ambient glow (zero runtime blur compositing cost) */}
+            <div
+              aria-hidden="true"
+              className="pointer-events-none absolute inset-0"
+              style={{
+                background:
+                  themeMode === 'dark'
+                    ? 'radial-gradient(circle at 50% 46%, rgba(59, 130, 246, 0.16) 0%, rgba(79, 70, 229, 0.06) 28%, rgba(11, 17, 32, 0) 62%)'
+                    : 'radial-gradient(circle at 50% 46%, rgba(37, 99, 235, 0.12) 0%, rgba(79, 70, 229, 0.04) 28%, rgba(245, 247, 250, 0) 62%)',
+              }}
+            />
+
+            <div className="h-12 relative z-10" aria-hidden="true" />
+
+            <div className="calcmax-loading-emblem relative z-10 flex flex-col items-center justify-center gap-6">
+              <div className="relative w-[116px] h-[116px] flex items-center justify-center">
+                {/* Static hairline circular track */}
                 <span
                   aria-hidden="true"
-                  className={`absolute -inset-2.5 rounded-[28px] border-2 animate-spin ${
-                    themeMode === 'dark'
-                      ? 'border-blue-400/20 border-t-blue-400'
-                      : 'border-blue-500/25 border-t-blue-600'
+                  className={`absolute inset-0 rounded-full border ${
+                    themeMode === 'dark' ? 'border-blue-400/15' : 'border-blue-600/12'
                   }`}
                 />
-                <div
-                  className={`w-20 h-20 rounded-3xl shadow-[0_12px_32px_rgba(37,99,235,0.16)] border flex items-center justify-center p-2 ${
+                {/* Pure GPU-composited tapered conic-gradient orbital spinner */}
+                <span
+                  aria-hidden="true"
+                  className={`calcmax-spinner-ring ${
                     themeMode === 'dark'
-                      ? 'bg-slate-900 border-slate-800'
-                      : 'bg-white border-slate-200/80'
+                      ? 'calcmax-spinner-ring-dark'
+                      : 'calcmax-spinner-ring-light'
+                  }`}
+                />
+                {/* Centered Calculator Max App Icon Card */}
+                <div
+                  className={`relative z-10 w-[76px] h-[76px] rounded-[22px] border flex items-center justify-center p-2 ${
+                    themeMode === 'dark'
+                      ? 'bg-slate-900 border-slate-700/80 shadow-[0_14px_34px_rgba(37,99,235,0.22)]'
+                      : 'bg-white border-slate-200/90 shadow-[0_14px_34px_rgba(37,99,235,0.16)]'
                   }`}
                 >
                   <Image
                     src="/pwa-192x192.png"
                     alt="Calculator Max Logo"
-                    width={64}
-                    height={64}
+                    width={60}
+                    height={60}
                     priority
-                    className="w-16 h-16 rounded-2xl object-contain"
+                    className="w-[60px] h-[60px] rounded-[16px] object-contain"
                     referrerPolicy="no-referrer"
                   />
                 </div>
               </div>
+
               <p
                 className={`text-sm font-bold tracking-tight tabular-nums ${
                   themeMode === 'dark' ? 'text-slate-300' : 'text-slate-600'
@@ -1941,7 +1988,8 @@ export default function ProfileSettingsView({
                   : 'Applying update...'}
               </p>
             </div>
-            <div className="w-full flex flex-col items-center justify-end pb-4 sm:pb-6 text-center">
+
+            <div className="calcmax-loading-brand relative z-10 w-full flex flex-col items-center justify-end pb-4 sm:pb-6 text-center">
               <p
                 className={`text-[11px] font-bold uppercase tracking-[0.2em] mb-1 ${
                   themeMode === 'dark' ? 'text-blue-400' : 'text-blue-600'
