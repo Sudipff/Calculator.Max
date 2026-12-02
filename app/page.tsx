@@ -2941,7 +2941,7 @@ export default function RetailCalc() {
                   {/* Main Header scoped inside Home & Search tab — edge-to-edge transparent sticky blur surface */}
                   <header
                     data-sticky-home-header="true"
-                    className="mobile-edge-header w-full shrink-0 bg-white/75 backdrop-blur-[20px] pt-1 sticky top-0 z-[60] transition-colors"
+                    className="mobile-edge-header w-full shrink-0 bg-white/70 backdrop-blur-[10px] pt-1 sticky top-0 z-[60] transition-colors"
                   >
                     <div className="w-full max-w-none h-14 px-3 sm:px-4 lg:px-5 flex justify-between items-center gap-3">
                       {/* Left: App Icon + Calculator Max Title */}
@@ -3056,7 +3056,7 @@ export default function RetailCalc() {
               {['age', 'emi', 'wishlist', 'discount', 'weight', 'unit', 'currency', 'quick'].includes(activeTab) && (
                 <header
                   data-sticky-secondary-header="tool"
-                  className="sticky top-0 z-[60] w-full pt-2 pb-3 bg-white/75 backdrop-blur-[20px] transition-colors"
+                  className="sticky top-0 z-[60] w-full pt-2 pb-3 bg-white/70 backdrop-blur-[10px] transition-colors"
                 >
                   <div className="w-full max-w-none px-2.5 sm:px-4 flex items-center justify-between gap-2.5">
                     <div className="flex items-center gap-2.5 min-w-0">

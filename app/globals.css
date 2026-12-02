@@ -18,9 +18,9 @@
   --glass-blur-uniform: blur(20px) saturate(185%) contrast(103%);
   --glass-blur-soft: blur(24px) saturate(190%) contrast(103%);
   --glass-blur-subtle: blur(18px) saturate(180%) contrast(102%);
-  --glass-blur-floating-bar: blur(20px);
-  --glass-blur-bar: blur(20px);
-  --glass-blur-nav: blur(20px);
+  --glass-blur-floating-bar: blur(10px);
+  --glass-blur-bar: blur(10px);
+  --glass-blur-nav: blur(10px);
   --glass-blur-overlay: blur(22px) saturate(165%);
   --glass-bg: linear-gradient(
     180deg,
@@ -28,7 +28,7 @@
     rgba(245, 248, 253, 0.44) 52%,
     rgba(255, 255, 255, 0.52) 100%
   );
-  --glass-bg-header: rgba(255, 255, 255, 0.75);
+  --glass-bg-header: rgba(255, 255, 255, 0.7);
   --glass-bg-surface: linear-gradient(
     180deg,
     rgba(255, 255, 255, 0.74) 0%,
@@ -297,9 +297,9 @@ html[data-theme='dark'] {
   --glass-blur-uniform: blur(22px) saturate(190%) contrast(105%);
   --glass-blur-soft: blur(26px) saturate(195%) contrast(105%);
   --glass-blur-subtle: blur(20px) saturate(185%) contrast(104%);
-  --glass-blur-floating-bar: blur(20px);
-  --glass-blur-bar: blur(20px);
-  --glass-blur-nav: blur(20px);
+  --glass-blur-floating-bar: blur(10px);
+  --glass-blur-bar: blur(10px);
+  --glass-blur-nav: blur(10px);
   --glass-blur-overlay: blur(24px) saturate(170%);
   --glass-bg: linear-gradient(
     180deg,
@@ -307,7 +307,7 @@ html[data-theme='dark'] {
     rgba(15, 23, 42, 0.44) 52%,
     rgba(30, 41, 59, 0.52) 100%
   );
-  --glass-bg-header: rgba(15, 23, 42, 0.75);
+  --glass-bg-header: rgba(15, 23, 42, 0.7);
   --glass-bg-surface: linear-gradient(
     180deg,
     rgba(30, 41, 59, 0.66) 0%,
@@ -410,11 +410,11 @@ html[data-theme='dark'] .min-h-screen {
 }
 
 [data-status-bar-shield="true"] {
-  background: rgba(255, 255, 255, 0.75) !important;
-  background-color: rgba(255, 255, 255, 0.75) !important;
+  background: rgba(255, 255, 255, 0.7) !important;
+  background-color: rgba(255, 255, 255, 0.7) !important;
   background-image: none !important;
-  backdrop-filter: blur(20px) !important;
-  -webkit-backdrop-filter: blur(20px) !important;
+  backdrop-filter: blur(10px) !important;
+  -webkit-backdrop-filter: blur(10px) !important;
   border: none !important;
   outline: none !important;
   box-shadow: none !important;
@@ -427,11 +427,11 @@ html[data-theme='dark'] .bg-\[\#f5f7fa\]\/88 {
 }
 
 html[data-theme='dark'] [data-status-bar-shield="true"] {
-  background: rgba(15, 23, 42, 0.75) !important;
-  background-color: rgba(15, 23, 42, 0.75) !important;
+  background: rgba(15, 23, 42, 0.7) !important;
+  background-color: rgba(15, 23, 42, 0.7) !important;
   background-image: none !important;
-  backdrop-filter: blur(20px) !important;
-  -webkit-backdrop-filter: blur(20px) !important;
+  backdrop-filter: blur(10px) !important;
+  -webkit-backdrop-filter: blur(10px) !important;
   border: none !important;
   outline: none !important;
   box-shadow: none !important;
@@ -969,7 +969,7 @@ html[data-theme='dark'] [data-logout-portal="true"] .logout-figure-back {
   background-color: #5e6ef7 !important;
 }
 
-/* Fixed High-Intensity Frosted Glass Capsule Navigation Bar (rgba(255, 255, 255, 0.75) + backdrop-filter: blur(20px), stays fixed at bottom with high z-index) */
+/* Fixed High-Clarity Frosted Glass Capsule Navigation Bar (rgba(255, 255, 255, 0.7) + backdrop-filter: blur(10px), stays fixed at bottom with high z-index) */
 [data-floating-bottom-nav-wrapper="true"] {
   position: fixed !important;
   bottom: 0 !important;
@@ -989,16 +989,16 @@ html[data-theme='dark'] [data-logout-portal="true"] .logout-figure-back {
 }
 
 [data-floating-bottom-nav="true"] {
-  background: rgba(255, 255, 255, 0.75) !important;
-  background-color: rgba(255, 255, 255, 0.75) !important;
+  background: rgba(255, 255, 255, 0.7) !important;
+  background-color: rgba(255, 255, 255, 0.7) !important;
   background-image: none !important;
-  backdrop-filter: blur(20px) !important;
-  -webkit-backdrop-filter: blur(20px) !important;
-  border: 1px solid rgba(255, 255, 255, 0.72) !important;
+  backdrop-filter: blur(10px) !important;
+  -webkit-backdrop-filter: blur(10px) !important;
+  border: 1px solid rgba(255, 255, 255, 0.68) !important;
   box-shadow:
     0 12px 32px -8px rgba(15, 23, 42, 0.14),
     0 3px 12px -3px rgba(15, 23, 42, 0.06),
-    inset 0 1.5px 2px rgba(255, 255, 255, 0.82),
+    inset 0 1.5px 2px rgba(255, 255, 255, 0.80),
     inset 0 -1px 2px rgba(148, 163, 184, 0.14) !important;
 }
 
@@ -1038,11 +1038,11 @@ html[data-theme='dark'] [data-logout-portal="true"] .logout-figure-back {
 }
 
 html[data-theme='dark'] [data-floating-bottom-nav="true"] {
-  background: rgba(15, 23, 42, 0.75) !important;
-  background-color: rgba(15, 23, 42, 0.75) !important;
+  background: rgba(15, 23, 42, 0.7) !important;
+  background-color: rgba(15, 23, 42, 0.7) !important;
   background-image: none !important;
-  backdrop-filter: blur(20px) !important;
-  -webkit-backdrop-filter: blur(20px) !important;
+  backdrop-filter: blur(10px) !important;
+  -webkit-backdrop-filter: blur(10px) !important;
   border: 1px solid rgba(255, 255, 255, 0.20) !important;
   box-shadow:
     0 14px 36px -8px rgba(2, 6, 23, 0.48),
@@ -1123,18 +1123,18 @@ html[data-theme='dark'] [data-floating-bottom-nav="true"] .floating-nav-pill-bar
    and logout confirmation scoping) remain intact.
    ========================================================================== */
 
-/* 1. STICKY TOP HEADERS (High-intensity frosted glass: rgba(255, 255, 255, 0.75) + backdrop-filter: blur(20px), high z-index, stays pinned & visible while content scrolls seamlessly behind) */
+/* 1. STICKY TOP HEADERS (High-clarity frosted glass: rgba(255, 255, 255, 0.7) + backdrop-filter: blur(10px), high z-index, stays pinned & visible while content scrolls seamlessly behind) */
 header[data-sticky-home-header="true"],
 [data-sticky-secondary-header],
 [data-glass="header"] {
   position: sticky !important;
   top: 0 !important;
   z-index: 60 !important;
-  background: rgba(255, 255, 255, 0.75) !important;
-  background-color: rgba(255, 255, 255, 0.75) !important;
+  background: rgba(255, 255, 255, 0.7) !important;
+  background-color: rgba(255, 255, 255, 0.7) !important;
   background-image: none !important;
-  backdrop-filter: blur(20px) !important;
-  -webkit-backdrop-filter: blur(20px) !important;
+  backdrop-filter: blur(10px) !important;
+  -webkit-backdrop-filter: blur(10px) !important;
   border: none !important;
   box-shadow: none !important;
   overflow: visible !important;
@@ -1146,11 +1146,11 @@ html[data-theme='dark'] [data-glass="header"] {
   position: sticky !important;
   top: 0 !important;
   z-index: 60 !important;
-  background: rgba(15, 23, 42, 0.75) !important;
-  background-color: rgba(15, 23, 42, 0.75) !important;
+  background: rgba(15, 23, 42, 0.7) !important;
+  background-color: rgba(15, 23, 42, 0.7) !important;
   background-image: none !important;
-  backdrop-filter: blur(20px) !important;
-  -webkit-backdrop-filter: blur(20px) !important;
+  backdrop-filter: blur(10px) !important;
+  -webkit-backdrop-filter: blur(10px) !important;
   border: none !important;
   box-shadow: none !important;
   overflow: visible !important;
