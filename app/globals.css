@@ -11,7 +11,7 @@
   --safe-inset-bottom: env(safe-area-inset-bottom, 0px);
   --safe-inset-left: env(safe-area-inset-left, 0px);
   --safe-inset-right: env(safe-area-inset-right, 0px);
-  --bottom-nav-clearance: 5.5rem;
+  --bottom-nav-clearance: 6.25rem;
   /* Comprehensive Unified Frosted Glass System (Light Mode) */
   --glass-blur: blur(32px) saturate(205%) contrast(104%);
   --glass-blur-popup: blur(24px) saturate(195%) contrast(104%);
@@ -28,12 +28,7 @@
     rgba(245, 248, 253, 0.44) 52%,
     rgba(255, 255, 255, 0.52) 100%
   );
-  --glass-bg-header: linear-gradient(
-    180deg,
-    rgba(255, 255, 255, 0.22) 0%,
-    rgba(255, 255, 255, 0.08) 68%,
-    rgba(255, 255, 255, 0) 100%
-  );
+  --glass-bg-header: transparent;
   --glass-bg-surface: linear-gradient(
     180deg,
     rgba(255, 255, 255, 0.74) 0%,
@@ -316,12 +311,7 @@ html[data-theme='dark'] {
     rgba(15, 23, 42, 0.44) 52%,
     rgba(30, 41, 59, 0.52) 100%
   );
-  --glass-bg-header: linear-gradient(
-    180deg,
-    rgba(8, 13, 26, 0.28) 0%,
-    rgba(8, 13, 26, 0.10) 68%,
-    rgba(8, 13, 26, 0) 100%
-  );
+  --glass-bg-header: transparent;
   --glass-bg-surface: linear-gradient(
     180deg,
     rgba(30, 41, 59, 0.66) 0%,
@@ -428,16 +418,12 @@ html[data-theme='dark'] .min-h-screen {
 }
 
 [data-status-bar-shield="true"] {
-  background: linear-gradient(
-    180deg,
-    rgba(255, 255, 255, 0.14) 0%,
-    rgba(255, 255, 255, 0) 100%
-  ) !important;
+  background: transparent !important;
   background-color: transparent !important;
   backdrop-filter: var(--glass-blur-floating-bar) !important;
   -webkit-backdrop-filter: var(--glass-blur-floating-bar) !important;
-  -webkit-mask-image: linear-gradient(180deg, #000 0%, #000 58%, transparent 100%);
-  mask-image: linear-gradient(180deg, #000 0%, #000 58%, transparent 100%);
+  -webkit-mask-image: linear-gradient(180deg, #000 0%, #000 62%, transparent 100%);
+  mask-image: linear-gradient(180deg, #000 0%, #000 62%, transparent 100%);
   border: none !important;
   outline: none !important;
   box-shadow: none !important;
@@ -450,16 +436,12 @@ html[data-theme='dark'] .bg-\[\#f5f7fa\]\/88 {
 }
 
 html[data-theme='dark'] [data-status-bar-shield="true"] {
-  background: linear-gradient(
-    180deg,
-    rgba(8, 13, 26, 0.22) 0%,
-    rgba(8, 13, 26, 0) 100%
-  ) !important;
+  background: transparent !important;
   background-color: transparent !important;
   backdrop-filter: var(--glass-blur-floating-bar) !important;
   -webkit-backdrop-filter: var(--glass-blur-floating-bar) !important;
-  -webkit-mask-image: linear-gradient(180deg, #000 0%, #000 58%, transparent 100%);
-  mask-image: linear-gradient(180deg, #000 0%, #000 58%, transparent 100%);
+  -webkit-mask-image: linear-gradient(180deg, #000 0%, #000 62%, transparent 100%);
+  mask-image: linear-gradient(180deg, #000 0%, #000 62%, transparent 100%);
   border: none !important;
   outline: none !important;
   box-shadow: none !important;
@@ -997,14 +979,14 @@ html[data-theme='dark'] [data-logout-portal="true"] .logout-figure-back {
   background-color: #5e6ef7 !important;
 }
 
-/* Floating Transparent Frosted Glass Capsule Navigation Bar (scrolling content blurs smoothly underneath) */
+/* Floating Transparent Frosted Glass Capsule Navigation Bar (elevated above system bars with scrolling content blurring underneath) */
 [data-floating-bottom-nav-wrapper="true"] {
   background: transparent !important;
   background-color: transparent !important;
   background-image: none !important;
   box-shadow: none !important;
   border: none !important;
-  padding-bottom: calc(0.5rem + var(--safe-inset-bottom)) !important;
+  padding-bottom: calc(1.125rem + var(--safe-inset-bottom)) !important;
   padding-left: calc(0.5rem + var(--safe-inset-left)) !important;
   padding-right: calc(0.5rem + var(--safe-inset-right)) !important;
 }
@@ -1186,14 +1168,15 @@ header[data-sticky-home-header="true"]::before,
 [data-glass="header"]::before {
   content: "";
   position: absolute;
-  inset: 0 calc(-1 * var(--safe-inset-right)) -18px calc(-1 * var(--safe-inset-left));
+  inset: 0 calc(-1 * var(--safe-inset-right)) -22px calc(-1 * var(--safe-inset-left));
   pointer-events: none;
   z-index: -1;
-  background: var(--glass-bg-header);
-  backdrop-filter: var(--glass-blur-floating-bar);
-  -webkit-backdrop-filter: var(--glass-blur-floating-bar);
-  -webkit-mask-image: linear-gradient(180deg, #000 0%, #000 72%, transparent 100%);
-  mask-image: linear-gradient(180deg, #000 0%, #000 72%, transparent 100%);
+  background: transparent !important;
+  background-color: transparent !important;
+  backdrop-filter: var(--glass-blur-floating-bar) !important;
+  -webkit-backdrop-filter: var(--glass-blur-floating-bar) !important;
+  -webkit-mask-image: linear-gradient(180deg, #000 0%, #000 76%, transparent 100%);
+  mask-image: linear-gradient(180deg, #000 0%, #000 76%, transparent 100%);
 }
 
 /* Zero-shift sticky headers inside <main>: cancel main's top safe-area offset while preserving safe-area padding internally so headers stay anchored at y=0 from scrollY=0 with zero jump */

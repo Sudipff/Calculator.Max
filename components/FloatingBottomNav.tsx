@@ -75,7 +75,7 @@ export default function FloatingBottomNav({
   return (
     <div
       data-floating-bottom-nav-wrapper="true"
-      className="fixed inset-x-0 bottom-0 z-40 pointer-events-none bg-transparent flex justify-center px-2 sm:px-4 pb-[calc(0.5rem+env(safe-area-inset-bottom,0px))]"
+      className="fixed inset-x-0 bottom-0 z-40 pointer-events-none bg-transparent flex justify-center px-2 sm:px-4 pb-[calc(1.125rem+env(safe-area-inset-bottom,0px))]"
     >
       <nav
         aria-label="Primary Bottom Navigation"

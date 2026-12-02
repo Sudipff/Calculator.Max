@@ -75,7 +75,7 @@ export default function NotificationBanner() {
 
   const hasBottomNavBar = pathname === '/' && bottomNavVisible;
   const bottomPositionClass = hasBottomNavBar
-    ? 'bottom-[calc(6rem+env(safe-area-inset-bottom,0px))]'
+    ? 'bottom-[calc(6.75rem+env(safe-area-inset-bottom,0px))]'
     : 'bottom-[calc(1.5rem+env(safe-area-inset-bottom,0px))]';
 
   const isInteractiveDismissVisible =
