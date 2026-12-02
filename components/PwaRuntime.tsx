@@ -404,7 +404,7 @@ export default function PwaRuntime() {
   useEffect(() => {
     if (typeof window === 'undefined' || typeof document === 'undefined') return;
     document.documentElement.dataset.edgeToEdge = 'true';
-    document.documentElement.dataset.displayCutoutMode = 'shortEdges';
+    document.documentElement.dataset.displayCutoutMode = 'ShortEdges';
 
     const viewportMeta = document.querySelector('meta[name="viewport"]');
     if (viewportMeta) {
@@ -430,11 +430,11 @@ export default function PwaRuntime() {
           };
         };
       };
-      host.Android?.setDisplayCutoutMode?.('shortEdges');
+      host.Android?.setDisplayCutoutMode?.('ShortEdges');
       host.Android?.enableEdgeToEdge?.(true);
       host.webkit?.messageHandlers?.edgeToEdge?.postMessage?.({
         enabled: true,
-        windowLayoutInDisplayCutoutMode: 'shortEdges',
+        windowLayoutInDisplayCutoutMode: 'ShortEdges',
       });
     } catch {
       // Ignore when running in standard web browser context

@@ -25,7 +25,7 @@ export const metadata: Metadata = {
   other: {
     'mobile-web-app-capable': 'yes',
     'msapplication-navbutton-color': '#eaf0f8',
-    'window-layout-in-display-cutout-mode': 'shortEdges',
+    'window-layout-in-display-cutout-mode': 'ShortEdges',
   },
   formatDetection: {
     telephone: false,
@@ -55,7 +55,7 @@ const themeInitScript = `
     var tc = theme === 'dark' ? '#080d1a' : '#eaf0f8';
     document.documentElement.dataset.theme = theme;
     document.documentElement.dataset.edgeToEdge = 'true';
-    document.documentElement.dataset.displayCutoutMode = 'shortEdges';
+    document.documentElement.dataset.displayCutoutMode = 'ShortEdges';
     document.documentElement.classList.toggle('dark', theme === 'dark');
     document.documentElement.style.colorScheme = theme;
     document.documentElement.style.backgroundColor = tc;
@@ -75,7 +75,7 @@ const themeInitScript = `
   } catch (e) {
     document.documentElement.dataset.theme = 'light';
     document.documentElement.dataset.edgeToEdge = 'true';
-    document.documentElement.dataset.displayCutoutMode = 'shortEdges';
+    document.documentElement.dataset.displayCutoutMode = 'ShortEdges';
     document.documentElement.classList.remove('dark');
     document.documentElement.style.backgroundColor = '#eaf0f8';
   }
@@ -144,7 +144,7 @@ export default function RootLayout({
       lang="en"
       data-theme="light"
       data-edge-to-edge="true"
-      data-display-cutout-mode="shortEdges"
+      data-display-cutout-mode="ShortEdges"
       suppressHydrationWarning
       className="h-full w-full max-w-none m-0 p-0 overflow-visible bg-[#eaf0f8]"
     >

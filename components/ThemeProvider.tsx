@@ -26,7 +26,7 @@ function applyThemeToDom(mode: ThemeMode) {
   const themeColor = mode === 'dark' ? '#080d1a' : '#eaf0f8';
   document.documentElement.dataset.theme = mode;
   document.documentElement.dataset.edgeToEdge = 'true';
-  document.documentElement.dataset.displayCutoutMode = 'shortEdges';
+  document.documentElement.dataset.displayCutoutMode = 'ShortEdges';
   document.documentElement.classList.toggle('dark', mode === 'dark');
   document.documentElement.style.colorScheme = mode;
   document.documentElement.style.backgroundColor = themeColor;

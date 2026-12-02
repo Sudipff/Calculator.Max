@@ -28,7 +28,7 @@
     rgba(245, 248, 253, 0.44) 52%,
     rgba(255, 255, 255, 0.52) 100%
   );
-  --glass-bg-header: transparent;
+  --glass-bg-header: rgba(255, 255, 255, 0.7);
   --glass-bg-surface: linear-gradient(
     180deg,
     rgba(255, 255, 255, 0.74) 0%,
@@ -311,7 +311,7 @@ html[data-theme='dark'] {
     rgba(15, 23, 42, 0.44) 52%,
     rgba(30, 41, 59, 0.52) 100%
   );
-  --glass-bg-header: transparent;
+  --glass-bg-header: rgba(15, 23, 42, 0.7);
   --glass-bg-surface: linear-gradient(
     180deg,
     rgba(30, 41, 59, 0.66) 0%,
@@ -418,8 +418,9 @@ html[data-theme='dark'] .min-h-screen {
 }
 
 [data-status-bar-shield="true"] {
-  background: transparent !important;
-  background-color: transparent !important;
+  background: rgba(255, 255, 255, 0.7) !important;
+  background-color: rgba(255, 255, 255, 0.7) !important;
+  background-image: none !important;
   backdrop-filter: blur(12px) !important;
   -webkit-backdrop-filter: blur(12px) !important;
   border: none !important;
@@ -434,8 +435,9 @@ html[data-theme='dark'] .bg-\[\#f5f7fa\]\/88 {
 }
 
 html[data-theme='dark'] [data-status-bar-shield="true"] {
-  background: transparent !important;
-  background-color: transparent !important;
+  background: rgba(15, 23, 42, 0.7) !important;
+  background-color: rgba(15, 23, 42, 0.7) !important;
+  background-image: none !important;
   backdrop-filter: blur(12px) !important;
   -webkit-backdrop-filter: blur(12px) !important;
   border: none !important;
@@ -975,15 +977,15 @@ html[data-theme='dark'] [data-logout-portal="true"] .logout-figure-back {
   background-color: #5e6ef7 !important;
 }
 
-/* Sticky Transparent Frosted Glass Capsule Navigation Bar (uniform sticky positioning, high z-index, zero solid fill, blur(12px)) */
+/* Fixed Semi-Transparent Frosted Glass Capsule Navigation Bar (rgba(255, 255, 255, 0.7) + backdrop-filter: blur(12px), stays fixed and visible above system bars) */
 [data-floating-bottom-nav-wrapper="true"] {
-  position: sticky !important;
+  position: fixed !important;
   bottom: 0 !important;
-  left: 0;
-  right: 0;
+  left: 0 !important;
+  right: 0 !important;
   width: 100%;
   z-index: 60 !important;
-  margin-top: calc(-5.375rem - var(--safe-inset-bottom)) !important;
+  margin: 0 !important;
   background: transparent !important;
   background-color: transparent !important;
   background-image: none !important;
@@ -995,16 +997,16 @@ html[data-theme='dark'] [data-logout-portal="true"] .logout-figure-back {
 }
 
 [data-floating-bottom-nav="true"] {
-  background: transparent !important;
-  background-color: transparent !important;
+  background: rgba(255, 255, 255, 0.7) !important;
+  background-color: rgba(255, 255, 255, 0.7) !important;
   background-image: none !important;
   backdrop-filter: blur(12px) !important;
   -webkit-backdrop-filter: blur(12px) !important;
-  border: 1px solid rgba(255, 255, 255, 0.54) !important;
+  border: 1px solid rgba(255, 255, 255, 0.65) !important;
   box-shadow:
     0 12px 32px -8px rgba(15, 23, 42, 0.14),
     0 3px 12px -3px rgba(15, 23, 42, 0.06),
-    inset 0 1.5px 2px rgba(255, 255, 255, 0.72),
+    inset 0 1.5px 2px rgba(255, 255, 255, 0.78),
     inset 0 -1px 2px rgba(148, 163, 184, 0.14) !important;
 }
 
@@ -1044,8 +1046,8 @@ html[data-theme='dark'] [data-logout-portal="true"] .logout-figure-back {
 }
 
 html[data-theme='dark'] [data-floating-bottom-nav="true"] {
-  background: transparent !important;
-  background-color: transparent !important;
+  background: rgba(15, 23, 42, 0.7) !important;
+  background-color: rgba(15, 23, 42, 0.7) !important;
   background-image: none !important;
   backdrop-filter: blur(12px) !important;
   -webkit-backdrop-filter: blur(12px) !important;
@@ -1129,18 +1131,31 @@ html[data-theme='dark'] [data-floating-bottom-nav="true"] .floating-nav-pill-bar
    and logout confirmation scoping) remain intact.
    ========================================================================== */
 
-/* 1. STICKY TOP HEADERS (Uniform sticky positioning, high z-index, completely transparent with direct backdrop-filter: blur(12px) — no isolation blocker so scrolling content blurs live underneath) */
+/* 1. STICKY TOP HEADERS (Semi-transparent rgba(255, 255, 255, 0.7) + backdrop-filter: blur(12px), high z-index, stays pinned & visible while content scrolls seamlessly behind) */
 header[data-sticky-home-header="true"],
 [data-sticky-secondary-header],
-[data-glass="header"],
+[data-glass="header"] {
+  position: sticky !important;
+  top: 0 !important;
+  z-index: 60 !important;
+  background: rgba(255, 255, 255, 0.7) !important;
+  background-color: rgba(255, 255, 255, 0.7) !important;
+  background-image: none !important;
+  backdrop-filter: blur(12px) !important;
+  -webkit-backdrop-filter: blur(12px) !important;
+  border: none !important;
+  box-shadow: none !important;
+  overflow: visible !important;
+}
+
 html[data-theme='dark'] header[data-sticky-home-header="true"],
 html[data-theme='dark'] [data-sticky-secondary-header],
 html[data-theme='dark'] [data-glass="header"] {
   position: sticky !important;
   top: 0 !important;
   z-index: 60 !important;
-  background: transparent !important;
-  background-color: transparent !important;
+  background: rgba(15, 23, 42, 0.7) !important;
+  background-color: rgba(15, 23, 42, 0.7) !important;
   background-image: none !important;
   backdrop-filter: blur(12px) !important;
   -webkit-backdrop-filter: blur(12px) !important;
