@@ -203,7 +203,7 @@ export default function DashboardHome({
     showTasksCard;
 
   return (
-    <div className="w-full max-w-7xl mx-auto px-3 pt-3.5 pb-6 space-y-5 sm:px-4 lg:px-5 sm:pt-4 sm:space-y-6">
+    <div className="w-full max-w-none m-0 px-2.5 sm:px-4 pt-2 pb-4 space-y-5 sm:space-y-6 overflow-visible">
       {!hasAnyMatches ? (
         <motion.div
           data-glass="surface"
@@ -334,7 +334,7 @@ export default function DashboardHome({
             <section
               data-glass="surface"
               aria-labelledby="section-notes-manager"
-              className="w-full max-w-full overflow-hidden rounded-[22px] bg-white/58 border border-white/80 shadow-[0_2px_12px_rgba(15,23,42,0.03)] p-4 sm:p-5 space-y-3"
+              className="w-full max-w-full overflow-visible rounded-[22px] bg-white/58 border border-white/80 shadow-[0_2px_12px_rgba(15,23,42,0.03)] p-4 sm:p-5 space-y-3"
             >
               <div className="flex items-center justify-between gap-2 min-w-0">
                 <h2
@@ -357,7 +357,7 @@ export default function DashboardHome({
                 </motion.button>
               </div>
 
-              <div className="grid grid-cols-2 gap-3 sm:gap-4 w-full min-w-0 overflow-hidden">
+              <div className="grid grid-cols-2 gap-3 sm:gap-4 w-full min-w-0 overflow-visible">
                 {showMyNotesCard && (
                   <motion.button
                     type="button"

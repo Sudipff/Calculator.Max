@@ -5,6 +5,7 @@ const nextConfig = {
   distDir: process.env.NODE_ENV === 'production' && !process.env.VERCEL ? 'build' : '.next',
   experimental: {
     webpackMemoryOptimizations: true,
+    webpackBuildWorker: false,
     cpus: 1,
     workerThreads: false,
   },

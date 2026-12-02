@@ -787,13 +787,13 @@ export default function HistoryView({
   };
 
   return (
-    <div className="w-full max-w-full min-w-0 space-y-3.5 sm:space-y-4 pb-12">
+    <div className="w-full max-w-none min-w-0 space-y-3.5 sm:space-y-4 pb-6 overflow-visible">
       {/* Sticky Top Header: Title + Profile Avatar, Shortened Search Bar + 3-Dot Menu, and Category Filter Chips */}
       <div
         data-sticky-secondary-header="history"
-        className="sticky top-0 z-40 w-full pt-[max(0.625rem,env(safe-area-inset-top))] pb-3 bg-transparent transition-colors"
+        className="sticky top-0 z-40 w-full pt-2 pb-3 bg-transparent transition-colors"
       >
-        <div className="w-full max-w-7xl mx-auto px-3 sm:px-6 md:px-8 space-y-2.5">
+        <div className="w-full max-w-none px-2.5 sm:px-4 space-y-2.5">
         {/* Header Title + Top-Right Profile Avatar */}
         <div className="flex items-center justify-between gap-3 min-w-0">
           <div className="flex items-center gap-2 min-w-0">
@@ -843,7 +843,7 @@ export default function HistoryView({
         {/* Shortened Search Bar + Three-Dot Overflow Menu */}
         <div className="relative flex items-center gap-2">
           <div className="relative flex-1 min-w-0">
-            <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+            <Search className="w-4 h-4 text-slate-600 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
             <input
               type="text"
               inputMode="search"
@@ -853,7 +853,7 @@ export default function HistoryView({
               onChange={(e) => setSearchQuery(e.target.value)}
               placeholder="Search calculations..."
               aria-label="Search calculation history"
-              className="w-full min-h-[42px] bg-white/60 border border-white/85 text-slate-900 font-medium text-xs sm:text-sm rounded-2xl py-2 pl-10 pr-9 shadow-[0_1px_4px_rgba(15,23,42,0.03)] placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-indigo-100 focus:border-indigo-400 transition-all"
+              className="w-full min-h-[42px] bg-white/95 border border-slate-400 text-slate-950 font-medium text-xs sm:text-sm rounded-2xl py-2 pl-10 pr-9 shadow-[0_2px_8px_rgba(15,23,42,0.06)] placeholder:text-slate-600 focus:outline-none focus:ring-2 focus:ring-indigo-100 focus:border-indigo-500 transition-all"
             />
             {searchQuery && (
               <button
@@ -1100,7 +1100,7 @@ export default function HistoryView({
         </div>
       </div>
 
-      <div className="w-full max-w-7xl mx-auto px-3 sm:px-6 md:px-8 space-y-4">
+      <div className="w-full max-w-none px-2.5 sm:px-4 space-y-4 overflow-visible">
       {/* Empty States or Chronological Date-Grouped Cards */}
       {history.length === 0 && !transferringState ? (
         <div data-glass="surface" className="min-h-[360px] flex flex-col items-center justify-center bg-white/60 border border-white/80 rounded-3xl p-8 sm:p-10 text-center shadow-xs">

@@ -2756,13 +2756,13 @@ export default function RetailCalc() {
 
   return (
     <div
-      className={`min-h-[100dvh] w-full bg-transparent text-slate-800 flex flex-col font-sans antialiased m-0 p-0 ${
-        activeTab === 'calculator' ? 'h-[100dvh] max-h-[100dvh] overflow-hidden' : ''
+      className={`min-h-[100dvh] w-full max-w-none bg-transparent text-slate-800 flex flex-col font-sans antialiased m-0 p-0 ${
+        activeTab === 'calculator' ? 'h-[100dvh] max-h-[100dvh] overflow-hidden' : 'overflow-visible'
       }`}
     >
       <div
-        className={`mobile-edge-shell w-full relative flex-1 flex flex-col min-h-[100dvh] m-0 p-0 ${
-          activeTab === 'calculator' ? 'h-[100dvh] max-h-[100dvh] overflow-hidden' : ''
+        className={`mobile-edge-shell w-full max-w-none relative flex-1 flex flex-col min-h-[100dvh] m-0 p-0 ${
+          activeTab === 'calculator' ? 'h-[100dvh] max-h-[100dvh] overflow-hidden' : 'overflow-visible'
         }`}
       >
         {/* Global Auth & Session Modal Manager (stays mounted across Home and all secondary screens) */}
@@ -2832,12 +2832,12 @@ export default function RetailCalc() {
             <div
               aria-hidden="true"
               data-status-bar-shield="true"
-              className="fixed top-0 inset-x-0 h-[calc(env(safe-area-inset-top,0px)+14px)] bg-transparent z-[90] pointer-events-none"
+              className="fixed top-0 inset-x-0 h-4 bg-transparent z-[90] pointer-events-none"
             />
           )}
 
-        {/* Main Content Area (No overflow-x-clip on main so position:sticky headers lock directly to the root viewport) */}
-        <main className="flex-1 flex flex-col relative p-0">
+        {/* Main Content Area (Ignores system padding and disables clipping so content extends edge-to-edge and scrolls smoothly behind bars) */}
+        <main data-main-layout="true" className="w-full max-w-none flex-1 flex flex-col relative m-0 p-0 overflow-visible">
           {/* Pull-to-Refresh Physical Gesture Indicator (Scoped strictly to active pull/refreshing gesture) */}
           {(pullDistance > 8 || isPullRefreshing) && !isNoteFullScreen && (
             <div
@@ -2924,28 +2924,21 @@ export default function RetailCalc() {
               initial="enter"
               animate="center"
               exit="exit"
-              className={`w-full min-h-[100dvh] flex-1 flex flex-col ${
+              className={`w-full max-w-none min-h-[100dvh] flex-1 flex flex-col m-0 p-0 ${
                 activeTab === 'calculator'
-                  ? 'h-[100dvh] max-h-[100dvh] overflow-hidden p-0 pb-0 sm:px-6 sm:py-2 space-y-0'
-                  : activeTab === 'profile'
-                  ? 'p-0 pb-[calc(2rem+env(safe-area-inset-bottom))] space-y-0'
-                  : activeTab === 'home' ||
-                    activeTab === 'notes' ||
-                    activeTab === 'tasks' ||
-                    activeTab === 'history'
-                  ? 'p-0 pb-[calc(6.5rem+env(safe-area-inset-bottom))] space-y-0'
-                  : 'w-full max-w-7xl mx-auto px-3 sm:px-6 md:px-8 pt-[max(0.75rem,env(safe-area-inset-top))] sm:pt-5 pb-[calc(6.5rem+env(safe-area-inset-bottom))] space-y-3 sm:space-y-5'
+                  ? 'h-[100dvh] max-h-[100dvh] overflow-hidden pb-0 sm:px-6 sm:py-2 space-y-0'
+                  : 'overflow-visible space-y-0'
               }`}
             >
               {/* TAB: CALCULATOR MAX HOME DASHBOARD */}
               {activeTab === 'home' && (
                 <>
-                  {/* Main Header scoped inside Home & Search tab — frosted glass sticky surface */}
+                  {/* Main Header scoped inside Home & Search tab — edge-to-edge frosted glass sticky surface */}
                   <header
                     data-sticky-home-header="true"
-                    className="mobile-edge-header w-full shrink-0 bg-transparent backdrop-blur-lg pt-[env(safe-area-inset-top)] sticky top-0 z-50 transition-colors"
+                    className="mobile-edge-header w-full shrink-0 bg-transparent backdrop-blur-lg pt-1 sticky top-0 z-50 transition-colors"
                   >
-                    <div className="w-full max-w-7xl mx-auto h-14 px-3 sm:px-4 lg:px-5 flex justify-between items-center gap-3">
+                    <div className="w-full max-w-none h-14 px-3 sm:px-4 lg:px-5 flex justify-between items-center gap-3">
                       {/* Left: App Icon + Calculator Max Title */}
                       <h1 className="m-0 flex items-center min-w-0">
                         <button
@@ -3008,9 +3001,9 @@ export default function RetailCalc() {
                     </div>
 
                     {/* Sticky Full-Width Search Bar pinned inside the Main Header on Home Dashboard */}
-                    <div className="w-full max-w-7xl mx-auto px-3 sm:px-4 lg:px-5 pb-3 pt-0.5">
+                    <div className="w-full max-w-none px-3 sm:px-4 lg:px-5 pb-3 pt-0.5">
                       <div className="relative w-full">
-                        <Search className="w-4 h-4 text-slate-400 absolute left-4 top-1/2 -translate-y-1/2 pointer-events-none" />
+                        <Search className="w-4 h-4 text-slate-600 absolute left-4 top-1/2 -translate-y-1/2 pointer-events-none" />
                         <input
                           ref={searchInputRef}
                           type="text"
@@ -3022,7 +3015,7 @@ export default function RetailCalc() {
                           onChange={(e) => setDashboardSearch(e.target.value)}
                           placeholder="Search calculators, tools..."
                           aria-label="Search calculators, tools, and notes"
-                          className="w-full min-h-[44px] bg-white/60 border border-white/85 rounded-2xl pl-11 pr-12 py-2 text-sm font-medium text-slate-900 placeholder:text-slate-400 shadow-[0_2px_10px_rgba(15,23,42,0.04)] focus:outline-none focus:border-blue-400 focus:ring-2 focus:ring-blue-100 transition-colors"
+                          className="w-full min-h-[44px] bg-white/95 border border-slate-400 rounded-2xl pl-11 pr-12 py-2 text-sm font-medium text-slate-950 placeholder:text-slate-600 shadow-[0_2px_10px_rgba(15,23,42,0.06)] focus:outline-none focus:border-blue-600 focus:ring-2 focus:ring-blue-100 transition-colors"
                         />
                         {dashboardSearch.length > 0 && (
                           <div className="absolute inset-y-0 right-1.5 flex items-center">
@@ -3106,28 +3099,28 @@ export default function RetailCalc() {
 
               {/* TAB: DISCOUNT CALCULATOR */}
               {activeTab === 'discount' && (
-                <section className="py-2">
+                <section className="w-full m-0 p-0 overflow-visible">
                   {renderDiscountCard(false)}
                 </section>
               )}
 
               {/* TAB: PRICE BY WEIGHT */}
               {activeTab === 'weight' && (
-                <section className="py-2">
+                <section className="w-full m-0 p-0 overflow-visible">
                   {renderWeightCard(false)}
                 </section>
               )}
 
               {/* TAB: UNIT CONVERTER */}
               {activeTab === 'unit' && (
-                <section className="py-2">
+                <section className="w-full m-0 p-0 overflow-visible">
                   {renderUnitCard(false)}
                 </section>
               )}
 
               {/* TAB: CURRENCY EXCHANGE */}
               {activeTab === 'currency' && (
-                <section className="py-2 max-w-2xl mx-auto">
+                <section className="w-full m-0 p-0 overflow-visible">
                   <CurrencyExchange
                     appCurrency={currency}
                     triggerVibration={triggerVibration}
@@ -3138,7 +3131,7 @@ export default function RetailCalc() {
 
               {/* TAB 3: QUICK TOOLS (Combined Overview) */}
               {activeTab === 'quick' && (
-                <section className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-2 gap-6 items-start">
+                <section className="w-full m-0 p-0 overflow-visible grid grid-cols-1 md:grid-cols-2 xl:grid-cols-2 gap-6 items-start">
                   {renderDiscountCard(true)}
                   {renderWeightCard(true)}
                   {renderUnitCard(true)}
@@ -3152,7 +3145,7 @@ export default function RetailCalc() {
 
               {/* TAB: NOTES (Google Keep-style) */}
               {activeTab === 'notes' && (
-                <section className="pt-0 pb-2">
+                <section className="w-full m-0 p-0 overflow-visible">
                   <NotesView
                     currentUser={currentUser}
                     triggerVibration={triggerVibration}
@@ -3173,7 +3166,7 @@ export default function RetailCalc() {
 
               {/* TAB: TASKS (Google Tasks-style) */}
               {activeTab === 'tasks' && (
-                <section className="pt-0 pb-2">
+                <section className="w-full m-0 p-0 overflow-visible">
                   <TasksView
                     currentUser={currentUser}
                     triggerVibration={triggerVibration}
@@ -3194,7 +3187,7 @@ export default function RetailCalc() {
 
               {/* TAB 4: REDESIGNED DATE-GROUPED CALCULATOR HISTORY */}
               {activeTab === 'history' && (
-                <section className="pt-0 pb-2">
+                <section className="w-full m-0 p-0 overflow-visible">
                   <HistoryView
                     history={history}
                     currency={currency}
@@ -3220,7 +3213,7 @@ export default function RetailCalc() {
 
               {/* TAB 5: COMPREHENSIVE PROFILE & ACCOUNT SETTINGS */}
               {activeTab === 'profile' && (
-                <section aria-label="Profile and Account Settings" className="py-1">
+                <section aria-label="Profile and Account Settings" className="w-full m-0 p-0 overflow-visible">
                   <ProfileSettingsView
                     currentUser={currentUser}
                     currency={currency}
@@ -3525,7 +3518,7 @@ export default function RetailCalc() {
                   data-glass="control"
                   disabled={isConfirmingSignOut}
                   onClick={() => setShowSignOutConfirm(false)}
-                  className="px-4 py-2.5 rounded-xl border border-white/85 text-slate-800 bg-white/60 hover:bg-white/80 font-bold text-xs transition-colors cursor-pointer min-h-[40px] disabled:opacity-50 disabled:cursor-not-allowed"
+                  className="px-4 py-2.5 rounded-xl border border-slate-300 text-slate-900 bg-white hover:bg-slate-100 font-bold text-xs transition-colors cursor-pointer min-h-[40px] disabled:opacity-50 disabled:cursor-not-allowed"
                 >
                   Cancel
                 </button>

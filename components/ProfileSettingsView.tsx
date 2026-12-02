@@ -929,9 +929,9 @@ export default function ProfileSettingsView({
       {/* Top Profile Title & Quick Session Control — Sticky flush header prevents status bar overlap */}
       <div
         data-sticky-secondary-header="profile"
-        className="sticky top-0 z-40 w-full pt-[max(0.625rem,env(safe-area-inset-top))] pb-3 bg-transparent transition-colors"
+        className="sticky top-0 z-40 w-full pt-2 pb-3 bg-transparent transition-colors"
       >
-        <div className="w-full max-w-5xl mx-auto px-3 sm:px-6 flex items-center justify-between gap-2">
+        <div className="w-full max-w-none px-2.5 sm:px-4 flex items-center justify-between gap-2">
         <div className="flex items-center gap-2.5 min-w-0">
           {onBack && (
             <button
@@ -972,7 +972,7 @@ export default function ProfileSettingsView({
         </div>
       </div>
 
-      <div className="w-full max-w-5xl mx-auto px-3 sm:px-6 space-y-5">
+      <div className="w-full max-w-none px-2.5 sm:px-4 space-y-5 overflow-visible">
       {/* User Identity Card: Avatar, Name, Email, Member Status */}
       <section
         aria-label="User Identity"

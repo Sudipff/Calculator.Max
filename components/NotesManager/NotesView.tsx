@@ -1033,13 +1033,13 @@ export default function NotesView({
     : NOTE_COLORS[0];
 
   return (
-    <div className="w-full max-w-full min-w-0 space-y-3 pb-6">
+    <div className="w-full max-w-none min-w-0 space-y-3 pb-4 overflow-visible">
       {/* Sticky Header: Back + Title + Profile Avatar, Search Bar + Three-Dot Menu, and Filter Chips */}
       <div
         data-sticky-secondary-header="notes"
-        className="sticky top-0 z-40 w-full pt-[max(0.625rem,env(safe-area-inset-top))] pb-3 bg-transparent transition-colors"
+        className="sticky top-0 z-40 w-full pt-2 pb-3 bg-transparent transition-colors"
       >
-        <div className="w-full max-w-7xl mx-auto px-3 sm:px-6 md:px-8 space-y-2.5">
+        <div className="w-full max-w-none px-2.5 sm:px-4 space-y-2.5">
         <div className="flex items-center justify-between gap-2 min-w-0">
           <div className="flex items-center gap-1.5 min-w-0">
             {onBack && (
@@ -1100,7 +1100,7 @@ export default function NotesView({
         {/* Shortened Search Bar + Three-Dot Overflow Menu */}
         <div className="flex items-center gap-2">
           <div className="relative flex-1 min-w-0">
-            <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+            <Search className="w-4 h-4 text-slate-600 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
             <input
               type="search"
               data-glass="search"
@@ -1108,7 +1108,7 @@ export default function NotesView({
               onChange={(e) => setSearchQuery(e.target.value)}
               placeholder="Search your notes..."
               aria-label="Search your notes"
-              className="w-full min-h-[42px] bg-white/60 border border-white/85 text-slate-900 font-medium text-xs sm:text-sm rounded-2xl py-2 pl-10 pr-9 shadow-[0_1px_4px_rgba(15,23,42,0.03)] placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-blue-100 focus:border-blue-400 transition-all"
+              className="w-full min-h-[42px] bg-white/95 border border-slate-400 text-slate-950 font-medium text-xs sm:text-sm rounded-2xl py-2 pl-10 pr-9 shadow-[0_2px_8px_rgba(15,23,42,0.06)] placeholder:text-slate-600 focus:outline-none focus:ring-2 focus:ring-blue-100 focus:border-blue-600 transition-all"
             />
             {searchQuery && (
               <button
@@ -1332,7 +1332,7 @@ export default function NotesView({
         </div>
       </div>
 
-      <div className="w-full max-w-7xl mx-auto px-3 sm:px-6 md:px-8">
+      <div className="w-full max-w-none px-2.5 sm:px-4 overflow-visible">
       {/* Clean Vertical Notes List (Matching History Layout) */}
       {loading ? (
         <div
