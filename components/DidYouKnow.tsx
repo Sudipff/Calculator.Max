@@ -129,7 +129,11 @@ export default function DidYouKnow() {
   };
 
   return (
-    <div className="bg-gradient-to-r from-amber-500/10 via-orange-500/5 to-yellow-500/10 rounded-3xl p-5 border border-amber-200/60 shadow-[0_4px_20px_rgb(0,0,0,0.03)] relative overflow-hidden mb-6">
+    <div
+      data-glass="panel"
+      data-panel-tone="amber"
+      className="bg-gradient-to-r from-amber-500/12 via-orange-500/8 to-yellow-500/12 rounded-3xl p-5 border border-amber-300/60 relative overflow-hidden mb-6"
+    >
       <div className="absolute top-0 right-0 w-32 h-32 bg-amber-400/10 rounded-full blur-2xl -mr-10 -mt-10 pointer-events-none"></div>
 
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-3">
@@ -155,28 +159,29 @@ export default function DidYouKnow() {
         <div className="flex items-center space-x-1.5 self-end sm:self-center">
           <button
             type="button"
+            data-glass="control"
             onClick={handleCopy}
-            className="text-[11px] font-bold text-amber-800 bg-white/80 hover:bg-white border border-amber-200/80 px-2.5 py-1 rounded-xl transition-all flex items-center gap-1 shadow-2xs"
+            className="text-[11px] font-bold text-amber-900 px-2.5 py-1 rounded-xl transition-all flex items-center gap-1 cursor-pointer"
           >
             {copied ? <Check className="w-3.5 h-3.5 text-emerald-600" /> : <Share2 className="w-3.5 h-3.5 text-amber-700" />}
             <span>{copied ? 'Copied' : 'Share Tip'}</span>
           </button>
-          <div className="flex items-center space-x-1 bg-white/80 border border-amber-200/80 rounded-xl p-0.5">
+          <div data-glass="control" className="flex items-center space-x-1 rounded-xl p-0.5">
             <button
               type="button"
               onClick={handlePrev}
-              className="p-1 text-amber-800 hover:bg-amber-100/60 rounded-lg transition-colors"
+              className="p-1 text-amber-900 hover:bg-amber-100/60 rounded-lg transition-colors cursor-pointer"
               title="Previous Tip"
             >
               <ChevronLeft className="w-4 h-4" />
             </button>
-            <span className="text-[10px] font-bold text-amber-900 px-1">
+            <span className="text-[10px] font-bold text-amber-950 px-1">
               {currentTipIndex + 1}/{RETAIL_TIPS.length}
             </span>
             <button
               type="button"
               onClick={handleNext}
-              className="p-1 text-amber-800 hover:bg-amber-100/60 rounded-lg transition-colors"
+              className="p-1 text-amber-900 hover:bg-amber-100/60 rounded-lg transition-colors cursor-pointer"
               title="Next Tip"
             >
               <ChevronRight className="w-4 h-4" />

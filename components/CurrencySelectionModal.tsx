@@ -126,9 +126,10 @@ export default function CurrencySelectionModal({
 
               <button
                 type="button"
+                data-glass="control"
                 onClick={onClose}
                 aria-label="Close currency selection"
-                className="min-w-[40px] min-h-[40px] rounded-xl text-slate-500 hover:text-slate-800 hover:bg-slate-100 flex items-center justify-center transition-colors cursor-pointer shrink-0"
+                className="min-w-[40px] min-h-[40px] rounded-xl text-slate-700 hover:text-slate-950 flex items-center justify-center transition-colors cursor-pointer shrink-0"
               >
                 <X className="w-5 h-5" />
               </button>

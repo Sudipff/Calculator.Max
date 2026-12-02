@@ -1472,6 +1472,7 @@ export default function NotesView({
                   });
                 }}
                 aria-label="Note actions menu"
+                data-glass={showThreeDotMenu ? undefined : 'control'}
                 aria-expanded={showThreeDotMenu}
                 title="More actions"
                 className={`min-h-[40px] min-w-[44px] px-2.5 rounded-xl border flex items-center justify-center transition-all cursor-pointer shrink-0 active:scale-95 shadow-2xs ${
@@ -1493,8 +1494,9 @@ export default function NotesView({
                     className="absolute right-0 top-full mt-2 w-60 sm:w-64 max-h-[75dvh] overflow-y-auto z-[70] space-y-2 origin-top-right"
                   >
                     <div
+                      role="menu"
                       data-frosted-glass="true"
-                      className="bg-white/96 rounded-2xl border border-slate-200/90 shadow-2xl overflow-hidden divide-y divide-slate-200/70"
+                      className="rounded-2xl overflow-hidden divide-y divide-slate-200/70"
                     >
                       {/* 1. Delete */}
                       <button
