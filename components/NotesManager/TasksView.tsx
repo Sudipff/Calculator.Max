@@ -103,56 +103,56 @@ function getTaskCardSurface(
   if (isDark) {
     if (completed) {
       return translucent
-        ? { bg: 'rgba(22, 34, 53, 0.72)', border: 'rgba(71, 108, 165, 0.45)' }
-        : { bg: '#162235', border: '#253959' };
+        ? { bg: 'rgba(20, 42, 74, 0.74)', border: 'rgba(96, 165, 250, 0.46)' }
+        : { bg: '#142a4a', border: '#3b82f6' };
     }
     switch (priority) {
       case 'high':
         return translucent
-          ? { bg: 'rgba(54, 24, 34, 0.74)', border: 'rgba(130, 58, 78, 0.45)' }
-          : { bg: '#2a1820', border: '#4c2633' };
+          ? { bg: 'rgba(72, 22, 34, 0.74)', border: 'rgba(251, 113, 133, 0.46)' }
+          : { bg: '#481622', border: '#f43f5e' };
       case 'low':
         return translucent
-          ? { bg: 'rgba(19, 44, 35, 0.74)', border: 'rgba(46, 112, 86, 0.45)' }
-          : { bg: '#132820', border: '#1f4435' };
+          ? { bg: 'rgba(15, 56, 42, 0.74)', border: 'rgba(52, 211, 153, 0.46)' }
+          : { bg: '#0f382a', border: '#10b981' };
       case 'medium':
       default:
         return translucent
-          ? { bg: 'rgba(46, 39, 21, 0.74)', border: 'rgba(118, 98, 48, 0.45)' }
-          : { bg: '#282315', border: '#473d21' };
+          ? { bg: 'rgba(62, 46, 18, 0.74)', border: 'rgba(251, 191, 36, 0.46)' }
+          : { bg: '#3e2e12', border: '#f59e0b' };
     }
   }
   if (completed) {
     return translucent
-      ? { bg: 'rgba(234, 243, 255, 0.72)', border: 'rgba(209, 226, 251, 0.85)' }
-      : { bg: '#eaf3ff', border: '#d1e2fb' };
+      ? { bg: 'rgba(219, 234, 254, 0.76)', border: 'rgba(96, 165, 250, 0.58)' }
+      : { bg: '#dbeafe', border: '#93c5fd' };
   }
   switch (priority) {
     case 'high':
       return translucent
-        ? { bg: 'rgba(253, 235, 237, 0.74)', border: 'rgba(247, 208, 213, 0.85)' }
-        : { bg: '#fdebed', border: '#f7d0d5' };
+        ? { bg: 'rgba(255, 228, 230, 0.78)', border: 'rgba(251, 113, 133, 0.62)' }
+        : { bg: '#ffe4e6', border: '#fda4af' };
     case 'low':
       return translucent
-        ? { bg: 'rgba(231, 246, 236, 0.74)', border: 'rgba(205, 235, 215, 0.85)' }
-        : { bg: '#e7f6ec', border: '#cdebd7' };
+        ? { bg: 'rgba(209, 250, 229, 0.78)', border: 'rgba(52, 211, 153, 0.62)' }
+        : { bg: '#d1fae5', border: '#6ee7b7' };
     case 'medium':
     default:
       return translucent
-        ? { bg: 'rgba(251, 243, 213, 0.74)', border: 'rgba(239, 226, 176, 0.85)' }
-        : { bg: '#fbf3d5', border: '#efe2b0' };
+        ? { bg: 'rgba(254, 243, 199, 0.78)', border: 'rgba(251, 191, 36, 0.62)' }
+        : { bg: '#fef3c7', border: '#fcd34d' };
   }
 }
 
 function getPriorityBadgeConfig(priority: TaskPriority): { label: string; className: string } {
   switch (priority) {
     case 'high':
-      return { label: 'High', className: 'bg-[#ef6b73] text-white' };
+      return { label: 'High', className: 'bg-rose-500 text-white shadow-2xs' };
     case 'low':
-      return { label: 'Low', className: 'bg-[#a6e3b5] text-[#14532d]' };
+      return { label: 'Low', className: 'bg-emerald-500 text-white shadow-2xs' };
     case 'medium':
     default:
-      return { label: 'Medium', className: 'bg-[#f3da6b] text-[#5c4204]' };
+      return { label: 'Medium', className: 'bg-amber-400 text-amber-950 shadow-2xs' };
   }
 }
 
@@ -1419,7 +1419,7 @@ export default function TasksView({
                 data-glass={activeListId === list.id ? 'tab-active' : 'tab'}
                 className={`shrink-0 inline-flex items-center rounded-xl text-[11px] font-bold transition-all ${
                   activeListId === list.id
-                    ? 'bg-blue-50 text-blue-700 border border-blue-200'
+                    ? 'bg-blue-100 text-blue-800 border border-blue-300'
                     : 'bg-white/60 text-slate-600 hover:bg-white/80 border border-white/75'
                 }`}
               >
@@ -1497,7 +1497,7 @@ export default function TasksView({
           data-glass="surface"
           className="min-h-[360px] flex flex-col items-center justify-center py-14 text-center max-w-sm mx-auto space-y-3 bg-white/60 rounded-2xl border border-white/75 p-6"
         >
-          <div className="w-14 h-14 rounded-2xl bg-blue-50 text-blue-600 flex items-center justify-center mx-auto border border-blue-100">
+          <div className="w-14 h-14 rounded-2xl bg-gradient-to-br from-blue-500 to-indigo-600 text-white flex items-center justify-center mx-auto shadow-md shadow-blue-500/25">
             <ListTodo className="w-6 h-6" />
           </div>
           <h3 className="text-base font-bold text-slate-800">
@@ -1533,7 +1533,7 @@ export default function TasksView({
                 }}
                 aria-label="Create new task"
                 title="New Task"
-                className="fixed bottom-[calc(6rem+env(safe-area-inset-bottom))] right-4 sm:right-6 z-[90] w-14 h-14 sm:w-16 sm:h-16 min-w-[56px] min-h-[56px] rounded-full bg-slate-900 hover:bg-slate-800 active:scale-95 text-white shadow-[0_10px_28px_rgba(15,23,42,0.36)] border-2 border-white/90 flex items-center justify-center transition-all cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
+                className="fixed bottom-[calc(6rem+env(safe-area-inset-bottom))] right-4 sm:right-6 z-[90] w-14 h-14 sm:w-16 sm:h-16 min-w-[56px] min-h-[56px] rounded-full bg-gradient-to-br from-blue-600 to-indigo-600 hover:from-blue-700 hover:to-indigo-700 active:scale-95 text-white shadow-[0_10px_28px_rgba(37,99,235,0.42)] border-2 border-white/90 flex items-center justify-center transition-all cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
               >
                 <Plus className="w-7 h-7 stroke-[2.75]" />
               </button>

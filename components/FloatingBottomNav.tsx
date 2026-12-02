@@ -124,7 +124,7 @@ export default function FloatingBottomNav({
                     initial={false}
                     animate={{
                       y: isActive ? -1 : 0,
-                      scale: isActive ? 1.07 : 1,
+                      scale: isActive ? 1.08 : 1,
                     }}
                     transition={SPRING_SNAPPY}
                     style={GPU_STYLE}
@@ -132,7 +132,7 @@ export default function FloatingBottomNav({
                   >
                     <Icon
                       className={`w-[22px] h-[22px] transition-colors duration-150 ${
-                        isActive ? 'stroke-[2.4]' : 'stroke-[2]'
+                        isActive ? 'stroke-[2.5]' : 'stroke-[2.1]'
                       }`}
                     />
                   </motion.span>

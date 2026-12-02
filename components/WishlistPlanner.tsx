@@ -125,19 +125,19 @@ export default function WishlistPlanner({ currency, triggerVibration, onSaveHist
         name: 'Standard Plan',
         monthlyDeposit: baseMonthly,
         monthsLabel: `${baseMonths} mos`,
-        color: '#10B981',
+        color: '#059669',
       },
       {
         name: 'Boost (+25%)',
         monthlyDeposit: boostMonthly,
         monthsLabel: `${boostMonths} mos`,
-        color: '#0D9488',
+        color: '#0891B2',
       },
       {
         name: 'Power (+50%)',
         monthlyDeposit: powerMonthly,
         monthsLabel: `${powerMonths} mos`,
-        color: '#0284C7',
+        color: '#2563EB',
       },
     ];
   }, [plan]);
@@ -280,17 +280,17 @@ export default function WishlistPlanner({ currency, triggerVibration, onSaveHist
         className="bg-white/65 rounded-3xl p-5 md:p-8 shadow-[0_8px_30px_rgb(0,0,0,0.04)] border border-white/80 relative overflow-hidden"
       >
         {/* Background accent */}
-        <div className="absolute top-0 right-0 w-36 h-36 bg-emerald-500/5 rounded-bl-full -mr-10 -mt-10 pointer-events-none"></div>
+        <div className="absolute top-0 right-0 w-36 h-36 bg-emerald-500/15 rounded-bl-full -mr-10 -mt-10 pointer-events-none"></div>
 
         {/* Header */}
         <div className="relative z-10 flex items-center justify-between mb-6">
           <div className="flex items-center space-x-3">
-            <div className="w-11 h-11 rounded-2xl bg-emerald-100 flex items-center justify-center text-emerald-600 shadow-sm">
+            <div className="w-11 h-11 rounded-2xl bg-gradient-to-br from-emerald-500 to-teal-600 flex items-center justify-center text-white shadow-md shadow-emerald-500/30">
               <Target className="w-6 h-6" />
             </div>
             <div>
               <h2 className="font-bold text-lg md:text-xl text-slate-800">Wishlist Savings Planner</h2>
-              <p className="text-xs text-slate-400 font-medium">Turn retail dreams into automated goals</p>
+              <p className="text-xs text-slate-600 font-medium">Turn retail dreams into automated goals</p>
             </div>
           </div>
         </div>
@@ -312,7 +312,7 @@ export default function WishlistPlanner({ currency, triggerVibration, onSaveHist
                   className="w-full bg-slate-50 border border-slate-200/80 focus:border-emerald-400 rounded-2xl py-3 pl-10 pr-4 font-bold text-slate-800 focus:ring-2 focus:ring-emerald-100 transition-all outline-none"
                   placeholder="Enter item name"
                 />
-                <ShoppingBag className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
+                <ShoppingBag className="w-4 h-4 text-emerald-600 absolute left-3.5 top-1/2 -translate-y-1/2" />
               </div>
             </div>
 
@@ -332,7 +332,7 @@ export default function WishlistPlanner({ currency, triggerVibration, onSaveHist
                   transition={{ duration: 0.3 }}
                   className="relative"
                 >
-                  <span className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-400 font-bold">
+                  <span className="absolute left-4 top-1/2 -translate-y-1/2 text-emerald-600 font-bold">
                     {currency}
                   </span>
                   <input
@@ -369,7 +369,7 @@ export default function WishlistPlanner({ currency, triggerVibration, onSaveHist
                   transition={{ duration: 0.3 }}
                   className="relative"
                 >
-                  <span className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-400 font-bold">
+                  <span className="absolute left-4 top-1/2 -translate-y-1/2 text-emerald-600 font-bold">
                     {currency}
                   </span>
                   <input
@@ -487,7 +487,7 @@ export default function WishlistPlanner({ currency, triggerVibration, onSaveHist
                 <button
                   type="button"
                   onClick={handleAddToWishlist}
-                  className="flex-1 flex items-center justify-center gap-2 bg-emerald-500 hover:bg-emerald-600 text-white font-bold py-3.5 rounded-2xl shadow-md transition-all active:scale-[0.98]"
+                  className="flex-1 flex items-center justify-center gap-2 bg-gradient-to-r from-emerald-500 via-emerald-600 to-teal-600 hover:from-emerald-600 hover:to-teal-700 text-white font-bold py-3.5 rounded-2xl shadow-lg shadow-emerald-500/30 transition-all active:scale-[0.98] cursor-pointer"
                 >
                   <Plus className="w-4 h-4" /> Add to Wishlist
                 </button>
@@ -512,24 +512,24 @@ export default function WishlistPlanner({ currency, triggerVibration, onSaveHist
                     className="bg-slate-50/62 border border-white/80 rounded-3xl p-5"
                   >
                     <div className="flex justify-between items-center mb-2">
-                      <span className="text-xs font-bold text-slate-600 uppercase tracking-wider flex items-center gap-1.5">
-                        <Award className="w-4 h-4 text-emerald-500" /> Goal Progress
+                      <span className="text-xs font-bold text-slate-700 uppercase tracking-wider flex items-center gap-1.5">
+                        <Award className="w-4 h-4 text-emerald-600" /> Goal Progress
                       </span>
                       <span className="text-base font-black text-emerald-600">
                         {plan.progressPercent}%
                       </span>
                     </div>
 
-                    <div className="w-full h-4 bg-slate-200 rounded-full overflow-hidden p-0.5 relative">
+                    <div className="w-full h-4 bg-slate-200/90 rounded-full overflow-hidden p-0.5 relative">
                       <motion.div
                         initial={{ width: 0 }}
                         animate={{ width: `${plan.progressPercent}%` }}
                         transition={{ duration: 0.6, ease: 'easeOut' }}
-                        className="h-full bg-gradient-to-r from-emerald-400 to-teal-500 rounded-full shadow-sm"
+                        className="h-full bg-gradient-to-r from-emerald-500 via-teal-500 to-cyan-500 rounded-full shadow-sm"
                       />
                     </div>
 
-                    <div className="flex justify-between items-center mt-3 text-xs font-semibold text-slate-500">
+                    <div className="flex justify-between items-center mt-3 text-xs font-semibold text-slate-600">
                       <span>Saved: {currency}{saved.toLocaleString()}</span>
                       <span>Target: {currency}{target.toLocaleString()}</span>
                     </div>
@@ -542,9 +542,9 @@ export default function WishlistPlanner({ currency, triggerVibration, onSaveHist
                         data-glass="panel"
                         data-component-panel="active"
                         data-panel-tone="emerald"
-                        className="bg-emerald-50/68 border border-emerald-200/70 rounded-2xl p-3.5 text-center"
+                        className="bg-emerald-100/85 border border-emerald-300 rounded-2xl p-3.5 text-center shadow-2xs"
                       >
-                        <p className="text-emerald-800/60 text-[10px] font-bold uppercase tracking-wider mb-1">
+                        <p className="text-emerald-800 text-[10px] font-bold uppercase tracking-wider mb-1">
                           Per Day
                         </p>
                         <p className="text-sm sm:text-base md:text-lg font-black text-emerald-700">
@@ -556,9 +556,9 @@ export default function WishlistPlanner({ currency, triggerVibration, onSaveHist
                         data-glass="panel"
                         data-component-panel="active"
                         data-panel-tone="teal"
-                        className="bg-teal-50/68 border border-teal-200/70 rounded-2xl p-3.5 text-center"
+                        className="bg-teal-100/85 border border-teal-300 rounded-2xl p-3.5 text-center shadow-2xs"
                       >
-                        <p className="text-teal-800/60 text-[10px] font-bold uppercase tracking-wider mb-1">
+                        <p className="text-teal-800 text-[10px] font-bold uppercase tracking-wider mb-1">
                           Per Week
                         </p>
                         <p className="text-sm sm:text-base md:text-lg font-black text-teal-700">
@@ -570,9 +570,9 @@ export default function WishlistPlanner({ currency, triggerVibration, onSaveHist
                         data-glass="panel"
                         data-component-panel="active"
                         data-panel-tone="cyan"
-                        className="bg-cyan-50/68 border border-cyan-200/70 rounded-2xl p-3.5 text-center"
+                        className="bg-cyan-100/85 border border-cyan-300 rounded-2xl p-3.5 text-center shadow-2xs"
                       >
-                        <p className="text-cyan-800/60 text-[10px] font-bold uppercase tracking-wider mb-1">
+                        <p className="text-cyan-800 text-[10px] font-bold uppercase tracking-wider mb-1">
                           Per Month
                         </p>
                         <p className="text-sm sm:text-base md:text-lg font-black text-cyan-700">
@@ -585,14 +585,14 @@ export default function WishlistPlanner({ currency, triggerVibration, onSaveHist
                   {/* Motivational Smart Tip Box */}
                   <div
                     data-component-panel={plan.isCompleted ? 'completed' : 'active'}
-                    className="bg-gradient-to-br from-emerald-600/88 to-teal-700/88 text-white rounded-3xl p-5 border border-white/20 shadow-md relative overflow-hidden"
+                    className="bg-gradient-to-br from-emerald-600 via-teal-600 to-cyan-700 text-white rounded-3xl p-5 border border-white/25 shadow-lg shadow-emerald-600/25 relative overflow-hidden"
                   >
                     <div className="flex gap-3 items-start">
                       <div>
-                        <h3 className="text-xs font-bold uppercase text-emerald-200 tracking-wider mb-1">
+                        <h3 className="text-xs font-bold uppercase text-emerald-100 tracking-wider mb-1">
                           Smart Savings Strategy
                         </h3>
-                        <p className="text-xs md:text-sm leading-relaxed font-medium text-emerald-50">
+                        <p className="text-xs md:text-sm leading-relaxed font-medium text-white">
                           {smartTip}
                         </p>
                       </div>
@@ -608,9 +608,9 @@ export default function WishlistPlanner({ currency, triggerVibration, onSaveHist
                     >
                       <div className="flex justify-between items-center mb-3">
                         <h3 className="text-xs font-bold text-slate-700 uppercase tracking-wider flex items-center gap-1.5">
-                          <BarChart3 className="w-4 h-4 text-emerald-500" /> Savings Pace Comparison
+                          <BarChart3 className="w-4 h-4 text-emerald-600" /> Savings Pace Comparison
                         </h3>
-                        <span className="text-[11px] text-slate-500 font-semibold">Monthly Deposit vs Target Time</span>
+                        <span className="text-[11px] text-slate-600 font-semibold">Monthly Deposit vs Target Time</span>
                       </div>
 
                       <div className="h-48 w-full">
@@ -653,7 +653,7 @@ export default function WishlistPlanner({ currency, triggerVibration, onSaveHist
                             data-component-panel="active"
                             className="bg-white/65 rounded-xl p-2 border border-white/80 shadow-2xs"
                           >
-                            <p className="text-[10px] font-bold text-slate-400 uppercase">{sc.name}</p>
+                            <p className="text-[10px] font-bold text-slate-600 uppercase">{sc.name}</p>
                             <p className="text-xs font-black text-slate-800">{currency}{sc.monthlyDeposit.toLocaleString()}/m</p>
                             <p className="text-[10px] font-semibold text-emerald-600 mt-0.5">{sc.monthsLabel}</p>
                           </div>
@@ -676,11 +676,11 @@ export default function WishlistPlanner({ currency, triggerVibration, onSaveHist
                   </div>
                   <div>
                     <p className="font-extrabold text-slate-700 text-sm">Set Target Price & Timeframe</p>
-                    <p className="text-xs text-slate-400 mt-1 max-w-xs mx-auto">
+                    <p className="text-xs text-slate-600 mt-1 max-w-xs mx-auto">
                       Automated daily, weekly, and monthly deposit targets will generate alongside interactive savings scenario pace charts.
                     </p>
                   </div>
-                  <div className="flex items-center gap-2 text-[11px] font-bold text-teal-600 bg-teal-50/80 px-3 py-1 rounded-full border border-teal-100">
+                  <div className="flex items-center gap-2 text-[11px] font-bold text-teal-700 bg-teal-100 px-3 py-1 rounded-full border border-teal-200">
                     <Target className="w-3.5 h-3.5" />
                     <span>Smart Deposit Goal Tracker</span>
                   </div>
@@ -725,7 +725,7 @@ export default function WishlistPlanner({ currency, triggerVibration, onSaveHist
                     <div className="flex justify-between items-start">
                       <div>
                         <h4 className="font-bold text-slate-800 text-base">{item.name}</h4>
-                        <p className="text-xs text-slate-400 font-medium">
+                        <p className="text-xs text-slate-600 font-medium">
                           Target Date: {item.targetDate || 'Flexible'} ({itemDays} days left)
                         </p>
                       </div>
@@ -733,7 +733,7 @@ export default function WishlistPlanner({ currency, triggerVibration, onSaveHist
                       <button
                         type="button"
                         onClick={() => handleDeleteWishlistItem(item.id)}
-                        className="text-slate-300 hover:text-red-500 p-1.5 rounded-lg transition-colors"
+                        className="text-slate-400 hover:text-rose-600 p-1.5 rounded-lg transition-colors cursor-pointer"
                         title="Remove from wishlist"
                       >
                         <Trash2 className="w-4 h-4" />
@@ -746,15 +746,15 @@ export default function WishlistPlanner({ currency, triggerVibration, onSaveHist
                         <span className="text-slate-600">
                           Saved: {currency}{item.savedAmount.toLocaleString()} / {currency}{item.targetPrice.toLocaleString()}
                         </span>
-                        <span className={isDone ? 'text-emerald-600 font-black' : 'text-slate-500'}>
+                        <span className={isDone ? 'text-emerald-600 font-black' : 'text-slate-600'}>
                           {isDone ? '🎉 Goal Achieved!' : `${itemProgress}%`}
                         </span>
                       </div>
 
-                      <div className="w-full h-2.5 bg-slate-100 rounded-full overflow-hidden">
+                      <div className="w-full h-2.5 bg-slate-200/80 rounded-full overflow-hidden">
                         <div
                           className={`h-full rounded-full ${
-                            isDone ? 'bg-emerald-500' : 'bg-teal-500'
+                            isDone ? 'bg-gradient-to-r from-emerald-500 to-green-500' : 'bg-gradient-to-r from-emerald-500 to-teal-500'
                           }`}
                           style={{ width: `${itemProgress}%` }}
                         />
@@ -765,7 +765,7 @@ export default function WishlistPlanner({ currency, triggerVibration, onSaveHist
                   {/* Deposit Action */}
                   {!isDone && (
                     <div className="pt-3 border-t border-slate-100 flex items-center justify-between gap-2 mt-2">
-                      <div className="flex-1 text-xs text-slate-500 font-medium">
+                      <div className="flex-1 text-xs text-slate-600 font-medium">
                         Need <span className="font-bold text-slate-800">{currency}{Math.ceil(itemDaily)}/day</span>
                       </div>
 
@@ -783,7 +783,7 @@ export default function WishlistPlanner({ currency, triggerVibration, onSaveHist
                         <button
                           type="button"
                           onClick={() => handleDeposit(item.id)}
-                          className="bg-emerald-500 hover:bg-emerald-600 text-white text-xs font-bold px-3 py-1 rounded-xl transition-all shadow-sm"
+                          className="bg-gradient-to-r from-emerald-500 to-teal-600 hover:from-emerald-600 hover:to-teal-700 text-white text-xs font-bold px-3 py-1 rounded-xl transition-all shadow-sm shadow-emerald-500/25 cursor-pointer"
                         >
                           Add
                         </button>

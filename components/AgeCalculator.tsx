@@ -245,13 +245,13 @@ export default function AgeCalculator({ triggerVibration, onSaveHistory }: AgeCa
             {/* Years Card */}
             <div
               data-component-panel="completed"
-              className="bg-gradient-to-br from-rose-500/86 to-rose-600/86 rounded-3xl p-6 text-white border border-white/25 shadow-lg relative overflow-hidden"
+              className="bg-gradient-to-br from-rose-500 via-rose-600 to-pink-600 rounded-3xl p-6 text-white border border-white/25 shadow-lg shadow-rose-500/25 relative overflow-hidden"
             >
-              <div className="text-xs uppercase font-bold text-rose-200 tracking-wider mb-1">
+              <div className="text-xs uppercase font-bold text-rose-100 tracking-wider mb-1">
                 Completed Years
               </div>
               <div className="text-5xl font-black tracking-tight">{calculation.years}</div>
-              <div className="text-xs text-rose-100 font-medium mt-2 flex items-center gap-1.5">
+              <div className="text-xs text-rose-50 font-medium mt-2 flex items-center gap-1.5">
                 <Clock className="w-3.5 h-3.5" />
                 <span>Solar revolutions</span>
               </div>
@@ -260,13 +260,13 @@ export default function AgeCalculator({ triggerVibration, onSaveHistory }: AgeCa
             {/* Months Card */}
             <div
               data-component-panel="active"
-              className="bg-gradient-to-br from-pink-500/86 to-pink-600/86 rounded-3xl p-6 text-white border border-white/25 shadow-lg relative overflow-hidden"
+              className="bg-gradient-to-br from-fuchsia-500 to-pink-600 rounded-3xl p-6 text-white border border-white/25 shadow-lg shadow-pink-500/25 relative overflow-hidden"
             >
-              <div className="text-xs uppercase font-bold text-pink-200 tracking-wider mb-1">
+              <div className="text-xs uppercase font-bold text-pink-100 tracking-wider mb-1">
                 Remaining Months
               </div>
               <div className="text-5xl font-black tracking-tight">{calculation.months}</div>
-              <div className="text-xs text-pink-100 font-medium mt-2 flex items-center gap-1.5">
+              <div className="text-xs text-pink-50 font-medium mt-2 flex items-center gap-1.5">
                 <Calendar className="w-3.5 h-3.5" />
                 <span>Months past last birthday</span>
               </div>
@@ -275,13 +275,13 @@ export default function AgeCalculator({ triggerVibration, onSaveHistory }: AgeCa
             {/* Days Card */}
             <div
               data-component-panel="active"
-              className="bg-gradient-to-br from-purple-500/86 to-purple-600/86 rounded-3xl p-6 text-white border border-white/25 shadow-lg relative overflow-hidden"
+              className="bg-gradient-to-br from-violet-600 to-purple-700 rounded-3xl p-6 text-white border border-white/25 shadow-lg shadow-purple-600/25 relative overflow-hidden"
             >
-              <div className="text-xs uppercase font-bold text-purple-200 tracking-wider mb-1">
+              <div className="text-xs uppercase font-bold text-purple-100 tracking-wider mb-1">
                 Remaining Days
               </div>
               <div className="text-5xl font-black tracking-tight">{calculation.days}</div>
-              <div className="text-xs text-purple-100 font-medium mt-2 flex items-center gap-1.5">
+              <div className="text-xs text-purple-50 font-medium mt-2 flex items-center gap-1.5">
                 <Hourglass className="w-3.5 h-3.5" />
                 <span>Days past last month</span>
               </div>
@@ -320,7 +320,7 @@ export default function AgeCalculator({ triggerVibration, onSaveHistory }: AgeCa
               <button
                 type="button"
                 onClick={handleSave}
-                className="flex-1 md:flex-initial px-5 py-3 rounded-2xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold transition-all flex items-center justify-center gap-1.5 shadow-md shadow-rose-200 cursor-pointer active:scale-95"
+                className="flex-1 md:flex-initial px-5 py-3 rounded-2xl bg-gradient-to-r from-rose-500 to-pink-600 hover:from-rose-600 hover:to-pink-700 text-white text-xs font-bold transition-all flex items-center justify-center gap-1.5 shadow-lg shadow-rose-500/25 cursor-pointer active:scale-95"
                 title="Save calculation to history database"
               >
                 {saved && <CheckCircle2 className="w-4 h-4" />}
@@ -332,7 +332,7 @@ export default function AgeCalculator({ triggerVibration, onSaveHistory }: AgeCa
           {/* Next Birthday Countdown Card */}
           <div
             data-component-panel="active"
-            className="bg-gradient-to-br from-indigo-900/86 via-slate-900/84 to-purple-950/86 rounded-3xl p-6 md:p-7 text-white border border-white/15 shadow-xl relative overflow-hidden"
+            className="bg-gradient-to-br from-indigo-800 via-violet-900 to-purple-950 rounded-3xl p-6 md:p-7 text-white border border-white/20 shadow-xl shadow-indigo-900/25 relative overflow-hidden"
           >
             <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 mb-4">
               <div className="flex items-center gap-3">
@@ -486,7 +486,7 @@ export default function AgeCalculator({ triggerVibration, onSaveHistory }: AgeCa
               </div>
             ) : (
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
-                <div data-glass="panel" data-component-panel="active" data-panel-tone="rose" className="bg-rose-50/66 border border-rose-200/70 rounded-2xl p-4">
+                <div data-glass="panel" data-component-panel="active" data-panel-tone="rose" className="bg-rose-100/85 border border-rose-300 rounded-2xl p-4 shadow-2xs">
                   <div className="text-[11px] font-bold text-rose-700 uppercase tracking-wider flex items-center gap-1.5">
                     <Star className="w-3.5 h-3.5" /> Western Zodiac
                   </div>
@@ -494,31 +494,31 @@ export default function AgeCalculator({ triggerVibration, onSaveHistory }: AgeCa
                     <span className="text-2xl">{calculation.westernZodiac.symbol}</span>
                     <span>{calculation.westernZodiac.name}</span>
                   </div>
-                  <div className="text-[11px] text-rose-600 font-medium mt-0.5">
+                  <div className="text-[11px] text-rose-700 font-semibold mt-0.5">
                     {calculation.westernZodiac.element} Element • {calculation.westernZodiac.dates}
                   </div>
                 </div>
 
-                <div data-glass="panel" data-component-panel="active" data-panel-tone="amber" className="bg-amber-50/66 border border-amber-200/70 rounded-2xl p-4">
-                  <div className="text-[11px] font-bold text-amber-700 uppercase tracking-wider flex items-center gap-1.5">
+                <div data-glass="panel" data-component-panel="active" data-panel-tone="amber" className="bg-amber-100/85 border border-amber-300 rounded-2xl p-4 shadow-2xs">
+                  <div className="text-[11px] font-bold text-amber-800 uppercase tracking-wider flex items-center gap-1.5">
                     <Compass className="w-3.5 h-3.5" /> Chinese Zodiac
                   </div>
-                  <div className="text-xl font-black text-amber-900 mt-1">
+                  <div className="text-xl font-black text-amber-950 mt-1">
                     Year of the {calculation.chineseZodiac}
                   </div>
-                  <div className="text-[11px] text-amber-600 font-medium mt-0.5">
+                  <div className="text-[11px] text-amber-700 font-semibold mt-0.5">
                     Based on lunar cycle
                   </div>
                 </div>
 
-                <div data-glass="panel" data-component-panel="active" data-panel-tone="purple" className="bg-purple-50/66 border border-purple-200/70 rounded-2xl p-4">
+                <div data-glass="panel" data-component-panel="active" data-panel-tone="purple" className="bg-purple-100/85 border border-purple-300 rounded-2xl p-4 shadow-2xs">
                   <div className="text-[11px] font-bold text-purple-700 uppercase tracking-wider flex items-center gap-1.5">
                     <Heart className="w-3.5 h-3.5" /> Half Birthday
                   </div>
                   <div className="text-xl font-black text-purple-900 mt-1">
                     {calculation.halfBdayDate}
                   </div>
-                  <div className="text-[11px] text-purple-600 font-medium mt-0.5">
+                  <div className="text-[11px] text-purple-700 font-semibold mt-0.5">
                     6 months from your birthday
                   </div>
                 </div>

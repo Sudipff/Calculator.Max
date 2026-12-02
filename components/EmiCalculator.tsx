@@ -145,17 +145,17 @@ export default function EmiCalculator({ currency, triggerVibration, onSaveHistor
       className="bg-white/65 rounded-3xl p-5 md:p-8 shadow-[0_8px_30px_rgb(0,0,0,0.04)] border border-white/80 relative overflow-hidden"
     >
       {/* Decorative background accent */}
-      <div className="absolute top-0 right-0 w-36 h-36 bg-blue-500/5 rounded-bl-full -mr-10 -mt-10 pointer-events-none"></div>
+      <div className="absolute top-0 right-0 w-36 h-36 bg-blue-500/15 rounded-bl-full -mr-10 -mt-10 pointer-events-none"></div>
 
       {/* Header */}
       <div className="relative z-10 flex items-center justify-between mb-6">
         <div className="flex items-center space-x-3">
-          <div className="w-11 h-11 rounded-2xl bg-blue-100 flex items-center justify-center text-blue-600 shadow-sm">
+          <div className="w-11 h-11 rounded-2xl bg-gradient-to-br from-blue-500 to-indigo-600 flex items-center justify-center text-white shadow-md shadow-blue-500/30">
             <Calculator className="w-6 h-6" />
           </div>
           <div>
             <h2 className="font-bold text-lg md:text-xl text-slate-800">Retail EMI Calculator</h2>
-            <p className="text-xs text-slate-400 font-medium">
+            <p className="text-xs text-slate-600 font-medium">
               Calculate loan installments with Reducing Balance or Flat Rate
             </p>
           </div>
@@ -235,7 +235,7 @@ export default function EmiCalculator({ currency, triggerVibration, onSaveHistor
                 transition={{ duration: 0.3 }}
                 className="relative"
               >
-                <span className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-400 font-bold">{currency}</span>
+                <span className="absolute left-4 top-1/2 -translate-y-1/2 text-blue-600 font-bold">{currency}</span>
                 <input
                   type="text"
                   inputMode="decimal"
@@ -270,7 +270,7 @@ export default function EmiCalculator({ currency, triggerVibration, onSaveHistor
                 transition={{ duration: 0.3 }}
                 className="relative"
               >
-                <span className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-400 font-bold">{currency}</span>
+                <span className="absolute left-4 top-1/2 -translate-y-1/2 text-blue-600 font-bold">{currency}</span>
                 <input
                   type="text"
                   inputMode="decimal"
@@ -319,7 +319,7 @@ export default function EmiCalculator({ currency, triggerVibration, onSaveHistor
                 }`}
                 placeholder="0"
               />
-              <Percent className="w-4 h-4 text-slate-400 absolute right-4 top-1/2 -translate-y-1/2" />
+              <Percent className="w-4 h-4 text-blue-600 absolute right-4 top-1/2 -translate-y-1/2" />
             </motion.div>
             {isRateError && (
               <p className="text-[11px] text-red-500 font-medium mb-2 flex items-center gap-1">
@@ -445,7 +445,7 @@ export default function EmiCalculator({ currency, triggerVibration, onSaveHistor
               <button
                 type="button"
                 onClick={handleSaveToHistory}
-                className="flex-1 flex items-center justify-center gap-2 bg-blue-50 hover:bg-blue-100 text-blue-700 font-bold py-3.5 rounded-2xl transition-colors border border-blue-200/60 cursor-pointer"
+                className="flex-1 flex items-center justify-center gap-2 bg-blue-100 hover:bg-blue-200 text-blue-800 font-bold py-3.5 rounded-2xl transition-colors border border-blue-300 cursor-pointer shadow-2xs"
               >
                 <CheckCircle2 className="w-4 h-4" /> Save History
               </button>
@@ -488,7 +488,7 @@ export default function EmiCalculator({ currency, triggerVibration, onSaveHistor
                 {/* Highlight EMI Banner */}
                 <div
                   data-component-panel="active"
-                  className="bg-gradient-to-br from-blue-600/88 via-blue-700/86 to-indigo-800/88 text-white rounded-3xl p-5 md:p-6 border border-white/20 shadow-lg shadow-blue-500/20 relative overflow-hidden"
+                  className="bg-gradient-to-br from-blue-600 via-blue-700 to-indigo-700 text-white rounded-3xl p-5 md:p-6 border border-white/25 shadow-xl shadow-blue-600/25 relative overflow-hidden"
                 >
                   <div className="absolute right-0 bottom-0 opacity-10 translate-x-4 translate-y-4">
                     <Calculator className="w-32 h-32" />
@@ -578,15 +578,15 @@ export default function EmiCalculator({ currency, triggerVibration, onSaveHistor
                     data-glass="panel"
                     data-component-panel="active"
                     data-panel-tone="orange"
-                    className="bg-orange-50/66 border border-orange-200/70 rounded-2xl p-3.5"
+                    className="bg-orange-100/85 border border-orange-300 rounded-2xl p-3.5 shadow-2xs"
                   >
-                    <p className="text-orange-800/60 text-[11px] font-bold uppercase tracking-wider mb-1">
+                    <p className="text-orange-800 text-[11px] font-bold uppercase tracking-wider mb-1">
                       Total Interest
                     </p>
                     <p className="text-base font-black text-orange-600">
                       {currency}{Math.round(calculations.totalInterest).toLocaleString()}
                     </p>
-                    <p className="text-[10px] text-orange-500 font-medium mt-0.5">
+                    <p className="text-[10px] text-orange-700 font-semibold mt-0.5">
                       {calculations.interestPercent}% of loan outflow
                     </p>
                   </div>
@@ -595,10 +595,10 @@ export default function EmiCalculator({ currency, triggerVibration, onSaveHistor
                     data-glass="panel"
                     data-component-panel="completed"
                     data-panel-tone="emerald"
-                    className="col-span-2 bg-emerald-50/66 border border-emerald-200/70 rounded-2xl p-3.5 flex justify-between items-center"
+                    className="col-span-2 bg-emerald-100/85 border border-emerald-300 rounded-2xl p-3.5 flex justify-between items-center shadow-2xs"
                   >
                     <div>
-                      <p className="text-emerald-800/60 text-[11px] font-bold uppercase tracking-wider mb-0.5">
+                      <p className="text-emerald-800 text-[11px] font-bold uppercase tracking-wider mb-0.5">
                         Total Payable (Principal + Interest + DP)
                       </p>
                       <p className="text-lg font-black text-emerald-700">
@@ -606,7 +606,7 @@ export default function EmiCalculator({ currency, triggerVibration, onSaveHistor
                       </p>
                     </div>
                     <div className="text-right">
-                      <span className="inline-block bg-emerald-100 text-emerald-800 text-[11px] font-bold px-2.5 py-1 rounded-full">
+                      <span className="inline-block bg-emerald-200/80 text-emerald-900 text-[11px] font-bold px-2.5 py-1 rounded-full">
                         Total Cost
                       </span>
                     </div>

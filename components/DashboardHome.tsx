@@ -42,6 +42,7 @@ interface DashboardHomeProps {
 
 interface DashboardCardDef {
   id: DashboardTargetTab;
+  tone: string;
   title: string;
   subtitle: string;
   keywords: string;
@@ -56,42 +57,46 @@ interface DashboardCardDef {
 const ALL_CALCULATORS_CARDS: DashboardCardDef[] = [
   {
     id: 'age',
+    tone: 'teal',
     title: 'Age Calculator',
     subtitle: 'Birthday to current date',
     keywords: 'age birthday date years months days countdown',
-    cardBg: 'bg-[#e6f7fa]/62 hover:bg-[#daf2f6]/76 border-white/80',
-    iconBg: 'bg-[#5ec2c6]/25',
-    iconText: 'text-[#0f766e]',
+    cardBg: 'bg-gradient-to-br from-teal-100/95 via-cyan-50/90 to-sky-100/95 hover:from-teal-200/90 hover:to-cyan-100 border-teal-300/80',
+    iconBg: 'bg-gradient-to-br from-teal-500 to-cyan-600 shadow-md shadow-teal-500/30',
+    iconText: 'text-white',
     icon: CalendarDays,
   },
   {
     id: 'calculator',
+    tone: 'blue',
     title: 'Scientific Calculator',
     subtitle: 'Complex functions, logic',
     keywords: 'scientific math sin cos tan log algebra exponent root',
-    cardBg: 'bg-[#ebf3ff]/62 hover:bg-[#dfeaff]/76 border-white/80',
-    iconBg: 'bg-[#7ba7f7]/25',
-    iconText: 'text-[#1d4ed8]',
+    cardBg: 'bg-gradient-to-br from-blue-100/95 via-indigo-50/90 to-sky-100/95 hover:from-blue-200/90 hover:to-indigo-100 border-blue-300/80',
+    iconBg: 'bg-gradient-to-br from-blue-500 to-indigo-600 shadow-md shadow-blue-500/30',
+    iconText: 'text-white',
     icon: Calculator,
   },
   {
     id: 'emi',
+    tone: 'emerald',
     title: 'EMI Calculator',
     subtitle: 'Monthly installment planner',
     keywords: 'emi loan interest bank monthly finance mortgage',
-    cardBg: 'bg-[#e8faee]/62 hover:bg-[#dbf5e4]/76 border-white/80',
-    iconBg: 'bg-[#6ed48f]/25',
-    iconText: 'text-[#15803d]',
+    cardBg: 'bg-gradient-to-br from-emerald-100/95 via-green-50/90 to-teal-100/95 hover:from-emerald-200/90 hover:to-teal-100 border-emerald-300/80',
+    iconBg: 'bg-gradient-to-br from-emerald-500 to-green-600 shadow-md shadow-emerald-500/30',
+    iconText: 'text-white',
     icon: Wallet,
   },
   {
     id: 'discount',
+    tone: 'orange',
     title: 'Discount Calculator',
     subtitle: 'Calculate savings & percentages',
     keywords: 'discount percent percentage sale price savings retail',
-    cardBg: 'bg-[#fff0e3]/62 hover:bg-[#ffe7d2]/76 border-white/80',
-    iconBg: 'bg-[#f49b5c]/25',
-    iconText: 'text-[#c2410c]',
+    cardBg: 'bg-gradient-to-br from-orange-100/95 via-amber-50/90 to-rose-100/85 hover:from-orange-200/90 hover:to-amber-100 border-orange-300/80',
+    iconBg: 'bg-gradient-to-br from-orange-500 to-rose-500 shadow-md shadow-orange-500/30',
+    iconText: 'text-white',
     icon: Tag,
   },
 ];
@@ -99,47 +104,51 @@ const ALL_CALCULATORS_CARDS: DashboardCardDef[] = [
 const QUICK_TOOLS_CARDS: DashboardCardDef[] = [
   {
     id: 'wishlist',
+    tone: 'rose',
     title: 'Wishlist Planner',
     subtitle: 'Plan purchases & budget',
     keywords: 'wishlist goal target purchase savings budget shopping',
-    cardBg: 'bg-[#ffedf2]/62 hover:bg-[#ffe1ea]/76 border-white/80',
-    iconBg: 'bg-[#f47da0]/20',
-    iconText: 'text-[#be185d]',
+    cardBg: 'bg-gradient-to-br from-rose-100/95 via-pink-50/90 to-fuchsia-100/90 hover:from-rose-200/90 hover:to-pink-100 border-rose-300/80',
+    iconBg: 'bg-gradient-to-br from-rose-500 to-pink-600 shadow-md shadow-rose-500/30',
+    iconText: 'text-white',
     icon: ShoppingCart,
     secondaryIcon: Heart,
-    secondaryIconClass: 'text-[#ec4899]',
+    secondaryIconClass: 'text-rose-500 fill-rose-500/25',
   },
   {
     id: 'weight',
+    tone: 'amber',
     title: 'Price by Weight',
     subtitle: 'Cost per gram/kg/oz',
     keywords: 'weight price gram kg oz grocery cost budget',
-    cardBg: 'bg-[#fff8dd]/62 hover:bg-[#fff2c8]/76 border-white/80',
-    iconBg: 'bg-[#f4c94e]/25',
-    iconText: 'text-[#b45309]',
+    cardBg: 'bg-gradient-to-br from-amber-100/95 via-yellow-50/90 to-orange-100/90 hover:from-amber-200/90 hover:to-orange-100 border-amber-300/85',
+    iconBg: 'bg-gradient-to-br from-amber-500 to-orange-600 shadow-md shadow-amber-500/30',
+    iconText: 'text-white',
     icon: Scale,
   },
   {
     id: 'unit',
+    tone: 'violet',
     title: 'Unit Converter',
     subtitle: 'Distance, weight, temperature',
     keywords: 'unit convert grams kg liter ml volume weight distance',
-    cardBg: 'bg-[#f4edff]/62 hover:bg-[#ebe0ff]/76 border-white/80',
-    iconBg: 'bg-[#b38af7]/25',
-    iconText: 'text-[#6d28d9]',
+    cardBg: 'bg-gradient-to-br from-violet-100/95 via-purple-50/90 to-fuchsia-100/90 hover:from-violet-200/90 hover:to-purple-100 border-violet-300/80',
+    iconBg: 'bg-gradient-to-br from-violet-500 to-purple-600 shadow-md shadow-violet-500/30',
+    iconText: 'text-white',
     icon: Ruler,
   },
   {
     id: 'currency',
+    tone: 'cyan',
     title: 'Currency Exchange',
     subtitle: 'Global rates, FX conversions',
     keywords: 'currency fx exchange rate dollar euro rupee taka yen',
-    cardBg: 'bg-[#e5faf8]/62 hover:bg-[#d7f5f2]/76 border-white/80',
-    iconBg: 'bg-[#57c7be]/25',
-    iconText: 'text-[#0f766e]',
+    cardBg: 'bg-gradient-to-br from-cyan-100/95 via-teal-50/90 to-emerald-100/90 hover:from-cyan-200/90 hover:to-emerald-100 border-cyan-300/80',
+    iconBg: 'bg-gradient-to-br from-cyan-500 to-teal-600 shadow-md shadow-cyan-500/30',
+    iconText: 'text-white',
     icon: Globe,
     secondaryIcon: ArrowUpDown,
-    secondaryIconClass: 'text-[#0f766e]',
+    secondaryIconClass: 'text-teal-600',
   },
 ];
 
@@ -235,6 +244,7 @@ export default function DashboardHome({
                       key={card.id}
                       type="button"
                       data-dashboard-card="true"
+                      data-card-tone={card.tone}
                       data-motion-control="true"
                       style={GPU_STYLE}
                       transition={SPRING_SNAPPY}
@@ -283,6 +293,7 @@ export default function DashboardHome({
                       key={card.id}
                       type="button"
                       data-dashboard-card="true"
+                      data-card-tone={card.tone}
                       data-motion-control="true"
                       style={GPU_STYLE}
                       transition={SPRING_SNAPPY}
@@ -351,23 +362,24 @@ export default function DashboardHome({
                   <motion.button
                     type="button"
                     data-dashboard-card="true"
+                    data-card-tone="amber"
                     data-motion-control="true"
                     style={GPU_STYLE}
                     transition={SPRING_SNAPPY}
                     whileHover={{ y: -2, scale: 1.015 }}
                     whileTap={{ scale: 0.96 }}
                     onClick={() => handleCardTap('notes')}
-                    className="group w-full min-w-0 overflow-hidden text-left rounded-2xl p-4 sm:p-5 bg-white/62 hover:bg-white/78 border border-white/80 shadow-[0_1px_6px_rgba(15,23,42,0.03)] transition-colors cursor-pointer flex flex-col justify-between min-h-[128px] sm:min-h-[136px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
+                    className="group w-full min-w-0 overflow-hidden text-left rounded-2xl p-4 sm:p-5 bg-gradient-to-br from-amber-100/95 via-yellow-50/90 to-orange-100/85 hover:from-amber-200/90 hover:to-amber-100 border border-amber-300/80 shadow-[0_1px_6px_rgba(15,23,42,0.03)] transition-colors cursor-pointer flex flex-col justify-between min-h-[128px] sm:min-h-[136px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
                   >
                     <span className="flex items-center justify-between gap-2 mb-2.5 w-full min-w-0">
                       <span className="text-[15px] sm:text-base font-bold text-slate-900 truncate">
                         My Notes
                       </span>
-                      <span className="w-11 h-11 sm:w-12 sm:h-12 rounded-2xl bg-amber-500/15 text-amber-600 flex items-center justify-center shrink-0 transition-transform duration-150 group-hover:scale-105">
+                      <span className="w-11 h-11 sm:w-12 sm:h-12 rounded-2xl bg-gradient-to-br from-amber-500 to-orange-500 text-white shadow-md shadow-amber-500/30 flex items-center justify-center shrink-0 transition-transform duration-150 group-hover:scale-105">
                         <StickyNote className="w-[22px] h-[22px] sm:w-6 sm:h-6 stroke-[2.1]" />
                       </span>
                     </span>
-                    <span className="block text-xs sm:text-[13px] font-medium text-slate-500 tabular-nums truncate">
+                    <span className="block text-xs sm:text-[13px] font-semibold text-slate-600 tabular-nums truncate">
                       {notes.length} {notes.length === 1 ? 'Item' : 'Items'}
                     </span>
                   </motion.button>
@@ -377,23 +389,24 @@ export default function DashboardHome({
                   <motion.button
                     type="button"
                     data-dashboard-card="true"
+                    data-card-tone="indigo"
                     data-motion-control="true"
                     style={GPU_STYLE}
                     transition={SPRING_SNAPPY}
                     whileHover={{ y: -2, scale: 1.015 }}
                     whileTap={{ scale: 0.96 }}
                     onClick={() => handleCardTap('tasks')}
-                    className="group w-full min-w-0 overflow-hidden text-left rounded-2xl p-4 sm:p-5 bg-[#eef2ff]/64 hover:bg-[#e3e9ff]/78 border border-indigo-200/65 shadow-[0_1px_6px_rgba(15,23,42,0.03)] transition-colors cursor-pointer flex flex-col justify-between min-h-[128px] sm:min-h-[136px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
+                    className="group w-full min-w-0 overflow-hidden text-left rounded-2xl p-4 sm:p-5 bg-gradient-to-br from-indigo-100/95 via-blue-50/90 to-violet-100/90 hover:from-indigo-200/90 hover:to-blue-100 border border-indigo-300/80 shadow-[0_1px_6px_rgba(15,23,42,0.03)] transition-colors cursor-pointer flex flex-col justify-between min-h-[128px] sm:min-h-[136px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
                   >
                     <span className="flex items-center justify-between gap-2 mb-2.5 w-full min-w-0">
                       <span className="text-[15px] sm:text-base font-bold text-slate-900 truncate">
                         Tasks
                       </span>
-                      <span className="w-11 h-11 sm:w-12 sm:h-12 rounded-2xl bg-indigo-500/15 text-indigo-600 flex items-center justify-center shrink-0 transition-transform duration-150 group-hover:scale-105">
+                      <span className="w-11 h-11 sm:w-12 sm:h-12 rounded-2xl bg-gradient-to-br from-indigo-500 to-blue-600 text-white shadow-md shadow-indigo-500/30 flex items-center justify-center shrink-0 transition-transform duration-150 group-hover:scale-105">
                         <ListTodo className="w-[22px] h-[22px] sm:w-6 sm:h-6 stroke-[2.1]" />
                       </span>
                     </span>
-                    <span className="block text-xs sm:text-[13px] font-medium text-slate-600 tabular-nums truncate">
+                    <span className="block text-xs sm:text-[13px] font-semibold text-slate-600 tabular-nums truncate">
                       {tasksCount} {tasksCount === 1 ? 'Task' : 'Tasks'}
                     </span>
                   </motion.button>

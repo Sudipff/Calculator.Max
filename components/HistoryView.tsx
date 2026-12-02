@@ -94,72 +94,72 @@ function getCategoryVisual(type: string): CategoryVisual {
     case 'Basic':
       return {
         label: 'Scientific',
-        iconBg: 'bg-violet-50',
-        iconText: 'text-violet-600',
+        iconBg: 'bg-gradient-to-br from-violet-500 to-purple-600 shadow-xs shadow-violet-500/25',
+        iconText: 'text-white',
         labelText: 'text-violet-700',
         Icon: Calculator,
       };
     case 'EMI':
       return {
         label: 'EMI',
-        iconBg: 'bg-emerald-50',
-        iconText: 'text-emerald-600',
+        iconBg: 'bg-gradient-to-br from-emerald-500 to-green-600 shadow-xs shadow-emerald-500/25',
+        iconText: 'text-white',
         labelText: 'text-emerald-700',
         Icon: CreditCard,
       };
     case 'Unit':
       return {
         label: 'Unit',
-        iconBg: 'bg-amber-50',
-        iconText: 'text-amber-600',
+        iconBg: 'bg-gradient-to-br from-amber-500 to-orange-500 shadow-xs shadow-amber-500/25',
+        iconText: 'text-white',
         labelText: 'text-amber-700',
         Icon: ArrowRightLeft,
       };
     case 'Weight':
       return {
         label: 'Weight',
-        iconBg: 'bg-orange-50',
-        iconText: 'text-orange-600',
+        iconBg: 'bg-gradient-to-br from-orange-500 to-amber-600 shadow-xs shadow-orange-500/25',
+        iconText: 'text-white',
         labelText: 'text-orange-700',
         Icon: Scale,
       };
     case 'Discount':
       return {
         label: 'Discount',
-        iconBg: 'bg-rose-50',
-        iconText: 'text-rose-600',
+        iconBg: 'bg-gradient-to-br from-rose-500 to-pink-600 shadow-xs shadow-rose-500/25',
+        iconText: 'text-white',
         labelText: 'text-rose-700',
         Icon: Percent,
       };
     case 'Wishlist':
       return {
         label: 'Wishlist',
-        iconBg: 'bg-indigo-50',
-        iconText: 'text-indigo-600',
+        iconBg: 'bg-gradient-to-br from-indigo-500 to-blue-600 shadow-xs shadow-indigo-500/25',
+        iconText: 'text-white',
         labelText: 'text-indigo-700',
         Icon: Target,
       };
     case 'Currency':
       return {
         label: 'Currency',
-        iconBg: 'bg-teal-50',
-        iconText: 'text-teal-600',
+        iconBg: 'bg-gradient-to-br from-teal-500 to-cyan-600 shadow-xs shadow-teal-500/25',
+        iconText: 'text-white',
         labelText: 'text-teal-700',
         Icon: Coins,
       };
     case 'Age':
       return {
         label: 'Age',
-        iconBg: 'bg-sky-50',
-        iconText: 'text-sky-600',
+        iconBg: 'bg-gradient-to-br from-sky-500 to-blue-600 shadow-xs shadow-sky-500/25',
+        iconText: 'text-white',
         labelText: 'text-sky-700',
         Icon: CalendarDays,
       };
     default:
       return {
         label: type || 'Calculation',
-        iconBg: 'bg-slate-100',
-        iconText: 'text-slate-600',
+        iconBg: 'bg-gradient-to-br from-slate-600 to-slate-700 shadow-xs',
+        iconText: 'text-white',
         labelText: 'text-slate-700',
         Icon: Calculator,
       };
@@ -648,49 +648,49 @@ export default function HistoryView({
       id: 'all',
       label: 'All',
       activeClass: 'bg-slate-900 text-white border-slate-900 shadow-xs',
-      inactiveClass: 'bg-white text-slate-700 border-slate-200 hover:bg-slate-100',
+      inactiveClass: 'bg-white text-slate-800 border-slate-300 hover:bg-slate-100',
     },
     {
       id: 'favorites',
       label: favoritesCount > 0 ? `Favorites (${favoritesCount})` : 'Favorites',
-      activeClass: 'bg-amber-500 text-white border-amber-500 shadow-xs',
-      inactiveClass: 'bg-amber-50/70 text-amber-800 border-amber-200/80 hover:bg-amber-100/70',
+      activeClass: 'bg-amber-500 text-white border-amber-500 shadow-xs shadow-amber-500/25',
+      inactiveClass: 'bg-amber-100/90 text-amber-800 border-amber-300 hover:bg-amber-100',
     },
     {
       id: 'Calculator',
       label: 'Scientific',
-      activeClass: 'bg-violet-600 text-white border-violet-600 shadow-xs',
-      inactiveClass: 'bg-slate-100/90 text-slate-700 border-slate-200 hover:bg-violet-50',
+      activeClass: 'bg-violet-600 text-white border-violet-600 shadow-xs shadow-violet-500/25',
+      inactiveClass: 'bg-violet-100/90 text-violet-800 border-violet-300 hover:bg-violet-100',
     },
     {
       id: 'Unit',
       label: 'Unit',
-      activeClass: 'bg-amber-600 text-white border-amber-600 shadow-xs',
-      inactiveClass: 'bg-amber-50/80 text-amber-800 border-amber-200 hover:bg-amber-100',
+      activeClass: 'bg-amber-600 text-white border-amber-600 shadow-xs shadow-amber-500/25',
+      inactiveClass: 'bg-amber-100/90 text-amber-800 border-amber-300 hover:bg-amber-100',
     },
     {
       id: 'EMI',
       label: 'EMI',
-      activeClass: 'bg-emerald-600 text-white border-emerald-600 shadow-xs',
-      inactiveClass: 'bg-emerald-50/80 text-emerald-800 border-emerald-200 hover:bg-emerald-100',
+      activeClass: 'bg-emerald-600 text-white border-emerald-600 shadow-xs shadow-emerald-500/25',
+      inactiveClass: 'bg-emerald-100/90 text-emerald-800 border-emerald-300 hover:bg-emerald-100',
     },
     {
       id: 'Discount',
       label: 'Discount',
-      activeClass: 'bg-rose-600 text-white border-rose-600 shadow-xs',
-      inactiveClass: 'bg-rose-50/80 text-rose-800 border-rose-200 hover:bg-rose-100',
+      activeClass: 'bg-rose-600 text-white border-rose-600 shadow-xs shadow-rose-500/25',
+      inactiveClass: 'bg-rose-100/90 text-rose-800 border-rose-300 hover:bg-rose-100',
     },
     {
       id: 'Financial',
       label: 'Financial',
-      activeClass: 'bg-indigo-600 text-white border-indigo-600 shadow-xs',
-      inactiveClass: 'bg-violet-50/80 text-violet-800 border-violet-200 hover:bg-violet-100',
+      activeClass: 'bg-indigo-600 text-white border-indigo-600 shadow-xs shadow-indigo-500/25',
+      inactiveClass: 'bg-indigo-100/90 text-indigo-800 border-indigo-300 hover:bg-indigo-100',
     },
     {
       id: 'Age',
       label: 'Age',
-      activeClass: 'bg-sky-600 text-white border-sky-600 shadow-xs',
-      inactiveClass: 'bg-sky-50/80 text-sky-800 border-sky-200 hover:bg-sky-100',
+      activeClass: 'bg-sky-600 text-white border-sky-600 shadow-xs shadow-sky-500/25',
+      inactiveClass: 'bg-sky-100/90 text-sky-800 border-sky-300 hover:bg-sky-100',
     },
   ];
 

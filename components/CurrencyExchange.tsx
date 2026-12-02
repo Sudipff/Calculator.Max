@@ -243,16 +243,16 @@ export default function CurrencyExchange({
       data-glass="surface"
       className="bg-white/65 rounded-3xl p-6 shadow-[0_8px_30px_rgb(0,0,0,0.04)] border border-white/80 relative overflow-hidden h-full flex flex-col justify-between"
     >
-      <div className="absolute top-0 right-0 w-32 h-32 bg-emerald-500/10 rounded-bl-full -mr-10 -mt-10 z-0 pointer-events-none"></div>
+      <div className="absolute top-0 right-0 w-36 h-36 bg-emerald-500/16 rounded-bl-full -mr-10 -mt-10 z-0 pointer-events-none"></div>
 
       <div className="relative z-10 flex items-center justify-between mb-4">
         <div className="flex items-center space-x-3">
-          <div className="w-10 h-10 rounded-xl bg-emerald-100 flex items-center justify-center text-emerald-600">
+          <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-teal-500 to-emerald-600 flex items-center justify-center text-white shadow-md shadow-teal-500/30">
             <Coins className="w-5 h-5" />
           </div>
           <div>
             <h2 className="font-bold text-lg text-slate-800">Currency Exchange</h2>
-            <p className="text-[11px] font-medium text-slate-400">Real-time FX rates & quick conversion</p>
+            <p className="text-[11px] font-medium text-slate-600">Real-time FX rates & quick conversion</p>
           </div>
         </div>
 
@@ -287,7 +287,7 @@ export default function CurrencyExchange({
             transition={{ duration: 0.3 }}
             className="relative"
           >
-            <span className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-400 font-bold text-sm">
+            <span className="absolute left-4 top-1/2 -translate-y-1/2 text-emerald-600 font-bold text-sm">
               {currentFromItem.symbol}
             </span>
             <input
@@ -335,7 +335,7 @@ export default function CurrencyExchange({
             <button
               type="button"
               onClick={handleSwap}
-              className="w-10 h-10 rounded-2xl bg-emerald-50 hover:bg-emerald-100 text-emerald-600 flex items-center justify-center transition-all border border-emerald-100 shadow-2xs active:scale-90"
+              className="w-10 h-10 rounded-2xl bg-emerald-100 hover:bg-emerald-200 text-emerald-700 flex items-center justify-center transition-all border border-emerald-300 shadow-2xs active:scale-90 cursor-pointer"
               title="Swap Currencies"
             >
               <ArrowRightLeft className="w-4 h-4" />
@@ -383,7 +383,7 @@ export default function CurrencyExchange({
           <button
             type="button"
             onClick={handleConvert}
-            className="flex-1 bg-emerald-600 hover:bg-emerald-700 text-white font-bold py-3.5 rounded-2xl transition-all shadow-md active:scale-[0.98] flex items-center justify-center gap-2"
+            className="flex-1 bg-gradient-to-r from-emerald-500 to-teal-600 hover:from-emerald-600 hover:to-teal-700 text-white font-bold py-3.5 rounded-2xl transition-all shadow-lg shadow-emerald-500/30 active:scale-[0.98] flex items-center justify-center gap-2 cursor-pointer"
           >
             <span>Convert FX</span>
           </button>
@@ -410,10 +410,10 @@ export default function CurrencyExchange({
                 data-glass="panel"
                 data-component-panel="completed"
                 data-panel-tone="emerald"
-                className="bg-emerald-50/66 rounded-2xl p-4 flex justify-between items-center border border-emerald-200/70 shadow-2xs"
+                className="bg-emerald-100/85 rounded-2xl p-4 flex justify-between items-center border border-emerald-300 shadow-2xs"
               >
                 <div>
-                  <p className="text-emerald-800/60 text-xs font-bold uppercase tracking-wider mb-1 flex items-center gap-1">
+                  <p className="text-emerald-800 text-xs font-bold uppercase tracking-wider mb-1 flex items-center gap-1">
                     <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600" />
                     <span>Converted Value</span>
                   </p>
@@ -426,7 +426,7 @@ export default function CurrencyExchange({
                   </p>
                 </div>
                 <div className="text-right">
-                  <p className="text-emerald-800/60 text-xs font-bold uppercase tracking-wider mb-1">
+                  <p className="text-emerald-800 text-xs font-bold uppercase tracking-wider mb-1">
                     Rate Applied
                   </p>
                   <p className="text-xs font-bold text-emerald-800">

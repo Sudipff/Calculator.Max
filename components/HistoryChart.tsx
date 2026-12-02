@@ -85,22 +85,22 @@ export default function HistoryChart({ history }: HistoryChartProps) {
     <div className="bg-white rounded-3xl p-5 md:p-6 shadow-[0_8px_30px_rgb(0,0,0,0.04)] border border-slate-100 my-4 space-y-4">
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-slate-100 pb-3">
         <div className="flex items-center space-x-3">
-          <div className="w-10 h-10 rounded-2xl bg-indigo-50 flex items-center justify-center text-indigo-600 font-bold">
+          <div className="w-10 h-10 rounded-2xl bg-gradient-to-br from-indigo-500 to-violet-600 flex items-center justify-center text-white font-bold shadow-md shadow-indigo-500/30">
             <BarChart3 className="w-5 h-5" />
           </div>
           <div>
             <h3 className="font-bold text-slate-800 text-base flex items-center gap-2">
               Usage Distribution
             </h3>
-            <p className="text-xs text-slate-400 font-medium">
+            <p className="text-xs text-slate-600 font-medium">
               Breakdown of {totalCalculations} total calculation{totalCalculations === 1 ? '' : 's'} performed
             </p>
           </div>
         </div>
 
         {topTool && topTool.count > 0 && (
-          <div className="flex items-center gap-1.5 bg-indigo-50/80 border border-indigo-100 text-indigo-700 px-3 py-1.5 rounded-2xl text-xs font-bold self-start sm:self-center">
-            <span>Most Used: <strong className="font-black text-indigo-900">{topTool.name}</strong> ({topTool.count})</span>
+          <div className="flex items-center gap-1.5 bg-indigo-100 border border-indigo-300 text-indigo-800 px-3 py-1.5 rounded-2xl text-xs font-bold self-start sm:self-center">
+            <span>Most Used: <strong className="font-black text-indigo-950">{topTool.name}</strong> ({topTool.count})</span>
           </div>
         )}
       </div>

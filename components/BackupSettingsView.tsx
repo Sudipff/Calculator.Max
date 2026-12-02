@@ -36,7 +36,7 @@ const BACKUP_ITEMS: BackupToggleSpec[] = [
     toastSubject: 'History backup',
     description: 'Automatically back up calculator activity',
     icon: Calculator,
-    iconBgClass: 'bg-blue-100 text-blue-600',
+    iconBgClass: 'bg-gradient-to-br from-blue-500 to-indigo-600 text-white shadow-sm shadow-blue-500/30',
   },
   {
     key: 'notes',
@@ -44,7 +44,7 @@ const BACKUP_ITEMS: BackupToggleSpec[] = [
     toastSubject: 'Notes backup',
     description: 'Securely back up all your saved notes',
     icon: FileText,
-    iconBgClass: 'bg-amber-100 text-amber-600',
+    iconBgClass: 'bg-gradient-to-br from-amber-500 to-orange-500 text-white shadow-sm shadow-amber-500/30',
   },
   {
     key: 'tasks',
@@ -52,7 +52,7 @@ const BACKUP_ITEMS: BackupToggleSpec[] = [
     toastSubject: 'Task backup',
     description: 'Prevent data loss for your task lists',
     icon: CheckSquare,
-    iconBgClass: 'bg-emerald-100 text-emerald-600',
+    iconBgClass: 'bg-gradient-to-br from-emerald-500 to-teal-600 text-white shadow-sm shadow-emerald-500/30',
   },
 ];
 

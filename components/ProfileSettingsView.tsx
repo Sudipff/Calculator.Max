@@ -1037,7 +1037,7 @@ export default function ProfileSettingsView({
               className="w-full px-4 py-3.5 flex items-center justify-between gap-3 hover:bg-slate-50/80 transition-colors cursor-pointer text-left"
             >
               <div className="flex items-center gap-3 min-w-0">
-                <span className="w-8 h-8 rounded-xl bg-sky-100 text-sky-600 flex items-center justify-center shrink-0">
+                <span className="w-8 h-8 rounded-xl bg-gradient-to-br from-sky-500 to-blue-600 text-white shadow-xs shadow-sky-500/25 flex items-center justify-center shrink-0">
                   <User className="w-4 h-4" />
                 </span>
                 <span className="text-sm font-semibold text-slate-800 truncate">
@@ -1125,7 +1125,7 @@ export default function ProfileSettingsView({
               className="w-full px-4 py-3.5 flex items-center justify-between gap-3 hover:bg-slate-50/80 transition-colors cursor-pointer text-left"
             >
               <div className="flex items-center gap-3 min-w-0">
-                <span className="w-8 h-8 rounded-xl bg-emerald-100 text-emerald-600 flex items-center justify-center shrink-0">
+                <span className="w-8 h-8 rounded-xl bg-gradient-to-br from-emerald-500 to-teal-600 text-white shadow-xs shadow-emerald-500/25 flex items-center justify-center shrink-0">
                   <ShieldCheck className="w-4 h-4" />
                 </span>
                 <span className="text-sm font-semibold text-slate-800 truncate">
@@ -1196,7 +1196,7 @@ export default function ProfileSettingsView({
               className="w-full px-4 py-3.5 flex items-center justify-between gap-3 hover:bg-slate-50/80 transition-colors cursor-pointer text-left"
             >
               <div className="flex items-center gap-3 min-w-0">
-                <span className="w-8 h-8 rounded-xl bg-amber-100 text-amber-600 flex items-center justify-center shrink-0">
+                <span className="w-8 h-8 rounded-xl bg-gradient-to-br from-amber-500 to-orange-500 text-white shadow-xs shadow-amber-500/25 flex items-center justify-center shrink-0">
                   <Crown className="w-4 h-4" />
                 </span>
                 <div className="min-w-0">
@@ -1233,7 +1233,7 @@ export default function ProfileSettingsView({
           {/* Theme Toggle */}
           <div className="px-4 py-3.5 flex items-center justify-between gap-3">
             <div className="flex items-center gap-3 min-w-0">
-              <span className="w-8 h-8 rounded-xl bg-blue-100 text-blue-600 flex items-center justify-center shrink-0">
+              <span className="w-8 h-8 rounded-xl bg-gradient-to-br from-blue-500 to-indigo-600 text-white shadow-xs shadow-blue-500/25 flex items-center justify-center shrink-0">
                 {themeMode === 'dark' ? (
                   <Moon className="w-4 h-4" />
                 ) : (
@@ -1277,7 +1277,7 @@ export default function ProfileSettingsView({
             className="w-full px-4 py-3.5 min-h-[54px] flex items-center justify-between gap-3 hover:bg-slate-50/80 active:bg-slate-100/70 transition-colors cursor-pointer text-left"
           >
             <div className="flex items-center gap-3 min-w-0">
-              <span className="w-8 h-8 rounded-xl bg-amber-100 text-amber-600 flex items-center justify-center shrink-0">
+              <span className="w-8 h-8 rounded-xl bg-gradient-to-br from-amber-500 to-orange-500 text-white shadow-xs shadow-amber-500/25 flex items-center justify-center shrink-0">
                 <Coins className="w-4 h-4" />
               </span>
               <div className="min-w-0">
@@ -1304,7 +1304,7 @@ export default function ProfileSettingsView({
           {/* Unit System */}
           <div className="px-4 py-3.5 flex items-center justify-between gap-3">
             <div className="flex items-center gap-3 min-w-0">
-              <span className="w-8 h-8 rounded-xl bg-emerald-100 text-emerald-600 flex items-center justify-center shrink-0">
+              <span className="w-8 h-8 rounded-xl bg-gradient-to-br from-emerald-500 to-green-600 text-white shadow-xs shadow-emerald-500/25 flex items-center justify-center shrink-0">
                 <Ruler className="w-4 h-4" />
               </span>
               <span className="text-sm font-semibold text-slate-800 truncate">Unit System</span>
@@ -1329,7 +1329,7 @@ export default function ProfileSettingsView({
           {/* App Updates Toggle */}
           <div className="px-4 py-3.5 flex items-center justify-between gap-3">
             <div className="flex items-center gap-3 min-w-0">
-              <span className="w-8 h-8 rounded-xl bg-sky-100 text-sky-600 flex items-center justify-center shrink-0">
+              <span className="w-8 h-8 rounded-xl bg-gradient-to-br from-sky-500 to-cyan-600 text-white shadow-xs shadow-sky-500/25 flex items-center justify-center shrink-0">
                 <Sparkles className="w-4 h-4" />
               </span>
               <span className="text-sm font-semibold text-slate-800 truncate">App Updates</span>
@@ -1357,7 +1357,7 @@ export default function ProfileSettingsView({
           {/* Goal Alerts Toggle */}
           <div className="px-4 py-3.5 flex items-center justify-between gap-3">
             <div className="flex items-center gap-3 min-w-0">
-              <span className="w-8 h-8 rounded-xl bg-rose-100 text-rose-500 flex items-center justify-center shrink-0">
+              <span className="w-8 h-8 rounded-xl bg-gradient-to-br from-rose-500 to-pink-600 text-white shadow-xs shadow-rose-500/25 flex items-center justify-center shrink-0">
                 <Bell className="w-4 h-4" />
               </span>
               <span className="text-sm font-semibold text-slate-800 truncate">Goal Alerts</span>
@@ -1387,12 +1387,12 @@ export default function ProfileSettingsView({
             <div className="flex items-center justify-between gap-3">
               <div className="flex items-center gap-3 min-w-0">
                 <span
-                  className={`w-8 h-8 rounded-xl flex items-center justify-center shrink-0 ${
+                  className={`w-8 h-8 rounded-xl flex items-center justify-center shrink-0 text-white shadow-xs ${
                     notificationPermission === 'granted'
-                      ? 'bg-emerald-100 text-emerald-600'
+                      ? 'bg-gradient-to-br from-emerald-500 to-teal-600 shadow-emerald-500/25'
                       : notificationPermission === 'denied'
-                      ? 'bg-amber-100 text-amber-700'
-                      : 'bg-indigo-100 text-indigo-600'
+                      ? 'bg-gradient-to-br from-amber-500 to-orange-600 shadow-amber-500/25'
+                      : 'bg-gradient-to-br from-indigo-500 to-violet-600 shadow-indigo-500/25'
                   }`}
                 >
                   <Bell className="w-4 h-4" />
@@ -1462,7 +1462,7 @@ export default function ProfileSettingsView({
             className="w-full px-4 py-3.5 flex items-center justify-between gap-3 hover:bg-slate-50/80 transition-colors cursor-pointer text-left disabled:opacity-60"
           >
             <div className="flex items-center gap-3 min-w-0">
-              <span className="w-8 h-8 rounded-xl bg-blue-100 text-blue-600 flex items-center justify-center shrink-0">
+              <span className="w-8 h-8 rounded-xl bg-gradient-to-br from-blue-500 to-indigo-600 text-white shadow-xs shadow-blue-500/25 flex items-center justify-center shrink-0">
                 {isSyncing ? (
                   <RefreshCw className="w-4 h-4 animate-spin" />
                 ) : (
@@ -1494,7 +1494,7 @@ export default function ProfileSettingsView({
             className="w-full px-4 py-3.5 flex items-center justify-between gap-3 hover:bg-slate-50/80 transition-colors cursor-pointer text-left disabled:opacity-60"
           >
             <div className="flex items-center gap-3 min-w-0">
-              <span className="w-8 h-8 rounded-xl bg-indigo-100 text-indigo-600 flex items-center justify-center shrink-0">
+              <span className="w-8 h-8 rounded-xl bg-gradient-to-br from-indigo-500 to-violet-600 text-white shadow-xs shadow-indigo-500/25 flex items-center justify-center shrink-0">
                 <RefreshCw className={`w-4 h-4 ${isUpdatingApp || isInstallingUpdate ? 'animate-spin' : ''}`} />
               </span>
               <span className="text-sm font-semibold text-slate-800 truncate">

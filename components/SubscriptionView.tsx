@@ -841,7 +841,7 @@ export default function SubscriptionView({
                         type="button"
                         onClick={() => void handleSelectPlan(plan)}
                         style={{
-                          backgroundColor: isDark ? '#785a22' : '#6b5322',
+                          backgroundColor: isDark ? '#d97706' : '#b45309',
                           color: '#ffffff',
                         }}
                         className="w-full min-h-[40px] px-3 py-2 rounded-lg text-xs font-bold shadow-xs hover:opacity-95 transition-opacity cursor-pointer whitespace-nowrap"
@@ -952,7 +952,7 @@ export default function SubscriptionView({
                   {/* Modal Header */}
                   <div className="flex items-start justify-between gap-3">
                     <div className="flex items-center gap-2.5">
-                      <span className="w-10 h-10 rounded-2xl bg-blue-50 border border-blue-200 text-blue-600 flex items-center justify-center shrink-0">
+                      <span className="w-10 h-10 rounded-2xl bg-gradient-to-br from-blue-500 to-indigo-600 text-white shadow-sm shadow-blue-500/25 flex items-center justify-center shrink-0">
                         <ShieldCheck className="w-5 h-5" />
                       </span>
                       <div>

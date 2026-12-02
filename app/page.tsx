@@ -2197,15 +2197,15 @@ export default function RetailCalc() {
 
   const renderDiscountCard = (isGrid = false) => (
     <div data-glass="surface" className={`bg-white/60 rounded-3xl p-6 shadow-[0_8px_30px_rgb(0,0,0,0.04)] border border-white/80 relative overflow-hidden flex flex-col justify-between ${isGrid ? 'h-full' : 'max-w-xl mx-auto'}`}>
-      <div className="absolute top-0 right-0 w-32 h-32 bg-sky-500/10 rounded-bl-full -mr-10 -mt-10 z-0 pointer-events-none"></div>
+      <div className="absolute top-0 right-0 w-36 h-36 bg-sky-500/18 rounded-bl-full -mr-10 -mt-10 z-0 pointer-events-none"></div>
       <div className="relative z-10 flex items-center justify-between mb-4">
         <div className="flex items-center space-x-3">
-          <div className="w-10 h-10 rounded-xl bg-sky-100 flex items-center justify-center text-sky-600">
+          <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-sky-500 to-blue-600 flex items-center justify-center text-white shadow-md shadow-sky-500/30">
             <Percent className="w-5 h-5" />
           </div>
           <div>
             <h2 className="font-bold text-lg text-slate-800 leading-tight">Discount Calculator</h2>
-            <p className="text-xs text-slate-500">Calculate net price and total amount saved</p>
+            <p className="text-xs text-slate-600">Calculate net price and total amount saved</p>
           </div>
         </div>
       </div>
@@ -2226,7 +2226,7 @@ export default function RetailCalc() {
               transition={{ duration: 0.3 }}
               className="relative"
             >
-              <span className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-400 font-bold">
+              <span className="absolute left-4 top-1/2 -translate-y-1/2 text-sky-600 font-bold">
                 {currency}
               </span>
               <input
@@ -2278,7 +2278,7 @@ export default function RetailCalc() {
                 }`}
                 placeholder="0"
               />
-              <span className="absolute right-4 top-1/2 -translate-y-1/2 text-slate-400 font-bold">
+              <span className="absolute right-4 top-1/2 -translate-y-1/2 text-sky-600 font-bold">
                 %
               </span>
             </motion.div>
@@ -2305,8 +2305,8 @@ export default function RetailCalc() {
                 }}
                 className={`px-2.5 py-1 rounded-xl text-xs font-bold transition-all cursor-pointer ${
                   discount === pct
-                    ? 'bg-sky-600 text-white shadow-xs'
-                    : 'bg-slate-100 hover:bg-slate-200 text-slate-600'
+                    ? 'bg-gradient-to-r from-sky-500 to-blue-600 text-white shadow-sm shadow-sky-500/25'
+                    : 'bg-sky-50 hover:bg-sky-100 text-sky-800 border border-sky-200/70'
                 }`}
               >
                 {pct}%
@@ -2318,7 +2318,7 @@ export default function RetailCalc() {
         <div className="flex gap-3 pt-2">
           <button
             onClick={calculateDiscount}
-            className="flex-1 bg-sky-500 hover:bg-sky-600 text-white font-bold py-3.5 rounded-2xl transition-all shadow-md active:scale-[0.98] cursor-pointer"
+            className="flex-1 bg-gradient-to-r from-sky-500 to-blue-600 hover:from-sky-600 hover:to-blue-700 text-white font-bold py-3.5 rounded-2xl transition-all shadow-lg shadow-sky-500/30 active:scale-[0.98] cursor-pointer"
           >
             Calculate Discount
           </button>
@@ -2343,22 +2343,22 @@ export default function RetailCalc() {
                 data-glass="panel"
                 data-component-panel="completed"
                 data-panel-tone="emerald"
-                className="bg-emerald-50/66 rounded-2xl p-4 flex justify-between items-center border border-emerald-200/70"
+                className="bg-emerald-100/85 rounded-2xl p-4 flex justify-between items-center border border-emerald-300 shadow-2xs"
               >
                 <div>
-                  <p className="text-emerald-800/60 text-xs font-bold uppercase tracking-wider mb-1">
+                  <p className="text-emerald-800 text-xs font-bold uppercase tracking-wider mb-1">
                     Final Price
                   </p>
-                  <p className="text-2xl font-black text-emerald-600">
+                  <p className="text-2xl font-black text-emerald-700">
                     {currency}
                     {finalPrice.toFixed(2)}
                   </p>
                 </div>
                 <div className="text-right">
-                  <p className="text-emerald-800/60 text-xs font-bold uppercase tracking-wider mb-1">
+                  <p className="text-emerald-800 text-xs font-bold uppercase tracking-wider mb-1">
                     You Save
                   </p>
-                  <p className="text-lg font-bold text-emerald-500">
+                  <p className="text-lg font-bold text-emerald-600">
                     {currency}
                     {discountSaved?.toFixed(2)}
                   </p>
@@ -2373,14 +2373,15 @@ export default function RetailCalc() {
 
   const renderWeightCard = (isGrid = false) => (
     <div data-glass="surface" className={`bg-white/60 rounded-3xl p-6 shadow-[0_8px_30px_rgb(0,0,0,0.04)] border border-white/80 relative overflow-hidden flex flex-col justify-between ${isGrid ? 'h-full' : 'max-w-xl mx-auto'}`}>
+      <div className="absolute top-0 right-0 w-36 h-36 bg-orange-500/16 rounded-bl-full -mr-10 -mt-10 z-0 pointer-events-none"></div>
       <div className="relative z-10 flex items-center justify-between mb-4">
         <div className="flex items-center space-x-3">
-          <div className="w-10 h-10 rounded-xl bg-orange-100 flex items-center justify-center text-orange-600">
+          <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-orange-500 to-amber-500 flex items-center justify-center text-white shadow-md shadow-orange-500/30">
             <Scale className="w-5 h-5" />
           </div>
           <div>
             <h2 className="font-bold text-lg text-slate-800 leading-tight">Price by Weight</h2>
-            <p className="text-xs text-slate-500">
+            <p className="text-xs text-slate-600">
               {weightMode === 'quantity'
                 ? `Calculate quantity based on price per ${unitSystem === 'imperial' ? 'lb' : 'kg'} and budget`
                 : `Calculate total cost based on price per ${unitSystem === 'imperial' ? 'lb' : 'kg'} and target weight`}
@@ -2404,7 +2405,7 @@ export default function RetailCalc() {
             transition={{ duration: 0.3 }}
             className="relative"
           >
-            <span className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-400 font-bold">
+            <span className="absolute left-4 top-1/2 -translate-y-1/2 text-orange-600 font-bold">
               {currency}
             </span>
             <input
@@ -2445,7 +2446,7 @@ export default function RetailCalc() {
                   transition={{ duration: 0.3 }}
                   className="relative"
                 >
-                  <span className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-400 font-bold">
+                  <span className="absolute left-4 top-1/2 -translate-y-1/2 text-orange-600 font-bold">
                     {currency}
                   </span>
                   <input
@@ -2554,7 +2555,7 @@ export default function RetailCalc() {
         <div className="flex gap-3 pt-2">
           <button
             onClick={calculateWeight}
-            className="flex-1 bg-orange-500 hover:bg-orange-600 text-white font-bold py-3.5 rounded-2xl transition-all shadow-md active:scale-[0.98] cursor-pointer"
+            className="flex-1 bg-gradient-to-r from-orange-500 via-orange-600 to-amber-500 hover:from-orange-600 hover:to-amber-600 text-white font-bold py-3.5 rounded-2xl transition-all shadow-lg shadow-orange-500/30 active:scale-[0.98] cursor-pointer"
           >
             {weightMode === 'quantity' ? 'Calculate Quantity' : 'Calculate Price'}
           </button>
@@ -2579,10 +2580,10 @@ export default function RetailCalc() {
                 data-glass="panel"
                 data-component-panel="completed"
                 data-panel-tone="orange"
-                className="bg-orange-50/66 rounded-2xl p-4 flex justify-between items-center border border-orange-200/70"
+                className="bg-orange-100/85 rounded-2xl p-4 flex justify-between items-center border border-orange-300 shadow-2xs"
               >
                 <div>
-                  <p className="text-orange-800/60 text-xs font-bold uppercase tracking-wider mb-1">
+                  <p className="text-orange-800 text-xs font-bold uppercase tracking-wider mb-1">
                     You Receive
                   </p>
                   <p className="text-2xl font-black text-orange-600">
@@ -2609,10 +2610,10 @@ export default function RetailCalc() {
                 data-glass="panel"
                 data-component-panel="completed"
                 data-panel-tone="orange"
-                className="bg-orange-50/66 rounded-2xl p-4 flex justify-between items-center border border-orange-200/70"
+                className="bg-orange-100/85 rounded-2xl p-4 flex justify-between items-center border border-orange-300 shadow-2xs"
               >
                 <div>
-                  <p className="text-orange-800/60 text-xs font-bold uppercase tracking-wider mb-1">
+                  <p className="text-orange-800 text-xs font-bold uppercase tracking-wider mb-1">
                     Total Cost
                   </p>
                   <p className="text-2xl font-black text-orange-600">
@@ -2621,7 +2622,7 @@ export default function RetailCalc() {
                   </p>
                 </div>
                 <div className="text-right">
-                  <p className="text-orange-800/60 text-xs font-bold uppercase tracking-wider mb-1">
+                  <p className="text-orange-800 text-xs font-bold uppercase tracking-wider mb-1">
                     Target Weight
                   </p>
                   <p className="text-sm font-bold text-orange-700">
@@ -2638,14 +2639,15 @@ export default function RetailCalc() {
 
   const renderUnitCard = (isGrid = false) => (
     <div data-glass="surface" className={`bg-white/60 rounded-3xl p-6 shadow-[0_8px_30px_rgb(0,0,0,0.04)] border border-white/80 relative overflow-hidden flex flex-col justify-between ${isGrid ? 'h-full' : 'max-w-xl mx-auto'}`}>
+      <div className="absolute top-0 right-0 w-36 h-36 bg-purple-500/16 rounded-bl-full -mr-10 -mt-10 z-0 pointer-events-none"></div>
       <div className="relative z-10 flex items-center justify-between mb-4">
         <div className="flex items-center space-x-3">
-          <div className="w-10 h-10 rounded-xl bg-purple-100 flex items-center justify-center text-purple-600">
+          <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-violet-500 to-purple-600 flex items-center justify-center text-white shadow-md shadow-purple-500/30">
             <ArrowRightLeft className="w-5 h-5" />
           </div>
           <div>
             <h2 className="font-bold text-lg text-slate-800 leading-tight">Unit Converter</h2>
-            <p className="text-xs text-slate-500">Convert between grams, kilograms, milliliters & liters</p>
+            <p className="text-xs text-slate-600">Convert between grams, kilograms, milliliters & liters</p>
           </div>
         </div>
       </div>
@@ -2711,7 +2713,7 @@ export default function RetailCalc() {
         <div className="flex gap-3 pt-2">
           <button
             onClick={calculateUnit}
-            className="flex-1 bg-purple-600 hover:bg-purple-700 text-white font-bold py-3.5 rounded-2xl transition-all shadow-md active:scale-[0.98] cursor-pointer"
+            className="flex-1 bg-gradient-to-r from-violet-600 to-purple-600 hover:from-violet-700 hover:to-purple-700 text-white font-bold py-3.5 rounded-2xl transition-all shadow-lg shadow-purple-500/30 active:scale-[0.98] cursor-pointer"
           >
             Convert Unit
           </button>
@@ -2736,13 +2738,13 @@ export default function RetailCalc() {
                 data-glass="panel"
                 data-component-panel="completed"
                 data-panel-tone="purple"
-                className="bg-purple-50/66 rounded-2xl p-4 flex justify-between items-center border border-purple-200/70"
+                className="bg-purple-100/85 rounded-2xl p-4 flex justify-between items-center border border-purple-300 shadow-2xs"
               >
                 <div>
-                  <p className="text-purple-800/60 text-xs font-bold uppercase tracking-wider mb-1">
+                  <p className="text-purple-800 text-xs font-bold uppercase tracking-wider mb-1">
                     Converted Result
                   </p>
-                  <p className="text-2xl font-black text-purple-600">{unitResult}</p>
+                  <p className="text-2xl font-black text-purple-700">{unitResult}</p>
                 </div>
               </div>
             </motion.div>

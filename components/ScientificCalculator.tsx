@@ -625,37 +625,37 @@ export default function ScientificCalculator({
     });
   }, [equationDisplay, mainResultDisplay, openParenCount, errorMessage]);
 
-  // Adaptive color classes (Crisp white + soft tinted off-white keys in Light mode; Obsidian in Dark mode)
+  // Adaptive color classes (Crisp rich indigo-tinted scientific keys & vivid tangerine operators/accents)
   const shellBg = isDark
-    ? 'bg-[#121418] text-zinc-100 sm:border sm:border-zinc-800/80'
+    ? 'bg-[#0F1219] text-zinc-100 sm:border sm:border-zinc-800/80'
     : 'bg-white text-slate-900 sm:border sm:border-slate-200/80';
 
   const keyBase =
-    'min-h-0 h-full rounded-[18px] sm:rounded-[20px] flex items-center justify-center transition-all duration-150 active:scale-[0.94] cursor-pointer select-none touch-manipulation focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#C25215]';
+    'min-h-0 h-full rounded-[18px] sm:rounded-[20px] flex items-center justify-center transition-all duration-150 active:scale-[0.94] cursor-pointer select-none touch-manipulation focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#F97316]';
 
   const sciKeyClass = isDark
-    ? `${keyBase} bg-[#1C1F26] hover:bg-[#252932] text-zinc-300 text-sm sm:text-[15px] font-medium border border-zinc-800/70`
-    : `${keyBase} bg-[#EEF2F7] hover:bg-[#E3E9F1] text-slate-700 text-sm sm:text-[15px] font-medium border border-slate-200/80 shadow-[0_1px_2px_rgba(15,23,42,0.04)]`;
+    ? `${keyBase} bg-[#22293D] hover:bg-[#2B344E] text-indigo-100 text-sm sm:text-[15px] font-medium border border-indigo-400/25`
+    : `${keyBase} bg-[#E4EAFC] hover:bg-[#D4DFF9] text-indigo-950 text-sm sm:text-[15px] font-medium border border-indigo-200 shadow-[0_1px_2px_rgba(37,99,235,0.08)]`;
 
   const sciKeyActiveClass = isDark
-    ? `${keyBase} bg-[#C25215]/25 text-[#F59E6C] text-sm sm:text-[15px] font-semibold border border-[#C25215]/60`
-    : `${keyBase} bg-[#FBECE3] text-[#B84A0E] text-sm sm:text-[15px] font-semibold border border-[#E6B89C]`;
+    ? `${keyBase} bg-[#F97316]/30 text-[#FDBA74] text-sm sm:text-[15px] font-semibold border border-[#FB923C]/70`
+    : `${keyBase} bg-[#FFEDD5] text-[#C2410C] text-sm sm:text-[15px] font-semibold border border-[#FB923C]`;
 
   const numKeyClass = isDark
-    ? `${keyBase} bg-[#22262E] hover:bg-[#2C313B] text-zinc-50 text-xl sm:text-[22px] font-normal tabular-nums border border-zinc-800/80`
-    : `${keyBase} bg-[#F5F7FA] hover:bg-[#EBF0F5] text-slate-900 text-xl sm:text-[22px] font-normal tabular-nums border border-slate-200/80 shadow-[0_1px_2px_rgba(15,23,42,0.05)]`;
+    ? `${keyBase} bg-[#252A36] hover:bg-[#303747] text-white text-xl sm:text-[22px] font-normal tabular-nums border border-zinc-700/80`
+    : `${keyBase} bg-[#F8FAFC] hover:bg-[#EDF2F7] text-slate-950 text-xl sm:text-[22px] font-normal tabular-nums border border-slate-300/75 shadow-[0_1px_2px_rgba(15,23,42,0.06)]`;
 
   const operatorKeyClass = isDark
-    ? `${keyBase} bg-[#9E5228] hover:bg-[#AE5B2E] text-white text-xl sm:text-[22px] font-normal shadow-sm`
-    : `${keyBase} bg-[#B46233] hover:bg-[#A3572C] text-white text-xl sm:text-[22px] font-normal shadow-[0_2px_6px_rgba(180,98,51,0.18)]`;
+    ? `${keyBase} bg-gradient-to-b from-[#FB923C] to-[#EA580C] hover:from-[#F97316] hover:to-[#C2410C] text-white text-xl sm:text-[22px] font-medium shadow-[0_3px_10px_rgba(234,88,12,0.32)]`
+    : `${keyBase} bg-gradient-to-b from-[#FB923C] to-[#EA580C] hover:from-[#F97316] hover:to-[#C2410C] text-white text-xl sm:text-[22px] font-medium shadow-[0_3px_10px_rgba(234,88,12,0.28)]`;
 
   const accentKeyClass = isDark
-    ? `${keyBase} bg-[#C25215] hover:bg-[#D25C1B] text-white text-xl sm:text-[22px] font-medium shadow-md shadow-black/25`
-    : `${keyBase} bg-[#C25215] hover:bg-[#AE4811] text-white text-xl sm:text-[22px] font-medium shadow-[0_3px_10px_rgba(194,82,21,0.28)]`;
+    ? `${keyBase} bg-gradient-to-br from-[#FF6B1A] to-[#EA430C] hover:from-[#FF7D36] hover:to-[#F24D12] text-white text-xl sm:text-[22px] font-semibold shadow-[0_4px_14px_rgba(249,115,22,0.42)]`
+    : `${keyBase} bg-gradient-to-br from-[#FF6B1A] to-[#EA430C] hover:from-[#FF7D36] hover:to-[#F24D12] text-white text-xl sm:text-[22px] font-semibold shadow-[0_4px_14px_rgba(249,115,22,0.38)]`;
 
   const modeSwitchKeyClass = isDark
-    ? `${keyBase} bg-[#1C1F26] hover:bg-[#252932] text-[#E8793E] border border-zinc-800/70`
-    : `${keyBase} bg-[#EEF2F7] hover:bg-[#E3E9F1] text-[#C25215] border border-slate-200/80 shadow-[0_1px_2px_rgba(15,23,42,0.04)]`;
+    ? `${keyBase} bg-[#22293D] hover:bg-[#2B344E] text-[#FB923C] border border-orange-400/30`
+    : `${keyBase} bg-[#E4EAFC] hover:bg-[#D4DFF9] text-[#EA580C] border border-indigo-200 shadow-[0_1px_2px_rgba(37,99,235,0.08)]`;
 
   return (
     <div className="mobile-edge-calc relative w-full h-[100dvh] max-h-[100dvh] sm:h-[calc(100dvh-1rem)] sm:max-h-[820px] min-h-0 flex-1 flex flex-col overflow-hidden sm:max-w-[460px] sm:mx-auto m-0 p-0">
@@ -678,7 +678,7 @@ export default function ScientificCalculator({
                 setShowClearConfirm(false);
                 setShowHistoryPage(false);
               }}
-              className={`min-w-[44px] min-h-[44px] flex items-center justify-center rounded-2xl transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#C25215] ${
+              className={`min-w-[44px] min-h-[44px] flex items-center justify-center rounded-2xl transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#F97316] ${
                 isDark
                   ? 'text-zinc-200 hover:text-white hover:bg-zinc-800/80'
                   : 'text-zinc-800 hover:text-zinc-950 hover:bg-black/5'
@@ -698,9 +698,9 @@ export default function ScientificCalculator({
                 onClick={() => {
                   setShowClearConfirm((prev) => !prev);
                 }}
-                className={`min-w-[44px] min-h-[44px] flex items-center justify-center rounded-2xl transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#C25215] ${
+                className={`min-w-[44px] min-h-[44px] flex items-center justify-center rounded-2xl transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#F97316] ${
                   showClearConfirm
-                    ? 'text-[#C25215] bg-[#C25215]/10'
+                    ? 'text-[#F97316] bg-[#F97316]/10'
                     : isDark
                     ? 'text-zinc-300 hover:text-white hover:bg-zinc-800/80'
                     : 'text-zinc-700 hover:text-zinc-950 hover:bg-black/5'
@@ -758,7 +758,7 @@ export default function ScientificCalculator({
                         duration: 1800,
                       });
                     }}
-                    className="px-3 py-1.5 rounded-xl text-xs font-semibold bg-[#C25215] hover:bg-[#AE4811] text-white cursor-pointer transition-colors"
+                    className="px-3 py-1.5 rounded-xl text-xs font-semibold bg-[#F97316] hover:bg-[#EA580C] text-white cursor-pointer transition-colors"
                   >
                     Clear
                   </button>
@@ -812,7 +812,7 @@ export default function ScientificCalculator({
                         <button
                           type="button"
                           onClick={() => handleCopyHistoryEntry(entryKey, item.res)}
-                          className={`min-w-[40px] min-h-[40px] flex items-center justify-center rounded-xl transition-colors cursor-pointer shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#C25215] ${
+                          className={`min-w-[40px] min-h-[40px] flex items-center justify-center rounded-xl transition-colors cursor-pointer shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#F97316] ${
                             isDark
                               ? 'text-zinc-400 hover:text-zinc-100 hover:bg-zinc-800'
                               : 'text-zinc-500 hover:text-zinc-900 hover:bg-black/5'
@@ -834,7 +834,7 @@ export default function ScientificCalculator({
                             setShowClearConfirm(false);
                             setShowHistoryPage(false);
                           }}
-                          className="flex-1 min-w-0 text-right cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#C25215] rounded-xl py-0.5"
+                          className="flex-1 min-w-0 text-right cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#F97316] rounded-xl py-0.5"
                           title="Tap to load result into calculator"
                         >
                           <div
@@ -856,7 +856,7 @@ export default function ScientificCalculator({
                               isDark ? 'text-white' : 'text-zinc-950'
                             }`}
                           >
-                            <span className="text-[#C25215] mr-1">=</span>
+                            <span className="text-[#F97316] mr-1">=</span>
                             {item.res}
                           </div>
                         </button>
@@ -871,14 +871,14 @@ export default function ScientificCalculator({
                           type="button"
                           disabled={isSaving || isSaved}
                           onClick={() => handleAddCardToMainHistory(entryKey, item)}
-                          className={`min-h-[38px] px-3 py-1.5 rounded-xl text-xs font-semibold inline-flex items-center gap-1.5 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#C25215] ${
+                          className={`min-h-[38px] px-3 py-1.5 rounded-xl text-xs font-semibold inline-flex items-center gap-1.5 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#F97316] ${
                             isSaved
                               ? isDark
                                 ? 'bg-emerald-500/15 text-emerald-400 cursor-default'
                                 : 'bg-emerald-500/10 text-emerald-700 cursor-default'
                               : isSaving
-                              ? 'bg-[#C25215]/70 text-white cursor-wait'
-                              : 'bg-[#C25215] hover:bg-[#AE4811] text-white cursor-pointer active:scale-[0.97]'
+                              ? 'bg-[#F97316]/70 text-white cursor-wait'
+                              : 'bg-[#F97316] hover:bg-[#EA580C] text-white cursor-pointer active:scale-[0.97]'
                           }`}
                         >
                           {isSaved ? (
@@ -974,7 +974,7 @@ export default function ScientificCalculator({
                       isDark ? 'hover:bg-zinc-800' : 'hover:bg-black/5'
                     }`}
                   >
-                    <History className="w-4 h-4 text-[#C25215] shrink-0" />
+                    <History className="w-4 h-4 text-[#F97316] shrink-0" />
                     <span>Histories</span>
                   </button>
 
@@ -992,7 +992,7 @@ export default function ScientificCalculator({
                     {copied ? (
                       <Check className="w-4 h-4 text-emerald-500 shrink-0" />
                     ) : (
-                      <Copy className="w-4 h-4 text-[#C25215] shrink-0" />
+                      <Copy className="w-4 h-4 text-[#F97316] shrink-0" />
                     )}
                     <span>{copied ? 'Copied' : 'Copy'}</span>
                   </button>
@@ -1013,14 +1013,14 @@ export default function ScientificCalculator({
                     }`}
                   >
                     <span className="flex items-center gap-2.5">
-                      <Vibrate className="w-4 h-4 text-[#C25215] shrink-0" />
+                      <Vibrate className="w-4 h-4 text-[#F97316] shrink-0" />
                       <span>Haptic Feedback</span>
                     </span>
                     <span
                       aria-hidden="true"
                       className={`relative inline-flex h-5 w-9 shrink-0 items-center rounded-full transition-colors ${
                         isHapticOn
-                          ? 'bg-[#C25215]'
+                          ? 'bg-[#F97316]'
                           : isDark
                           ? 'bg-zinc-700'
                           : 'bg-zinc-300'
@@ -1069,7 +1069,7 @@ export default function ScientificCalculator({
                     onClick={() => {
                       dispatch({ type: 'LOAD_TAPE', res: item.res });
                     }}
-                    className={`w-full text-right rounded-lg px-1.5 py-0.5 transition-colors cursor-pointer opacity-90 hover:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#C25215] ${
+                    className={`w-full text-right rounded-lg px-1.5 py-0.5 transition-colors cursor-pointer opacity-90 hover:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#F97316] ${
                       isDark ? 'hover:bg-white/5' : 'hover:bg-black/[0.04]'
                     }`}
                     title="Tap to insert result"
@@ -1142,7 +1142,7 @@ export default function ScientificCalculator({
               </span>
               <span
                 aria-hidden="true"
-                className="w-[2.5px] h-9 sm:h-10 mb-1 rounded-full bg-[#C25215] shrink-0"
+                className="w-[2.5px] h-9 sm:h-10 mb-1 rounded-full bg-[#F97316] shrink-0"
               />
             </div>
 

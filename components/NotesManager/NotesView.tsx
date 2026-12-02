@@ -78,98 +78,98 @@ function getCompactNoteSurface(
       switch (colorId) {
         case 'mint':
         case 'sage':
-          return { bg: 'rgba(19, 42, 35, 0.62)', border: 'rgba(52, 211, 153, 0.24)' };
+          return { bg: 'rgba(14, 58, 45, 0.72)', border: 'rgba(52, 211, 153, 0.44)' };
         case 'coral':
         case 'blossom':
         case 'peach':
-          return { bg: 'rgba(44, 26, 30, 0.62)', border: 'rgba(251, 113, 133, 0.24)' };
+          return { bg: 'rgba(68, 26, 36, 0.72)', border: 'rgba(251, 113, 133, 0.44)' };
         case 'sky':
         case 'dusk':
-          return { bg: 'rgba(21, 37, 59, 0.62)', border: 'rgba(96, 165, 250, 0.24)' };
+          return { bg: 'rgba(18, 45, 78, 0.72)', border: 'rgba(96, 165, 250, 0.44)' };
         case 'lavender':
-          return { bg: 'rgba(35, 28, 56, 0.62)', border: 'rgba(167, 139, 250, 0.26)' };
+          return { bg: 'rgba(46, 31, 78, 0.72)', border: 'rgba(167, 139, 250, 0.46)' };
         case 'sand':
-          return { bg: 'rgba(43, 36, 21, 0.62)', border: 'rgba(251, 191, 36, 0.24)' };
+          return { bg: 'rgba(62, 46, 18, 0.72)', border: 'rgba(251, 191, 36, 0.44)' };
         case 'clay':
         case 'charcoal':
         default:
-          return { bg: 'rgba(30, 41, 59, 0.56)', border: 'rgba(255, 255, 255, 0.18)' };
+          return { bg: 'rgba(30, 41, 59, 0.68)', border: 'rgba(148, 163, 184, 0.34)' };
       }
     }
     switch (colorId) {
       case 'mint':
       case 'sage':
-        return { bg: '#132a23', border: '#1f493b' };
+        return { bg: '#0f3b2e', border: '#10b981' };
       case 'coral':
       case 'blossom':
       case 'peach':
-        return { bg: '#2c1a1e', border: '#4c2930' };
+        return { bg: '#441a24', border: '#f43f5e' };
       case 'sky':
       case 'dusk':
-        return { bg: '#15253b', border: '#243f66' };
+        return { bg: '#122d4e', border: '#3b82f6' };
       case 'lavender':
-        return { bg: '#231c38', border: '#3c2e61' };
+        return { bg: '#2e1f4e', border: '#a855f7' };
       case 'sand':
-        return { bg: '#2b2415', border: '#4c3f22' };
+        return { bg: '#3e2e12', border: '#f59e0b' };
       case 'clay':
       case 'charcoal':
       default:
-        return { bg: '#1e293b', border: '#334155' };
+        return { bg: '#1e293b', border: '#475569' };
     }
   }
   if (translucent) {
     switch (colorId) {
       case 'mint':
       case 'sage':
-        return { bg: 'rgba(230, 247, 236, 0.62)', border: 'rgba(255, 255, 255, 0.85)' };
+        return { bg: 'rgba(209, 250, 229, 0.76)', border: 'rgba(52, 211, 153, 0.62)' };
       case 'coral':
       case 'blossom':
       case 'peach':
-        return { bg: 'rgba(253, 235, 230, 0.62)', border: 'rgba(255, 255, 255, 0.85)' };
+        return { bg: 'rgba(255, 228, 230, 0.76)', border: 'rgba(251, 113, 133, 0.60)' };
       case 'sky':
       case 'dusk':
-        return { bg: 'rgba(234, 243, 255, 0.62)', border: 'rgba(255, 255, 255, 0.85)' };
+        return { bg: 'rgba(224, 242, 254, 0.76)', border: 'rgba(56, 189, 248, 0.60)' };
       case 'lavender':
-        return { bg: 'rgba(242, 235, 255, 0.62)', border: 'rgba(255, 255, 255, 0.85)' };
+        return { bg: 'rgba(243, 232, 255, 0.76)', border: 'rgba(192, 132, 252, 0.60)' };
       case 'sand':
-        return { bg: 'rgba(251, 242, 212, 0.62)', border: 'rgba(255, 255, 255, 0.85)' };
+        return { bg: 'rgba(254, 243, 199, 0.78)', border: 'rgba(251, 191, 36, 0.62)' };
       case 'clay':
       case 'charcoal':
-        return { bg: 'rgba(241, 245, 249, 0.62)', border: 'rgba(255, 255, 255, 0.85)' };
+        return { bg: 'rgba(226, 232, 240, 0.76)', border: 'rgba(148, 163, 184, 0.65)' };
       default:
-        return { bg: 'rgba(255, 255, 255, 0.58)', border: 'rgba(255, 255, 255, 0.86)' };
+        return { bg: 'rgba(255, 255, 255, 0.72)', border: 'rgba(203, 213, 225, 0.85)' };
     }
   }
   switch (colorId) {
     case 'mint':
     case 'sage':
-      return { bg: '#e6f7ec', border: '#ccead6' };
+      return { bg: '#d1fae5', border: '#6ee7b7' };
     case 'coral':
     case 'blossom':
     case 'peach':
-      return { bg: '#fdebe6', border: '#f6d5cc' };
+      return { bg: '#ffe4e6', border: '#fda4af' };
     case 'sky':
     case 'dusk':
-      return { bg: '#eaf3ff', border: '#d2e2fb' };
+      return { bg: '#e0f2fe', border: '#7dd3fc' };
     case 'lavender':
-      return { bg: '#f2ebff', border: '#e1d3fb' };
+      return { bg: '#f3e8ff', border: '#d8b4fe' };
     case 'sand':
-      return { bg: '#fbf2d4', border: '#efe1b3' };
+      return { bg: '#fef3c7', border: '#fcd34d' };
     case 'clay':
     case 'charcoal':
-      return { bg: '#f1f5f9', border: '#cbd5e1' };
+      return { bg: '#e2e8f0', border: '#94a3b8' };
     default:
-      return { bg: '#ffffff', border: '#e2e8f0' };
+      return { bg: '#ffffff', border: '#cbd5e1' };
   }
 }
 
 const TAG_COLOR_PALETTES = [
-  'bg-[#b9ecc7] text-[#14532d]', // Soft green (Food / Store)
-  'bg-[#f5bdb7] text-[#7f1d1d]', // Soft coral (Shopping)
-  'bg-[#bae1f7] text-[#0c4a6e]', // Soft blue (Work / Finance)
-  'bg-[#dfcdf7] text-[#581c87]', // Soft lavender (Personal / Vendors)
-  'bg-[#f5df8c] text-[#713f12]', // Soft amber (Math / Ideas)
-  'bg-[#baeae2] text-[#134e4a]', // Soft teal
+  'bg-emerald-200 text-emerald-950 border border-emerald-300', // Vivid emerald (Food / Store)
+  'bg-rose-200 text-rose-950 border border-rose-300', // Vivid coral (Shopping)
+  'bg-sky-200 text-sky-950 border border-sky-300', // Vivid sky (Work / Finance)
+  'bg-purple-200 text-purple-950 border border-purple-300', // Vivid violet (Personal / Vendors)
+  'bg-amber-200 text-amber-950 border border-amber-300', // Vivid amber (Math / Ideas)
+  'bg-teal-200 text-teal-950 border border-teal-300', // Vivid teal
 ];
 
 function getTagColorClass(label: string): string {
@@ -1354,7 +1354,7 @@ export default function NotesView({
         </div>
       ) : filteredNotes.length === 0 ? (
         <div data-glass="surface" className="min-h-[360px] flex flex-col items-center justify-center py-14 text-center max-w-sm mx-auto space-y-3 bg-white/55 rounded-2xl border border-white/80 p-6">
-          <div className="w-14 h-14 rounded-2xl bg-amber-50 text-amber-600 flex items-center justify-center mx-auto border border-amber-200/60">
+          <div className="w-14 h-14 rounded-2xl bg-gradient-to-br from-amber-500 to-orange-500 text-white flex items-center justify-center mx-auto shadow-md shadow-amber-500/25">
             <StickyNote className="w-6 h-6" />
           </div>
           <h3 className="text-base font-bold text-slate-800">
@@ -1390,7 +1390,7 @@ export default function NotesView({
                 onClick={openNewNoteEditor}
                 aria-label="Create new note"
                 title="New Note"
-                className="fixed bottom-[calc(6rem+env(safe-area-inset-bottom))] right-4 sm:right-6 z-[90] w-14 h-14 sm:w-16 sm:h-16 min-w-[56px] min-h-[56px] rounded-full bg-slate-900 hover:bg-slate-800 active:scale-95 text-white shadow-[0_10px_28px_rgba(15,23,42,0.36)] border-2 border-white/90 flex items-center justify-center transition-all cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
+                className="fixed bottom-[calc(6rem+env(safe-area-inset-bottom))] right-4 sm:right-6 z-[90] w-14 h-14 sm:w-16 sm:h-16 min-w-[56px] min-h-[56px] rounded-full bg-gradient-to-br from-amber-500 to-orange-600 hover:from-amber-600 hover:to-orange-700 active:scale-95 text-white shadow-[0_10px_28px_rgba(245,158,11,0.42)] border-2 border-white/90 flex items-center justify-center transition-all cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-500"
               >
                 <Plus className="w-7 h-7 stroke-[2.75]" />
               </button>
