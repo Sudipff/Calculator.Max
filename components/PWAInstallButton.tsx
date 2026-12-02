@@ -34,9 +34,13 @@ export function usePWAInstall() {
 
   useEffect(() => {
     const standaloneQuery = window.matchMedia('(display-mode: standalone)');
+    const fullscreenQuery = window.matchMedia('(display-mode: fullscreen)');
+    const wcoQuery = window.matchMedia('(display-mode: window-controls-overlay)');
     const minimalQuery = window.matchMedia('(display-mode: minimal-ui)');
     const checkStandalone = () =>
       standaloneQuery.matches ||
+      fullscreenQuery.matches ||
+      wcoQuery.matches ||
       minimalQuery.matches ||
       (window.navigator as unknown as { standalone?: boolean }).standalone === true ||
       document.referrer.startsWith('android-app://');

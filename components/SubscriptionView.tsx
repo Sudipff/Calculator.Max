@@ -951,7 +951,7 @@ export default function SubscriptionView({
                   aria-modal="true"
                   aria-labelledby="payment-gateway-title"
                   onClick={(e) => e.stopPropagation()}
-                  className="w-full max-w-lg bg-white/75 rounded-t-3xl sm:rounded-3xl shadow-2xl border border-white/80 p-5 sm:p-6 space-y-4 max-h-[90dvh] overflow-y-auto overscroll-contain pb-[max(1.5rem,env(safe-area-inset-bottom))]"
+                  className="w-full max-w-lg bg-white/75 rounded-t-3xl sm:rounded-3xl shadow-2xl border border-white/80 p-5 sm:p-6 space-y-4 max-h-[90dvh] overflow-y-auto overscroll-contain pb-6"
                 >
                   {/* Modal Header */}
                   <div className="flex items-start justify-between gap-3">

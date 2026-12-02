@@ -1537,7 +1537,7 @@ export default function TasksView({
                 }}
                 aria-label="Create new task"
                 title="New Task"
-                className="fixed bottom-[calc(6rem+env(safe-area-inset-bottom))] right-4 sm:right-6 z-[90] w-14 h-14 sm:w-16 sm:h-16 min-w-[56px] min-h-[56px] rounded-full bg-gradient-to-br from-blue-600 to-indigo-600 hover:from-blue-700 hover:to-indigo-700 active:scale-95 text-white shadow-[0_10px_28px_rgba(37,99,235,0.42)] border-2 border-white/90 flex items-center justify-center transition-all cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
+                className="fixed bottom-24 right-4 sm:right-6 z-[90] w-14 h-14 sm:w-16 sm:h-16 min-w-[56px] min-h-[56px] rounded-full bg-gradient-to-br from-blue-600 to-indigo-600 hover:from-blue-700 hover:to-indigo-700 active:scale-95 text-white shadow-[0_10px_28px_rgba(37,99,235,0.42)] border-2 border-white/90 flex items-center justify-center transition-all cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
               >
                 <Plus className="w-7 h-7 stroke-[2.75]" />
               </button>
@@ -1567,7 +1567,7 @@ export default function TasksView({
                 data-glass="modal"
                 onClick={(e) => e.stopPropagation()}
                 onSubmit={handleCreateTask}
-                className="w-full max-w-lg bg-white/75 rounded-t-3xl sm:rounded-3xl shadow-2xl border border-white/80 p-4 sm:p-5 space-y-3.5 max-h-[85dvh] overflow-y-auto overscroll-contain pb-[max(1.25rem,env(safe-area-inset-bottom))]"
+                className="w-full max-w-lg bg-white/75 rounded-t-3xl sm:rounded-3xl shadow-2xl border border-white/80 p-4 sm:p-5 space-y-3.5 max-h-[85dvh] overflow-y-auto overscroll-contain pb-5"
               >
             <div className="flex items-center justify-between">
               <h3 className="text-base font-black text-slate-900">New Task</h3>
@@ -1696,7 +1696,7 @@ export default function TasksView({
           {/* Compact Detail Top Bar: < Back + Dynamic Date & 12h AM/PM Timestamp on left, Three-Dot Menu on right */}
           <header
             data-glass="header"
-            className="sticky top-0 z-40 px-3 sm:px-6 py-2 bg-transparent backdrop-blur-lg flex items-center justify-between gap-2 shrink-0 pt-[max(0.75rem,env(safe-area-inset-top))]"
+            className="sticky top-0 z-40 px-3 sm:px-6 pt-3 pb-2 bg-transparent backdrop-blur-lg flex items-center justify-between gap-2 shrink-0"
           >
             <div className="flex items-center gap-1.5 sm:gap-2 min-w-0">
               <button
@@ -1851,7 +1851,7 @@ export default function TasksView({
           </header>
 
           {/* Compact Task Detail Workspace */}
-          <div className="flex-1 overflow-y-auto overscroll-contain w-full max-w-2xl mx-auto px-4 sm:px-6 pt-1 pb-8 space-y-3.5 pb-[max(2rem,env(safe-area-inset-bottom))]">
+          <div className="flex-1 overflow-y-auto overscroll-contain w-full max-w-none px-4 sm:px-6 pt-1 pb-8 space-y-3.5">
             {/* Compact Title + Checkbox */}
             <div className="flex items-start gap-2.5 min-w-0">
               <button

@@ -131,13 +131,13 @@ export default function RootLayout({
   children: React.ReactNode;
 }) {
   return (
-    <html lang="en" data-theme="light" suppressHydrationWarning className="h-full w-full bg-[#f5f7fa]">
+    <html lang="en" data-theme="light" suppressHydrationWarning className="h-full w-full max-w-none m-0 p-0 overflow-visible bg-[#f5f7fa]">
       <head>
         <meta name="google-site-verification" content="sBlRqa8QMWy3a5OWfUJ5TIzNLT2KncwoxVcztjcKKEM" />
         <link rel="icon" type="image/svg+xml" href="/icon.svg" />
         <script dangerouslySetInnerHTML={{ __html: themeInitScript }} />
       </head>
-      <body className="min-h-full w-full max-w-[100vw] bg-transparent antialiased transition-colors duration-200">
+      <body className="min-h-full w-full max-w-none m-0 p-0 overflow-visible bg-transparent antialiased transition-colors duration-200">
         <ThemeProvider>
           <MotionProvider>
             {children}

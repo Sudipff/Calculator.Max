@@ -191,7 +191,7 @@ export default function CurrencySelectionModal({
               ref={listContainerRef}
               role="listbox"
               aria-label="World countries and currencies"
-              className="flex-1 overflow-y-auto overscroll-contain divide-y divide-slate-100 px-2 sm:px-3 py-1.5 pb-[max(0.75rem,env(safe-area-inset-bottom))]"
+              className="flex-1 overflow-y-auto overscroll-contain divide-y divide-slate-100 px-2 sm:px-3 py-1.5 pb-3"
             >
               {filteredCountries.length === 0 ? (
                 <div className="py-12 px-4 text-center space-y-2.5">

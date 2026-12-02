@@ -1127,7 +1127,7 @@ export default function AuthHeader({
                     clearGoogleOAuthWatchers(true);
                     setShowModal(false);
                   }}
-                  className="absolute bottom-[max(1.5rem,env(safe-area-inset-bottom))] right-6 z-50 flex items-center gap-2.5 px-5 py-3.5 sm:px-6 sm:py-4 min-h-[48px] bg-blue-600 hover:bg-blue-700 text-white font-extrabold text-sm sm:text-base rounded-2xl shadow-[0_10px_28px_rgba(37,99,235,0.38)] border border-blue-400/30 transition-colors cursor-pointer"
+                  className="absolute bottom-6 right-6 z-50 flex items-center gap-2.5 px-5 py-3.5 sm:px-6 sm:py-4 min-h-[48px] bg-blue-600 hover:bg-blue-700 text-white font-extrabold text-sm sm:text-base rounded-2xl shadow-[0_10px_28px_rgba(37,99,235,0.38)] border border-blue-400/30 transition-colors cursor-pointer"
                   title="Close and return to Calculator"
                 >
                   <ArrowLeft className="w-5 h-5 shrink-0" />
@@ -1139,7 +1139,7 @@ export default function AuthHeader({
                 {/* Mobile Top Header Bar */}
                 <div
                   data-sticky-secondary-header="true"
-                  className="flex md:hidden items-center justify-between px-4 pt-[max(0.875rem,env(safe-area-inset-top))] pb-3 bg-transparent backdrop-blur-lg sticky top-0 z-40 shrink-0"
+                  className="flex md:hidden items-center justify-between px-4 pt-3.5 pb-3 bg-transparent backdrop-blur-lg sticky top-0 z-40 shrink-0"
                 >
                   <div className="flex items-center gap-2">
                     <div className="w-8 h-8 bg-blue-600 rounded-xl flex items-center justify-center text-white shadow-xs">

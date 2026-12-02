@@ -2756,14 +2756,12 @@ export default function RetailCalc() {
 
   return (
     <div
-      className={`min-h-[100dvh] w-full max-w-none bg-transparent text-slate-800 flex flex-col font-sans antialiased m-0 p-0 ${
-        activeTab === 'calculator' ? 'h-[100dvh] max-h-[100dvh] overflow-hidden' : 'overflow-visible'
-      }`}
+      data-edge-view="true"
+      className="min-h-[100dvh] w-full max-w-none bg-transparent text-slate-800 flex flex-col font-sans antialiased m-0 p-0 overflow-visible"
     >
       <div
-        className={`mobile-edge-shell w-full max-w-none relative flex-1 flex flex-col min-h-[100dvh] m-0 p-0 ${
-          activeTab === 'calculator' ? 'h-[100dvh] max-h-[100dvh] overflow-hidden' : 'overflow-visible'
-        }`}
+        data-edge-view="true"
+        className="mobile-edge-shell w-full max-w-none relative flex-1 flex flex-col min-h-[100dvh] m-0 p-0 overflow-visible"
       >
         {/* Global Auth & Session Modal Manager (stays mounted across Home and all secondary screens) */}
         <AuthHeader
@@ -2924,10 +2922,8 @@ export default function RetailCalc() {
               initial="enter"
               animate="center"
               exit="exit"
-              className={`w-full max-w-none min-h-[100dvh] flex-1 flex flex-col m-0 p-0 ${
-                activeTab === 'calculator'
-                  ? 'h-[100dvh] max-h-[100dvh] overflow-hidden pb-0 sm:px-6 sm:py-2 space-y-0'
-                  : 'overflow-visible space-y-0'
+              className={`w-full max-w-none min-h-[100dvh] flex-1 flex flex-col m-0 p-0 overflow-visible space-y-0 ${
+                activeTab === 'calculator' ? 'h-[100dvh] max-h-[100dvh]' : ''
               }`}
             >
               {/* TAB: CALCULATOR MAX HOME DASHBOARD */}
@@ -3059,7 +3055,7 @@ export default function RetailCalc() {
 
               {/* TAB: SCIENTIFIC CALCULATOR */}
               {activeTab === 'calculator' && (
-                <section className="w-full h-full max-h-full min-h-0 flex-1 flex flex-col overflow-hidden m-0 p-0">
+                <section className="w-full h-full max-h-full min-h-0 flex-1 flex flex-col overflow-visible m-0 p-0">
                   <CalculatorErrorBoundary>
                     <ScientificCalculator
                       triggerVibration={triggerCalcVibration}
