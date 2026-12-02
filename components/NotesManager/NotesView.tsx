@@ -9,30 +9,32 @@ import {
   Plus,
   Trash2,
   Tag,
-  Bell,
+  BellRing,
   Palette,
   Search,
   X,
-  Clock,
+  Clock3,
   AlertTriangle,
-  RotateCw,
-  StickyNote,
+  RefreshCw,
+  NotebookPen,
   Check,
   ArrowLeft,
   CheckCircle2,
-  MoreVertical,
-  MoreHorizontal,
+  EllipsisVertical,
+  Ellipsis,
   Save,
   User,
   ChevronRight,
   History,
   Share2,
   CloudOff,
+  ListChecks,
 } from 'lucide-react';
 import { motion, AnimatePresence, LayoutGroup } from 'motion/react';
 import { NoteItem, NOTE_COLORS, type SourceHistoryMeta } from '@/lib/types/notes-tasks';
 import { formatNotesForShare, shareTextContent } from '@/lib/shareUtils';
 import { showNotification, suppressOfflineSyncNotifications } from '@/lib/notifications';
+import { MAX_TITLE_WORDS, MAX_BODY_WORDS, countWords, clampToMaxWords } from '@/lib/wordLimit';
 import AnimatedDeleteButton from '../AnimatedDeleteButton';
 import HorizontalFadeBar from '../HorizontalFadeBar';
 import {
@@ -692,7 +694,31 @@ export default function NotesView({
 
   const handleAddChecklistItemToEditor = () => {
     if (!editingNote || !checklistDraftItem.trim()) return;
-    const textToAdd = checklistDraftItem.trim();
+    const existingChecklistWords = editingNote.checklistItems.reduce(
+      (acc, item) => acc + countWords(item.text),
+      0
+    );
+    const remainingWords = Math.max(0, MAX_BODY_WORDS - existingChecklistWords);
+    if (remainingWords === 0) {
+      showNotification({
+        id: 'notes-body-limit',
+        message: `Note content is limited to ${MAX_BODY_WORDS} words max`,
+        type: 'warning',
+        duration: 2400,
+      });
+      return;
+    }
+    const clamped = clampToMaxWords(checklistDraftItem.trim(), remainingWords);
+    const textToAdd = clamped.value.trim();
+    if (!textToAdd) return;
+    if (clamped.truncated) {
+      showNotification({
+        id: 'notes-body-limit',
+        message: `Checklist trimmed to ${MAX_BODY_WORDS} words max`,
+        type: 'warning',
+        duration: 2400,
+      });
+    }
     updateEditingNote((prev) => ({
       ...prev,
       checklistItems: [
@@ -735,13 +761,15 @@ export default function NotesView({
       return;
     }
 
+    const clampedTitle = clampToMaxWords(editingNote.title, MAX_TITLE_WORDS).value.trim();
+    const clampedContent = clampToMaxWords(editingNote.content, MAX_BODY_WORDS).value;
     const normalizedTitle =
-      editingNote.title.trim() || (!closeAfter && isBlankDraft ? 'Untitled Note' : editingNote.title.trim());
+      clampedTitle || (!closeAfter && isBlankDraft ? 'Untitled Note' : clampedTitle);
     const existingNote = notes.find((n) => n.id === editingNote.id);
     const isPinOnlyEdit = Boolean(
       existingNote &&
         existingNote.title === normalizedTitle &&
-        existingNote.content === editingNote.content &&
+        existingNote.content === clampedContent &&
         existingNote.color === editingNote.color &&
         existingNote.isChecklist === editingNote.isChecklist &&
         existingNote.reminderAt === editingNote.reminderAt &&
@@ -763,6 +791,7 @@ export default function NotesView({
     const noteToSave: NoteItem = {
       ...editingNote,
       title: normalizedTitle,
+      content: clampedContent,
       syncStatus: nextSyncStatus,
       createdOffline: nextCreatedOffline,
       updatedAt: new Date().toISOString(),
@@ -1022,20 +1051,20 @@ export default function NotesView({
       >
         <div className="w-full max-w-none px-2.5 sm:px-4 space-y-2.5">
         <div className="flex items-center justify-between gap-2 min-w-0">
-          <div className="flex items-center gap-1.5 min-w-0">
+          <div className="flex items-center gap-2 min-w-0">
             {onBack && (
               <button
                 type="button"
                 data-glass="back-btn"
                 onClick={onBack}
-                className="min-w-[42px] min-h-[42px] flex items-center justify-center rounded-2xl text-slate-800 active:scale-95 transition-all cursor-pointer shrink-0"
+                className="min-w-[44px] min-h-[44px] flex items-center justify-center rounded-2xl text-slate-800 active:scale-95 transition-all cursor-pointer shrink-0"
                 aria-label="Back"
                 title="Back"
               >
-                <ArrowLeft className="w-5 h-5" />
+                <ArrowLeft className="w-[22px] h-[22px] stroke-[2.25]" />
               </button>
             )}
-            <h2 className="text-lg sm:text-xl font-black text-slate-900 tracking-tight uppercase truncate">
+            <h2 className="text-xl sm:text-2xl font-black text-slate-900 tracking-tight uppercase truncate">
               Notes Manager
             </h2>
           </div>
@@ -1048,7 +1077,7 @@ export default function NotesView({
               whileTap={{ scale: 0.92 }}
               whileHover={{ scale: 1.04 }}
               onClick={() => onOpenProfile?.()}
-              className="w-[42px] h-[42px] min-w-[42px] min-h-[42px] flex items-center justify-center rounded-full transition-all cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 shrink-0"
+              className="w-[44px] h-[44px] min-w-[44px] min-h-[44px] flex items-center justify-center rounded-full transition-all cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 shrink-0"
               aria-label="Open Profile & Account Settings"
               title={
                 currentUser
@@ -1064,14 +1093,14 @@ export default function NotesView({
                   referrerPolicy="no-referrer"
                 />
               ) : currentUser ? (
-                <span className="font-extrabold text-sm leading-none">
+                <span className="font-extrabold text-[15px] leading-none">
                   {(
                     (currentUser.user_metadata?.full_name || currentUser.email || 'U')[0] ||
                     'U'
                   ).toUpperCase()}
                 </span>
               ) : (
-                <User className="w-[18px] h-[18px] stroke-[2.2]" />
+                <User className="w-5 h-5 stroke-[2.2]" />
               )}
             </motion.button>
           </div>
@@ -1080,7 +1109,7 @@ export default function NotesView({
         {/* Shortened Search Bar + Three-Dot Overflow Menu */}
         <div className="flex items-center gap-2">
           <div className="relative flex-1 min-w-0">
-            <Search className="w-4 h-4 text-slate-600 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+            <Search className="w-[18px] h-[18px] stroke-[2.15] text-slate-600 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
             <input
               type="search"
               data-glass="search"
@@ -1088,16 +1117,16 @@ export default function NotesView({
               onChange={(e) => setSearchQuery(e.target.value)}
               placeholder="Search your notes..."
               aria-label="Search your notes"
-              className="w-full min-h-[42px] bg-white/70 backdrop-blur-[10px] border border-slate-400/70 text-slate-950 font-medium text-xs sm:text-sm rounded-2xl py-2 pl-10 pr-9 shadow-[0_2px_8px_rgba(15,23,42,0.06)] placeholder:text-slate-600 focus:outline-none focus:ring-2 focus:ring-blue-100 focus:border-blue-600 transition-all"
+              className="w-full min-h-[46px] bg-white/70 backdrop-blur-[10px] border border-slate-400/70 text-slate-950 font-medium text-[15px] sm:text-base rounded-2xl py-2.5 pl-11 pr-10 shadow-[0_2px_8px_rgba(15,23,42,0.06)] placeholder:text-slate-600 focus:outline-none focus:ring-2 focus:ring-blue-100 focus:border-blue-600 transition-all"
             />
             {searchQuery && (
               <button
                 type="button"
                 onClick={() => setSearchQuery('')}
-                className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-700 p-1 cursor-pointer"
+                className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-700 p-1.5 cursor-pointer"
                 aria-label="Clear notes search"
               >
-                <X className="w-3.5 h-3.5" />
+                <X className="w-4 h-4 stroke-[2.25]" />
               </button>
             )}
           </div>
@@ -1109,14 +1138,14 @@ export default function NotesView({
               id="notes-header-menu-btn"
               data-glass={showManagerMenu ? 'control-active' : 'control'}
               onClick={() => setShowManagerMenu((prev) => !prev)}
-              className="relative min-w-[42px] min-h-[42px] rounded-2xl text-slate-700 active:scale-95 flex items-center justify-center transition-all cursor-pointer"
+              className="relative min-w-[46px] min-h-[46px] rounded-2xl text-slate-700 active:scale-95 flex items-center justify-center transition-all cursor-pointer"
               aria-label="Notes actions menu"
               aria-expanded={showManagerMenu}
               title="Notes actions"
             >
-              <MoreVertical className="w-4.5 h-4.5" />
+              <EllipsisVertical className="w-5 h-5 stroke-[2.2]" />
               {selectedNoteIds.length > 0 && (
-                <span className="absolute -top-1.5 -right-1.5 min-w-[18px] h-[18px] px-1 rounded-full bg-amber-500 text-white text-[10px] font-extrabold flex items-center justify-center shadow-xs">
+                <span className="absolute -top-1.5 -right-1.5 min-w-[20px] h-[20px] px-1 rounded-full bg-amber-500 text-white text-[11px] font-extrabold flex items-center justify-center shadow-xs">
                   {selectedNoteIds.length}
                 </span>
               )}
@@ -1126,7 +1155,7 @@ export default function NotesView({
               open={showManagerMenu}
               anchorRef={managerMenuBtnRef}
               onClose={() => setShowManagerMenu(false)}
-              widthClassName="w-52"
+              widthClassName="w-60"
               ariaLabel="Notes actions"
             >
               {/* 1. Select All */}
@@ -1137,10 +1166,10 @@ export default function NotesView({
                   setShowManagerMenu(false);
                   handleSelectAll();
                 }}
-                className="w-full px-3.5 py-2.5 text-left text-xs font-semibold text-slate-700 disabled:opacity-45 disabled:cursor-not-allowed flex items-center justify-between gap-2 cursor-pointer"
+                className="w-full px-4 py-3 text-left text-sm font-semibold text-slate-700 disabled:opacity-45 disabled:cursor-not-allowed flex items-center justify-between gap-2.5 cursor-pointer"
               >
-                <span className="flex items-center gap-2">
-                  <CheckSquare className="w-3.5 h-3.5 text-slate-500" />
+                <span className="flex items-center gap-2.5">
+                  <ListChecks className="w-[18px] h-[18px] stroke-[2.1] text-slate-500 shrink-0" />
                   <span>
                     {filteredNotes.length > 0 && selectedNoteIds.length === filteredNotes.length
                       ? 'Deselect All'
@@ -1148,7 +1177,7 @@ export default function NotesView({
                   </span>
                 </span>
                 {selectedNoteIds.length > 0 && (
-                  <span className="px-1.5 py-0.5 rounded-md bg-amber-50 text-amber-700 text-[10px] font-bold">
+                  <span className="px-2 py-0.5 rounded-md bg-amber-50 text-amber-700 text-xs font-bold">
                     {selectedNoteIds.length}
                   </span>
                 )}
@@ -1166,14 +1195,14 @@ export default function NotesView({
                       : filteredNotes;
                   void handleShareNotes(targetNotes, false);
                 }}
-                className="w-full px-3.5 py-2.5 text-left text-xs font-semibold text-slate-700 disabled:opacity-45 disabled:cursor-not-allowed flex items-center justify-between gap-2 cursor-pointer"
+                className="w-full px-4 py-3 text-left text-sm font-semibold text-slate-700 disabled:opacity-45 disabled:cursor-not-allowed flex items-center justify-between gap-2.5 cursor-pointer"
               >
-                <span className="flex items-center gap-2">
-                  <Share2 className="w-3.5 h-3.5 text-sky-600" />
+                <span className="flex items-center gap-2.5">
+                  <Share2 className="w-[18px] h-[18px] stroke-[2.1] text-sky-600 shrink-0" />
                   <span>Share</span>
                 </span>
                 {selectedNoteIds.length > 0 && (
-                  <span className="text-[10px] font-bold text-slate-400">
+                  <span className="text-xs font-bold text-slate-400">
                     ({selectedNoteIds.length})
                   </span>
                 )}
@@ -1196,14 +1225,14 @@ export default function NotesView({
                     });
                   }
                 }}
-                className="w-full px-3.5 py-2.5 text-left text-xs font-bold text-rose-600 disabled:opacity-45 disabled:cursor-not-allowed flex items-center justify-between gap-2 cursor-pointer"
+                className="w-full px-4 py-3 text-left text-sm font-bold text-rose-600 disabled:opacity-45 disabled:cursor-not-allowed flex items-center justify-between gap-2.5 cursor-pointer"
               >
-                <span className="flex items-center gap-2">
-                  <Trash2 className="w-3.5 h-3.5" />
+                <span className="flex items-center gap-2.5">
+                  <Trash2 className="w-[18px] h-[18px] stroke-[2.1] shrink-0" />
                   <span>Delete</span>
                 </span>
                 {selectedNoteIds.length > 0 && (
-                  <span className="text-[10px] font-extrabold text-rose-600">
+                  <span className="text-xs font-extrabold text-rose-600">
                     ({selectedNoteIds.length})
                   </span>
                 )}
@@ -1217,13 +1246,13 @@ export default function NotesView({
                   setShowManagerMenu(false);
                   setOnlyPinned((prev) => !prev);
                 }}
-                className="w-full px-3.5 py-2.5 text-left text-xs font-semibold text-slate-700 flex items-center justify-between gap-2 cursor-pointer"
+                className="w-full px-4 py-3 text-left text-sm font-semibold text-slate-700 flex items-center justify-between gap-2.5 cursor-pointer"
               >
-                <span className="flex items-center gap-2">
-                  <Pin className="w-3.5 h-3.5 text-slate-500" />
+                <span className="flex items-center gap-2.5">
+                  <Pin className="w-[18px] h-[18px] stroke-[2.1] text-slate-500 shrink-0" />
                   <span>Pinned Only</span>
                 </span>
-                {onlyPinned && <Check className="w-3.5 h-3.5 text-blue-600" />}
+                {onlyPinned && <Check className="w-[18px] h-[18px] stroke-[2.4] text-blue-600 shrink-0" />}
               </button>
 
               <button
@@ -1232,9 +1261,9 @@ export default function NotesView({
                   setShowManagerMenu(false);
                   void handleManualRefresh();
                 }}
-                className="w-full px-3.5 py-2.5 text-left text-xs font-semibold text-slate-700 flex items-center gap-2 cursor-pointer"
+                className="w-full px-4 py-3 text-left text-sm font-semibold text-slate-700 flex items-center gap-2.5 cursor-pointer"
               >
-                <RotateCw className="w-3.5 h-3.5 text-slate-500" />
+                <RefreshCw className="w-[18px] h-[18px] stroke-[2.1] text-slate-500 shrink-0" />
                 <span>Sync & Refresh Notes</span>
               </button>
             </FrostedMenuPortal>
@@ -1247,8 +1276,8 @@ export default function NotesView({
           showScrollButton
           scrollStep={150}
           watchKey={allLabels.length}
-          className="min-h-[34px]"
-          trackClassName="gap-1.5 sm:gap-2 min-h-[34px]"
+          className="min-h-[38px]"
+          trackClassName="gap-2 min-h-[38px]"
         >
           <button
             type="button"
@@ -1257,7 +1286,7 @@ export default function NotesView({
               setSelectedLabel(null);
               setOnlyPinned(false);
             }}
-            className={`px-3 py-1.5 rounded-full text-xs font-semibold transition-all whitespace-nowrap shrink-0 cursor-pointer border ${
+            className={`px-4 py-2 min-h-[38px] rounded-full text-[13.5px] sm:text-sm font-semibold transition-all whitespace-nowrap shrink-0 cursor-pointer border ${
               selectedLabel === null && !onlyPinned
                 ? 'bg-slate-900/80 text-white font-bold border-white/25'
                 : 'bg-white/70 text-slate-700 border-white/80'
@@ -1270,13 +1299,13 @@ export default function NotesView({
             type="button"
             data-glass={onlyPinned ? 'category-active' : 'category'}
             onClick={() => setOnlyPinned((prev) => !prev)}
-            className={`px-3 py-1.5 rounded-full text-xs font-semibold transition-all whitespace-nowrap shrink-0 cursor-pointer flex items-center gap-1.5 border ${
+            className={`px-4 py-2 min-h-[38px] rounded-full text-[13.5px] sm:text-sm font-semibold transition-all whitespace-nowrap shrink-0 cursor-pointer flex items-center gap-1.5 border ${
               onlyPinned
                 ? 'bg-slate-900/80 text-white border-white/25'
                 : 'bg-white/70 text-slate-700 border-white/80'
             }`}
           >
-            <Pin className={`w-3 h-3 ${onlyPinned ? 'fill-white text-white' : 'text-slate-700 fill-slate-700'}`} />
+            <Pin className={`w-4 h-4 stroke-[2.15] ${onlyPinned ? 'fill-white text-white' : 'text-slate-700 fill-slate-700'}`} />
             <span>Pinned</span>
           </button>
 
@@ -1286,7 +1315,7 @@ export default function NotesView({
               type="button"
               data-glass={selectedLabel === lbl ? 'category-active' : 'category'}
               onClick={() => setSelectedLabel(selectedLabel === lbl ? null : lbl)}
-              className={`px-3 py-1.5 rounded-full text-xs font-semibold transition-all whitespace-nowrap shrink-0 cursor-pointer border ${
+              className={`px-4 py-2 min-h-[38px] rounded-full text-[13.5px] sm:text-sm font-semibold transition-all whitespace-nowrap shrink-0 cursor-pointer border ${
                 selectedLabel === lbl
                   ? 'bg-slate-900/80 text-white border-white/25'
                   : 'bg-white/70 text-slate-700 border-white/80'
@@ -1324,13 +1353,13 @@ export default function NotesView({
         </div>
       ) : filteredNotes.length === 0 ? (
         <div data-glass="surface" className="min-h-[360px] flex flex-col items-center justify-center py-14 text-center max-w-sm mx-auto space-y-3 bg-white/80 backdrop-blur-[16px] rounded-2xl border border-white/90 p-6">
-          <div className="w-14 h-14 rounded-2xl bg-gradient-to-br from-amber-500 to-orange-500 text-white flex items-center justify-center mx-auto shadow-md shadow-amber-500/25">
-            <StickyNote className="w-6 h-6" />
+          <div className="w-15 h-15 rounded-2xl bg-gradient-to-br from-amber-500 to-orange-500 text-white flex items-center justify-center mx-auto shadow-md shadow-amber-500/25">
+            <NotebookPen className="w-7 h-7 stroke-[2.1]" />
           </div>
-          <h3 className="text-base font-bold text-slate-800">
+          <h3 className="text-lg font-bold text-slate-800">
             {searchQuery || selectedLabel || onlyPinned ? 'No matching notes found' : 'No notes yet'}
           </h3>
-          <p className="text-sm text-slate-500 leading-relaxed">
+          <p className="text-[15px] text-slate-500 leading-relaxed">
             {searchQuery || selectedLabel || onlyPinned
               ? 'Try clearing your search or filter selection.'
               : 'Tap the + button below to capture formulas, shopping lists, or quick notes.'}
@@ -1398,22 +1427,22 @@ export default function NotesView({
             data-glass="header"
             className="sticky top-0 z-40 px-3 sm:px-6 pt-3 pb-2 bg-transparent flex items-center justify-between gap-2 shrink-0"
           >
-            <div className="flex items-center gap-2 min-w-0">
+            <div className="flex items-center gap-2.5 min-w-0">
               <button
                 type="button"
                 data-glass="back-btn"
                 onClick={handleCloseEditor}
-                className="min-h-[42px] min-w-[42px] flex items-center justify-center rounded-2xl text-slate-800 transition-all cursor-pointer active:scale-95 shrink-0"
+                className="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-2xl text-slate-800 transition-all cursor-pointer active:scale-95 shrink-0"
                 aria-label="Back to notes"
                 title="Back to notes"
               >
-                <ArrowLeft className="w-5 h-5" />
+                <ArrowLeft className="w-[22px] h-[22px] stroke-[2.25]" />
               </button>
 
               <time
                 dateTime={editingNote.updatedAt || editingNote.createdAt || undefined}
                 data-item-edit-timestamp="note"
-                className={`text-xs sm:text-[13px] font-semibold tabular-nums tracking-tight truncate select-none ${
+                className={`text-[13.5px] sm:text-sm font-semibold tabular-nums tracking-tight truncate select-none ${
                   isDark ? 'text-slate-300' : 'text-slate-600'
                 }`}
               >
@@ -1443,9 +1472,9 @@ export default function NotesView({
                 data-glass={showThreeDotMenu ? 'control-active' : 'control'}
                 aria-expanded={showThreeDotMenu}
                 title="More actions"
-                className="min-h-[42px] min-w-[42px] rounded-2xl flex items-center justify-center transition-all cursor-pointer shrink-0 active:scale-95"
+                className="min-h-[44px] min-w-[44px] rounded-2xl flex items-center justify-center transition-all cursor-pointer shrink-0 active:scale-95"
               >
-                <MoreHorizontal className="w-5 h-5" />
+                <Ellipsis className="w-[22px] h-[22px] stroke-[2.2]" />
               </button>
 
               <FrostedMenuPortal
@@ -1455,7 +1484,7 @@ export default function NotesView({
                   setShowThreeDotMenu(false);
                   setShowColorPaletteSubmenu(false);
                 }}
-                widthClassName="w-60 sm:w-64"
+                widthClassName="w-64 sm:w-72"
                 composite
                 ariaLabel="Note actions"
               >
@@ -1483,9 +1512,9 @@ export default function NotesView({
                       }
                       promptDeleteSingle(editingNote, e);
                     }}
-                    className="w-full px-4 py-3 text-left text-sm font-medium text-rose-600 flex items-center gap-3 transition-colors cursor-pointer"
+                    className="w-full px-4 py-3 text-left text-[15px] font-semibold text-rose-600 flex items-center gap-3 transition-colors cursor-pointer"
                   >
-                    <Trash2 className="w-4 h-4 shrink-0" />
+                    <Trash2 className="w-[18px] h-[18px] stroke-[2.1] shrink-0" />
                     <span>Delete</span>
                   </button>
 
@@ -1497,17 +1526,17 @@ export default function NotesView({
                       setShowThreeDotMenu(false);
                       setShowColorPaletteSubmenu(false);
                     }}
-                    className="w-full px-4 py-3 text-left text-sm font-medium text-slate-800 flex items-center justify-between gap-3 transition-colors cursor-pointer"
+                    className="w-full px-4 py-3 text-left text-[15px] font-semibold text-slate-800 flex items-center justify-between gap-3 transition-colors cursor-pointer"
                   >
                     <span className="flex items-center gap-3">
                       <Pin
-                        className={`w-4 h-4 rotate-45 shrink-0 ${
+                        className={`w-[18px] h-[18px] stroke-[2.1] rotate-45 shrink-0 ${
                           editingNote.isPinned ? 'fill-current' : ''
                         }`}
                       />
                       <span>{editingNote.isPinned ? 'Unpin' : 'Pin'}</span>
                     </span>
-                    {editingNote.isPinned && <Check className="w-4 h-4 text-blue-600 shrink-0" />}
+                    {editingNote.isPinned && <Check className="w-[18px] h-[18px] stroke-[2.4] text-blue-600 shrink-0" />}
                   </button>
 
                   {/* 3. Save */}
@@ -1524,14 +1553,14 @@ export default function NotesView({
                         duration: 2000,
                       });
                     }}
-                    className="w-full px-4 py-3 text-left text-sm font-medium text-slate-800 flex items-center justify-between gap-3 transition-colors cursor-pointer"
+                    className="w-full px-4 py-3 text-left text-[15px] font-semibold text-slate-800 flex items-center justify-between gap-3 transition-colors cursor-pointer"
                   >
                     <span className="flex items-center gap-3">
-                      <Save className="w-4 h-4 shrink-0" />
+                      <Save className="w-[18px] h-[18px] stroke-[2.1] shrink-0" />
                       <span>{!hasSavedCurrentNote || hasUnsavedChanges ? 'Save' : 'Saved'}</span>
                     </span>
                     {hasSavedCurrentNote && !hasUnsavedChanges && (
-                      <Check className="w-4 h-4 text-emerald-600 shrink-0" />
+                      <Check className="w-[18px] h-[18px] stroke-[2.4] text-emerald-600 shrink-0" />
                     )}
                   </button>
 
@@ -1543,9 +1572,9 @@ export default function NotesView({
                       setShowColorPaletteSubmenu(false);
                       void handleShareNotes([editingNote], true);
                     }}
-                    className="w-full px-4 py-3 text-left text-sm font-medium text-slate-800 flex items-center gap-3 transition-colors cursor-pointer"
+                    className="w-full px-4 py-3 text-left text-[15px] font-semibold text-slate-800 flex items-center gap-3 transition-colors cursor-pointer"
                   >
-                    <Share2 className="w-4 h-4 text-sky-600 shrink-0" />
+                    <Share2 className="w-[18px] h-[18px] stroke-[2.1] text-sky-600 shrink-0" />
                     <span>Share</span>
                   </button>
 
@@ -1557,14 +1586,14 @@ export default function NotesView({
                       setShowThreeDotMenu(false);
                       setShowColorPaletteSubmenu(false);
                     }}
-                    className="w-full px-4 py-3 text-left text-sm font-medium text-slate-800 flex items-center justify-between gap-3 transition-colors cursor-pointer"
+                    className="w-full px-4 py-3 text-left text-[15px] font-semibold text-slate-800 flex items-center justify-between gap-3 transition-colors cursor-pointer"
                   >
                     <span className="flex items-center gap-3">
-                      <Tag className="w-4 h-4 shrink-0" />
+                      <Tag className="w-[18px] h-[18px] stroke-[2.1] shrink-0" />
                       <span>Add Label/Tags</span>
                     </span>
                     {editingNote.labels.length > 0 && (
-                      <span className="text-[11px] font-bold text-slate-500">
+                      <span className="text-xs font-bold text-slate-500">
                         {editingNote.labels.length}
                       </span>
                     )}
@@ -1580,13 +1609,13 @@ export default function NotesView({
                       setShowThreeDotMenu(false);
                       setShowColorPaletteSubmenu(false);
                     }}
-                    className="w-full px-4 py-3 text-left text-sm font-medium text-slate-800 flex items-center justify-between gap-3 transition-colors cursor-pointer"
+                    className="w-full px-4 py-3 text-left text-[15px] font-semibold text-slate-800 flex items-center justify-between gap-3 transition-colors cursor-pointer"
                   >
                     <span className="flex items-center gap-3">
-                      <Bell className="w-4 h-4 shrink-0" />
+                      <BellRing className="w-[18px] h-[18px] stroke-[2.1] shrink-0" />
                       <span>{editingNote.reminderAt ? 'Edit Reminder' : 'Set Reminder'}</span>
                     </span>
-                    {editingNote.reminderAt && <Check className="w-4 h-4 text-amber-600 shrink-0" />}
+                    {editingNote.reminderAt && <Check className="w-[18px] h-[18px] stroke-[2.4] text-amber-600 shrink-0" />}
                   </button>
 
                   {/* 7. Note Color Submenu Trigger */}
@@ -1594,19 +1623,19 @@ export default function NotesView({
                     type="button"
                     onClick={() => setShowColorPaletteSubmenu((prev) => !prev)}
                     aria-expanded={showColorPaletteSubmenu}
-                    className="w-full px-4 py-3 text-left text-sm font-medium text-slate-800 flex items-center justify-between gap-3 transition-colors cursor-pointer"
+                    className="w-full px-4 py-3 text-left text-[15px] font-semibold text-slate-800 flex items-center justify-between gap-3 transition-colors cursor-pointer"
                   >
                     <span className="flex items-center gap-3">
-                      <Palette className="w-4 h-4 shrink-0" />
+                      <Palette className="w-[18px] h-[18px] stroke-[2.1] shrink-0" />
                       <span>Note Color</span>
                     </span>
                     <span className="flex items-center gap-1.5 shrink-0">
                       <span
                         style={{ backgroundColor: getCompactNoteSurface(editingNote.color, false).bg }}
-                        className="w-3.5 h-3.5 rounded-full border border-slate-300"
+                        className="w-4 h-4 rounded-full border border-slate-300"
                       />
                       <ChevronRight
-                        className={`w-4 h-4 text-slate-400 transition-transform duration-150 ${
+                        className={`w-[18px] h-[18px] text-slate-400 transition-transform duration-150 ${
                           showColorPaletteSubmenu ? 'rotate-90' : ''
                         }`}
                       />
@@ -1621,9 +1650,9 @@ export default function NotesView({
                       setShowThreeDotMenu(false);
                       setShowColorPaletteSubmenu(false);
                     }}
-                    className="w-full px-4 py-3 text-left text-sm font-medium text-slate-800 flex items-center gap-3 transition-colors cursor-pointer"
+                    className="w-full px-4 py-3 text-left text-[15px] font-semibold text-slate-800 flex items-center gap-3 transition-colors cursor-pointer"
                   >
-                    <CheckSquare className="w-4 h-4 shrink-0" />
+                    <ListChecks className="w-[18px] h-[18px] stroke-[2.1] shrink-0" />
                     <span>{editingNote.isChecklist ? 'Switch to Text Note' : 'Switch to Checklist'}</span>
                   </button>
 
@@ -1633,9 +1662,9 @@ export default function NotesView({
                       type="button"
                       onClick={() => void handleReturnNoteToHistory()}
                       disabled={isReturningToHistory}
-                      className="w-full px-4 py-3 text-left text-sm font-semibold text-blue-700 flex items-center gap-3 transition-colors cursor-pointer disabled:opacity-50"
+                      className="w-full px-4 py-3 text-left text-[15px] font-semibold text-blue-700 flex items-center gap-3 transition-colors cursor-pointer disabled:opacity-50"
                     >
-                      <History className="w-4 h-4 text-blue-600 shrink-0" />
+                      <History className="w-[18px] h-[18px] stroke-[2.1] text-blue-600 shrink-0" />
                       <span>{isReturningToHistory ? 'Returning...' : 'Return to History'}</span>
                     </button>
                   )}
@@ -1780,123 +1809,198 @@ export default function NotesView({
           {/* Compact Minimalist Note Content Workspace */}
           <div className="flex-1 w-full max-w-none px-4 sm:px-6 pt-1 pb-8 flex flex-col gap-3">
             <section className="space-y-3 flex-1 flex flex-col min-w-0">
-              <textarea
-                ref={noteTitleRef}
-                rows={1}
-                autoFocus={isNewDraft}
-                value={editingNote.title}
-                onChange={(e) => {
-                  const target = e.target;
-                  target.style.height = 'auto';
-                  target.style.height = `${target.scrollHeight}px`;
-                  updateEditingNote((prev) => ({ ...prev, title: target.value }));
-                }}
-                placeholder="Title"
-                aria-label="Note title"
-                className={`w-full bg-transparent font-black text-xl sm:text-2xl leading-snug py-0.5 placeholder:text-slate-400 focus:outline-none tracking-tight resize-none overflow-hidden whitespace-pre-wrap break-words ${
-                  isDark ? 'text-slate-100' : 'text-slate-900'
-                }`}
-              />
-
-              {!editingNote.isChecklist ? (
-                <textarea
-                  value={editingNote.content}
-                  onChange={(e) => updateEditingNote((prev) => ({ ...prev, content: e.target.value }))}
-                  placeholder="Start writing your note..."
-                  rows={12}
-                  className={`w-full flex-1 min-h-[260px] bg-transparent text-sm sm:text-base placeholder:text-slate-400 focus:outline-none resize-none leading-relaxed whitespace-pre-wrap break-words ${
-                    isDark ? 'text-slate-100' : 'text-slate-800'
-                  }`}
-                />
-              ) : (
-                <div className="bg-white/85 rounded-2xl border border-black/10 divide-y divide-black/5 overflow-hidden shadow-[0_1px_4px_rgba(15,23,42,0.03)]">
-                  {editingNote.checklistItems.map((ci) => (
-                    <div key={ci.id} className="flex items-center gap-2 px-2.5 py-2 group">
-                      <button
-                        type="button"
-                        onClick={() => {
-                          updateEditingNote((prev) => ({
-                            ...prev,
-                            checklistItems: prev.checklistItems.map((item) =>
-                              item.id === ci.id ? { ...item, completed: !item.completed } : item
-                            ),
-                          }));
-                        }}
-                        className="min-h-[36px] min-w-[36px] flex items-center justify-center text-slate-600 hover:text-blue-600 cursor-pointer shrink-0"
-                        aria-label={ci.completed ? 'Mark incomplete' : 'Mark complete'}
-                      >
-                        {ci.completed ? (
-                          <CheckSquare className="w-4.5 h-4.5 text-blue-600" />
-                        ) : (
-                          <Square className="w-4.5 h-4.5" />
-                        )}
-                      </button>
-                      <input
-                        type="text"
-                        value={ci.text}
+              {(() => {
+                const titleWords = countWords(editingNote.title);
+                const bodyWords = editingNote.isChecklist
+                  ? editingNote.checklistItems.reduce((acc, ci) => acc + countWords(ci.text), 0)
+                  : countWords(editingNote.content);
+                return (
+                  <>
+                    <div className="space-y-1">
+                      <textarea
+                        ref={noteTitleRef}
+                        rows={1}
+                        autoFocus={isNewDraft}
+                        value={editingNote.title}
                         onChange={(e) => {
-                          const val = e.target.value;
-                          updateEditingNote((prev) => ({
-                            ...prev,
-                            checklistItems: prev.checklistItems.map((item) =>
-                              item.id === ci.id ? { ...item, text: val } : item
-                            ),
-                          }));
+                          const target = e.target;
+                          const clamped = clampToMaxWords(target.value, MAX_TITLE_WORDS);
+                          if (clamped.truncated) {
+                            showNotification({
+                              id: 'notes-title-limit',
+                              message: `Title is limited to ${MAX_TITLE_WORDS} words max`,
+                              type: 'warning',
+                              duration: 2200,
+                            });
+                          }
+                          updateEditingNote((prev) => ({ ...prev, title: clamped.value }));
+                          requestAnimationFrame(() => {
+                            if (!noteTitleRef.current) return;
+                            noteTitleRef.current.style.height = 'auto';
+                            noteTitleRef.current.style.height = `${noteTitleRef.current.scrollHeight}px`;
+                          });
                         }}
-                        className={`flex-1 min-w-0 bg-transparent text-sm sm:text-base leading-snug focus:outline-none ${
-                          ci.completed ? 'line-through text-slate-400' : 'text-slate-900 font-medium'
+                        placeholder="Title"
+                        aria-label="Note title"
+                        className={`w-full bg-transparent font-black text-2xl sm:text-[28px] leading-snug py-0.5 placeholder:text-slate-400 focus:outline-none tracking-tight resize-none overflow-hidden whitespace-pre-wrap break-words ${
+                          isDark ? 'text-slate-100' : 'text-slate-900'
                         }`}
                       />
-                      <button
-                        type="button"
-                        onClick={() => {
-                          updateEditingNote((prev) => ({
-                            ...prev,
-                            checklistItems: prev.checklistItems.filter((item) => item.id !== ci.id),
-                          }));
-                        }}
-                        className="min-h-[34px] min-w-[34px] flex items-center justify-center text-slate-400 hover:text-rose-600 cursor-pointer shrink-0"
-                        aria-label="Remove checklist item"
-                      >
-                        <X className="w-4 h-4" />
-                      </button>
+                      <div className="flex items-center justify-between gap-2 text-xs font-semibold tabular-nums">
+                        <span
+                          className={
+                            titleWords >= MAX_TITLE_WORDS
+                              ? 'text-rose-600'
+                              : titleWords >= Math.floor(MAX_TITLE_WORDS * 0.85)
+                              ? 'text-amber-600'
+                              : isDark
+                              ? 'text-slate-400'
+                              : 'text-slate-500'
+                          }
+                        >
+                          Title: {titleWords} / {MAX_TITLE_WORDS} words
+                        </span>
+                        <span
+                          className={
+                            bodyWords >= MAX_BODY_WORDS
+                              ? 'text-rose-600'
+                              : bodyWords >= Math.floor(MAX_BODY_WORDS * 0.85)
+                              ? 'text-amber-600'
+                              : isDark
+                              ? 'text-slate-400'
+                              : 'text-slate-500'
+                          }
+                        >
+                          Body: {bodyWords} / {MAX_BODY_WORDS} words
+                        </span>
+                      </div>
                     </div>
-                  ))}
 
-                  <div className="flex items-center gap-2 px-3 py-2 bg-slate-50/70">
-                    <Plus className="w-4 h-4 text-slate-400 shrink-0 ml-2" />
-                    <input
-                      type="text"
-                      value={checklistDraftItem}
-                      onChange={(e) => setChecklistDraftItem(e.target.value)}
-                      onKeyDown={(e) => {
-                        if (e.key === 'Enter') {
-                          e.preventDefault();
-                          handleAddChecklistItemToEditor();
-                        }
-                      }}
-                      placeholder="Add list item..."
-                      className="flex-1 min-w-0 bg-transparent text-sm text-slate-900 placeholder:text-slate-400 focus:outline-none py-1.5"
-                    />
-                    <button
-                      type="button"
-                      onClick={handleAddChecklistItemToEditor}
-                      disabled={!checklistDraftItem.trim()}
-                      className="min-h-[34px] px-3 rounded-lg bg-slate-900 disabled:bg-slate-200 disabled:text-slate-400 text-white text-xs font-bold cursor-pointer whitespace-nowrap shrink-0"
-                    >
-                      Add
-                    </button>
-                  </div>
-                </div>
-              )}
+                    {!editingNote.isChecklist ? (
+                      <textarea
+                        value={editingNote.content}
+                        onChange={(e) => {
+                          const clamped = clampToMaxWords(e.target.value, MAX_BODY_WORDS);
+                          if (clamped.truncated) {
+                            showNotification({
+                              id: 'notes-body-limit',
+                              message: `Note body is limited to ${MAX_BODY_WORDS} words max`,
+                              type: 'warning',
+                              duration: 2200,
+                            });
+                          }
+                          updateEditingNote((prev) => ({ ...prev, content: clamped.value }));
+                        }}
+                        placeholder="Start writing your note..."
+                        rows={12}
+                        className={`w-full flex-1 min-h-[260px] bg-transparent text-base sm:text-[17px] placeholder:text-slate-400 focus:outline-none resize-none leading-relaxed whitespace-pre-wrap break-words ${
+                          isDark ? 'text-slate-100' : 'text-slate-800'
+                        }`}
+                      />
+                    ) : (
+                      <div className="bg-white/85 rounded-2xl border border-black/10 divide-y divide-black/5 overflow-hidden shadow-[0_1px_4px_rgba(15,23,42,0.03)]">
+                        {editingNote.checklistItems.map((ci) => (
+                          <div key={ci.id} className="flex items-center gap-2 px-3 py-2.5 group">
+                            <button
+                              type="button"
+                              onClick={() => {
+                                updateEditingNote((prev) => ({
+                                  ...prev,
+                                  checklistItems: prev.checklistItems.map((item) =>
+                                    item.id === ci.id ? { ...item, completed: !item.completed } : item
+                                  ),
+                                }));
+                              }}
+                              className="min-h-[38px] min-w-[38px] flex items-center justify-center text-slate-600 hover:text-blue-600 cursor-pointer shrink-0"
+                              aria-label={ci.completed ? 'Mark incomplete' : 'Mark complete'}
+                            >
+                              {ci.completed ? (
+                                <CheckSquare className="w-5 h-5 stroke-[2.15] text-blue-600" />
+                              ) : (
+                                <Square className="w-5 h-5 stroke-[2.15]" />
+                              )}
+                            </button>
+                            <input
+                              type="text"
+                              value={ci.text}
+                              onChange={(e) => {
+                                const otherWords = editingNote.checklistItems
+                                  .filter((item) => item.id !== ci.id)
+                                  .reduce((acc, item) => acc + countWords(item.text), 0);
+                                const allowedForThisItem = Math.max(0, MAX_BODY_WORDS - otherWords);
+                                const clamped = clampToMaxWords(e.target.value, allowedForThisItem);
+                                if (clamped.truncated) {
+                                  showNotification({
+                                    id: 'notes-body-limit',
+                                    message: `Note content is limited to ${MAX_BODY_WORDS} words max`,
+                                    type: 'warning',
+                                    duration: 2200,
+                                  });
+                                }
+                                updateEditingNote((prev) => ({
+                                  ...prev,
+                                  checklistItems: prev.checklistItems.map((item) =>
+                                    item.id === ci.id ? { ...item, text: clamped.value } : item
+                                  ),
+                                }));
+                              }}
+                              className={`flex-1 min-w-0 bg-transparent text-base sm:text-[17px] leading-snug focus:outline-none ${
+                                ci.completed ? 'line-through text-slate-400' : 'text-slate-900 font-medium'
+                              }`}
+                            />
+                            <button
+                              type="button"
+                              onClick={() => {
+                                updateEditingNote((prev) => ({
+                                  ...prev,
+                                  checklistItems: prev.checklistItems.filter((item) => item.id !== ci.id),
+                                }));
+                              }}
+                              className="min-h-[36px] min-w-[36px] flex items-center justify-center text-slate-400 hover:text-rose-600 cursor-pointer shrink-0"
+                              aria-label="Remove checklist item"
+                            >
+                              <X className="w-4.5 h-4.5 stroke-[2.2]" />
+                            </button>
+                          </div>
+                        ))}
+
+                        <div className="flex items-center gap-2 px-3 py-2.5 bg-slate-50/70">
+                          <Plus className="w-[18px] h-[18px] stroke-[2.2] text-slate-400 shrink-0 ml-2" />
+                          <input
+                            type="text"
+                            value={checklistDraftItem}
+                            onChange={(e) => setChecklistDraftItem(e.target.value)}
+                            onKeyDown={(e) => {
+                              if (e.key === 'Enter') {
+                                e.preventDefault();
+                                handleAddChecklistItemToEditor();
+                              }
+                            }}
+                            placeholder="Add list item..."
+                            className="flex-1 min-w-0 bg-transparent text-[15px] sm:text-base text-slate-900 placeholder:text-slate-400 focus:outline-none py-1.5"
+                          />
+                          <button
+                            type="button"
+                            onClick={handleAddChecklistItemToEditor}
+                            disabled={!checklistDraftItem.trim()}
+                            className="min-h-[36px] px-3.5 rounded-lg bg-slate-900 disabled:bg-slate-200 disabled:text-slate-400 text-white text-sm font-bold cursor-pointer whitespace-nowrap shrink-0"
+                          >
+                            Add
+                          </button>
+                        </div>
+                      </div>
+                    )}
+                  </>
+                );
+              })()}
 
               {/* Contextual Reminder Strip (Only displayed when a reminder is active or user opened Set Reminder from 3-dot menu) */}
               {(editingNote.reminderAt || showFullPageReminder) && (
                 <div className="pt-1.5 space-y-2">
                   {editingNote.reminderAt && (
-                    <div className="flex items-center justify-between gap-2 p-2.5 bg-amber-50/95 text-amber-950 rounded-xl border border-amber-200/90 text-xs font-semibold">
+                    <div className="flex items-center justify-between gap-2 p-3 bg-amber-50/95 text-amber-950 rounded-xl border border-amber-200/90 text-[13.5px] sm:text-sm font-semibold">
                       <span className="flex items-center gap-2 min-w-0">
-                        <Clock className="w-4 h-4 text-amber-700 shrink-0" />
+                        <Clock3 className="w-[18px] h-[18px] stroke-[2.15] text-amber-700 shrink-0" />
                         <span className="truncate">
                           {new Date(editingNote.reminderAt).toLocaleString([], {
                             dateStyle: 'medium',
@@ -1912,7 +2016,7 @@ export default function NotesView({
                         onClick={() =>
                           updateEditingNote((prev) => ({ ...prev, reminderAt: null, isEmergency: false }))
                         }
-                        className="text-xs font-bold text-rose-600 hover:text-rose-700 px-2 py-1 rounded-lg hover:bg-rose-50 cursor-pointer shrink-0"
+                        className="text-sm font-bold text-rose-600 hover:text-rose-700 px-2.5 py-1 rounded-lg hover:bg-rose-50 cursor-pointer shrink-0"
                       >
                         Remove
                       </button>
@@ -1920,16 +2024,16 @@ export default function NotesView({
                   )}
 
                   {showFullPageReminder && (
-                    <div className="bg-white/90 rounded-2xl border border-black/10 p-3 space-y-2.5 shadow-xs">
+                    <div className="bg-white/90 rounded-2xl border border-black/10 p-3.5 space-y-2.5 shadow-xs">
                       <div className="flex items-center justify-between gap-2">
-                        <span className="text-xs font-bold text-slate-700 flex items-center gap-1.5">
-                          <Bell className="w-3.5 h-3.5 text-slate-500" />
+                        <span className="text-sm font-bold text-slate-700 flex items-center gap-2">
+                          <BellRing className="w-4 h-4 stroke-[2.15] text-slate-500" />
                           <span>Set Reminder</span>
                         </span>
                         <button
                           type="button"
                           onClick={() => setShowFullPageReminder(false)}
-                          className="text-xs font-bold text-blue-700 hover:bg-blue-50 px-2 py-1 rounded-lg cursor-pointer"
+                          className="text-sm font-bold text-blue-700 hover:bg-blue-50 px-2.5 py-1 rounded-lg cursor-pointer"
                         >
                           Done
                         </button>
@@ -2130,7 +2234,7 @@ export default function NotesView({
           borderColor: isSelected ? '#3b82f6' : surface.border,
           borderRadius: 16,
         }}
-        className={`group relative w-full max-h-[168px] sm:max-h-[176px] rounded-2xl p-4 border backdrop-blur-[16px] transition-shadow duration-150 hover:shadow-md cursor-pointer flex flex-col gap-2 shadow-[0_2px_8px_rgba(15,23,42,0.04)] select-none overflow-hidden ${
+        className={`group relative w-full max-h-[188px] sm:max-h-[196px] rounded-2xl p-4 border backdrop-blur-[16px] transition-shadow duration-150 hover:shadow-md cursor-pointer flex flex-col gap-2 shadow-[0_2px_8px_rgba(15,23,42,0.04)] select-none overflow-hidden ${
           isSelected ? 'ring-2 ring-blue-500 shadow-md' : ''
         }`}
       >
@@ -2147,41 +2251,41 @@ export default function NotesView({
                 aria-label={isSelected ? 'Deselect note' : 'Select note'}
               >
                 {isSelected ? (
-                  <CheckCircle2 className="w-4.5 h-4.5 fill-blue-600 text-white" />
+                  <CheckCircle2 className="w-5 h-5 fill-blue-600 text-white" />
                 ) : (
-                  <Square className="w-4.5 h-4.5 bg-white/90 rounded-sm" />
+                  <Square className="w-5 h-5 bg-white/90 rounded-sm" />
                 )}
               </button>
             )}
 
-            <span className="w-7 h-7 rounded-xl bg-amber-100/90 text-amber-700 flex items-center justify-center shrink-0">
-              <StickyNote className="w-3.5 h-3.5" />
+            <span className="w-8 h-8 rounded-xl bg-amber-100/90 text-amber-700 flex items-center justify-center shrink-0">
+              <NotebookPen className="w-4 h-4 stroke-[2.15]" />
             </span>
 
             {primaryLabel ? (
               <span
-                className={`inline-flex items-center px-2 py-0.5 rounded-md text-[11px] font-bold truncate max-w-[160px] ${getTagColorClass(
+                className={`inline-flex items-center px-2.5 py-0.5 rounded-md text-xs sm:text-[13px] font-bold truncate max-w-[160px] ${getTagColorClass(
                   primaryLabel
                 )}`}
               >
                 {primaryLabel}
               </span>
             ) : (
-              <span className="inline-flex items-center px-2 py-0.5 rounded-md text-[11px] font-bold bg-slate-900/8 text-slate-700 truncate">
+              <span className="inline-flex items-center px-2.5 py-0.5 rounded-md text-xs sm:text-[13px] font-bold bg-slate-900/8 text-slate-700 truncate">
                 {note.isChecklist ? 'Checklist' : 'Note'}
               </span>
             )}
 
             {extraLabelsCount > 0 && (
-              <span className="text-[11px] font-bold text-slate-500 shrink-0">
+              <span className="text-xs font-bold text-slate-500 shrink-0">
                 +{extraLabelsCount}
               </span>
             )}
           </div>
 
-          <div className="flex items-center gap-1.5 shrink-0">
+          <div className="flex items-center gap-2 shrink-0">
             {timestampLabel && (
-              <span className={`text-[11px] font-medium ${isDark ? 'text-slate-400' : 'text-slate-500'}`}>
+              <span className={`text-[13px] sm:text-[13.5px] font-semibold tabular-nums ${isDark ? 'text-slate-400' : 'text-slate-500'}`}>
                 {timestampLabel}
               </span>
             )}
@@ -2199,7 +2303,7 @@ export default function NotesView({
                   timeStyle: 'short',
                 })}`}
               >
-                <Bell className="w-3.5 h-3.5" />
+                <BellRing className="w-4 h-4 stroke-[2.15]" />
               </span>
             )}
             {(currentUser?.id ? note.syncStatus === 'unsynced' : Boolean(note.createdOffline)) && (
@@ -2208,7 +2312,7 @@ export default function NotesView({
                 aria-label="Not backed up to cloud"
                 className="text-red-500 flex items-center justify-center shrink-0"
               >
-                <CloudOff className="w-3.5 h-3.5" />
+                <CloudOff className="w-4 h-4 stroke-[2.15]" />
               </span>
             )}
             <button
@@ -2216,14 +2320,14 @@ export default function NotesView({
               onClick={(e) => handleTogglePin(note.id, e)}
               aria-label={note.isPinned ? 'Unpin note' : 'Pin note'}
               title={note.isPinned ? 'Unpin note' : 'Pin note'}
-              className={`w-7 h-7 rounded-full flex items-center justify-center transition-all shrink-0 cursor-pointer active:scale-90 ${
+              className={`w-8 h-8 rounded-full flex items-center justify-center transition-all shrink-0 cursor-pointer active:scale-90 ${
                 note.isPinned
                   ? 'text-slate-900 hover:bg-black/5'
                   : 'text-slate-400 hover:text-slate-700 hover:bg-black/5'
               }`}
             >
               <Pin
-                className={`w-3.5 h-3.5 rotate-45 transition-transform ${
+                className={`w-4 h-4 stroke-[2.15] rotate-45 transition-transform ${
                   note.isPinned
                     ? 'fill-slate-900 text-slate-900'
                     : 'fill-slate-300/75 text-slate-400'
@@ -2236,7 +2340,7 @@ export default function NotesView({
         {/* Main Content: Strictly Clamped 2-Line Title + 2-Line Preview */}
         <div className="min-w-0 flex-1 overflow-hidden space-y-1">
           <h4
-            className={`font-extrabold text-[16px] sm:text-[17px] tracking-tight leading-snug line-clamp-2 break-words ${
+            className={`font-extrabold text-[18px] sm:text-[19px] tracking-tight leading-snug line-clamp-2 break-words ${
               isDark ? 'text-slate-100' : 'text-slate-900'
             }`}
           >
@@ -2244,7 +2348,7 @@ export default function NotesView({
           </h4>
 
           <p
-            className={`text-[13.5px] sm:text-[14px] leading-snug whitespace-pre-line line-clamp-2 break-words font-normal ${
+            className={`text-[15px] sm:text-base leading-snug whitespace-pre-line line-clamp-2 break-words font-normal ${
               isDark ? 'text-slate-300' : 'text-slate-700'
             }`}
           >

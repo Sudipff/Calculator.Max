@@ -2,11 +2,11 @@
 
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
-  Clock,
+  Clock3,
   Search,
   X,
-  MoreHorizontal,
-  MoreVertical,
+  Ellipsis,
+  EllipsisVertical,
   Star,
   Trash2,
   Copy,
@@ -25,12 +25,13 @@ import {
   CalendarDays,
   CloudOff,
   User,
-  CheckSquare,
-  StickyNote,
+  ListChecks,
+  NotebookPen,
   Share2,
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
 import HorizontalFadeBar from './HorizontalFadeBar';
+import { MAX_TITLE_WORDS, MAX_BODY_WORDS, clampToMaxWords } from '@/lib/wordLimit';
 import { HistoryItem, parseSavedAmountFromText } from '../lib/historyStorage';
 import { formatHistoryItemsForShare, shareTextContent } from '../lib/shareUtils';
 import {
@@ -373,8 +374,8 @@ export default function HistoryView({
     const newNote: NoteItem = {
       id: 'note-' + Date.now() + '-' + Math.random().toString(36).substring(2, 6),
       userId: uid,
-      title: `${visualLabel} Calculation`,
-      content: lines.join('\n'),
+      title: clampToMaxWords(`${visualLabel} Calculation`, MAX_TITLE_WORDS).value,
+      content: clampToMaxWords(lines.join('\n'), MAX_BODY_WORDS).value,
       color: 'sky',
       isPinned: false,
       isChecklist: false,
@@ -482,8 +483,8 @@ export default function HistoryView({
       userId: uid,
       listId: targetListId,
       parentId: null,
-      title: `${visualLabel}: ${cleanResult}`,
-      description: descLines.join('\n'),
+      title: clampToMaxWords(`${visualLabel}: ${cleanResult}`, MAX_TITLE_WORDS).value,
+      description: clampToMaxWords(descLines.join('\n'), MAX_BODY_WORDS).value,
       completed: false,
       isStarred: false,
       priority: 'medium',
@@ -780,7 +781,7 @@ export default function HistoryView({
         {/* Header Title + Top-Right Profile Avatar */}
         <div className="flex items-center justify-between gap-3 min-w-0">
           <div className="flex items-center gap-2 min-w-0">
-            <h2 className="text-lg sm:text-xl font-black text-slate-900 tracking-tight uppercase truncate">
+            <h2 className="text-xl sm:text-2xl font-black text-slate-900 tracking-tight uppercase truncate">
               Calculator History
             </h2>
           </div>
@@ -793,7 +794,7 @@ export default function HistoryView({
               whileTap={{ scale: 0.92 }}
               whileHover={{ scale: 1.04 }}
               onClick={() => onOpenProfile?.()}
-              className="w-[42px] h-[42px] min-w-[42px] min-h-[42px] flex items-center justify-center rounded-full transition-all cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 shrink-0"
+              className="w-[44px] h-[44px] min-w-[44px] min-h-[44px] flex items-center justify-center rounded-full transition-all cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 shrink-0"
               aria-label="Open Profile & Account Settings"
               title={
                 currentUser
@@ -809,14 +810,14 @@ export default function HistoryView({
                   referrerPolicy="no-referrer"
                 />
               ) : currentUser ? (
-                <span className="font-extrabold text-sm leading-none">
+                <span className="font-extrabold text-[15px] leading-none">
                   {(
                     (currentUser.user_metadata?.full_name || currentUser.email || 'U')[0] ||
                     'U'
                   ).toUpperCase()}
                 </span>
               ) : (
-                <User className="w-[18px] h-[18px] stroke-[2.2]" />
+                <User className="w-5 h-5 stroke-[2.2]" />
               )}
             </motion.button>
           </div>
@@ -825,7 +826,7 @@ export default function HistoryView({
         {/* Shortened Search Bar + Three-Dot Overflow Menu */}
         <div className="relative flex items-center gap-2">
           <div className="relative flex-1 min-w-0">
-            <Search className="w-4 h-4 text-slate-600 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+            <Search className="w-[18px] h-[18px] stroke-[2.15] text-slate-600 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
             <input
               type="text"
               inputMode="search"
@@ -835,16 +836,16 @@ export default function HistoryView({
               onChange={(e) => setSearchQuery(e.target.value)}
               placeholder="Search calculations..."
               aria-label="Search calculation history"
-              className="w-full min-h-[42px] bg-white/70 backdrop-blur-[10px] border border-slate-400/70 text-slate-950 font-medium text-xs sm:text-sm rounded-2xl py-2 pl-10 pr-9 shadow-[0_2px_8px_rgba(15,23,42,0.06)] placeholder:text-slate-600 focus:outline-none focus:ring-2 focus:ring-indigo-100 focus:border-indigo-500 transition-all"
+              className="w-full min-h-[46px] bg-white/70 backdrop-blur-[10px] border border-slate-400/70 text-slate-950 font-medium text-[15px] sm:text-base rounded-2xl py-2.5 pl-11 pr-10 shadow-[0_2px_8px_rgba(15,23,42,0.06)] placeholder:text-slate-600 focus:outline-none focus:ring-2 focus:ring-indigo-100 focus:border-indigo-500 transition-all"
             />
             {searchQuery && (
               <button
                 type="button"
                 onClick={() => setSearchQuery('')}
-                className="absolute right-2 top-1/2 -translate-y-1/2 min-w-[32px] min-h-[32px] flex items-center justify-center text-slate-400 hover:text-slate-700 rounded-lg cursor-pointer"
+                className="absolute right-2 top-1/2 -translate-y-1/2 min-w-[34px] min-h-[34px] flex items-center justify-center text-slate-400 hover:text-slate-700 rounded-lg cursor-pointer"
                 aria-label="Clear calculation search"
               >
-                <X className="w-3.5 h-3.5" />
+                <X className="w-4 h-4 stroke-[2.25]" />
               </button>
             )}
           </div>
@@ -857,14 +858,14 @@ export default function HistoryView({
               id="history-header-menu-btn"
               data-glass={isHeaderMenuOpen ? 'control-active' : 'control'}
               onClick={() => setIsHeaderMenuOpen((prev) => !prev)}
-              className="relative min-w-[42px] min-h-[42px] rounded-2xl text-slate-700 active:scale-95 flex items-center justify-center transition-all cursor-pointer"
+              className="relative min-w-[46px] min-h-[46px] rounded-2xl text-slate-700 active:scale-95 flex items-center justify-center transition-all cursor-pointer"
               aria-label="History actions menu"
               aria-expanded={isHeaderMenuOpen}
               title="More options"
             >
-              <MoreVertical className="w-4.5 h-4.5" />
+              <EllipsisVertical className="w-5 h-5 stroke-[2.2]" />
               {selectedItemIds.length > 0 && (
-                <span className="absolute -top-1.5 -right-1.5 min-w-[18px] h-[18px] px-1 rounded-full bg-indigo-600 text-white text-[10px] font-extrabold flex items-center justify-center shadow-xs">
+                <span className="absolute -top-1.5 -right-1.5 min-w-[20px] h-[20px] px-1 rounded-full bg-indigo-600 text-white text-[11px] font-extrabold flex items-center justify-center shadow-xs">
                   {selectedItemIds.length}
                 </span>
               )}
@@ -874,7 +875,7 @@ export default function HistoryView({
               open={isHeaderMenuOpen}
               anchorRef={headerMenuBtnRef}
               onClose={() => setIsHeaderMenuOpen(false)}
-              widthClassName="w-52"
+              widthClassName="w-60"
               ariaLabel="History actions"
             >
               {/* 1. Select All */}
@@ -888,10 +889,10 @@ export default function HistoryView({
                     prev.length === allIds.length && allIds.length > 0 ? [] : allIds
                   );
                 }}
-                className="w-full px-3.5 py-2.5 text-left text-xs font-semibold text-slate-700 disabled:opacity-45 disabled:cursor-not-allowed flex items-center justify-between gap-2 cursor-pointer"
+                className="w-full px-4 py-3 text-left text-sm font-semibold text-slate-700 disabled:opacity-45 disabled:cursor-not-allowed flex items-center justify-between gap-2 cursor-pointer"
               >
-                <span className="flex items-center gap-2">
-                  <CheckSquare className="w-4 h-4 text-slate-500" />
+                <span className="flex items-center gap-2.5">
+                  <ListChecks className="w-[18px] h-[18px] stroke-[2.1] text-slate-500" />
                   <span>
                     {filteredHistory.length > 0 && selectedItemIds.length === filteredHistory.length
                       ? 'Deselect All'
@@ -899,7 +900,7 @@ export default function HistoryView({
                   </span>
                 </span>
                 {selectedItemIds.length > 0 && (
-                  <span className="px-1.5 py-0.5 rounded-md bg-indigo-50 text-indigo-700 text-[10px] font-bold">
+                  <span className="px-2 py-0.5 rounded-md bg-indigo-50 text-indigo-700 text-xs font-bold">
                     {selectedItemIds.length}
                   </span>
                 )}
@@ -917,14 +918,14 @@ export default function HistoryView({
                       : filteredHistory;
                   void handleShareHistoryItems(targetItems);
                 }}
-                className="w-full px-3.5 py-2.5 text-left text-xs font-semibold text-slate-700 disabled:opacity-45 disabled:cursor-not-allowed flex items-center justify-between gap-2 cursor-pointer"
+                className="w-full px-4 py-3 text-left text-sm font-semibold text-slate-700 disabled:opacity-45 disabled:cursor-not-allowed flex items-center justify-between gap-2 cursor-pointer"
               >
-                <span className="flex items-center gap-2">
-                  <Share2 className="w-4 h-4 text-sky-600" />
+                <span className="flex items-center gap-2.5">
+                  <Share2 className="w-[18px] h-[18px] stroke-[2.1] text-sky-600" />
                   <span>Share</span>
                 </span>
                 {selectedItemIds.length > 0 && (
-                  <span className="text-[10px] font-bold text-slate-400">
+                  <span className="text-xs font-bold text-slate-400">
                     ({selectedItemIds.length})
                   </span>
                 )}
@@ -951,14 +952,14 @@ export default function HistoryView({
                     onRequestClearAll();
                   }
                 }}
-                className="w-full px-3.5 py-2.5 text-left text-xs font-bold text-rose-600 disabled:opacity-45 disabled:cursor-not-allowed flex items-center justify-between gap-2 cursor-pointer"
+                className="w-full px-4 py-3 text-left text-sm font-bold text-rose-600 disabled:opacity-45 disabled:cursor-not-allowed flex items-center justify-between gap-2 cursor-pointer"
               >
-                <span className="flex items-center gap-2">
-                  <Trash2 className="w-4 h-4" />
+                <span className="flex items-center gap-2.5">
+                  <Trash2 className="w-[18px] h-[18px] stroke-[2.1]" />
                   <span>Delete</span>
                 </span>
                 {selectedItemIds.length > 0 && (
-                  <span className="text-[10px] font-extrabold text-rose-600">
+                  <span className="text-xs font-extrabold text-rose-600">
                     ({selectedItemIds.length})
                   </span>
                 )}
@@ -972,11 +973,11 @@ export default function HistoryView({
                   setSelectedCategory((prev) => (prev === 'favorites' ? 'all' : 'favorites'));
                   setIsHeaderMenuOpen(false);
                 }}
-                className="w-full px-3.5 py-2.5 text-left text-xs font-semibold text-slate-700 flex items-center justify-between gap-2 cursor-pointer"
+                className="w-full px-4 py-3 text-left text-sm font-semibold text-slate-700 flex items-center justify-between gap-2 cursor-pointer"
               >
-                <span className="flex items-center gap-2">
+                <span className="flex items-center gap-2.5">
                   <Star
-                    className={`w-4 h-4 ${
+                    className={`w-[18px] h-[18px] stroke-[2.1] ${
                       selectedCategory === 'favorites'
                         ? 'text-amber-500 fill-amber-400'
                         : 'text-slate-400'
@@ -984,15 +985,15 @@ export default function HistoryView({
                   />
                   <span>Favorites Only</span>
                 </span>
-                {selectedCategory === 'favorites' && <Check className="w-3.5 h-3.5 text-indigo-600" />}
+                {selectedCategory === 'favorites' && <Check className="w-4 h-4 stroke-[2.4] text-indigo-600" />}
               </button>
 
               <button
                 type="button"
                 onClick={handleMenuRefresh}
-                className="w-full px-3.5 py-2.5 text-left text-xs font-semibold text-slate-700 flex items-center gap-2 cursor-pointer"
+                className="w-full px-4 py-3 text-left text-sm font-semibold text-slate-700 flex items-center gap-2.5 cursor-pointer"
               >
-                <RefreshCw className="w-4 h-4 text-slate-400" />
+                <RefreshCw className="w-[18px] h-[18px] stroke-[2.1] text-slate-500" />
                 <span>Sync & Refresh View</span>
               </button>
 
@@ -1005,9 +1006,9 @@ export default function HistoryView({
                       setIsHeaderMenuOpen(false);
                       onDownloadAllPDF(filteredHistory);
                     }}
-                    className="w-full px-3.5 py-2.5 text-left text-xs font-semibold text-slate-700 flex items-center gap-2 cursor-pointer"
+                    className="w-full px-4 py-3 text-left text-sm font-semibold text-slate-700 flex items-center gap-2.5 cursor-pointer"
                   >
-                    <FileText className="w-4 h-4 text-blue-600" />
+                    <FileText className="w-[18px] h-[18px] stroke-[2.1] text-blue-600" />
                     <span>Download PDF Report</span>
                   </button>
 
@@ -1017,9 +1018,9 @@ export default function HistoryView({
                       setIsHeaderMenuOpen(false);
                       onExportCSV(filteredHistory);
                     }}
-                    className="w-full px-3.5 py-2.5 text-left text-xs font-semibold text-slate-700 flex items-center gap-2 cursor-pointer"
+                    className="w-full px-4 py-3 text-left text-sm font-semibold text-slate-700 flex items-center gap-2.5 cursor-pointer"
                   >
-                    <Download className="w-4 h-4 text-indigo-600" />
+                    <Download className="w-[18px] h-[18px] stroke-[2.1] text-indigo-600" />
                     <span>Export CSV Spreadsheet</span>
                   </button>
                 </>
@@ -1035,7 +1036,7 @@ export default function HistoryView({
           showScrollButton
           scrollStep={160}
           watchKey={categoryChips.length}
-          trackClassName="gap-1.5 sm:gap-2 min-h-[34px]"
+          trackClassName="gap-2 min-h-[40px]"
         >
           {categoryChips.map((chip) => {
             const isActive = selectedCategory === chip.id;
@@ -1048,13 +1049,13 @@ export default function HistoryView({
                 data-glass={isActive ? 'category-active' : 'category'}
                 data-history-chip-active={isActive ? 'true' : undefined}
                 onClick={() => setSelectedCategory(chip.id)}
-                className={`px-3.5 py-1.5 min-h-[34px] rounded-full text-xs font-semibold border transition-all whitespace-nowrap shrink-0 flex items-center gap-1.5 cursor-pointer ${
+                className={`px-4 py-2 min-h-[38px] rounded-full text-[13.5px] sm:text-sm font-semibold border transition-all whitespace-nowrap shrink-0 flex items-center gap-1.5 cursor-pointer ${
                   isActive ? chip.activeClass : chip.inactiveClass
                 }`}
               >
                 {chip.id === 'favorites' && (
                   <Star
-                    className={`w-3.5 h-3.5 ${
+                    className={`w-4 h-4 stroke-[2.15] ${
                       isActive ? 'fill-white text-white' : 'fill-amber-400 text-amber-500'
                     }`}
                   />
@@ -1071,17 +1072,17 @@ export default function HistoryView({
       {/* Empty States or Chronological Date-Grouped Cards */}
       {history.length === 0 && !transferringState ? (
         <div data-glass="surface" className="min-h-[360px] flex flex-col items-center justify-center bg-white/80 backdrop-blur-[16px] border border-white/90 rounded-3xl p-8 sm:p-10 text-center shadow-xs">
-          <div className="w-12 h-12 bg-white/80 rounded-2xl flex items-center justify-center mx-auto mb-3 text-slate-400 border border-white/90">
-            <Clock className="w-6 h-6" />
+          <div className="w-14 h-14 bg-white/80 rounded-2xl flex items-center justify-center mx-auto mb-3 text-slate-400 border border-white/90">
+            <Clock3 className="w-7 h-7 stroke-[2.15]" />
           </div>
-          <p className="text-sm font-bold text-slate-700">No calculation history yet</p>
-          <p className="text-xs text-slate-500 mt-1 max-w-xs mx-auto">
+          <p className="text-base font-bold text-slate-700">No calculation history yet</p>
+          <p className="text-[15px] text-slate-500 mt-1.5 max-w-xs mx-auto leading-relaxed">
             Results from your Scientific Calculator, EMI, Discount, and Unit tools will be organized here by date.
           </p>
         </div>
       ) : filteredHistory.length === 0 && !transferringState ? (
-        <div data-glass="surface" className="min-h-[360px] flex flex-col items-center justify-center bg-white/80 backdrop-blur-[16px] border border-white/90 rounded-3xl p-8 text-center shadow-xs space-y-2">
-          <p className="text-sm font-bold text-slate-700">
+        <div data-glass="surface" className="min-h-[360px] flex flex-col items-center justify-center bg-white/80 backdrop-blur-[16px] border border-white/90 rounded-3xl p-8 text-center shadow-xs space-y-3">
+          <p className="text-base font-bold text-slate-700">
             {searchQuery
               ? `No calculations matching "${searchQuery}"`
               : 'No calculations in this category'}
@@ -1092,7 +1093,7 @@ export default function HistoryView({
               setSearchQuery('');
               setSelectedCategory('all');
             }}
-            className="px-4 py-2 rounded-xl bg-slate-900 text-white text-xs font-bold hover:bg-slate-800 transition-colors cursor-pointer"
+            className="px-4 py-2.5 rounded-xl bg-slate-900 text-white text-sm font-bold hover:bg-slate-800 transition-colors cursor-pointer"
           >
             Reset Filters
           </button>
@@ -1109,7 +1110,7 @@ export default function HistoryView({
                 aria-label={group.label}
                 className="space-y-3"
               >
-                <h3 className="text-xs font-extrabold uppercase tracking-wider text-slate-500 px-0.5">
+                <h3 className="text-[13px] sm:text-sm font-extrabold uppercase tracking-wider text-slate-500 px-0.5">
                   {group.label}
                 </h3>
 
@@ -1180,22 +1181,22 @@ export default function HistoryView({
                             </button>
                           )}
                           <span
-                            className={`w-7 h-7 rounded-lg flex items-center justify-center shrink-0 ${visual.iconBg} ${visual.iconText}`}
+                            className={`w-8 h-8 rounded-xl flex items-center justify-center shrink-0 ${visual.iconBg} ${visual.iconText}`}
                           >
-                            <IconComponent className="w-4 h-4" />
+                            <IconComponent className="w-[18px] h-[18px] stroke-[2.15]" />
                           </span>
-                          <span className={`text-xs font-bold truncate ${visual.labelText}`}>
+                          <span className={`text-[13.5px] sm:text-sm font-bold truncate ${visual.labelText}`}>
                             {visual.label}
                           </span>
-                          <span className="text-slate-300 text-xs" aria-hidden="true">
+                          <span className="text-slate-300 text-sm" aria-hidden="true">
                             ·
                           </span>
-                          <span className="text-[11px] font-medium text-slate-500 truncate tabular-nums">
+                          <span className="text-[13px] sm:text-[13.5px] font-medium text-slate-500 truncate tabular-nums">
                             {displayTime}
                           </span>
                           {item.isFavorite && (
                             <Star
-                              className="w-3.5 h-3.5 text-amber-500 fill-amber-400 shrink-0"
+                              className="w-4 h-4 text-amber-500 fill-amber-400 shrink-0"
                               aria-label="Favorited calculation"
                             />
                           )}
@@ -1214,18 +1215,18 @@ export default function HistoryView({
                               openCardMenuBtnRef.current = e.currentTarget;
                               setOpenCardMenuId((prev) => (prev === item.id ? null : item.id));
                             }}
-                            className="w-9 h-9 -mr-1.5 -mt-1 rounded-full text-slate-600 flex items-center justify-center transition-colors cursor-pointer"
+                            className="w-10 h-10 -mr-1.5 -mt-1 rounded-full text-slate-600 flex items-center justify-center transition-colors cursor-pointer"
                             aria-label="Calculation actions"
                             aria-expanded={isMenuOpen}
                           >
-                            <MoreHorizontal className="w-4 h-4" />
+                            <Ellipsis className="w-5 h-5 stroke-[2.2]" />
                           </button>
 
                           <FrostedMenuPortal
                             open={isMenuOpen}
                             anchorRef={openCardMenuBtnRef}
                             onClose={() => setOpenCardMenuId(null)}
-                            widthClassName="w-48"
+                            widthClassName="w-56"
                             offsetY={6}
                             ariaLabel="Calculation actions"
                           >
@@ -1243,10 +1244,10 @@ export default function HistoryView({
                                   duration: 1800,
                                 });
                               }}
-                              className="w-full px-3.5 py-2 text-left text-xs font-semibold text-slate-700 flex items-center gap-2 cursor-pointer"
+                              className="w-full px-4 py-2.5 text-left text-sm font-semibold text-slate-700 flex items-center gap-2.5 cursor-pointer"
                             >
                               <Star
-                                className={`w-3.5 h-3.5 ${
+                                className={`w-[18px] h-[18px] stroke-[2.1] ${
                                   item.isFavorite
                                     ? 'text-amber-500 fill-amber-400'
                                     : 'text-slate-400'
@@ -1258,12 +1259,12 @@ export default function HistoryView({
                             <button
                               type="button"
                               onClick={() => void handleCopyItem(item)}
-                              className="w-full px-3.5 py-2 text-left text-xs font-semibold text-slate-700 flex items-center gap-2 cursor-pointer"
+                              className="w-full px-4 py-2.5 text-left text-sm font-semibold text-slate-700 flex items-center gap-2.5 cursor-pointer"
                             >
                               {copiedId === item.id ? (
-                                <Check className="w-3.5 h-3.5 text-emerald-600" />
+                                <Check className="w-[18px] h-[18px] stroke-[2.25] text-emerald-600" />
                               ) : (
-                                <Copy className="w-3.5 h-3.5 text-slate-400" />
+                                <Copy className="w-[18px] h-[18px] stroke-[2.1] text-slate-500" />
                               )}
                               <span>{copiedId === item.id ? 'Copied!' : 'Copy Result'}</span>
                             </button>
@@ -1274,9 +1275,9 @@ export default function HistoryView({
                                 setOpenCardMenuId(null);
                                 onInspectItem(item);
                               }}
-                              className="w-full px-3.5 py-2 text-left text-xs font-semibold text-slate-700 flex items-center gap-2 cursor-pointer"
+                              className="w-full px-4 py-2.5 text-left text-sm font-semibold text-slate-700 flex items-center gap-2.5 cursor-pointer"
                             >
-                              <Eye className="w-3.5 h-3.5 text-slate-400" />
+                              <Eye className="w-[18px] h-[18px] stroke-[2.1] text-slate-500" />
                               <span>View Details</span>
                             </button>
 
@@ -1291,9 +1292,9 @@ export default function HistoryView({
                                   itemSavings
                                 )
                               }
-                              className="w-full px-3.5 py-2 text-left text-xs font-semibold text-slate-700 flex items-center gap-2 cursor-pointer"
+                              className="w-full px-4 py-2.5 text-left text-sm font-semibold text-slate-700 flex items-center gap-2.5 cursor-pointer"
                             >
-                              <StickyNote className="w-3.5 h-3.5 text-emerald-600" />
+                              <NotebookPen className="w-[18px] h-[18px] stroke-[2.1] text-emerald-600" />
                               <span>Add to Note</span>
                             </button>
 
@@ -1308,9 +1309,9 @@ export default function HistoryView({
                                   itemSavings
                                 )
                               }
-                              className="w-full px-3.5 py-2 text-left text-xs font-semibold text-slate-700 flex items-center gap-2 cursor-pointer"
+                              className="w-full px-4 py-2.5 text-left text-sm font-semibold text-slate-700 flex items-center gap-2.5 cursor-pointer"
                             >
-                              <CheckSquare className="w-3.5 h-3.5 text-indigo-600" />
+                              <ListChecks className="w-[18px] h-[18px] stroke-[2.1] text-indigo-600" />
                               <span>Add to Task</span>
                             </button>
 
@@ -1320,9 +1321,9 @@ export default function HistoryView({
                                 setOpenCardMenuId(null);
                                 onDownloadSinglePDF(item);
                               }}
-                              className="w-full px-3.5 py-2 text-left text-xs font-semibold text-slate-700 flex items-center gap-2 cursor-pointer"
+                              className="w-full px-4 py-2.5 text-left text-sm font-semibold text-slate-700 flex items-center gap-2.5 cursor-pointer"
                             >
-                              <FileText className="w-3.5 h-3.5 text-blue-600" />
+                              <FileText className="w-[18px] h-[18px] stroke-[2.1] text-blue-600" />
                               <span>Download PDF</span>
                             </button>
 
@@ -1332,9 +1333,9 @@ export default function HistoryView({
                                 setOpenCardMenuId(null);
                                 void handleShareHistoryItems([item]);
                               }}
-                              className="w-full px-3.5 py-2 text-left text-xs font-semibold text-slate-700 flex items-center gap-2 cursor-pointer"
+                              className="w-full px-4 py-2.5 text-left text-sm font-semibold text-slate-700 flex items-center gap-2.5 cursor-pointer"
                             >
-                              <Share2 className="w-3.5 h-3.5 text-sky-600" />
+                              <Share2 className="w-[18px] h-[18px] stroke-[2.1] text-sky-600" />
                               <span>Share</span>
                             </button>
 
@@ -1346,9 +1347,9 @@ export default function HistoryView({
                                 setOpenCardMenuId(null);
                                 onRequestDeleteItem(item);
                               }}
-                              className="w-full px-3.5 py-2 text-left text-xs font-bold text-rose-600 flex items-center gap-2 cursor-pointer"
+                              className="w-full px-4 py-2.5 text-left text-sm font-bold text-rose-600 flex items-center gap-2.5 cursor-pointer"
                             >
-                              <Trash2 className="w-3.5 h-3.5" />
+                              <Trash2 className="w-[18px] h-[18px] stroke-[2.1]" />
                               <span>Delete</span>
                             </button>
                           </FrostedMenuPortal>
@@ -1356,25 +1357,25 @@ export default function HistoryView({
                       </div>
 
                       {/* Equation / Input Summary */}
-                      <p className="min-w-0 text-xs sm:text-sm font-medium text-slate-600 line-clamp-2 leading-snug break-words">
+                      <p className="min-w-0 text-[14.5px] sm:text-[15px] font-medium text-slate-600 line-clamp-2 leading-snug break-words">
                         {item.details}
                       </p>
 
                       {/* Primary Result Display */}
                       <div className="min-w-0 flex items-baseline justify-between gap-2 pt-0.5">
-                        <p className="min-w-0 flex-1 text-base sm:text-lg font-black text-slate-900 tabular-nums tracking-tight leading-snug break-words">
+                        <p className="min-w-0 flex-1 text-lg sm:text-xl font-black text-slate-900 tabular-nums tracking-tight leading-snug break-words">
                           {cleanResult}
                         </p>
 
                         {copiedId === item.id && (
-                          <span className="text-[11px] font-bold text-emerald-600 shrink-0">
+                          <span className="text-xs font-bold text-emerald-600 shrink-0">
                             Copied
                           </span>
                         )}
                       </div>
 
                       {/* Card Footer: Savings Information (left) & Cloud Sync Status Indicator (bottom right) */}
-                      <div className="pt-2 border-t border-slate-100 flex items-center justify-between gap-2 text-[11px]">
+                      <div className="pt-2 border-t border-slate-100 flex items-center justify-between gap-2 text-xs sm:text-[13px]">
                         <div className="min-w-0 flex items-center gap-1.5">
                           {itemSavings > 0 ? (
                             <span className="font-semibold text-emerald-700 tabular-nums truncate">
@@ -1385,7 +1386,7 @@ export default function HistoryView({
                               })}
                             </span>
                           ) : (
-                            <span className="text-slate-400 font-medium truncate text-[10px]">
+                            <span className="text-slate-500 font-medium truncate text-xs">
                               {visual.label}
                             </span>
                           )}
@@ -1405,7 +1406,7 @@ export default function HistoryView({
                                 title="Not synced to cloud — tap to retry"
                                 aria-label="Not synced to cloud — tap to retry"
                               >
-                                <CloudOff className="w-3 h-3" />
+                                <CloudOff className="w-4 h-4 stroke-[2.15]" />
                               </button>
                             ) : (
                               <span
@@ -1417,7 +1418,7 @@ export default function HistoryView({
                                 }
                                 aria-label="Not synced to cloud"
                               >
-                                <CloudOff className="w-3 h-3" />
+                                <CloudOff className="w-4 h-4 stroke-[2.15]" />
                               </span>
                             )}
                           </div>
@@ -1436,7 +1437,7 @@ export default function HistoryView({
 
       {/* Footer Total Count matching Calculator Max layout */}
       <div className="pt-2 pb-4 text-center">
-        <p className="text-xs font-semibold text-slate-500 tabular-nums">
+        <p className="text-[13.5px] font-semibold text-slate-500 tabular-nums">
           Total Items: {filteredHistory.length}
           {filteredHistory.length !== history.length ? ` of ${history.length}` : ''}
         </p>

@@ -7,25 +7,25 @@ import {
   Circle,
   Plus,
   Trash2,
-  Calendar,
-  Clock,
-  Bell,
+  CalendarClock,
+  Clock3,
+  BellRing,
   BellOff,
-  ListTodo,
+  ListChecks,
   ChevronDown,
   ChevronUp,
   Check,
   X,
   FolderPlus,
   AlertTriangle,
-  RotateCw,
+  RefreshCw,
   Square,
   Search,
   ArrowLeft,
   FileText,
   Flag,
-  MoreVertical,
-  MoreHorizontal,
+  EllipsisVertical,
+  Ellipsis,
   Edit3,
   Save,
   CloudOff,
@@ -37,6 +37,7 @@ import { motion, AnimatePresence } from 'motion/react';
 import { TaskItem, TaskList, TaskPriority, type SourceHistoryMeta } from '@/lib/types/notes-tasks';
 import { formatTasksForShare, shareTextContent } from '@/lib/shareUtils';
 import { showNotification, suppressOfflineSyncNotifications } from '@/lib/notifications';
+import { MAX_TITLE_WORDS, MAX_BODY_WORDS, countWords, clampToMaxWords } from '@/lib/wordLimit';
 import AnimatedDeleteButton from '../AnimatedDeleteButton';
 import HorizontalFadeBar from '../HorizontalFadeBar';
 import {
@@ -577,7 +578,9 @@ export default function TasksView({
   // Create Task immediately to localStorage, sync/queue with Supabase
   const handleCreateTask = async (e?: React.FormEvent) => {
     e?.preventDefault();
-    if (!newTaskTitle.trim()) return;
+    const safeTitle = clampToMaxWords(newTaskTitle, MAX_TITLE_WORDS).value.trim();
+    const safeDesc = clampToMaxWords(newTaskDesc, MAX_BODY_WORDS).value.trim();
+    if (!safeTitle) return;
 
     if (newTaskDueDate && alertsEnabled && typeof window !== 'undefined' && 'Notification' in window && Notification.permission === 'default') {
       void requestNotificationPermission(currentUser?.id);
@@ -588,8 +591,8 @@ export default function TasksView({
       userId: currentUser?.id,
       listId: activeListId,
       parentId: null,
-      title: newTaskTitle.trim(),
-      description: newTaskDesc.trim(),
+      title: safeTitle,
+      description: safeDesc,
       completed: false,
       isStarred: newTaskPriority === 'high',
       priority: newTaskPriority,
@@ -629,15 +632,17 @@ export default function TasksView({
 
   // Save changes from Detail View
   const handleSaveDetailChanges = async () => {
-    if (!detailTask || !editTitle.trim()) return;
+    const safeTitle = clampToMaxWords(editTitle, MAX_TITLE_WORDS).value.trim();
+    const safeDesc = clampToMaxWords(editDesc, MAX_BODY_WORDS).value.trim();
+    if (!detailTask || !safeTitle) return;
     const dueIso = editDueDate ? new Date(editDueDate).toISOString() : null;
     if (dueIso && alertsEnabled && typeof window !== 'undefined' && 'Notification' in window && Notification.permission === 'default') {
       void requestNotificationPermission(currentUser?.id);
     }
     const updatedTask: TaskItem = {
       ...detailTask,
-      title: editTitle.trim(),
-      description: editDesc.trim(),
+      title: safeTitle,
+      description: safeDesc,
       priority: editPriority,
       isStarred: editPriority === 'high',
       dueDate: dueIso,
@@ -736,9 +741,19 @@ export default function TasksView({
   // Append quick note in Detail View
   const handleAppendNoteInDetail = async () => {
     if (!detailTask || !detailQuickNote.trim()) return;
-    const combinedDesc = detailTask.description?.trim()
+    const rawCombined = detailTask.description?.trim()
       ? `${detailTask.description.trim()}\n\nNote: ${detailQuickNote.trim()}`
       : detailQuickNote.trim();
+    const clamped = clampToMaxWords(rawCombined, MAX_BODY_WORDS);
+    if (clamped.truncated) {
+      showNotification({
+        id: 'tasks-desc-limit',
+        message: `Task description is limited to ${MAX_BODY_WORDS} words max`,
+        type: 'warning',
+        duration: 2400,
+      });
+    }
+    const combinedDesc = clamped.value;
 
     const updatedTask: TaskItem = {
       ...detailTask,
@@ -1130,20 +1145,20 @@ export default function TasksView({
       >
         <div className="w-full max-w-none px-2.5 sm:px-4 space-y-2.5">
         <div className="flex items-center justify-between gap-2 min-w-0">
-          <div className="flex items-center gap-1.5 min-w-0">
+          <div className="flex items-center gap-2 min-w-0">
             {onBack && (
               <button
                 type="button"
                 data-glass="back-btn"
                 onClick={onBack}
-                className="min-w-[42px] min-h-[42px] flex items-center justify-center rounded-2xl text-slate-800 active:scale-95 transition-all cursor-pointer shrink-0"
+                className="min-w-[44px] min-h-[44px] flex items-center justify-center rounded-2xl text-slate-800 active:scale-95 transition-all cursor-pointer shrink-0"
                 aria-label="Back"
                 title="Back"
               >
-                <ArrowLeft className="w-5 h-5" />
+                <ArrowLeft className="w-[22px] h-[22px] stroke-[2.25]" />
               </button>
             )}
-            <h2 className="text-lg sm:text-xl font-black text-slate-900 tracking-tight uppercase truncate">
+            <h2 className="text-xl sm:text-2xl font-black text-slate-900 tracking-tight uppercase truncate">
               Tasks Manager
             </h2>
           </div>
@@ -1156,7 +1171,7 @@ export default function TasksView({
               whileTap={{ scale: 0.92 }}
               whileHover={{ scale: 1.04 }}
               onClick={() => onOpenProfile?.()}
-              className="w-[42px] h-[42px] min-w-[42px] min-h-[42px] flex items-center justify-center rounded-full transition-all cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 shrink-0"
+              className="w-[44px] h-[44px] min-w-[44px] min-h-[44px] flex items-center justify-center rounded-full transition-all cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 shrink-0"
               aria-label="Open Profile & Account Settings"
               title={
                 currentUser
@@ -1172,14 +1187,14 @@ export default function TasksView({
                   referrerPolicy="no-referrer"
                 />
               ) : currentUser ? (
-                <span className="font-extrabold text-sm leading-none">
+                <span className="font-extrabold text-[15px] leading-none">
                   {(
                     (currentUser.user_metadata?.full_name || currentUser.email || 'U')[0] ||
                     'U'
                   ).toUpperCase()}
                 </span>
               ) : (
-                <User className="w-[18px] h-[18px] stroke-[2.2]" />
+                <User className="w-5 h-5 stroke-[2.2]" />
               )}
             </motion.button>
           </div>
@@ -1188,7 +1203,7 @@ export default function TasksView({
         {/* Shortened Search Bar + Three-Dot Overflow Menu (contains Alert Toggle) */}
         <div className="flex items-center gap-2">
           <div className="relative flex-1 min-w-0">
-            <Search className="w-4 h-4 text-slate-600 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+            <Search className="w-[18px] h-[18px] stroke-[2.15] text-slate-600 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
             <input
               type="search"
               data-glass="search"
@@ -1196,16 +1211,16 @@ export default function TasksView({
               onChange={(e) => setSearchQuery(e.target.value)}
               placeholder="Search tasks..."
               aria-label="Search tasks"
-              className="w-full min-h-[42px] bg-white/70 backdrop-blur-[10px] border border-slate-400/70 text-slate-950 font-medium text-xs sm:text-sm rounded-2xl py-2 pl-10 pr-9 shadow-[0_2px_8px_rgba(15,23,42,0.06)] placeholder:text-slate-600 focus:outline-none focus:ring-2 focus:ring-blue-100 focus:border-blue-600 transition-all"
+              className="w-full min-h-[46px] bg-white/70 backdrop-blur-[10px] border border-slate-400/70 text-slate-950 font-medium text-[15px] sm:text-base rounded-2xl py-2.5 pl-11 pr-10 shadow-[0_2px_8px_rgba(15,23,42,0.06)] placeholder:text-slate-600 focus:outline-none focus:ring-2 focus:ring-blue-100 focus:border-blue-600 transition-all"
             />
             {searchQuery && (
               <button
                 type="button"
                 onClick={() => setSearchQuery('')}
-                className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-700 p-1 cursor-pointer"
+                className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-700 p-1.5 cursor-pointer"
                 aria-label="Clear task search"
               >
-                <X className="w-3.5 h-3.5" />
+                <X className="w-4 h-4 stroke-[2.25]" />
               </button>
             )}
           </div>
@@ -1217,14 +1232,14 @@ export default function TasksView({
               id="tasks-header-menu-btn"
               data-glass={showManagerMenu ? 'control-active' : 'control'}
               onClick={() => setShowManagerMenu((prev) => !prev)}
-              className="relative min-w-[42px] min-h-[42px] rounded-2xl text-slate-700 active:scale-95 flex items-center justify-center transition-all cursor-pointer"
+              className="relative min-w-[46px] min-h-[46px] rounded-2xl text-slate-700 active:scale-95 flex items-center justify-center transition-all cursor-pointer"
               aria-label="Tasks actions menu"
               aria-expanded={showManagerMenu}
               title="Tasks actions"
             >
-              <MoreVertical className="w-4.5 h-4.5" />
+              <EllipsisVertical className="w-5 h-5 stroke-[2.2]" />
               {selectedTaskIds.length > 0 && (
-                <span className="absolute -top-1.5 -right-1.5 min-w-[18px] h-[18px] px-1 rounded-full bg-blue-600 text-white text-[10px] font-extrabold flex items-center justify-center shadow-xs">
+                <span className="absolute -top-1.5 -right-1.5 min-w-[20px] h-[20px] px-1 rounded-full bg-blue-600 text-white text-[11px] font-extrabold flex items-center justify-center shadow-xs">
                   {selectedTaskIds.length}
                 </span>
               )}
@@ -1234,7 +1249,7 @@ export default function TasksView({
               open={showManagerMenu}
               anchorRef={managerMenuBtnRef}
               onClose={() => setShowManagerMenu(false)}
-              widthClassName="w-52"
+              widthClassName="w-60"
               ariaLabel="Tasks actions"
             >
               {/* 1. Select All */}
@@ -1245,10 +1260,10 @@ export default function TasksView({
                   setShowManagerMenu(false);
                   handleSelectAll();
                 }}
-                className="w-full px-3.5 py-2.5 text-left text-xs font-semibold text-slate-700 disabled:opacity-45 disabled:cursor-not-allowed flex items-center justify-between gap-2 cursor-pointer"
+                className="w-full px-4 py-3 text-left text-sm font-semibold text-slate-700 disabled:opacity-45 disabled:cursor-not-allowed flex items-center justify-between gap-2.5 cursor-pointer"
               >
-                <span className="flex items-center gap-2">
-                  <CheckCircle2 className="w-3.5 h-3.5 text-slate-500" />
+                <span className="flex items-center gap-2.5">
+                  <ListChecks className="w-[18px] h-[18px] stroke-[2.1] text-slate-500 shrink-0" />
                   <span>
                     {filteredTasks.length > 0 && selectedTaskIds.length === filteredTasks.length
                       ? 'Deselect All'
@@ -1256,7 +1271,7 @@ export default function TasksView({
                   </span>
                 </span>
                 {selectedTaskIds.length > 0 && (
-                  <span className="px-1.5 py-0.5 rounded-md bg-blue-50 text-blue-700 text-[10px] font-bold">
+                  <span className="px-2 py-0.5 rounded-md bg-blue-50 text-blue-700 text-xs font-bold">
                     {selectedTaskIds.length}
                   </span>
                 )}
@@ -1274,14 +1289,14 @@ export default function TasksView({
                       : filteredTasks;
                   void handleShareTasks(targetTasks, false);
                 }}
-                className="w-full px-3.5 py-2.5 text-left text-xs font-semibold text-slate-700 disabled:opacity-45 disabled:cursor-not-allowed flex items-center justify-between gap-2 cursor-pointer"
+                className="w-full px-4 py-3 text-left text-sm font-semibold text-slate-700 disabled:opacity-45 disabled:cursor-not-allowed flex items-center justify-between gap-2.5 cursor-pointer"
               >
-                <span className="flex items-center gap-2">
-                  <Share2 className="w-3.5 h-3.5 text-sky-600" />
+                <span className="flex items-center gap-2.5">
+                  <Share2 className="w-[18px] h-[18px] stroke-[2.1] text-sky-600 shrink-0" />
                   <span>Share</span>
                 </span>
                 {selectedTaskIds.length > 0 && (
-                  <span className="text-[10px] font-bold text-slate-400">
+                  <span className="text-xs font-bold text-slate-400">
                     ({selectedTaskIds.length})
                   </span>
                 )}
@@ -1304,14 +1319,14 @@ export default function TasksView({
                     });
                   }
                 }}
-                className="w-full px-3.5 py-2.5 text-left text-xs font-bold text-rose-600 disabled:opacity-45 disabled:cursor-not-allowed flex items-center justify-between gap-2 cursor-pointer"
+                className="w-full px-4 py-3 text-left text-sm font-bold text-rose-600 disabled:opacity-45 disabled:cursor-not-allowed flex items-center justify-between gap-2.5 cursor-pointer"
               >
-                <span className="flex items-center gap-2">
-                  <Trash2 className="w-3.5 h-3.5" />
+                <span className="flex items-center gap-2.5">
+                  <Trash2 className="w-[18px] h-[18px] stroke-[2.1] shrink-0" />
                   <span>Delete</span>
                 </span>
                 {selectedTaskIds.length > 0 && (
-                  <span className="text-[10px] font-extrabold text-rose-600">
+                  <span className="text-xs font-extrabold text-rose-600">
                     ({selectedTaskIds.length})
                   </span>
                 )}
@@ -1327,19 +1342,19 @@ export default function TasksView({
                   void handleToggleAlerts();
                   setShowManagerMenu(false);
                 }}
-                className="w-full px-3.5 py-2.5 text-left text-xs font-semibold text-slate-700 flex items-center justify-between gap-2 cursor-pointer"
+                className="w-full px-4 py-3 text-left text-sm font-semibold text-slate-700 flex items-center justify-between gap-2.5 cursor-pointer"
                 title={`Click to ${alertsEnabled ? 'disable' : 'enable'} task push alerts`}
               >
-                <span className="flex items-center gap-2">
+                <span className="flex items-center gap-2.5">
                   {alertsEnabled ? (
-                    <Bell className="w-3.5 h-3.5 text-emerald-600" />
+                    <BellRing className="w-[18px] h-[18px] stroke-[2.1] text-emerald-600 shrink-0" />
                   ) : (
-                    <BellOff className="w-3.5 h-3.5 text-slate-400" />
+                    <BellOff className="w-[18px] h-[18px] stroke-[2.1] text-slate-400 shrink-0" />
                   )}
                   <span>{alertsEnabled ? 'Alerts On' : 'Alerts Off'}</span>
                 </span>
                 <span
-                  className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
+                  className={`px-2 py-0.5 rounded-full text-xs font-bold ${
                     alertsEnabled
                       ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
                       : 'bg-slate-100 text-slate-500 border border-slate-200'
@@ -1355,9 +1370,9 @@ export default function TasksView({
                   setShowManagerMenu(false);
                   setShowNewListModal(true);
                 }}
-                className="w-full px-3.5 py-2.5 text-left text-xs font-semibold text-slate-700 flex items-center gap-2 cursor-pointer"
+                className="w-full px-4 py-3 text-left text-sm font-semibold text-slate-700 flex items-center gap-2.5 cursor-pointer"
               >
-                <FolderPlus className="w-3.5 h-3.5 text-slate-500" />
+                <FolderPlus className="w-[18px] h-[18px] stroke-[2.1] text-slate-500 shrink-0" />
                 <span>New Task List</span>
               </button>
 
@@ -1369,9 +1384,9 @@ export default function TasksView({
                   setShowManagerMenu(false);
                   void handleManualRefreshTasks();
                 }}
-                className="w-full px-3.5 py-2.5 text-left text-xs font-semibold text-slate-700 flex items-center gap-2 cursor-pointer"
+                className="w-full px-4 py-3 text-left text-sm font-semibold text-slate-700 flex items-center gap-2.5 cursor-pointer"
               >
-                <RotateCw className="w-3.5 h-3.5 text-slate-500" />
+                <RefreshCw className="w-[18px] h-[18px] stroke-[2.1] text-slate-500 shrink-0" />
                 <span>Sync & Refresh Tasks</span>
               </button>
             </FrostedMenuPortal>
@@ -1382,8 +1397,8 @@ export default function TasksView({
         <HorizontalFadeBar
           ariaLabel="Filter tasks by status"
           showScrollButton={false}
-          className="min-h-[34px]"
-          trackClassName="gap-1.5 sm:gap-2 pb-0.5 min-h-[34px]"
+          className="min-h-[38px]"
+          trackClassName="gap-2 pb-0.5 min-h-[38px]"
         >
           {(
             [
@@ -1398,7 +1413,7 @@ export default function TasksView({
               type="button"
               data-glass={activeFilter === tab.id ? 'category-active' : 'category'}
               onClick={() => setActiveFilter(tab.id)}
-              className={`px-3.5 py-1.5 rounded-full text-xs font-semibold transition-all whitespace-nowrap shrink-0 cursor-pointer border ${
+              className={`px-4 py-2 min-h-[38px] rounded-full text-[13.5px] sm:text-sm font-semibold transition-all whitespace-nowrap shrink-0 cursor-pointer border ${
                 activeFilter === tab.id
                   ? 'bg-slate-900/80 text-white font-bold border-white/25'
                   : 'bg-white/70 text-slate-700 border-white/80'
@@ -1415,14 +1430,14 @@ export default function TasksView({
           showScrollButton
           scrollStep={150}
           watchKey={taskLists.length}
-          className="min-h-[34px]"
-          trackClassName="gap-1.5 min-h-[34px]"
+          className="min-h-[38px]"
+          trackClassName="gap-2 min-h-[38px]"
         >
           {taskLists.map((list) => (
             <div
               key={list.id}
               data-glass={activeListId === list.id ? 'tab-active' : 'tab'}
-              className={`shrink-0 inline-flex items-center rounded-xl text-[11px] font-bold transition-all border ${
+              className={`shrink-0 inline-flex items-center rounded-xl text-[13px] sm:text-[13.5px] font-bold transition-all border ${
                 activeListId === list.id
                   ? 'text-blue-800 border-blue-300/70'
                   : 'text-slate-600 border-white/80'
@@ -1431,8 +1446,8 @@ export default function TasksView({
               <button
                 type="button"
                 onClick={() => setActiveListId(list.id)}
-                className={`py-1.5 cursor-pointer flex items-center gap-1 whitespace-nowrap ${
-                  !list.isDefault ? 'pl-2.5 pr-1' : 'px-2.5'
+                className={`py-2 cursor-pointer flex items-center gap-1.5 whitespace-nowrap ${
+                  !list.isDefault ? 'pl-3 pr-1.5' : 'px-3'
                 }`}
               >
                 <span>{list.name}</span>
@@ -1441,11 +1456,11 @@ export default function TasksView({
                 <button
                   type="button"
                   onClick={() => handleDeleteList(list.id)}
-                  className="mr-1.5 p-0.5 rounded-md text-slate-400 hover:text-rose-600 hover:bg-rose-50 cursor-pointer transition-colors"
+                  className="mr-1.5 p-1 rounded-md text-slate-400 hover:text-rose-600 hover:bg-rose-50 cursor-pointer transition-colors"
                   aria-label={`Delete ${list.name} list`}
                   title="Delete list"
                 >
-                  <X className="w-3 h-3" />
+                  <X className="w-3.5 h-3.5 stroke-[2.2]" />
                 </button>
               )}
             </div>
@@ -1455,9 +1470,9 @@ export default function TasksView({
             type="button"
             data-glass="control"
             onClick={() => setShowNewListModal(true)}
-            className="px-2.5 py-1.5 text-slate-700 font-bold text-[11px] rounded-xl transition-all shrink-0 cursor-pointer flex items-center gap-1 whitespace-nowrap"
+            className="px-3 py-2 text-slate-700 font-bold text-[13px] sm:text-[13.5px] rounded-xl transition-all shrink-0 cursor-pointer flex items-center gap-1.5 whitespace-nowrap"
           >
-            <FolderPlus className="w-3 h-3 text-blue-600" />
+            <FolderPlus className="w-4 h-4 stroke-[2.15] text-blue-600" />
             <span>+ List</span>
           </button>
         </HorizontalFadeBar>
@@ -1492,13 +1507,13 @@ export default function TasksView({
           data-glass="surface"
           className="min-h-[360px] flex flex-col items-center justify-center py-14 text-center max-w-sm mx-auto space-y-3 bg-white/80 backdrop-blur-[16px] rounded-2xl border border-white/90 p-6"
         >
-          <div className="w-14 h-14 rounded-2xl bg-gradient-to-br from-blue-500 to-indigo-600 text-white flex items-center justify-center mx-auto shadow-md shadow-blue-500/25">
-            <ListTodo className="w-6 h-6" />
+          <div className="w-15 h-15 rounded-2xl bg-gradient-to-br from-blue-500 to-indigo-600 text-white flex items-center justify-center mx-auto shadow-md shadow-blue-500/25">
+            <ListChecks className="w-7 h-7 stroke-[2.15]" />
           </div>
-          <h3 className="text-base font-bold text-slate-800">
+          <h3 className="text-lg font-bold text-slate-800">
             {searchQuery || activeFilter !== 'all' ? 'No matching tasks' : 'No tasks in this list'}
           </h3>
-          <p className="text-sm text-slate-500 leading-relaxed">
+          <p className="text-[15px] text-slate-500 leading-relaxed">
             {searchQuery || activeFilter !== 'all'
               ? 'Try clearing your search or switching the active filter.'
               : 'Tap the + button below to create a task with priority and due date.'}
@@ -1567,16 +1582,16 @@ export default function TasksView({
                     data-glass="back-btn"
                     onClick={resetCreateModal}
                     aria-label="Back to Tasks"
-                    className="w-10 h-10 rounded-full flex items-center justify-center shrink-0 cursor-pointer active:scale-95 transition-transform"
+                    className="w-11 h-11 rounded-full flex items-center justify-center shrink-0 cursor-pointer active:scale-95 transition-transform"
                   >
-                    <ArrowLeft className="w-5 h-5" />
+                    <ArrowLeft className="w-[22px] h-[22px] stroke-[2.25]" />
                   </button>
                   <div className="min-w-0">
-                    <h2 className="text-base sm:text-lg font-black tracking-tight truncate">
+                    <h2 className="text-lg sm:text-xl font-black tracking-tight truncate">
                       New Task
                     </h2>
                     <p
-                      className={`text-[11px] font-semibold truncate ${
+                      className={`text-[13px] font-semibold truncate ${
                         isDark ? 'text-slate-400' : 'text-slate-500'
                       }`}
                     >
@@ -1588,9 +1603,9 @@ export default function TasksView({
                 <button
                   type="submit"
                   disabled={!newTaskTitle.trim()}
-                  className="min-h-[40px] px-4 sm:px-5 rounded-xl bg-slate-900 hover:bg-slate-800 disabled:opacity-40 text-white font-extrabold text-xs sm:text-sm shadow-sm cursor-pointer active:scale-95 transition-all shrink-0 inline-flex items-center gap-1.5"
+                  className="min-h-[42px] px-4 sm:px-5 rounded-xl bg-slate-900 hover:bg-slate-800 disabled:opacity-40 text-white font-extrabold text-sm shadow-sm cursor-pointer active:scale-95 transition-all shrink-0 inline-flex items-center gap-1.5"
                 >
-                  <Check className="w-4 h-4 stroke-[2.75]" />
+                  <Check className="w-[18px] h-[18px] stroke-[2.75]" />
                   <span>Add Task</span>
                 </button>
               </div>
@@ -1601,18 +1616,31 @@ export default function TasksView({
                   {/* Primary Title & Description Writing Canvas */}
                   <div
                     data-glass="surface"
-                    className="rounded-2xl p-4 sm:p-5 border border-white/75 space-y-3"
+                    className="rounded-2xl p-4 sm:p-5 border border-white/75 space-y-3.5"
                   >
                     <div className="space-y-1.5">
-                      <label
-                        htmlFor="new-task-title-input"
-                        className={`text-[11px] font-bold uppercase tracking-wider flex items-center gap-1.5 ${
-                          isDark ? 'text-slate-400' : 'text-slate-500'
-                        }`}
-                      >
-                        <Edit3 className="w-3.5 h-3.5" />
-                        <span>Task Title</span>
-                      </label>
+                      <div className="flex items-center justify-between gap-2">
+                        <label
+                          htmlFor="new-task-title-input"
+                          className={`text-xs font-bold uppercase tracking-wider flex items-center gap-1.5 ${
+                            isDark ? 'text-slate-400' : 'text-slate-500'
+                          }`}
+                        >
+                          <Edit3 className="w-4 h-4 stroke-[2.15]" />
+                          <span>Task Title</span>
+                        </label>
+                        <span
+                          className={`text-xs font-bold tabular-nums ${
+                            countWords(newTaskTitle) >= MAX_TITLE_WORDS
+                              ? 'text-rose-600'
+                              : isDark
+                              ? 'text-slate-400'
+                              : 'text-slate-500'
+                          }`}
+                        >
+                          {countWords(newTaskTitle)} / {MAX_TITLE_WORDS} words
+                        </span>
+                      </div>
                       <textarea
                         id="new-task-title-input"
                         ref={newTaskTitleRef}
@@ -1621,13 +1649,24 @@ export default function TasksView({
                         value={newTaskTitle}
                         onChange={(e) => {
                           const target = e.target;
-                          target.style.height = 'auto';
-                          target.style.height = `${target.scrollHeight}px`;
-                          setNewTaskTitle(target.value);
+                          const clamped = clampToMaxWords(target.value, MAX_TITLE_WORDS);
+                          if (clamped.truncated) {
+                            showNotification({
+                              id: 'task-title-word-limit',
+                              message: `Task title is limited to ${MAX_TITLE_WORDS} words.`,
+                              type: 'warning',
+                              duration: 2400,
+                            });
+                          }
+                          setNewTaskTitle(clamped.value);
+                          requestAnimationFrame(() => {
+                            target.style.height = 'auto';
+                            target.style.height = `${target.scrollHeight}px`;
+                          });
                         }}
                         placeholder="What needs to be done?"
                         aria-label="Task title"
-                        className={`w-full bg-transparent border-0 p-0 text-xl sm:text-2xl font-black tracking-tight focus:outline-none focus:ring-0 resize-none overflow-hidden whitespace-pre-wrap break-words leading-snug scroll-mb-40 ${
+                        className={`w-full bg-transparent border-0 p-0 text-2xl sm:text-[26px] font-black tracking-tight focus:outline-none focus:ring-0 resize-none overflow-hidden whitespace-pre-wrap break-words leading-snug scroll-mb-40 ${
                           isDark
                             ? 'text-slate-100 placeholder:text-slate-500'
                             : 'text-slate-900 placeholder:text-slate-400'
@@ -1636,26 +1675,50 @@ export default function TasksView({
                     </div>
 
                     <div
-                      className={`border-t pt-3 space-y-1.5 ${
+                      className={`border-t pt-3.5 space-y-1.5 ${
                         isDark ? 'border-slate-700/60' : 'border-slate-200/80'
                       }`}
                     >
-                      <label
-                        htmlFor="new-task-desc-input"
-                        className={`text-[11px] font-bold uppercase tracking-wider flex items-center gap-1.5 ${
-                          isDark ? 'text-slate-400' : 'text-slate-500'
-                        }`}
-                      >
-                        <FileText className="w-3.5 h-3.5" />
-                        <span>Description</span>
-                      </label>
+                      <div className="flex items-center justify-between gap-2">
+                        <label
+                          htmlFor="new-task-desc-input"
+                          className={`text-xs font-bold uppercase tracking-wider flex items-center gap-1.5 ${
+                            isDark ? 'text-slate-400' : 'text-slate-500'
+                          }`}
+                        >
+                          <FileText className="w-4 h-4 stroke-[2.15]" />
+                          <span>Description</span>
+                        </label>
+                        <span
+                          className={`text-xs font-bold tabular-nums ${
+                            countWords(newTaskDesc) >= MAX_BODY_WORDS
+                              ? 'text-rose-600'
+                              : isDark
+                              ? 'text-slate-400'
+                              : 'text-slate-500'
+                          }`}
+                        >
+                          {countWords(newTaskDesc)} / {MAX_BODY_WORDS} words
+                        </span>
+                      </div>
                       <textarea
                         id="new-task-desc-input"
                         value={newTaskDesc}
-                        onChange={(e) => setNewTaskDesc(e.target.value)}
+                        onChange={(e) => {
+                          const clamped = clampToMaxWords(e.target.value, MAX_BODY_WORDS);
+                          if (clamped.truncated) {
+                            showNotification({
+                              id: 'task-body-word-limit',
+                              message: `Task description is limited to ${MAX_BODY_WORDS} words.`,
+                              type: 'warning',
+                              duration: 2400,
+                            });
+                          }
+                          setNewTaskDesc(clamped.value);
+                        }}
                         placeholder="Add notes, details, or action steps..."
                         rows={5}
-                        className={`w-full min-h-[132px] bg-transparent border-0 p-0 text-sm sm:text-base focus:outline-none focus:ring-0 resize-y leading-relaxed scroll-mb-40 ${
+                        className={`w-full min-h-[138px] bg-transparent border-0 p-0 text-base sm:text-[17px] focus:outline-none focus:ring-0 resize-y leading-relaxed scroll-mb-40 ${
                           isDark
                             ? 'text-slate-200 placeholder:text-slate-500'
                             : 'text-slate-700 placeholder:text-slate-400'
@@ -1667,11 +1730,11 @@ export default function TasksView({
                   {/* Priority Selector */}
                   <div className="space-y-2">
                     <span
-                      className={`text-[11px] font-bold uppercase tracking-wider flex items-center gap-1.5 px-1 ${
+                      className={`text-xs font-bold uppercase tracking-wider flex items-center gap-1.5 px-1 ${
                         isDark ? 'text-slate-400' : 'text-slate-500'
                       }`}
                     >
-                      <Flag className="w-3.5 h-3.5" />
+                      <Flag className="w-4 h-4 stroke-[2.15]" />
                       <span>Priority</span>
                     </span>
                     <div className="grid grid-cols-3 gap-2.5">
@@ -1684,10 +1747,10 @@ export default function TasksView({
                             type="button"
                             data-glass={active ? 'control-active' : 'category'}
                             onClick={() => setNewTaskPriority(pri)}
-                            className="min-h-[44px] py-2.5 px-3 rounded-xl text-xs sm:text-sm font-bold transition-all cursor-pointer active:scale-95 flex items-center justify-center gap-1.5"
+                            className="min-h-[46px] py-2.5 px-3 rounded-xl text-sm font-bold transition-all cursor-pointer active:scale-95 flex items-center justify-center gap-1.5"
                           >
                             <span
-                              className={`w-2 h-2 rounded-full shrink-0 ${
+                              className={`w-2.5 h-2.5 rounded-full shrink-0 ${
                                 pri === 'high'
                                   ? 'bg-rose-500'
                                   : pri === 'medium'
@@ -1709,18 +1772,18 @@ export default function TasksView({
                   >
                     <div className="flex items-center justify-between gap-2">
                       <span
-                        className={`text-[11px] font-bold uppercase tracking-wider flex items-center gap-1.5 ${
+                        className={`text-xs font-bold uppercase tracking-wider flex items-center gap-1.5 ${
                           isDark ? 'text-slate-400' : 'text-slate-500'
                         }`}
                       >
-                        <Calendar className="w-3.5 h-3.5" />
+                        <CalendarClock className="w-4 h-4 stroke-[2.15]" />
                         <span>Due Date &amp; Reminder</span>
                       </span>
                       {newTaskDueDate && (
                         <button
                           type="button"
                           onClick={() => setNewTaskDueDate('')}
-                          className="text-[11px] font-bold text-rose-500 hover:text-rose-600 cursor-pointer px-1.5 py-0.5 rounded-md"
+                          className="text-xs font-bold text-rose-500 hover:text-rose-600 cursor-pointer px-2 py-0.5 rounded-md"
                         >
                           Clear
                         </button>
@@ -1731,7 +1794,7 @@ export default function TasksView({
                       type="datetime-local"
                       value={newTaskDueDate}
                       onChange={(e) => setNewTaskDueDate(e.target.value)}
-                      className={`w-full min-h-[44px] rounded-xl px-3.5 py-2.5 text-sm font-semibold border focus:outline-none focus:ring-2 focus:ring-blue-400/40 scroll-mb-36 ${
+                      className={`w-full min-h-[46px] rounded-xl px-3.5 py-2.5 text-[15px] font-semibold border focus:outline-none focus:ring-2 focus:ring-blue-400/40 scroll-mb-36 ${
                         isDark
                           ? 'bg-slate-900/70 border-slate-700 text-slate-100'
                           : 'bg-white/80 border-slate-200/90 text-slate-800'
@@ -1743,18 +1806,18 @@ export default function TasksView({
                         type="button"
                         data-glass="category"
                         onClick={() => setNewTaskDueDate(formatLocalDateTimePreset(0, 18, 0))}
-                        className="px-3 py-1.5 rounded-xl text-xs font-bold cursor-pointer active:scale-95 transition-transform inline-flex items-center gap-1.5"
+                        className="px-3.5 py-2 rounded-xl text-[13.5px] sm:text-sm font-bold cursor-pointer active:scale-95 transition-transform inline-flex items-center gap-1.5"
                       >
-                        <Clock className="w-3.5 h-3.5" />
+                        <Clock3 className="w-4 h-4 stroke-[2.15]" />
                         <span>Today 6:00 PM</span>
                       </button>
                       <button
                         type="button"
                         data-glass="category"
                         onClick={() => setNewTaskDueDate(formatLocalDateTimePreset(1, 9, 0))}
-                        className="px-3 py-1.5 rounded-xl text-xs font-bold cursor-pointer active:scale-95 transition-transform inline-flex items-center gap-1.5"
+                        className="px-3.5 py-2 rounded-xl text-[13.5px] sm:text-sm font-bold cursor-pointer active:scale-95 transition-transform inline-flex items-center gap-1.5"
                       >
-                        <Clock className="w-3.5 h-3.5" />
+                        <Clock3 className="w-4 h-4 stroke-[2.15]" />
                         <span>Tomorrow 9:00 AM</span>
                       </button>
                     </div>
@@ -1764,11 +1827,11 @@ export default function TasksView({
                   {taskLists.length > 1 && (
                     <div className="space-y-2">
                       <span
-                        className={`text-[11px] font-bold uppercase tracking-wider flex items-center gap-1.5 px-1 ${
+                        className={`text-xs font-bold uppercase tracking-wider flex items-center gap-1.5 px-1 ${
                           isDark ? 'text-slate-400' : 'text-slate-500'
                         }`}
                       >
-                        <ListTodo className="w-3.5 h-3.5" />
+                        <ListChecks className="w-4 h-4 stroke-[2.15]" />
                         <span>Save To List</span>
                       </span>
                       <HorizontalFadeBar
@@ -1785,7 +1848,7 @@ export default function TasksView({
                               type="button"
                               data-glass={isTarget ? 'control-active' : 'category'}
                               onClick={() => setActiveListId(list.id)}
-                              className="shrink-0 min-h-[38px] px-3.5 py-1.5 rounded-xl text-xs font-bold cursor-pointer active:scale-95 transition-transform"
+                              className="shrink-0 min-h-[40px] px-4 py-2 rounded-xl text-[13.5px] sm:text-sm font-bold cursor-pointer active:scale-95 transition-transform"
                             >
                               {list.name}
                             </button>
@@ -1833,17 +1896,17 @@ export default function TasksView({
                 type="button"
                 data-glass="back-btn"
                 onClick={() => handleCloseDetailFromBackRef.current?.()}
-                className="min-h-[42px] min-w-[42px] rounded-2xl text-slate-800 flex items-center justify-center transition-colors cursor-pointer active:scale-95 shrink-0"
+                className="min-h-[44px] min-w-[44px] rounded-2xl text-slate-800 flex items-center justify-center transition-colors cursor-pointer active:scale-95 shrink-0"
                 aria-label="Back to tasks"
                 title="Back to tasks"
               >
-                <ArrowLeft className="w-5 h-5" />
+                <ArrowLeft className="w-[22px] h-[22px] stroke-[2.25]" />
               </button>
 
               <time
                 dateTime={detailTask.updatedAt || detailTask.createdAt || undefined}
                 data-item-edit-timestamp="task"
-                className={`text-xs sm:text-[13px] font-semibold tabular-nums tracking-tight truncate select-none ${
+                className={`text-[13.5px] sm:text-sm font-semibold tabular-nums tracking-tight truncate select-none ${
                   isDark ? 'text-slate-300' : 'text-slate-600'
                 }`}
               >
@@ -1870,9 +1933,9 @@ export default function TasksView({
                       duration: 2000,
                     });
                   }}
-                  className="min-h-[38px] px-3 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold flex items-center gap-1.5 shadow-2xs cursor-pointer active:scale-95"
+                  className="min-h-[40px] px-3.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-sm font-bold flex items-center gap-1.5 shadow-2xs cursor-pointer active:scale-95"
                 >
-                  <Check className="w-3.5 h-3.5 stroke-[2.5]" />
+                  <Check className="w-4 h-4 stroke-[2.6]" />
                   <span>Save</span>
                 </button>
               )}
@@ -1887,16 +1950,16 @@ export default function TasksView({
                   aria-label="Task actions menu"
                   aria-expanded={showDetailMenu}
                   title="Task Actions"
-                  className="min-h-[40px] min-w-[44px] px-2.5 rounded-xl flex items-center justify-center transition-all cursor-pointer shrink-0 active:scale-95"
+                  className="min-h-[44px] min-w-[46px] px-2.5 rounded-xl flex items-center justify-center transition-all cursor-pointer shrink-0 active:scale-95"
                 >
-                  <MoreHorizontal className="w-5 h-5" />
+                  <Ellipsis className="w-[22px] h-[22px] stroke-[2.2]" />
                 </button>
 
                 <FrostedMenuPortal
                   open={showDetailMenu}
                   anchorRef={detailMenuBtnRef}
                   onClose={() => setShowDetailMenu(false)}
-                  widthClassName="w-56"
+                  widthClassName="w-60"
                   ariaLabel="Task actions"
                   className="overflow-hidden divide-y divide-slate-200/70 py-0"
                 >
@@ -1916,16 +1979,16 @@ export default function TasksView({
                         setIsEditingDetail(true);
                       }
                     }}
-                    className="w-full px-4 py-3 text-left text-sm font-medium text-slate-800 flex items-center gap-3 transition-colors cursor-pointer"
+                    className="w-full px-4 py-3.5 text-left text-[15px] font-medium text-slate-800 flex items-center gap-3 transition-colors cursor-pointer"
                   >
                     {isEditingDetail ? (
                       <>
-                        <Save className="w-4 h-4 text-emerald-600 shrink-0" />
+                        <Save className="w-[18px] h-[18px] stroke-[2.1] text-emerald-600 shrink-0" />
                         <span>Save Changes</span>
                       </>
                     ) : (
                       <>
-                        <Edit3 className="w-4 h-4 shrink-0" />
+                        <Edit3 className="w-[18px] h-[18px] stroke-[2.1] shrink-0" />
                         <span>Edit Task</span>
                       </>
                     )}
@@ -1937,9 +2000,9 @@ export default function TasksView({
                       setShowDetailMenu(false);
                       void handleShareTasks([detailTask], true);
                     }}
-                    className="w-full px-4 py-3 text-left text-sm font-medium text-slate-800 flex items-center gap-3 transition-colors cursor-pointer"
+                    className="w-full px-4 py-3.5 text-left text-[15px] font-medium text-slate-800 flex items-center gap-3 transition-colors cursor-pointer"
                   >
-                    <Share2 className="w-4 h-4 text-sky-600 shrink-0" />
+                    <Share2 className="w-[18px] h-[18px] stroke-[2.1] text-sky-600 shrink-0" />
                     <span>Share</span>
                   </button>
 
@@ -1948,9 +2011,9 @@ export default function TasksView({
                       type="button"
                       onClick={() => void handleReturnTaskToHistory()}
                       disabled={isReturningToHistory}
-                      className="w-full px-4 py-3 text-left text-sm font-semibold text-blue-700 flex items-center gap-3 transition-colors cursor-pointer disabled:opacity-50"
+                      className="w-full px-4 py-3.5 text-left text-[15px] font-semibold text-blue-700 flex items-center gap-3 transition-colors cursor-pointer disabled:opacity-50"
                     >
-                      <History className="w-4 h-4 text-blue-600 shrink-0" />
+                      <History className="w-[18px] h-[18px] stroke-[2.1] text-blue-600 shrink-0" />
                       <span>{isReturningToHistory ? 'Returning...' : 'Return to History'}</span>
                     </button>
                   )}
@@ -1961,9 +2024,9 @@ export default function TasksView({
                       setShowDetailMenu(false);
                       promptDeleteSingle(detailTask, e);
                     }}
-                    className="w-full px-4 py-3 text-left text-sm font-medium text-rose-700 flex items-center gap-3 transition-colors cursor-pointer"
+                    className="w-full px-4 py-3.5 text-left text-[15px] font-medium text-rose-700 flex items-center gap-3 transition-colors cursor-pointer"
                   >
-                    <Trash2 className="w-4 h-4 text-rose-600 shrink-0" />
+                    <Trash2 className="w-[18px] h-[18px] stroke-[2.1] text-rose-600 shrink-0" />
                     <span>Delete</span>
                   </button>
                 </FrostedMenuPortal>
@@ -1972,76 +2035,117 @@ export default function TasksView({
           </header>
 
           {/* Compact Task Detail Workspace */}
-          <div className="flex-1 overflow-y-auto overscroll-contain w-full max-w-none px-4 sm:px-6 pt-1 pb-8 space-y-3.5">
+          <div className="flex-1 overflow-y-auto overscroll-contain w-full max-w-none px-4 sm:px-6 pt-1 pb-8 space-y-4">
             {/* Compact Title + Checkbox */}
-            <div className="flex items-start gap-2.5 min-w-0">
-              <button
-                type="button"
-                onClick={(e) => handleToggleComplete(detailTask.id, e)}
-                aria-label={detailTask.completed ? 'Mark task incomplete' : 'Mark task complete'}
-                className="mt-1 shrink-0 cursor-pointer"
-              >
-                {detailTask.completed ? (
-                  <span className="w-5.5 h-5.5 rounded-md bg-slate-900 text-white flex items-center justify-center shadow-2xs">
-                    <Check className="w-3.5 h-3.5 stroke-[3]" />
-                  </span>
-                ) : (
-                  <span className="w-5.5 h-5.5 rounded-md border-2 border-slate-500 bg-white/90 flex items-center justify-center hover:border-slate-800" />
-                )}
-              </button>
-
-              {isEditingDetail ? (
-                <textarea
-                  ref={detailTitleRef}
-                  rows={1}
-                  autoFocus
-                  value={editTitle}
-                  onChange={(e) => {
-                    const target = e.target;
-                    target.style.height = 'auto';
-                    target.style.height = `${target.scrollHeight}px`;
-                    setEditTitle(target.value);
-                    setLiveClockMs(Date.now());
-                  }}
-                  placeholder="Task title"
-                  aria-label="Task title"
-                  className={`flex-1 min-w-0 bg-transparent border-b-2 border-blue-500/70 py-0.5 text-xl sm:text-2xl font-black tracking-tight leading-snug focus:outline-none resize-none overflow-hidden whitespace-pre-wrap break-words ${
-                    isDark ? 'text-slate-100' : 'text-slate-900'
-                  }`}
-                />
-              ) : (
-                <h2
-                  className={`flex-1 min-w-0 text-xl sm:text-2xl font-black tracking-tight leading-snug whitespace-pre-wrap break-words ${
-                    detailTask.completed
-                      ? isDark
-                        ? 'line-through text-slate-400'
-                        : 'line-through text-slate-500'
-                      : isDark
-                      ? 'text-slate-100'
-                      : 'text-slate-900'
-                  }`}
+            <div className="space-y-1.5">
+              <div className="flex items-start gap-2.5 min-w-0">
+                <button
+                  type="button"
+                  onClick={(e) => handleToggleComplete(detailTask.id, e)}
+                  aria-label={detailTask.completed ? 'Mark task incomplete' : 'Mark task complete'}
+                  className="mt-1.5 shrink-0 cursor-pointer"
                 >
-                  {detailTask.title}
-                </h2>
+                  {detailTask.completed ? (
+                    <span className="w-6 h-6 rounded-md bg-slate-900 text-white flex items-center justify-center shadow-2xs">
+                      <Check className="w-4 h-4 stroke-[3]" />
+                    </span>
+                  ) : (
+                    <span className="w-6 h-6 rounded-md border-2 border-slate-500 bg-white/90 flex items-center justify-center hover:border-slate-800" />
+                  )}
+                </button>
+
+                {isEditingDetail ? (
+                  <textarea
+                    ref={detailTitleRef}
+                    rows={1}
+                    autoFocus
+                    value={editTitle}
+                    onChange={(e) => {
+                      const target = e.target;
+                      const clamped = clampToMaxWords(target.value, MAX_TITLE_WORDS);
+                      if (clamped.truncated) {
+                        showNotification({
+                          id: 'task-title-word-limit',
+                          message: `Task title is limited to ${MAX_TITLE_WORDS} words.`,
+                          type: 'warning',
+                          duration: 2400,
+                        });
+                      }
+                      setEditTitle(clamped.value);
+                      setLiveClockMs(Date.now());
+                      requestAnimationFrame(() => {
+                        target.style.height = 'auto';
+                        target.style.height = `${target.scrollHeight}px`;
+                      });
+                    }}
+                    placeholder="Task title"
+                    aria-label="Task title"
+                    className={`flex-1 min-w-0 bg-transparent border-b-2 border-blue-500/70 py-0.5 text-2xl sm:text-[26px] font-black tracking-tight leading-snug focus:outline-none resize-none overflow-hidden whitespace-pre-wrap break-words ${
+                      isDark ? 'text-slate-100' : 'text-slate-900'
+                    }`}
+                  />
+                ) : (
+                  <h2
+                    className={`flex-1 min-w-0 text-2xl sm:text-[26px] font-black tracking-tight leading-snug whitespace-pre-wrap break-words ${
+                      detailTask.completed
+                        ? isDark
+                          ? 'line-through text-slate-400'
+                          : 'line-through text-slate-500'
+                        : isDark
+                        ? 'text-slate-100'
+                        : 'text-slate-900'
+                    }`}
+                  >
+                    {detailTask.title}
+                  </h2>
+                )}
+              </div>
+
+              {isEditingDetail && (
+                <div className="flex items-center justify-end gap-3 text-xs font-bold tabular-nums px-1">
+                  <span
+                    className={
+                      countWords(editTitle) >= MAX_TITLE_WORDS
+                        ? 'text-rose-600'
+                        : isDark
+                        ? 'text-slate-400'
+                        : 'text-slate-500'
+                    }
+                  >
+                    Title: {countWords(editTitle)} / {MAX_TITLE_WORDS} words
+                  </span>
+                  <span className="text-slate-300">·</span>
+                  <span
+                    className={
+                      countWords(editDesc) >= MAX_BODY_WORDS
+                        ? 'text-rose-600'
+                        : isDark
+                        ? 'text-slate-400'
+                        : 'text-slate-500'
+                    }
+                  >
+                    Body: {countWords(editDesc)} / {MAX_BODY_WORDS} words
+                  </span>
+                </div>
               )}
             </div>
 
             {/* Compact Inline Status, Priority & Due Date Bar */}
-            <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
+            <div className="flex flex-wrap items-center gap-2">
               <button
                 type="button"
                 onClick={() => void handleToggleComplete(detailTask.id)}
-                className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-bold border transition-colors cursor-pointer ${
+                className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-[13px] font-bold border transition-colors cursor-pointer ${
                   detailTask.completed
                     ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
                     : 'bg-white/85 text-slate-700 border-black/10 hover:bg-white'
                 }`}
               >
-                <CheckCircle2 className="w-3.5 h-3.5" />
+                <CheckCircle2 className="w-4 h-4 stroke-[2.15]" />
                 <span>{detailTask.completed ? 'Completed' : 'Active'}</span>
               </button>
 
-              <div className="inline-flex items-center gap-1 bg-white/75 border border-black/10 rounded-lg p-0.5">
+              <div className="inline-flex items-center gap-1 bg-white/75 border border-black/10 rounded-lg p-1">
                 {(['high', 'medium', 'low'] as TaskPriority[]).map((pri) => {
                   const badge = getPriorityBadgeConfig(pri);
                   const isCurrent = resolvePriority(detailTask) === pri;
@@ -2050,7 +2154,7 @@ export default function TasksView({
                       key={pri}
                       type="button"
                       onClick={() => void handleChangeDetailPriority(pri)}
-                      className={`px-2 py-0.5 rounded-md text-[11px] font-bold transition-all cursor-pointer ${
+                      className={`px-2.5 py-1 rounded-md text-[13px] font-bold transition-all cursor-pointer ${
                         isCurrent
                           ? `${badge.className} shadow-2xs`
                           : 'text-slate-600 hover:bg-slate-100/80'
@@ -2062,14 +2166,14 @@ export default function TasksView({
                 })}
               </div>
 
-              <div className="inline-flex items-center gap-1 bg-white/85 border border-black/10 rounded-lg px-2 py-1 text-[11px] font-semibold text-slate-700">
-                <Calendar className="w-3 h-3 text-slate-500 shrink-0" />
+              <div className="inline-flex items-center gap-1.5 bg-white/85 border border-black/10 rounded-lg px-2.5 py-1.5 text-[13px] font-semibold text-slate-700">
+                <CalendarClock className="w-4 h-4 stroke-[2.15] text-slate-500 shrink-0" />
                 <input
                   type="datetime-local"
                   value={editDueDate}
                   onChange={(e) => void handleChangeDetailDueDate(e.target.value)}
                   aria-label="Task due date"
-                  className="bg-transparent text-[11px] font-semibold text-slate-700 focus:outline-none max-w-[145px]"
+                  className="bg-transparent text-[13px] font-semibold text-slate-700 focus:outline-none max-w-[168px]"
                 />
                 {editDueDate && (
                   <button
@@ -2078,7 +2182,7 @@ export default function TasksView({
                     aria-label="Clear due date"
                     className="text-slate-400 hover:text-rose-600 cursor-pointer"
                   >
-                    <X className="w-3 h-3" />
+                    <X className="w-4 h-4 stroke-[2.25]" />
                   </button>
                 )}
               </div>
@@ -2086,7 +2190,7 @@ export default function TasksView({
 
             {/* Compact Description / Body Details Card */}
             <div
-              className={`rounded-2xl border p-3.5 sm:p-4 shadow-2xs ${
+              className={`rounded-2xl border p-4 sm:p-5 shadow-2xs ${
                 isDark
                   ? 'bg-slate-800/70 border-slate-700/80'
                   : 'bg-white/90 border-black/10'
@@ -2098,14 +2202,25 @@ export default function TasksView({
                   value={editDesc}
                   onChange={(e) => {
                     const target = e.target;
-                    target.style.height = 'auto';
-                    target.style.height = `${Math.max(110, target.scrollHeight)}px`;
-                    setEditDesc(target.value);
+                    const clamped = clampToMaxWords(target.value, MAX_BODY_WORDS);
+                    if (clamped.truncated) {
+                      showNotification({
+                        id: 'task-body-word-limit',
+                        message: `Task description is limited to ${MAX_BODY_WORDS} words.`,
+                        type: 'warning',
+                        duration: 2400,
+                      });
+                    }
+                    setEditDesc(clamped.value);
                     setLiveClockMs(Date.now());
+                    requestAnimationFrame(() => {
+                      target.style.height = 'auto';
+                      target.style.height = `${Math.max(120, target.scrollHeight)}px`;
+                    });
                   }}
                   rows={4}
                   placeholder="Add detailed task description or notes..."
-                  className={`w-full min-h-[110px] bg-transparent text-sm sm:text-base placeholder:text-slate-400 focus:outline-none resize-none leading-relaxed whitespace-pre-wrap break-words ${
+                  className={`w-full min-h-[120px] bg-transparent text-base sm:text-[17px] placeholder:text-slate-400 focus:outline-none resize-none leading-relaxed whitespace-pre-wrap break-words ${
                     isDark ? 'text-slate-100' : 'text-slate-800'
                   }`}
                 />
@@ -2115,7 +2230,7 @@ export default function TasksView({
                   if (formattedLines.length === 0) {
                     return (
                       <p
-                        className={`text-xs sm:text-sm leading-relaxed ${
+                        className={`text-[15px] sm:text-base leading-relaxed ${
                           isDark ? 'text-slate-400' : 'text-slate-500'
                         }`}
                       >
@@ -2138,7 +2253,7 @@ export default function TasksView({
                         ) : line.label ? (
                           <div
                             key={idx}
-                            className={`text-xs sm:text-sm leading-relaxed break-words ${
+                            className={`text-[15px] sm:text-base leading-relaxed break-words ${
                               isDark ? 'text-slate-100' : 'text-slate-800'
                             }`}
                           >
@@ -2154,7 +2269,7 @@ export default function TasksView({
                         ) : (
                           <p
                             key={idx}
-                            className={`text-xs sm:text-sm leading-relaxed whitespace-pre-wrap break-words ${
+                            className={`text-[15px] sm:text-base leading-relaxed whitespace-pre-wrap break-words ${
                               isDark ? 'text-slate-100' : 'text-slate-800'
                             }`}
                           >
@@ -2166,16 +2281,16 @@ export default function TasksView({
                         <button
                           type="button"
                           onClick={() => setIsDescriptionExpanded((prev) => !prev)}
-                          className="pt-1 inline-flex items-center gap-1 text-xs font-bold text-blue-600 hover:text-blue-700 cursor-pointer"
+                          className="pt-1 inline-flex items-center gap-1 text-[13.5px] sm:text-sm font-bold text-blue-600 hover:text-blue-700 cursor-pointer"
                         >
                           {isDescriptionExpanded ? (
                             <>
-                              <ChevronUp className="w-3.5 h-3.5" />
+                              <ChevronUp className="w-4 h-4 stroke-[2.25]" />
                               <span>Show less</span>
                             </>
                           ) : (
                             <>
-                              <ChevronDown className="w-3.5 h-3.5" />
+                              <ChevronDown className="w-4 h-4 stroke-[2.25]" />
                               <span>Show full details</span>
                             </>
                           )}
@@ -2189,19 +2304,19 @@ export default function TasksView({
 
             {/* Compact Inline Subtasks Section */}
             <div
-              className={`rounded-2xl border shadow-2xs overflow-hidden p-3.5 sm:p-4 space-y-2.5 ${
+              className={`rounded-2xl border shadow-2xs overflow-hidden p-4 sm:p-5 space-y-3 ${
                 isDark
                   ? 'bg-slate-800/70 border-slate-700/80'
                   : 'bg-white/90 border-black/10'
               }`}
             >
               <div
-                className={`text-[11px] font-bold uppercase tracking-wider flex items-center justify-between ${
+                className={`text-xs font-bold uppercase tracking-wider flex items-center justify-between ${
                   isDark ? 'text-slate-400' : 'text-slate-500'
                 }`}
               >
                 <span className="flex items-center gap-1.5">
-                  <ListTodo className="w-3.5 h-3.5" />
+                  <ListChecks className="w-4 h-4 stroke-[2.15]" />
                   <span>
                     Subtasks ({(detailTask.subtasks || []).filter((s) => s.completed).length}/
                     {(detailTask.subtasks || []).length})
@@ -2210,23 +2325,23 @@ export default function TasksView({
               </div>
 
               {(detailTask.subtasks || []).length > 0 && (
-                <div className="space-y-1.5">
+                <div className="space-y-2">
                   {(detailTask.subtasks || []).map((sub) => (
                     <div key={sub.id} className="flex items-start justify-between gap-2 py-1">
-                      <div className="flex items-start gap-2 min-w-0 flex-1">
+                      <div className="flex items-start gap-2.5 min-w-0 flex-1">
                         <button
                           type="button"
                           onClick={() => handleToggleSubtask(detailTask.id, sub.id)}
                           className="mt-0.5 text-slate-500 hover:text-blue-600 cursor-pointer shrink-0"
                         >
                           {sub.completed ? (
-                            <CheckCircle2 className="w-4 h-4 text-blue-600" />
+                            <CheckCircle2 className="w-[18px] h-[18px] stroke-[2.15] text-blue-600" />
                           ) : (
-                            <Circle className="w-4 h-4" />
+                            <Circle className="w-[18px] h-[18px] stroke-[2.15]" />
                           )}
                         </button>
                         <span
-                          className={`text-xs sm:text-sm leading-snug break-words min-w-0 flex-1 ${
+                          className={`text-[15px] sm:text-base leading-snug break-words min-w-0 flex-1 ${
                             sub.completed
                               ? 'line-through text-slate-400'
                               : isDark
@@ -2243,7 +2358,7 @@ export default function TasksView({
                         className="text-slate-400 hover:text-rose-600 p-0.5 cursor-pointer shrink-0"
                         title="Delete subtask"
                       >
-                        <X className="w-3.5 h-3.5" />
+                        <X className="w-4 h-4 stroke-[2.25]" />
                       </button>
                     </div>
                   ))}
@@ -2262,13 +2377,13 @@ export default function TasksView({
                     }
                   }}
                   placeholder="Add a subtask..."
-                  className="flex-1 min-w-0 bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-xs sm:text-sm text-slate-800 focus:outline-none focus:ring-1 focus:ring-blue-500"
+                  className="flex-1 min-w-0 bg-slate-50 border border-slate-200 rounded-xl px-3.5 py-2.5 text-[15px] sm:text-base text-slate-800 focus:outline-none focus:ring-1 focus:ring-blue-500"
                 />
                 <button
                   type="button"
                   onClick={() => handleAddSubtask(detailTask.id, detailSubtaskTitle)}
                   disabled={!detailSubtaskTitle.trim()}
-                  className="px-3.5 py-2 bg-slate-900 disabled:opacity-40 text-white font-bold text-xs rounded-xl cursor-pointer shrink-0"
+                  className="px-4 py-2.5 bg-slate-900 disabled:opacity-40 text-white font-bold text-sm rounded-xl cursor-pointer shrink-0"
                 >
                   Add
                 </button>
@@ -2283,36 +2398,77 @@ export default function TasksView({
                   setIsAddingNoteInDetail(true);
                   setDetailQuickNote('');
                 }}
-                className={`w-full rounded-2xl border px-3.5 py-2.5 text-xs font-bold flex items-center justify-center gap-1.5 transition-colors cursor-pointer ${
+                className={`w-full rounded-2xl border px-4 py-3 text-sm font-bold flex items-center justify-center gap-2 transition-colors cursor-pointer ${
                   isDark
                     ? 'bg-slate-800/70 border-slate-700/80 text-slate-200 hover:bg-slate-800'
                     : 'bg-white/85 border-black/10 text-slate-700 hover:bg-white'
                 }`}
               >
-                <FileText className="w-3.5 h-3.5" />
+                <FileText className="w-[18px] h-[18px] stroke-[2.1]" />
                 <span>Add Quick Note</span>
               </button>
             ) : (
               <div
-                className={`rounded-2xl border shadow-2xs overflow-hidden p-3.5 space-y-2.5 ${
+                className={`rounded-2xl border shadow-2xs overflow-hidden p-4 space-y-2.5 ${
                   isDark
                     ? 'bg-slate-800/70 border-slate-700/80'
                     : 'bg-white/90 border-black/10'
                 }`}
               >
-                <textarea
-                  autoFocus
-                  value={detailQuickNote}
-                  onChange={(e) => setDetailQuickNote(e.target.value)}
-                  rows={2}
-                  placeholder="Write a quick note for this task..."
-                  className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-xs sm:text-sm text-slate-800 focus:outline-none focus:ring-1 focus:ring-blue-500 resize-none leading-relaxed"
-                />
+                {(() => {
+                  const existingWords = countWords(detailTask.description || '');
+                  const remainingWords = Math.max(0, MAX_BODY_WORDS - existingWords);
+                  const draftWords = countWords(detailQuickNote);
+                  return (
+                    <>
+                      <div className="flex items-center justify-between text-xs font-bold tabular-nums">
+                        <span className={isDark ? 'text-slate-300' : 'text-slate-600'}>
+                          Quick Note
+                        </span>
+                        <span
+                          className={
+                            draftWords >= remainingWords
+                              ? 'text-rose-600'
+                              : isDark
+                              ? 'text-slate-400'
+                              : 'text-slate-500'
+                          }
+                        >
+                          {existingWords + draftWords} / {MAX_BODY_WORDS} total words
+                        </span>
+                      </div>
+                      <textarea
+                        autoFocus
+                        value={detailQuickNote}
+                        onChange={(e) => {
+                          const clamped = clampToMaxWords(e.target.value, remainingWords);
+                          if (clamped.truncated) {
+                            showNotification({
+                              id: 'task-body-word-limit',
+                              message: `Task description is limited to ${MAX_BODY_WORDS} words.`,
+                              type: 'warning',
+                              duration: 2400,
+                            });
+                          }
+                          setDetailQuickNote(clamped.value);
+                        }}
+                        rows={2}
+                        placeholder={
+                          remainingWords === 0
+                            ? `Description has reached the ${MAX_BODY_WORDS}-word limit.`
+                            : 'Write a quick note for this task...'
+                        }
+                        disabled={remainingWords === 0}
+                        className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3.5 py-2.5 text-[15px] sm:text-base text-slate-800 focus:outline-none focus:ring-1 focus:ring-blue-500 resize-none leading-relaxed disabled:opacity-60"
+                      />
+                    </>
+                  );
+                })()}
                 <div className="flex justify-end gap-2">
                   <button
                     type="button"
                     onClick={() => setIsAddingNoteInDetail(false)}
-                    className="px-3 py-1.5 text-xs font-bold text-slate-600 hover:bg-slate-100 rounded-lg cursor-pointer"
+                    className="px-3.5 py-2 text-sm font-bold text-slate-600 hover:bg-slate-100 rounded-lg cursor-pointer"
                   >
                     Cancel
                   </button>
@@ -2320,7 +2476,7 @@ export default function TasksView({
                     type="button"
                     onClick={handleAppendNoteInDetail}
                     disabled={!detailQuickNote.trim()}
-                    className="px-3.5 py-1.5 bg-slate-900 disabled:opacity-40 text-white font-bold text-xs rounded-lg cursor-pointer"
+                    className="px-4 py-2 bg-slate-900 disabled:opacity-40 text-white font-bold text-sm rounded-lg cursor-pointer"
                   >
                     Save Note
                   </button>
@@ -2506,7 +2662,7 @@ export default function TasksView({
           backgroundColor: surface.bg,
           borderColor: isSelected ? '#3b82f6' : surface.border,
         }}
-        className={`group relative w-full max-h-[168px] sm:max-h-[176px] rounded-2xl p-4 border backdrop-blur-[16px] transition-all duration-150 hover:shadow-md cursor-pointer flex flex-col gap-2 shadow-[0_2px_8px_rgba(15,23,42,0.04)] select-none overflow-hidden ${
+        className={`group relative w-full max-h-[188px] sm:max-h-[196px] rounded-2xl p-4 border backdrop-blur-[16px] transition-all duration-150 hover:shadow-md cursor-pointer flex flex-col gap-2 shadow-[0_2px_8px_rgba(15,23,42,0.04)] select-none overflow-hidden ${
           isSelected ? 'ring-2 ring-blue-500 shadow-md' : ''
         }`}
       >
@@ -2514,12 +2670,12 @@ export default function TasksView({
         <div className="flex items-center justify-between gap-2 min-w-0 shrink-0">
           <div className="flex items-center gap-2 min-w-0 flex-nowrap overflow-hidden">
             <span
-              className={`inline-flex items-center px-2 py-0.5 rounded-md text-[11px] font-bold shrink-0 ${badge.className}`}
+              className={`inline-flex items-center px-2.5 py-0.5 rounded-md text-xs sm:text-[13px] font-bold shrink-0 ${badge.className}`}
             >
               {badge.label}
             </span>
             <span
-              className={`text-[12px] font-medium truncate ${
+              className={`text-[13px] sm:text-[13.5px] font-medium truncate ${
                 isOverdue
                   ? 'text-rose-700 font-semibold'
                   : isDark
@@ -2531,18 +2687,18 @@ export default function TasksView({
             </span>
           </div>
 
-          <div className="flex items-center gap-1.5 text-[11px] sm:text-xs font-bold shrink-0">
+          <div className="flex items-center gap-1.5 text-xs sm:text-[13px] font-bold shrink-0">
             {currentUser?.id && task.syncStatus === 'unsynced' && (
               <span
                 title="Saved offline — pending cloud sync"
                 className="text-red-500 flex items-center justify-center"
               >
-                <CloudOff className="w-3.5 h-3.5" />
+                <CloudOff className="w-4 h-4 stroke-[2.15]" />
               </span>
             )}
             {task.completed ? (
               <span className="inline-flex items-center gap-1 text-emerald-700">
-                <CheckCircle2 className="w-3.5 h-3.5" />
+                <CheckCircle2 className="w-4 h-4 stroke-[2.15]" />
                 <span>Done</span>
               </span>
             ) : subtaskCount > 0 ? (
@@ -2551,7 +2707,7 @@ export default function TasksView({
                   isDark ? 'text-slate-300' : 'text-slate-600'
                 }`}
               >
-                <ListTodo className="w-3.5 h-3.5" />
+                <ListChecks className="w-4 h-4 stroke-[2.15]" />
                 <span>
                   {completedSubCount}/{subtaskCount}
                 </span>
@@ -2563,7 +2719,7 @@ export default function TasksView({
                 }`}
                 title={isOverdue ? 'Overdue task' : 'Scheduled task'}
               >
-                <Bell className="w-3.5 h-3.5" />
+                <BellRing className="w-4 h-4 stroke-[2.15]" />
               </span>
             ) : (
               <span className={isDark ? 'text-slate-400 font-semibold' : 'text-slate-500 font-semibold'}>
@@ -2585,9 +2741,9 @@ export default function TasksView({
               }`}
             >
               {isSelected ? (
-                <CheckCircle2 className="w-4.5 h-4.5 fill-blue-600 text-white" />
+                <CheckCircle2 className="w-5 h-5 fill-blue-600 text-white" />
               ) : (
-                <Square className="w-4.5 h-4.5 bg-white/90 rounded-sm" />
+                <Square className="w-5 h-5 bg-white/90 rounded-sm" />
               )}
             </button>
           ) : (
@@ -2598,18 +2754,18 @@ export default function TasksView({
               className="w-6 h-6 -ml-0.5 mt-0.5 rounded-md flex items-center justify-center shrink-0 cursor-pointer active:scale-90 transition-transform"
             >
               {task.completed ? (
-                <span className="w-5 h-5 rounded-md bg-slate-900 text-white flex items-center justify-center shadow-2xs">
-                  <Check className="w-3.5 h-3.5 stroke-[3]" />
+                <span className="w-5.5 h-5.5 rounded-md bg-slate-900 text-white flex items-center justify-center shadow-2xs">
+                  <Check className="w-4 h-4 stroke-[3]" />
                 </span>
               ) : (
-                <span className="w-5 h-5 rounded-md border-[1.75px] border-slate-500/80 bg-white/85 hover:border-slate-800 transition-colors" />
+                <span className="w-5.5 h-5.5 rounded-md border-[1.75px] border-slate-500/80 bg-white/85 hover:border-slate-800 transition-colors" />
               )}
             </button>
           )}
 
           <div className="min-w-0 flex-1 overflow-hidden space-y-1">
             <h4
-              className={`font-extrabold text-[16px] sm:text-[17px] tracking-tight leading-snug line-clamp-2 break-words ${
+              className={`font-extrabold text-[18px] sm:text-[19px] tracking-tight leading-snug line-clamp-2 break-words ${
                 task.completed
                   ? isDark
                     ? 'line-through text-slate-400'
@@ -2624,7 +2780,7 @@ export default function TasksView({
 
             {cleanedDescription && (
               <p
-                className={`text-[13.5px] sm:text-[14px] leading-snug whitespace-pre-line line-clamp-2 break-words ${
+                className={`text-[15px] sm:text-base leading-snug whitespace-pre-line line-clamp-2 break-words ${
                   isDark ? 'text-slate-300' : 'text-slate-700'
                 }`}
               >

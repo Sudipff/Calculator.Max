@@ -132,10 +132,10 @@ export default function HorizontalFadeBar({
           onClick={handleScrollControlClick}
           aria-label={isAtEnd ? 'Scroll categories back to start' : scrollButtonLabel}
           title={isAtEnd ? 'Back to start' : 'More categories'}
-          className="w-7 h-7 rounded-full text-slate-600 flex items-center justify-center cursor-pointer shrink-0 z-10 transition-transform active:scale-95"
+          className="w-8 h-8 rounded-full text-slate-600 flex items-center justify-center cursor-pointer shrink-0 z-10 transition-transform active:scale-95"
         >
           <ChevronRight
-            className={`w-3.5 h-3.5 transition-transform duration-200 ${
+            className={`w-4 h-4 stroke-[2.25] transition-transform duration-200 ${
               isAtEnd ? 'rotate-180' : ''
             }`}
           />

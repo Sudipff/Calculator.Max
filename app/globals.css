@@ -1990,7 +1990,7 @@ html[data-theme='dark'] [data-glass="list-item"]:not(.border-indigo-600) {
 
 [data-note-card="true"]:not([data-note-editor="true"]),
 [data-task-card="true"]:not([data-task-detail="true"]):not([data-task-create="true"]) {
-  max-height: 176px;
+  max-height: 196px;
   overflow: hidden;
   box-sizing: border-box;
   backdrop-filter: var(--glass-blur-uniform) !important;
@@ -2002,7 +2002,7 @@ html[data-theme='dark'] [data-glass="list-item"]:not(.border-indigo-600) {
 
 html[data-theme='dark'] [data-note-card="true"]:not([data-note-editor="true"]),
 html[data-theme='dark'] [data-task-card="true"]:not([data-task-detail="true"]):not([data-task-create="true"]) {
-  max-height: 176px;
+  max-height: 196px;
   overflow: hidden;
   box-sizing: border-box;
   backdrop-filter: var(--glass-blur-uniform) !important;
