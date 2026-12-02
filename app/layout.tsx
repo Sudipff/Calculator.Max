@@ -24,7 +24,8 @@ export const metadata: Metadata = {
   },
   other: {
     'mobile-web-app-capable': 'yes',
-    'msapplication-navbutton-color': '#f5f7fa',
+    'msapplication-navbutton-color': '#eaf0f8',
+    'window-layout-in-display-cutout-mode': 'shortEdges',
   },
   formatDetection: {
     telephone: false,
@@ -38,7 +39,11 @@ export const viewport: Viewport = {
   maximumScale: 1,
   userScalable: false,
   viewportFit: 'cover',
-  themeColor: '#f5f7fa',
+  interactiveWidget: 'resizes-content',
+  themeColor: [
+    { media: '(prefers-color-scheme: light)', color: '#eaf0f8' },
+    { media: '(prefers-color-scheme: dark)', color: '#080d1a' },
+  ],
 };
 
 const themeInitScript = `
@@ -47,8 +52,10 @@ const themeInitScript = `
     var userSet = localStorage.getItem('calculator-max-user-theme-set') === 'true';
     var saved = localStorage.getItem('calculator-max-theme');
     var theme = (userSet && (saved === 'light' || saved === 'dark')) ? saved : 'light';
-    var tc = theme === 'dark' ? '#0b1120' : '#f5f7fa';
+    var tc = theme === 'dark' ? '#080d1a' : '#eaf0f8';
     document.documentElement.dataset.theme = theme;
+    document.documentElement.dataset.edgeToEdge = 'true';
+    document.documentElement.dataset.displayCutoutMode = 'shortEdges';
     document.documentElement.classList.toggle('dark', theme === 'dark');
     document.documentElement.style.colorScheme = theme;
     document.documentElement.style.backgroundColor = tc;
@@ -67,8 +74,10 @@ const themeInitScript = `
     }
   } catch (e) {
     document.documentElement.dataset.theme = 'light';
+    document.documentElement.dataset.edgeToEdge = 'true';
+    document.documentElement.dataset.displayCutoutMode = 'shortEdges';
     document.documentElement.classList.remove('dark');
-    document.documentElement.style.backgroundColor = '#f5f7fa';
+    document.documentElement.style.backgroundColor = '#eaf0f8';
   }
   try {
     if ('caches' in window) {
@@ -131,7 +140,14 @@ export default function RootLayout({
   children: React.ReactNode;
 }) {
   return (
-    <html lang="en" data-theme="light" suppressHydrationWarning className="h-full w-full max-w-none m-0 p-0 overflow-visible bg-[#f5f7fa]">
+    <html
+      lang="en"
+      data-theme="light"
+      data-edge-to-edge="true"
+      data-display-cutout-mode="shortEdges"
+      suppressHydrationWarning
+      className="h-full w-full max-w-none m-0 p-0 overflow-visible bg-[#eaf0f8]"
+    >
       <head>
         <meta name="google-site-verification" content="sBlRqa8QMWy3a5OWfUJ5TIzNLT2KncwoxVcztjcKKEM" />
         <link rel="icon" type="image/svg+xml" href="/icon.svg" />

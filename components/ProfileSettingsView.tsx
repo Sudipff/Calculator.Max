@@ -896,8 +896,7 @@ export default function ProfileSettingsView({
             initial={{ opacity: 0, x: 18 }}
             animate={{ opacity: 1, x: 0, transition: SCREEN_ENTER_TRANSITION }}
             exit={{ opacity: 0, x: 14, transition: SCREEN_EXIT_TRANSITION }}
-            style={GPU_STYLE}
-            className="w-full"
+            className="w-full overflow-visible"
           >
             <SubscriptionView
               currentUser={currentUser}

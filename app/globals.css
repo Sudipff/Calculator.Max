@@ -18,8 +18,9 @@
   --glass-blur-uniform: blur(20px) saturate(185%) contrast(103%);
   --glass-blur-soft: blur(24px) saturate(190%) contrast(103%);
   --glass-blur-subtle: blur(18px) saturate(180%) contrast(102%);
-  --glass-blur-bar: blur(18px) saturate(185%);
-  --glass-blur-nav: blur(18px) saturate(205%) contrast(104%);
+  --glass-blur-floating-bar: blur(22px) saturate(200%) contrast(104%);
+  --glass-blur-bar: var(--glass-blur-floating-bar);
+  --glass-blur-nav: var(--glass-blur-floating-bar);
   --glass-blur-overlay: blur(22px) saturate(165%);
   --glass-bg: linear-gradient(
     180deg,
@@ -305,8 +306,9 @@ html[data-theme='dark'] {
   --glass-blur-uniform: blur(22px) saturate(190%) contrast(105%);
   --glass-blur-soft: blur(26px) saturate(195%) contrast(105%);
   --glass-blur-subtle: blur(20px) saturate(185%) contrast(104%);
-  --glass-blur-bar: blur(18px) saturate(185%);
-  --glass-blur-nav: blur(20px) saturate(210%) contrast(106%);
+  --glass-blur-floating-bar: blur(24px) saturate(205%) contrast(106%);
+  --glass-blur-bar: var(--glass-blur-floating-bar);
+  --glass-blur-nav: var(--glass-blur-floating-bar);
   --glass-blur-overlay: blur(24px) saturate(170%);
   --glass-bg: linear-gradient(
     180deg,
@@ -428,19 +430,20 @@ html[data-theme='dark'] .min-h-screen {
 [data-status-bar-shield="true"] {
   background: linear-gradient(
     180deg,
-    rgba(255, 255, 255, 0.08) 0%,
+    rgba(255, 255, 255, 0.14) 0%,
     rgba(255, 255, 255, 0) 100%
   ) !important;
   background-color: transparent !important;
-  backdrop-filter: blur(14px) saturate(175%) !important;
-  -webkit-backdrop-filter: blur(14px) saturate(175%) !important;
-  -webkit-mask-image: linear-gradient(180deg, #000 0%, #000 56%, transparent 100%);
-  mask-image: linear-gradient(180deg, #000 0%, #000 56%, transparent 100%);
+  backdrop-filter: var(--glass-blur-floating-bar) !important;
+  -webkit-backdrop-filter: var(--glass-blur-floating-bar) !important;
+  -webkit-mask-image: linear-gradient(180deg, #000 0%, #000 58%, transparent 100%);
+  mask-image: linear-gradient(180deg, #000 0%, #000 58%, transparent 100%);
   border: none !important;
   outline: none !important;
   box-shadow: none !important;
 }
 
+html[data-theme='dark'] .bg-\[\#eaf0f8\],
 html[data-theme='dark'] .bg-\[\#f5f7fa\],
 html[data-theme='dark'] .bg-\[\#f5f7fa\]\/88 {
   background-color: transparent !important;
@@ -449,14 +452,14 @@ html[data-theme='dark'] .bg-\[\#f5f7fa\]\/88 {
 html[data-theme='dark'] [data-status-bar-shield="true"] {
   background: linear-gradient(
     180deg,
-    rgba(8, 13, 26, 0.14) 0%,
+    rgba(8, 13, 26, 0.22) 0%,
     rgba(8, 13, 26, 0) 100%
   ) !important;
   background-color: transparent !important;
-  backdrop-filter: blur(14px) saturate(175%) !important;
-  -webkit-backdrop-filter: blur(14px) saturate(175%) !important;
-  -webkit-mask-image: linear-gradient(180deg, #000 0%, #000 56%, transparent 100%);
-  mask-image: linear-gradient(180deg, #000 0%, #000 56%, transparent 100%);
+  backdrop-filter: var(--glass-blur-floating-bar) !important;
+  -webkit-backdrop-filter: var(--glass-blur-floating-bar) !important;
+  -webkit-mask-image: linear-gradient(180deg, #000 0%, #000 58%, transparent 100%);
+  mask-image: linear-gradient(180deg, #000 0%, #000 58%, transparent 100%);
   border: none !important;
   outline: none !important;
   box-shadow: none !important;
@@ -1159,13 +1162,15 @@ html[data-theme='dark'] [data-floating-bottom-nav="true"] .floating-nav-pill-bar
    and logout confirmation scoping) remain intact.
    ========================================================================== */
 
-/* 1. STICKY TOP HEADERS (Fully edge-to-edge & translucent with feathered bottom backdrop-blur so scrolling content flows smoothly behind with zero cutoff line) */
+/* 1. STICKY TOP HEADERS (Fully edge-to-edge & translucent with unified feathered backdrop-blur so scrolling content flows smoothly behind with zero cutoff line) */
 header[data-sticky-home-header="true"],
 [data-sticky-secondary-header],
 [data-glass="header"],
 html[data-theme='dark'] header[data-sticky-home-header="true"],
 html[data-theme='dark'] [data-sticky-secondary-header],
 html[data-theme='dark'] [data-glass="header"] {
+  position: sticky !important;
+  top: 0 !important;
   background: transparent !important;
   background-color: transparent !important;
   backdrop-filter: none !important;
@@ -1185,8 +1190,8 @@ header[data-sticky-home-header="true"]::before,
   pointer-events: none;
   z-index: -1;
   background: var(--glass-bg-header);
-  backdrop-filter: var(--glass-blur-bar);
-  -webkit-backdrop-filter: var(--glass-blur-bar);
+  backdrop-filter: var(--glass-blur-floating-bar);
+  -webkit-backdrop-filter: var(--glass-blur-floating-bar);
   -webkit-mask-image: linear-gradient(180deg, #000 0%, #000 72%, transparent 100%);
   mask-image: linear-gradient(180deg, #000 0%, #000 72%, transparent 100%);
 }

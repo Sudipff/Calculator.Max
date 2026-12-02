@@ -400,5 +400,46 @@ export default function PwaRuntime() {
     };
   }, []);
 
+  // Enforce Edge-to-Edge ShortEdges display cutout mode across mobile browsers, PWAs, and Android WebView hosts
+  useEffect(() => {
+    if (typeof window === 'undefined' || typeof document === 'undefined') return;
+    document.documentElement.dataset.edgeToEdge = 'true';
+    document.documentElement.dataset.displayCutoutMode = 'shortEdges';
+
+    const viewportMeta = document.querySelector('meta[name="viewport"]');
+    if (viewportMeta) {
+      const content = viewportMeta.getAttribute('content') || '';
+      if (!content.includes('viewport-fit=cover')) {
+        viewportMeta.setAttribute(
+          'content',
+          content ? `${content}, viewport-fit=cover` : 'width=device-width, initial-scale=1, viewport-fit=cover'
+        );
+      }
+    }
+
+    // Signal native Android WebView / Capacitor / TWA bridges if present
+    try {
+      const host = window as unknown as {
+        Android?: {
+          setDisplayCutoutMode?: (mode: string) => void;
+          enableEdgeToEdge?: (enabled: boolean) => void;
+        };
+        webkit?: {
+          messageHandlers?: {
+            edgeToEdge?: { postMessage?: (payload: Record<string, unknown>) => void };
+          };
+        };
+      };
+      host.Android?.setDisplayCutoutMode?.('shortEdges');
+      host.Android?.enableEdgeToEdge?.(true);
+      host.webkit?.messageHandlers?.edgeToEdge?.postMessage?.({
+        enabled: true,
+        windowLayoutInDisplayCutoutMode: 'shortEdges',
+      });
+    } catch {
+      // Ignore when running in standard web browser context
+    }
+  }, []);
+
   return null;
 }

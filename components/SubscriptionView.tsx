@@ -520,8 +520,7 @@ export default function SubscriptionView({
             initial={{ opacity: 0, x: 18 }}
             animate={{ opacity: 1, x: 0, transition: SCREEN_ENTER_TRANSITION }}
             exit={{ opacity: 0, x: 14, transition: SCREEN_EXIT_TRANSITION }}
-            style={GPU_STYLE}
-            className="w-full"
+            className="w-full overflow-visible"
           >
             <BackupSettingsView
               currentUser={currentUser}
@@ -536,8 +535,7 @@ export default function SubscriptionView({
             initial={{ opacity: 0, x: -16 }}
             animate={{ opacity: 1, x: 0, transition: SCREEN_ENTER_TRANSITION }}
             exit={{ opacity: 0, x: -12, transition: SCREEN_EXIT_TRANSITION }}
-            style={GPU_STYLE}
-            className="w-full pb-8 space-y-4 sm:space-y-5"
+            className="w-full pb-8 space-y-4 sm:space-y-5 overflow-visible"
           >
       {/* Top Header Bar: Back Button + "Subscription" Title */}
       <div

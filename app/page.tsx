@@ -2825,7 +2825,7 @@ export default function RetailCalc() {
         </AnimatePresence>
 
         {/* Translucent Feathered Status Bar Shield for views without a sticky header */}
-        {!['home', 'history', 'notes', 'tasks', 'profile'].includes(activeTab) &&
+        {!['home', 'history', 'notes', 'tasks', 'profile', 'age', 'emi', 'wishlist', 'discount', 'weight', 'unit', 'currency', 'quick'].includes(activeTab) &&
           !isNoteFullScreen &&
           !isCalcFullScreen && (
             <div
@@ -3050,9 +3050,83 @@ export default function RetailCalc() {
                 </>
               )}
 
+              {/* STICKY FROSTED TOOL HEADER FOR CALCULATOR SUB-VIEWS */}
+              {['age', 'emi', 'wishlist', 'discount', 'weight', 'unit', 'currency', 'quick'].includes(activeTab) && (
+                <header
+                  data-sticky-secondary-header="tool"
+                  className="sticky top-0 z-40 w-full pt-2 pb-3 bg-transparent transition-colors"
+                >
+                  <div className="w-full max-w-none px-2.5 sm:px-4 flex items-center justify-between gap-2.5">
+                    <div className="flex items-center gap-2.5 min-w-0">
+                      <button
+                        type="button"
+                        data-glass="back-btn"
+                        onClick={() => {
+                          if (!handleStepBackHierarchy()) {
+                            handleTabChange('home');
+                          }
+                        }}
+                        aria-label="Back to Home"
+                        title="Back to Home"
+                        className="min-w-[42px] min-h-[42px] rounded-2xl text-slate-800 flex items-center justify-center transition-colors cursor-pointer shrink-0 active:scale-95"
+                      >
+                        <ArrowLeft className="w-5 h-5" />
+                      </button>
+                      <h2 className="text-lg sm:text-xl font-black text-slate-900 tracking-tight truncate">
+                        {activeTab === 'age'
+                          ? 'Age Calculator'
+                          : activeTab === 'emi'
+                          ? 'EMI & Loan Calculator'
+                          : activeTab === 'wishlist'
+                          ? 'Wishlist Planner'
+                          : activeTab === 'discount'
+                          ? 'Discount Calculator'
+                          : activeTab === 'weight'
+                          ? 'Price by Weight'
+                          : activeTab === 'unit'
+                          ? 'Unit Converter'
+                          : activeTab === 'currency'
+                          ? 'Currency Exchange'
+                          : 'Quick Tools'}
+                      </h2>
+                    </div>
+
+                    <motion.button
+                      type="button"
+                      whileTap={{ scale: 0.92 }}
+                      whileHover={{ scale: 1.04 }}
+                      onClick={() => handleTabChange('profile')}
+                      className="min-w-[44px] min-h-[44px] flex items-center justify-center rounded-full hover:bg-slate-100/80 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 shrink-0"
+                      aria-label="Open Profile & Account Settings"
+                      title="Profile & Account Settings"
+                    >
+                      {currentUser?.user_metadata?.avatar_url ? (
+                        <img
+                          src={currentUser.user_metadata.avatar_url}
+                          alt={currentUser.user_metadata?.full_name || 'Profile'}
+                          className="w-9 h-9 rounded-full border border-slate-200 object-cover shadow-xs"
+                          referrerPolicy="no-referrer"
+                        />
+                      ) : currentUser ? (
+                        <span className="w-9 h-9 rounded-full bg-slate-900 text-white font-bold text-sm flex items-center justify-center shadow-xs">
+                          {(
+                            (currentUser.user_metadata?.full_name || currentUser.email || 'U')[0] ||
+                            'U'
+                          ).toUpperCase()}
+                        </span>
+                      ) : (
+                        <span className="w-9 h-9 rounded-full bg-slate-900 text-white flex items-center justify-center shadow-xs">
+                          <User className="w-4.5 h-4.5" />
+                        </span>
+                      )}
+                    </motion.button>
+                  </div>
+                </header>
+              )}
+
               {/* TAB: AGE CALCULATOR */}
               {activeTab === 'age' && (
-                <section>
+                <section className="w-full px-3 sm:px-4 lg:px-5 pt-2 pb-4 overflow-visible">
                   <AgeCalculator
                     triggerVibration={triggerVibration}
                     onSaveHistory={(type, details, result) => saveHistoryItem(type, details, result)}
@@ -3078,7 +3152,7 @@ export default function RetailCalc() {
 
               {/* TAB 1: EMI CALCULATOR */}
               {activeTab === 'emi' && (
-                <section>
+                <section className="w-full px-3 sm:px-4 lg:px-5 pt-2 pb-4 overflow-visible">
                   <EmiCalculator
                     currency={currency}
                     triggerVibration={triggerVibration}
@@ -3089,7 +3163,7 @@ export default function RetailCalc() {
 
               {/* TAB 2: WISHLIST SAVINGS PLANNER */}
               {activeTab === 'wishlist' && (
-                <section>
+                <section className="w-full px-3 sm:px-4 lg:px-5 pt-2 pb-4 overflow-visible">
                   <WishlistPlanner
                     currency={currency}
                     triggerVibration={triggerVibration}
@@ -3102,28 +3176,28 @@ export default function RetailCalc() {
 
               {/* TAB: DISCOUNT CALCULATOR */}
               {activeTab === 'discount' && (
-                <section className="w-full m-0 p-0 overflow-visible">
+                <section className="w-full px-3 sm:px-4 lg:px-5 pt-2 pb-4 overflow-visible">
                   {renderDiscountCard(false)}
                 </section>
               )}
 
               {/* TAB: PRICE BY WEIGHT */}
               {activeTab === 'weight' && (
-                <section className="w-full m-0 p-0 overflow-visible">
+                <section className="w-full px-3 sm:px-4 lg:px-5 pt-2 pb-4 overflow-visible">
                   {renderWeightCard(false)}
                 </section>
               )}
 
               {/* TAB: UNIT CONVERTER */}
               {activeTab === 'unit' && (
-                <section className="w-full m-0 p-0 overflow-visible">
+                <section className="w-full px-3 sm:px-4 lg:px-5 pt-2 pb-4 overflow-visible">
                   {renderUnitCard(false)}
                 </section>
               )}
 
               {/* TAB: CURRENCY EXCHANGE */}
               {activeTab === 'currency' && (
-                <section className="w-full m-0 p-0 overflow-visible">
+                <section className="w-full px-3 sm:px-4 lg:px-5 pt-2 pb-4 overflow-visible">
                   <CurrencyExchange
                     appCurrency={currency}
                     triggerVibration={triggerVibration}
@@ -3134,7 +3208,7 @@ export default function RetailCalc() {
 
               {/* TAB 3: QUICK TOOLS (Combined Overview) */}
               {activeTab === 'quick' && (
-                <section className="w-full m-0 p-0 overflow-visible grid grid-cols-1 md:grid-cols-2 xl:grid-cols-2 gap-6 items-start">
+                <section className="w-full px-3 sm:px-4 lg:px-5 pt-2 pb-4 overflow-visible grid grid-cols-1 md:grid-cols-2 xl:grid-cols-2 gap-6 items-start">
                   {renderDiscountCard(true)}
                   {renderWeightCard(true)}
                   {renderUnitCard(true)}
