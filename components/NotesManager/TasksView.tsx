@@ -4,7 +4,6 @@ import React, { useState, useEffect, useLayoutEffect, useMemo, useRef } from 're
 import { createPortal } from 'react-dom';
 import {
   CheckCircle2,
-  Circle,
   Plus,
   Trash2,
   CalendarClock,
@@ -37,7 +36,19 @@ import { motion, AnimatePresence } from 'motion/react';
 import { TaskItem, TaskList, TaskPriority, type SourceHistoryMeta } from '@/lib/types/notes-tasks';
 import { formatTasksForShare, shareTextContent } from '@/lib/shareUtils';
 import { showNotification, suppressOfflineSyncNotifications } from '@/lib/notifications';
-import { MAX_TITLE_WORDS, MAX_BODY_WORDS, countWords, clampToMaxWords } from '@/lib/wordLimit';
+import {
+  MAX_TITLE_WORDS,
+  MAX_BODY_WORDS,
+  countWords,
+  clampToMaxWords,
+  shouldBlockWordLimitInput,
+  enforceWordLimitEdit,
+} from '@/lib/wordLimit';
+import {
+  captureAncestorScrolls,
+  resizeTextareaPreservingScroll,
+  lockCursorAndScroll,
+} from '@/lib/textareaStability';
 import AnimatedDeleteButton from '../AnimatedDeleteButton';
 import HorizontalFadeBar from '../HorizontalFadeBar';
 import {
@@ -248,6 +259,9 @@ export default function TasksView({
   const detailTitleRef = useRef<HTMLTextAreaElement | null>(null);
   const detailDescRef = useRef<HTMLTextAreaElement | null>(null);
   const newTaskTitleRef = useRef<HTMLTextAreaElement | null>(null);
+  const newTaskDescRef = useRef<HTMLTextAreaElement | null>(null);
+  const onFullScreenChangeRef = useRef(onFullScreenChange);
+  onFullScreenChangeRef.current = onFullScreenChange;
   const longPressTimerRef = useRef<NodeJS.Timeout | null>(null);
   const isLongPressFiredRef = useRef<boolean>(false);
   const touchStartPosRef = useRef<{ x: number; y: number } | null>(null);
@@ -267,27 +281,28 @@ export default function TasksView({
     [detailTaskId, tasks]
   );
 
-  // Sync full-screen overlay flag with app/page.tsx for hardware Back button & scroll lock
+  // Sync full-screen overlay flag with app/page.tsx for hardware Back button & scroll lock.
+  // Depend strictly on primitive `isDetailTaskOpen` so editing never toggles body overflow or jumps scroll.
+  const isDetailTaskOpen = Boolean(detailTask);
   useEffect(() => {
-    if (detailTask) {
-      onFullScreenChange?.(true);
+    if (isDetailTaskOpen) {
+      onFullScreenChangeRef.current?.(true);
       const originalBodyOverflow = document.body.style.overflow;
       const originalHtmlOverflow = document.documentElement.style.overflow;
       document.body.style.overflow = 'hidden';
       document.documentElement.style.overflow = 'hidden';
 
       return () => {
-        onFullScreenChange?.(false);
+        onFullScreenChangeRef.current?.(false);
         document.body.style.overflow = originalBodyOverflow;
         document.documentElement.style.overflow = originalHtmlOverflow;
       };
     } else {
-      onFullScreenChange?.(false);
+      onFullScreenChangeRef.current?.(false);
     }
-  }, [detailTask, onFullScreenChange]);
+  }, [isDetailTaskOpen]);
 
   // Keep dynamic timestamp fresh while full-page task detail/edit view is open
-  const isDetailTaskOpen = Boolean(detailTask);
   useEffect(() => {
     if (!isDetailTaskOpen) return;
     setLiveClockMs(Date.now());
@@ -297,30 +312,42 @@ export default function TasksView({
     return () => clearInterval(interval);
   }, [isDetailTaskOpen, isEditingDetail]);
 
-  // Auto-resize task title & description textareas so multi-line titles/details never clip
+  // Scroll-preserving auto-resize hooks (independent per textarea so editing long text never jumps scroll)
   useLayoutEffect(() => {
-    if (!isDetailTaskOpen || !isEditingDetail) return;
-    const syncHeights = () => {
-      if (detailTitleRef.current) {
-        detailTitleRef.current.style.height = 'auto';
-        detailTitleRef.current.style.height = `${detailTitleRef.current.scrollHeight}px`;
-      }
-      if (detailDescRef.current) {
-        detailDescRef.current.style.height = 'auto';
-        detailDescRef.current.style.height = `${Math.max(140, detailDescRef.current.scrollHeight)}px`;
-      }
-    };
-    syncHeights();
-    window.addEventListener('resize', syncHeights);
-    return () => window.removeEventListener('resize', syncHeights);
-  }, [isDetailTaskOpen, isEditingDetail, detailTaskId, editTitle, editDesc]);
+    if (!isDetailTaskOpen || !isEditingDetail || !detailTitleRef.current) return;
+    const el = detailTitleRef.current;
+    const syncHeight = () => resizeTextareaPreservingScroll(el, 0);
+    syncHeight();
+    window.addEventListener('resize', syncHeight);
+    return () => window.removeEventListener('resize', syncHeight);
+  }, [isDetailTaskOpen, isEditingDetail, detailTaskId, editTitle]);
+
+  useLayoutEffect(() => {
+    if (!isDetailTaskOpen || !isEditingDetail || !detailDescRef.current) return;
+    const el = detailDescRef.current;
+    const syncHeight = () => resizeTextareaPreservingScroll(el, 140);
+    syncHeight();
+    window.addEventListener('resize', syncHeight);
+    return () => window.removeEventListener('resize', syncHeight);
+  }, [isDetailTaskOpen, isEditingDetail, detailTaskId, editDesc]);
 
   useLayoutEffect(() => {
     if (!isCreateModalOpen || !newTaskTitleRef.current) return;
     const el = newTaskTitleRef.current;
-    el.style.height = 'auto';
-    el.style.height = `${el.scrollHeight}px`;
+    const syncHeight = () => resizeTextareaPreservingScroll(el, 0);
+    syncHeight();
+    window.addEventListener('resize', syncHeight);
+    return () => window.removeEventListener('resize', syncHeight);
   }, [isCreateModalOpen, newTaskTitle]);
+
+  useLayoutEffect(() => {
+    if (!isCreateModalOpen || !newTaskDescRef.current) return;
+    const el = newTaskDescRef.current;
+    const syncHeight = () => resizeTextareaPreservingScroll(el, 138);
+    syncHeight();
+    window.addEventListener('resize', syncHeight);
+    return () => window.removeEventListener('resize', syncHeight);
+  }, [isCreateModalOpen, newTaskDesc]);
 
   // Lock background scroll while full-page New Task view is open and support Escape to close
   useEffect(() => {
@@ -1647,10 +1674,22 @@ export default function TasksView({
                         rows={2}
                         autoFocus
                         value={newTaskTitle}
-                        onChange={(e) => {
-                          const target = e.target;
-                          const clamped = clampToMaxWords(target.value, MAX_TITLE_WORDS);
-                          if (clamped.truncated) {
+                        onKeyDown={(e) => {
+                          if (e.ctrlKey || e.metaKey || e.altKey) return;
+                          const insertChar =
+                            e.key === 'Enter' ? '\n' : e.key === 'Tab' ? ' ' : e.key.length === 1 ? e.key : '';
+                          if (!insertChar) return;
+                          const target = e.currentTarget;
+                          if (
+                            shouldBlockWordLimitInput(
+                              newTaskTitle,
+                              target.selectionStart,
+                              target.selectionEnd,
+                              insertChar,
+                              MAX_TITLE_WORDS
+                            )
+                          ) {
+                            e.preventDefault();
                             showNotification({
                               id: 'task-title-word-limit',
                               message: `Task title is limited to ${MAX_TITLE_WORDS} words.`,
@@ -1658,11 +1697,50 @@ export default function TasksView({
                               duration: 2400,
                             });
                           }
-                          setNewTaskTitle(clamped.value);
-                          requestAnimationFrame(() => {
-                            target.style.height = 'auto';
-                            target.style.height = `${target.scrollHeight}px`;
-                          });
+                        }}
+                        onBeforeInput={(e) => {
+                          const data = (e as unknown as InputEvent).data;
+                          if (!data) return;
+                          const target = e.currentTarget;
+                          if (
+                            shouldBlockWordLimitInput(
+                              newTaskTitle,
+                              target.selectionStart,
+                              target.selectionEnd,
+                              data,
+                              MAX_TITLE_WORDS
+                            )
+                          ) {
+                            e.preventDefault();
+                            showNotification({
+                              id: 'task-title-word-limit',
+                              message: `Task title is limited to ${MAX_TITLE_WORDS} words.`,
+                              type: 'warning',
+                              duration: 2400,
+                            });
+                          }
+                        }}
+                        onChange={(e) => {
+                          const target = e.target;
+                          const scrollSnaps = captureAncestorScrolls(target);
+                          const result = enforceWordLimitEdit(
+                            newTaskTitle,
+                            target.value,
+                            MAX_TITLE_WORDS,
+                            target.selectionEnd
+                          );
+                          if (result.blocked) {
+                            showNotification({
+                              id: 'task-title-word-limit',
+                              message: `Task title is limited to ${MAX_TITLE_WORDS} words.`,
+                              type: 'warning',
+                              duration: 2400,
+                            });
+                            lockCursorAndScroll(target, result.cursorPos, scrollSnaps);
+                          }
+                          if (result.value !== newTaskTitle) {
+                            setNewTaskTitle(result.value);
+                          }
                         }}
                         placeholder="What needs to be done?"
                         aria-label="Task title"
@@ -1703,10 +1781,24 @@ export default function TasksView({
                       </div>
                       <textarea
                         id="new-task-desc-input"
+                        ref={newTaskDescRef}
                         value={newTaskDesc}
-                        onChange={(e) => {
-                          const clamped = clampToMaxWords(e.target.value, MAX_BODY_WORDS);
-                          if (clamped.truncated) {
+                        onKeyDown={(e) => {
+                          if (e.ctrlKey || e.metaKey || e.altKey) return;
+                          const insertChar =
+                            e.key === 'Enter' ? '\n' : e.key === 'Tab' ? ' ' : e.key.length === 1 ? e.key : '';
+                          if (!insertChar) return;
+                          const target = e.currentTarget;
+                          if (
+                            shouldBlockWordLimitInput(
+                              newTaskDesc,
+                              target.selectionStart,
+                              target.selectionEnd,
+                              insertChar,
+                              MAX_BODY_WORDS
+                            )
+                          ) {
+                            e.preventDefault();
                             showNotification({
                               id: 'task-body-word-limit',
                               message: `Task description is limited to ${MAX_BODY_WORDS} words.`,
@@ -1714,11 +1806,54 @@ export default function TasksView({
                               duration: 2400,
                             });
                           }
-                          setNewTaskDesc(clamped.value);
+                        }}
+                        onBeforeInput={(e) => {
+                          const data = (e as unknown as InputEvent).data;
+                          if (!data) return;
+                          const target = e.currentTarget;
+                          if (
+                            shouldBlockWordLimitInput(
+                              newTaskDesc,
+                              target.selectionStart,
+                              target.selectionEnd,
+                              data,
+                              MAX_BODY_WORDS
+                            )
+                          ) {
+                            e.preventDefault();
+                            showNotification({
+                              id: 'task-body-word-limit',
+                              message: `Task description is limited to ${MAX_BODY_WORDS} words.`,
+                              type: 'warning',
+                              duration: 2400,
+                            });
+                          }
+                        }}
+                        onChange={(e) => {
+                          const target = e.target;
+                          const scrollSnaps = captureAncestorScrolls(target);
+                          const result = enforceWordLimitEdit(
+                            newTaskDesc,
+                            target.value,
+                            MAX_BODY_WORDS,
+                            target.selectionEnd
+                          );
+                          if (result.blocked) {
+                            showNotification({
+                              id: 'task-body-word-limit',
+                              message: `Task description is limited to ${MAX_BODY_WORDS} words.`,
+                              type: 'warning',
+                              duration: 2400,
+                            });
+                            lockCursorAndScroll(target, result.cursorPos, scrollSnaps);
+                          }
+                          if (result.value !== newTaskDesc) {
+                            setNewTaskDesc(result.value);
+                          }
                         }}
                         placeholder="Add notes, details, or action steps..."
                         rows={5}
-                        className={`w-full min-h-[138px] bg-transparent border-0 p-0 text-base sm:text-[17px] focus:outline-none focus:ring-0 resize-y leading-relaxed scroll-mb-40 ${
+                        className={`w-full min-h-[138px] bg-transparent border-0 p-0 text-base sm:text-[17px] focus:outline-none focus:ring-0 resize-none overflow-hidden leading-relaxed scroll-mb-40 ${
                           isDark
                             ? 'text-slate-200 placeholder:text-slate-500'
                             : 'text-slate-700 placeholder:text-slate-400'
@@ -2035,22 +2170,39 @@ export default function TasksView({
           </header>
 
           {/* Compact Task Detail Workspace */}
-          <div className="flex-1 overflow-y-auto overscroll-contain w-full max-w-none px-4 sm:px-6 pt-1 pb-8 space-y-4">
-            {/* Compact Title + Checkbox */}
+          <div className="flex-1 overflow-y-auto overscroll-contain w-full max-w-none px-4 sm:px-6 pt-1 pb-[42vh] sm:pb-24 space-y-4">
+            {/* Compact Title + High-Visibility Completion Checkbox */}
             <div className="space-y-1.5">
-              <div className="flex items-start gap-2.5 min-w-0">
+              <div className="flex items-start gap-3 min-w-0">
                 <button
                   type="button"
+                  role="checkbox"
+                  aria-checked={detailTask.completed}
                   onClick={(e) => handleToggleComplete(detailTask.id, e)}
                   aria-label={detailTask.completed ? 'Mark task incomplete' : 'Mark task complete'}
-                  className="mt-1.5 shrink-0 cursor-pointer"
+                  title={detailTask.completed ? 'Completed — tap to mark active' : 'Active — tap to mark complete'}
+                  className="mt-1 shrink-0 cursor-pointer active:scale-90 transition-transform focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 rounded-xl"
                 >
                   {detailTask.completed ? (
-                    <span className="w-6 h-6 rounded-md bg-slate-900 text-white flex items-center justify-center shadow-2xs">
-                      <Check className="w-4 h-4 stroke-[3]" />
+                    <span className="w-7 h-7 rounded-[9px] bg-gradient-to-br from-emerald-500 to-teal-600 border-2 border-emerald-500 text-white flex items-center justify-center ring-2 ring-emerald-500/30 shadow-[0_3px_10px_rgba(16,185,129,0.42)] transition-all">
+                      <Check className="w-[17px] h-[17px] stroke-[3.25]" />
                     </span>
                   ) : (
-                    <span className="w-6 h-6 rounded-md border-2 border-slate-500 bg-white/90 flex items-center justify-center hover:border-slate-800" />
+                    <span
+                      className={`w-7 h-7 rounded-[9px] border-[2.5px] flex items-center justify-center shadow-[0_2px_6px_rgba(15,23,42,0.14)] transition-all ${
+                        resolvePriority(detailTask) === 'high'
+                          ? isDark
+                            ? 'border-rose-400 bg-slate-900/90 ring-2 ring-rose-500/25 hover:bg-rose-950/60'
+                            : 'border-rose-500 bg-white ring-2 ring-rose-500/15 hover:bg-rose-50'
+                          : resolvePriority(detailTask) === 'medium'
+                          ? isDark
+                            ? 'border-amber-400 bg-slate-900/90 ring-2 ring-amber-500/25 hover:bg-amber-950/60'
+                            : 'border-amber-500 bg-white ring-2 ring-amber-500/15 hover:bg-amber-50'
+                          : isDark
+                          ? 'border-sky-400 bg-slate-900/90 ring-2 ring-sky-500/25 hover:bg-sky-950/60'
+                          : 'border-blue-600 bg-white ring-2 ring-blue-500/15 hover:bg-blue-50'
+                      }`}
+                    />
                   )}
                 </button>
 
@@ -2060,10 +2212,22 @@ export default function TasksView({
                     rows={1}
                     autoFocus
                     value={editTitle}
-                    onChange={(e) => {
-                      const target = e.target;
-                      const clamped = clampToMaxWords(target.value, MAX_TITLE_WORDS);
-                      if (clamped.truncated) {
+                    onKeyDown={(e) => {
+                      if (e.ctrlKey || e.metaKey || e.altKey) return;
+                      const insertChar =
+                        e.key === 'Enter' ? '\n' : e.key === 'Tab' ? ' ' : e.key.length === 1 ? e.key : '';
+                      if (!insertChar) return;
+                      const target = e.currentTarget;
+                      if (
+                        shouldBlockWordLimitInput(
+                          editTitle,
+                          target.selectionStart,
+                          target.selectionEnd,
+                          insertChar,
+                          MAX_TITLE_WORDS
+                        )
+                      ) {
+                        e.preventDefault();
                         showNotification({
                           id: 'task-title-word-limit',
                           message: `Task title is limited to ${MAX_TITLE_WORDS} words.`,
@@ -2071,12 +2235,51 @@ export default function TasksView({
                           duration: 2400,
                         });
                       }
-                      setEditTitle(clamped.value);
-                      setLiveClockMs(Date.now());
-                      requestAnimationFrame(() => {
-                        target.style.height = 'auto';
-                        target.style.height = `${target.scrollHeight}px`;
-                      });
+                    }}
+                    onBeforeInput={(e) => {
+                      const data = (e as unknown as InputEvent).data;
+                      if (!data) return;
+                      const target = e.currentTarget;
+                      if (
+                        shouldBlockWordLimitInput(
+                          editTitle,
+                          target.selectionStart,
+                          target.selectionEnd,
+                          data,
+                          MAX_TITLE_WORDS
+                        )
+                      ) {
+                        e.preventDefault();
+                        showNotification({
+                          id: 'task-title-word-limit',
+                          message: `Task title is limited to ${MAX_TITLE_WORDS} words.`,
+                          type: 'warning',
+                          duration: 2400,
+                        });
+                      }
+                    }}
+                    onChange={(e) => {
+                      const target = e.target;
+                      const scrollSnaps = captureAncestorScrolls(target);
+                      const result = enforceWordLimitEdit(
+                        editTitle,
+                        target.value,
+                        MAX_TITLE_WORDS,
+                        target.selectionEnd
+                      );
+                      if (result.blocked) {
+                        showNotification({
+                          id: 'task-title-word-limit',
+                          message: `Task title is limited to ${MAX_TITLE_WORDS} words.`,
+                          type: 'warning',
+                          duration: 2400,
+                        });
+                        lockCursorAndScroll(target, result.cursorPos, scrollSnaps);
+                      }
+                      if (result.value !== editTitle) {
+                        setEditTitle(result.value);
+                        setLiveClockMs(Date.now());
+                      }
                     }}
                     placeholder="Task title"
                     aria-label="Task title"
@@ -2200,10 +2403,22 @@ export default function TasksView({
                 <textarea
                   ref={detailDescRef}
                   value={editDesc}
-                  onChange={(e) => {
-                    const target = e.target;
-                    const clamped = clampToMaxWords(target.value, MAX_BODY_WORDS);
-                    if (clamped.truncated) {
+                  onKeyDown={(e) => {
+                    if (e.ctrlKey || e.metaKey || e.altKey) return;
+                    const insertChar =
+                      e.key === 'Enter' ? '\n' : e.key === 'Tab' ? ' ' : e.key.length === 1 ? e.key : '';
+                    if (!insertChar) return;
+                    const target = e.currentTarget;
+                    if (
+                      shouldBlockWordLimitInput(
+                        editDesc,
+                        target.selectionStart,
+                        target.selectionEnd,
+                        insertChar,
+                        MAX_BODY_WORDS
+                      )
+                    ) {
+                      e.preventDefault();
                       showNotification({
                         id: 'task-body-word-limit',
                         message: `Task description is limited to ${MAX_BODY_WORDS} words.`,
@@ -2211,16 +2426,55 @@ export default function TasksView({
                         duration: 2400,
                       });
                     }
-                    setEditDesc(clamped.value);
-                    setLiveClockMs(Date.now());
-                    requestAnimationFrame(() => {
-                      target.style.height = 'auto';
-                      target.style.height = `${Math.max(120, target.scrollHeight)}px`;
-                    });
+                  }}
+                  onBeforeInput={(e) => {
+                    const data = (e as unknown as InputEvent).data;
+                    if (!data) return;
+                    const target = e.currentTarget;
+                    if (
+                      shouldBlockWordLimitInput(
+                        editDesc,
+                        target.selectionStart,
+                        target.selectionEnd,
+                        data,
+                        MAX_BODY_WORDS
+                      )
+                    ) {
+                      e.preventDefault();
+                      showNotification({
+                        id: 'task-body-word-limit',
+                        message: `Task description is limited to ${MAX_BODY_WORDS} words.`,
+                        type: 'warning',
+                        duration: 2400,
+                      });
+                    }
+                  }}
+                  onChange={(e) => {
+                    const target = e.target;
+                    const scrollSnaps = captureAncestorScrolls(target);
+                    const result = enforceWordLimitEdit(
+                      editDesc,
+                      target.value,
+                      MAX_BODY_WORDS,
+                      target.selectionEnd
+                    );
+                    if (result.blocked) {
+                      showNotification({
+                        id: 'task-body-word-limit',
+                        message: `Task description is limited to ${MAX_BODY_WORDS} words.`,
+                        type: 'warning',
+                        duration: 2400,
+                      });
+                      lockCursorAndScroll(target, result.cursorPos, scrollSnaps);
+                    }
+                    if (result.value !== editDesc) {
+                      setEditDesc(result.value);
+                      setLiveClockMs(Date.now());
+                    }
                   }}
                   rows={4}
                   placeholder="Add detailed task description or notes..."
-                  className={`w-full min-h-[120px] bg-transparent text-base sm:text-[17px] placeholder:text-slate-400 focus:outline-none resize-none leading-relaxed whitespace-pre-wrap break-words ${
+                  className={`w-full min-h-[140px] bg-transparent text-base sm:text-[17px] placeholder:text-slate-400 focus:outline-none resize-none overflow-hidden leading-relaxed whitespace-pre-wrap break-words ${
                     isDark ? 'text-slate-100' : 'text-slate-800'
                   }`}
                 />
@@ -2331,13 +2585,24 @@ export default function TasksView({
                       <div className="flex items-start gap-2.5 min-w-0 flex-1">
                         <button
                           type="button"
+                          role="checkbox"
+                          aria-checked={sub.completed}
+                          aria-label={sub.completed ? 'Mark subtask incomplete' : 'Mark subtask complete'}
                           onClick={() => handleToggleSubtask(detailTask.id, sub.id)}
-                          className="mt-0.5 text-slate-500 hover:text-blue-600 cursor-pointer shrink-0"
+                          className="mt-0.5 cursor-pointer shrink-0 active:scale-90 transition-transform"
                         >
                           {sub.completed ? (
-                            <CheckCircle2 className="w-[18px] h-[18px] stroke-[2.15] text-blue-600" />
+                            <span className="w-6 h-6 rounded-lg bg-gradient-to-br from-emerald-500 to-teal-600 border-2 border-emerald-500 text-white flex items-center justify-center ring-2 ring-emerald-500/25 shadow-[0_2px_8px_rgba(16,185,129,0.36)]">
+                              <Check className="w-3.5 h-3.5 stroke-[3.25]" />
+                            </span>
                           ) : (
-                            <Circle className="w-[18px] h-[18px] stroke-[2.15]" />
+                            <span
+                              className={`w-6 h-6 rounded-lg border-[2.25px] flex items-center justify-center shadow-xs transition-colors ${
+                                isDark
+                                  ? 'border-sky-400 bg-slate-900/90 ring-2 ring-sky-500/20 hover:bg-sky-950/60'
+                                  : 'border-blue-600 bg-white ring-2 ring-blue-500/15 hover:bg-blue-50'
+                              }`}
+                            />
                           )}
                         </button>
                         <span
@@ -2440,9 +2705,22 @@ export default function TasksView({
                       <textarea
                         autoFocus
                         value={detailQuickNote}
-                        onChange={(e) => {
-                          const clamped = clampToMaxWords(e.target.value, remainingWords);
-                          if (clamped.truncated) {
+                        onKeyDown={(e) => {
+                          if (e.ctrlKey || e.metaKey || e.altKey) return;
+                          const insertChar =
+                            e.key === 'Enter' ? '\n' : e.key === 'Tab' ? ' ' : e.key.length === 1 ? e.key : '';
+                          if (!insertChar) return;
+                          const target = e.currentTarget;
+                          if (
+                            shouldBlockWordLimitInput(
+                              detailQuickNote,
+                              target.selectionStart,
+                              target.selectionEnd,
+                              insertChar,
+                              remainingWords
+                            )
+                          ) {
+                            e.preventDefault();
                             showNotification({
                               id: 'task-body-word-limit',
                               message: `Task description is limited to ${MAX_BODY_WORDS} words.`,
@@ -2450,7 +2728,50 @@ export default function TasksView({
                               duration: 2400,
                             });
                           }
-                          setDetailQuickNote(clamped.value);
+                        }}
+                        onBeforeInput={(e) => {
+                          const data = (e as unknown as InputEvent).data;
+                          if (!data) return;
+                          const target = e.currentTarget;
+                          if (
+                            shouldBlockWordLimitInput(
+                              detailQuickNote,
+                              target.selectionStart,
+                              target.selectionEnd,
+                              data,
+                              remainingWords
+                            )
+                          ) {
+                            e.preventDefault();
+                            showNotification({
+                              id: 'task-body-word-limit',
+                              message: `Task description is limited to ${MAX_BODY_WORDS} words.`,
+                              type: 'warning',
+                              duration: 2400,
+                            });
+                          }
+                        }}
+                        onChange={(e) => {
+                          const target = e.target;
+                          const scrollSnaps = captureAncestorScrolls(target);
+                          const result = enforceWordLimitEdit(
+                            detailQuickNote,
+                            target.value,
+                            remainingWords,
+                            target.selectionEnd
+                          );
+                          if (result.blocked) {
+                            showNotification({
+                              id: 'task-body-word-limit',
+                              message: `Task description is limited to ${MAX_BODY_WORDS} words.`,
+                              type: 'warning',
+                              duration: 2400,
+                            });
+                            lockCursorAndScroll(target, result.cursorPos, scrollSnaps);
+                          }
+                          if (result.value !== detailQuickNote) {
+                            setDetailQuickNote(result.value);
+                          }
                         }}
                         rows={2}
                         placeholder={
@@ -2749,16 +3070,33 @@ export default function TasksView({
           ) : (
             <button
               type="button"
+              role="checkbox"
+              aria-checked={task.completed}
               onClick={(e) => handleToggleComplete(task.id, e)}
               aria-label={task.completed ? 'Mark task incomplete' : 'Mark task complete'}
-              className="w-6 h-6 -ml-0.5 mt-0.5 rounded-md flex items-center justify-center shrink-0 cursor-pointer active:scale-90 transition-transform"
+              title={task.completed ? 'Completed — tap to mark active' : 'Active — tap to mark complete'}
+              className="w-8 h-8 -ml-1 mt-0.5 rounded-xl flex items-center justify-center shrink-0 cursor-pointer active:scale-90 transition-transform focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
             >
               {task.completed ? (
-                <span className="w-5.5 h-5.5 rounded-md bg-slate-900 text-white flex items-center justify-center shadow-2xs">
-                  <Check className="w-4 h-4 stroke-[3]" />
+                <span className="w-7 h-7 rounded-[9px] bg-gradient-to-br from-emerald-500 to-teal-600 border-2 border-emerald-500 text-white flex items-center justify-center ring-2 ring-emerald-500/30 shadow-[0_3px_10px_rgba(16,185,129,0.42)] transition-all">
+                  <Check className="w-[17px] h-[17px] stroke-[3.25]" />
                 </span>
               ) : (
-                <span className="w-5.5 h-5.5 rounded-md border-[1.75px] border-slate-500/80 bg-white/85 hover:border-slate-800 transition-colors" />
+                <span
+                  className={`w-7 h-7 rounded-[9px] border-[2.5px] flex items-center justify-center shadow-[0_2px_6px_rgba(15,23,42,0.14)] transition-all ${
+                    priority === 'high'
+                      ? isDark
+                        ? 'border-rose-400 bg-slate-900/90 ring-2 ring-rose-500/25 group-hover:bg-rose-950/60'
+                        : 'border-rose-500 bg-white ring-2 ring-rose-500/15 group-hover:bg-rose-50'
+                      : priority === 'medium'
+                      ? isDark
+                        ? 'border-amber-400 bg-slate-900/90 ring-2 ring-amber-500/25 group-hover:bg-amber-950/60'
+                        : 'border-amber-500 bg-white ring-2 ring-amber-500/15 group-hover:bg-amber-50'
+                      : isDark
+                      ? 'border-sky-400 bg-slate-900/90 ring-2 ring-sky-500/25 group-hover:bg-sky-950/60'
+                      : 'border-blue-600 bg-white ring-2 ring-blue-500/15 group-hover:bg-blue-50'
+                  }`}
+                />
               )}
             </button>
           )}

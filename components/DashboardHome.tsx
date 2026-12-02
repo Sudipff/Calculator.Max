@@ -12,8 +12,8 @@ import {
   Ruler,
   Globe,
   ArrowUpDown,
-  StickyNote,
-  ListTodo,
+  NotebookPen,
+  ListChecks,
   ChevronRight,
 } from 'lucide-react';
 import { motion } from 'motion/react';
@@ -212,7 +212,7 @@ export default function DashboardHome({
           transition={{ duration: 0.18 }}
           className="bg-white/60 border border-white/80 rounded-2xl p-8 text-center space-y-3 shadow-xs"
         >
-          <p className="text-sm font-semibold text-slate-700">
+          <p className="text-base font-semibold text-slate-700">
             No calculators, tools, or notes matched &ldquo;{searchQuery}&rdquo;.
           </p>
           <motion.button
@@ -220,7 +220,7 @@ export default function DashboardHome({
             whileHover={{ scale: 1.02 }}
             whileTap={{ scale: 0.96 }}
             onClick={() => onSearchChange('')}
-            className="inline-flex items-center justify-center px-4 py-2 min-h-[44px] rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold transition-colors cursor-pointer"
+            className="inline-flex items-center justify-center px-5 py-2.5 min-h-[44px] rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-sm font-bold transition-colors cursor-pointer"
           >
             Clear search
           </motion.button>
@@ -232,7 +232,7 @@ export default function DashboardHome({
             <section aria-labelledby="section-all-calculators" className="space-y-2.5">
               <h2
                 id="section-all-calculators"
-                className="text-xs sm:text-sm font-extrabold uppercase tracking-wider text-slate-900 px-0.5"
+                className="text-sm sm:text-[15px] font-extrabold uppercase tracking-wider text-slate-900 px-0.5"
               >
                 All Calculators
               </h2>
@@ -251,20 +251,20 @@ export default function DashboardHome({
                       whileHover={{ y: -2, scale: 1.015 }}
                       whileTap={{ scale: 0.96 }}
                       onClick={() => handleCardTap(card.id)}
-                      className={`group text-left rounded-[22px] p-4 sm:p-5 md:p-6 border shadow-[0_2px_10px_rgba(15,23,42,0.03)] transition-colors duration-150 cursor-pointer flex flex-col justify-between min-h-[152px] sm:min-h-[164px] min-w-0 overflow-hidden focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 ${card.cardBg}`}
+                      className={`group text-left rounded-[22px] p-4 sm:p-5 md:p-6 border shadow-[0_2px_10px_rgba(15,23,42,0.03)] transition-colors duration-150 cursor-pointer flex flex-col justify-between min-h-[164px] sm:min-h-[178px] min-w-0 overflow-hidden focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 ${card.cardBg}`}
                     >
                       <span className="flex items-center gap-2.5 mb-3.5">
                         <span
-                          className={`w-[54px] h-[54px] sm:w-[58px] sm:h-[58px] rounded-2xl flex items-center justify-center shrink-0 transition-transform duration-150 group-hover:scale-105 ${card.iconBg} ${card.iconText}`}
+                          className={`w-[56px] h-[56px] sm:w-[60px] sm:h-[60px] rounded-2xl flex items-center justify-center shrink-0 transition-transform duration-150 group-hover:scale-105 ${card.iconBg} ${card.iconText}`}
                         >
-                          <Icon className="w-7 h-7 sm:w-[30px] sm:h-[30px] stroke-[2.1]" />
+                          <Icon className="w-7 h-7 sm:w-[31px] sm:h-[31px] stroke-[2.15]" />
                         </span>
                       </span>
                       <span className="block min-w-0 w-full">
-                        <span className="block text-[15px] sm:text-base font-bold text-slate-900 leading-snug break-words">
+                        <span className="block text-[17px] sm:text-[18.5px] font-extrabold text-slate-900 leading-snug break-words">
                           {card.title}
                         </span>
-                        <span className="block text-xs sm:text-[13px] text-slate-600 leading-snug mt-1 line-clamp-2 break-words">
+                        <span className="block text-[13.5px] sm:text-[14.5px] font-medium text-slate-600 leading-snug mt-1.5 line-clamp-2 break-words">
                           {card.subtitle}
                         </span>
                       </span>
@@ -280,7 +280,7 @@ export default function DashboardHome({
             <section aria-labelledby="section-quick-tools" className="space-y-2.5">
               <h2
                 id="section-quick-tools"
-                className="text-xs sm:text-sm font-extrabold uppercase tracking-wider text-slate-900 px-0.5"
+                className="text-sm sm:text-[15px] font-extrabold uppercase tracking-wider text-slate-900 px-0.5"
               >
                 Quick Tools
               </h2>
@@ -300,25 +300,25 @@ export default function DashboardHome({
                       whileHover={{ y: -2, scale: 1.015 }}
                       whileTap={{ scale: 0.96 }}
                       onClick={() => handleCardTap(card.id)}
-                      className={`group text-left rounded-[22px] p-4 sm:p-5 md:p-6 border shadow-[0_2px_10px_rgba(15,23,42,0.03)] transition-colors duration-150 cursor-pointer flex flex-col justify-between min-h-[152px] sm:min-h-[164px] min-w-0 overflow-hidden focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 ${card.cardBg}`}
+                      className={`group text-left rounded-[22px] p-4 sm:p-5 md:p-6 border shadow-[0_2px_10px_rgba(15,23,42,0.03)] transition-colors duration-150 cursor-pointer flex flex-col justify-between min-h-[164px] sm:min-h-[178px] min-w-0 overflow-hidden focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 ${card.cardBg}`}
                     >
                       <span className="flex items-center gap-2.5 mb-3.5">
                         <span
-                          className={`w-[54px] h-[54px] sm:w-[58px] sm:h-[58px] rounded-2xl flex items-center justify-center shrink-0 transition-transform duration-150 group-hover:scale-105 ${card.iconBg} ${card.iconText}`}
+                          className={`w-[56px] h-[56px] sm:w-[60px] sm:h-[60px] rounded-2xl flex items-center justify-center shrink-0 transition-transform duration-150 group-hover:scale-105 ${card.iconBg} ${card.iconText}`}
                         >
-                          <Icon className="w-7 h-7 sm:w-[30px] sm:h-[30px] stroke-[2.1]" />
+                          <Icon className="w-7 h-7 sm:w-[31px] sm:h-[31px] stroke-[2.15]" />
                         </span>
                         {SecondaryIcon && (
                           <SecondaryIcon
-                            className={`w-5 h-5 sm:w-6 sm:h-6 stroke-[2.1] shrink-0 transition-transform duration-150 group-hover:scale-105 ${card.secondaryIconClass || ''}`}
+                            className={`w-5 h-5 sm:w-6 sm:h-6 stroke-[2.15] shrink-0 transition-transform duration-150 group-hover:scale-105 ${card.secondaryIconClass || ''}`}
                           />
                         )}
                       </span>
                       <span className="block min-w-0 w-full">
-                        <span className="block text-[15px] sm:text-base font-bold text-slate-900 leading-snug break-words">
+                        <span className="block text-[17px] sm:text-[18.5px] font-extrabold text-slate-900 leading-snug break-words">
                           {card.title}
                         </span>
-                        <span className="block text-xs sm:text-[13px] text-slate-600 leading-snug mt-1 line-clamp-2 break-words">
+                        <span className="block text-[13.5px] sm:text-[14.5px] font-medium text-slate-600 leading-snug mt-1.5 line-clamp-2 break-words">
                           {card.subtitle}
                         </span>
                       </span>
@@ -339,7 +339,7 @@ export default function DashboardHome({
               <div className="flex items-center justify-between gap-2 min-w-0">
                 <h2
                   id="section-notes-manager"
-                  className="text-xs sm:text-sm font-extrabold uppercase tracking-wider text-slate-900 truncate"
+                  className="text-sm sm:text-[15px] font-extrabold uppercase tracking-wider text-slate-900 truncate"
                 >
                   Notes Manager
                 </h2>
@@ -350,10 +350,10 @@ export default function DashboardHome({
                   whileHover={{ x: 2 }}
                   whileTap={{ scale: 0.96 }}
                   onClick={() => onSelectTool('notes')}
-                  className="inline-flex items-center gap-1 text-xs font-semibold text-blue-600 hover:text-blue-700 min-h-[36px] px-2 rounded-lg hover:bg-blue-50/70 transition-colors cursor-pointer shrink-0"
+                  className="inline-flex items-center gap-1 text-sm font-semibold text-blue-600 hover:text-blue-700 min-h-[38px] px-2.5 rounded-lg hover:bg-blue-50/70 transition-colors cursor-pointer shrink-0"
                 >
                   <span>Open Notes</span>
-                  <ChevronRight className="w-3.5 h-3.5" />
+                  <ChevronRight className="w-4 h-4 stroke-[2.25]" />
                 </motion.button>
               </div>
 
@@ -369,17 +369,17 @@ export default function DashboardHome({
                     whileHover={{ y: -2, scale: 1.015 }}
                     whileTap={{ scale: 0.96 }}
                     onClick={() => handleCardTap('notes')}
-                    className="group w-full min-w-0 overflow-hidden text-left rounded-2xl p-4 sm:p-5 bg-gradient-to-br from-amber-100/95 via-yellow-50/90 to-orange-100/85 hover:from-amber-200/90 hover:to-amber-100 border border-amber-300/80 shadow-[0_1px_6px_rgba(15,23,42,0.03)] transition-colors cursor-pointer flex flex-col justify-between min-h-[128px] sm:min-h-[136px] max-h-[144px] sm:max-h-[152px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
+                    className="group w-full min-w-0 overflow-hidden text-left rounded-2xl p-4 sm:p-5 bg-gradient-to-br from-amber-100/95 via-yellow-50/90 to-orange-100/85 hover:from-amber-200/90 hover:to-amber-100 border border-amber-300/80 shadow-[0_1px_6px_rgba(15,23,42,0.03)] transition-colors cursor-pointer flex flex-col justify-between min-h-[136px] sm:min-h-[146px] max-h-[156px] sm:max-h-[166px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
                   >
                     <span className="flex items-center justify-between gap-2 mb-2.5 w-full min-w-0">
-                      <span className="text-[15px] sm:text-base font-bold text-slate-900 truncate">
+                      <span className="text-[17px] sm:text-[18.5px] font-extrabold text-slate-900 truncate">
                         My Notes
                       </span>
-                      <span className="w-11 h-11 sm:w-12 sm:h-12 rounded-2xl bg-gradient-to-br from-amber-500 to-orange-500 text-white shadow-md shadow-amber-500/30 flex items-center justify-center shrink-0 transition-transform duration-150 group-hover:scale-105">
-                        <StickyNote className="w-[22px] h-[22px] sm:w-6 sm:h-6 stroke-[2.1]" />
+                      <span className="w-12 h-12 sm:w-[52px] sm:h-[52px] rounded-2xl bg-gradient-to-br from-amber-500 to-orange-500 text-white shadow-md shadow-amber-500/30 flex items-center justify-center shrink-0 transition-transform duration-150 group-hover:scale-105">
+                        <NotebookPen className="w-6 h-6 sm:w-[26px] sm:h-[26px] stroke-[2.15]" />
                       </span>
                     </span>
-                    <span className="block text-xs sm:text-[13px] font-semibold text-slate-600 tabular-nums truncate">
+                    <span className="block text-sm sm:text-[15px] font-semibold text-slate-600 tabular-nums truncate">
                       {notes.length} {notes.length === 1 ? 'Item' : 'Items'}
                     </span>
                   </motion.button>
@@ -396,17 +396,17 @@ export default function DashboardHome({
                     whileHover={{ y: -2, scale: 1.015 }}
                     whileTap={{ scale: 0.96 }}
                     onClick={() => handleCardTap('tasks')}
-                    className="group w-full min-w-0 overflow-hidden text-left rounded-2xl p-4 sm:p-5 bg-gradient-to-br from-indigo-100/95 via-blue-50/90 to-violet-100/90 hover:from-indigo-200/90 hover:to-blue-100 border border-indigo-300/80 shadow-[0_1px_6px_rgba(15,23,42,0.03)] transition-colors cursor-pointer flex flex-col justify-between min-h-[128px] sm:min-h-[136px] max-h-[144px] sm:max-h-[152px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
+                    className="group w-full min-w-0 overflow-hidden text-left rounded-2xl p-4 sm:p-5 bg-gradient-to-br from-indigo-100/95 via-blue-50/90 to-violet-100/90 hover:from-indigo-200/90 hover:to-blue-100 border border-indigo-300/80 shadow-[0_1px_6px_rgba(15,23,42,0.03)] transition-colors cursor-pointer flex flex-col justify-between min-h-[136px] sm:min-h-[146px] max-h-[156px] sm:max-h-[166px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
                   >
                     <span className="flex items-center justify-between gap-2 mb-2.5 w-full min-w-0">
-                      <span className="text-[15px] sm:text-base font-bold text-slate-900 truncate">
+                      <span className="text-[17px] sm:text-[18.5px] font-extrabold text-slate-900 truncate">
                         Tasks
                       </span>
-                      <span className="w-11 h-11 sm:w-12 sm:h-12 rounded-2xl bg-gradient-to-br from-indigo-500 to-blue-600 text-white shadow-md shadow-indigo-500/30 flex items-center justify-center shrink-0 transition-transform duration-150 group-hover:scale-105">
-                        <ListTodo className="w-[22px] h-[22px] sm:w-6 sm:h-6 stroke-[2.1]" />
+                      <span className="w-12 h-12 sm:w-[52px] sm:h-[52px] rounded-2xl bg-gradient-to-br from-indigo-500 to-blue-600 text-white shadow-md shadow-indigo-500/30 flex items-center justify-center shrink-0 transition-transform duration-150 group-hover:scale-105">
+                        <ListChecks className="w-6 h-6 sm:w-[26px] sm:h-[26px] stroke-[2.15]" />
                       </span>
                     </span>
-                    <span className="block text-xs sm:text-[13px] font-semibold text-slate-600 tabular-nums truncate">
+                    <span className="block text-sm sm:text-[15px] font-semibold text-slate-600 tabular-nums truncate">
                       {tasksCount} {tasksCount === 1 ? 'Task' : 'Tasks'}
                     </span>
                   </motion.button>

@@ -3007,7 +3007,7 @@ export default function RetailCalc() {
                     {/* Sticky Full-Width Search Bar pinned inside the Main Header on Home Dashboard */}
                     <div className="w-full max-w-none px-3 sm:px-4 lg:px-5 pb-3 pt-0.5">
                       <div className="relative w-full">
-                        <Search className="w-4 h-4 text-slate-600 absolute left-4 top-1/2 -translate-y-1/2 pointer-events-none" />
+                        <Search className="w-5 h-5 stroke-[2.2] text-slate-600 absolute left-4 top-1/2 -translate-y-1/2 pointer-events-none" />
                         <input
                           ref={searchInputRef}
                           type="text"
@@ -3019,7 +3019,7 @@ export default function RetailCalc() {
                           onChange={(e) => setDashboardSearch(e.target.value)}
                           placeholder="Search calculators, tools..."
                           aria-label="Search calculators, tools, and notes"
-                          className="w-full min-h-[44px] bg-white/70 backdrop-blur-[10px] border border-slate-400 rounded-2xl pl-11 pr-12 py-2 text-sm font-medium text-slate-950 placeholder:text-slate-600 shadow-[0_2px_10px_rgba(15,23,42,0.06)] focus:outline-none focus:border-blue-600 focus:ring-2 focus:ring-blue-100 transition-colors"
+                          className="w-full min-h-[50px] sm:min-h-[52px] bg-white/70 backdrop-blur-[10px] border border-slate-400 rounded-2xl pl-12 pr-12 py-3 text-base sm:text-[17px] font-medium text-slate-950 placeholder:text-slate-600 shadow-[0_2px_10px_rgba(15,23,42,0.06)] focus:outline-none focus:border-blue-600 focus:ring-2 focus:ring-blue-100 transition-colors"
                         />
                         {dashboardSearch.length > 0 && (
                           <div className="absolute inset-y-0 right-1.5 flex items-center">
@@ -3030,10 +3030,10 @@ export default function RetailCalc() {
                                 setDashboardSearch('');
                                 setIsBottomSearchSelected(false);
                               }}
-                              className="w-9 h-9 flex items-center justify-center rounded-xl text-slate-500 hover:text-slate-800 hover:bg-slate-200/70 transition-colors cursor-pointer touch-manipulation"
+                              className="w-10 h-10 flex items-center justify-center rounded-xl text-slate-500 hover:text-slate-800 hover:bg-slate-200/70 transition-colors cursor-pointer touch-manipulation"
                               aria-label="Clear search"
                             >
-                              <X className="w-4 h-4" />
+                              <X className="w-[18px] h-[18px] stroke-[2.25]" />
                             </button>
                           </div>
                         )}
