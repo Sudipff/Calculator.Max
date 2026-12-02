@@ -78,22 +78,22 @@ function getCompactNoteSurface(
       switch (colorId) {
         case 'mint':
         case 'sage':
-          return { bg: 'rgba(14, 58, 45, 0.72)', border: 'rgba(52, 211, 153, 0.44)' };
+          return { bg: 'rgba(30, 41, 59, 0.8)', border: 'rgba(52, 211, 153, 0.48)' };
         case 'coral':
         case 'blossom':
         case 'peach':
-          return { bg: 'rgba(68, 26, 36, 0.72)', border: 'rgba(251, 113, 133, 0.44)' };
+          return { bg: 'rgba(30, 41, 59, 0.8)', border: 'rgba(251, 113, 133, 0.48)' };
         case 'sky':
         case 'dusk':
-          return { bg: 'rgba(18, 45, 78, 0.72)', border: 'rgba(96, 165, 250, 0.44)' };
+          return { bg: 'rgba(30, 41, 59, 0.8)', border: 'rgba(96, 165, 250, 0.48)' };
         case 'lavender':
-          return { bg: 'rgba(46, 31, 78, 0.72)', border: 'rgba(167, 139, 250, 0.46)' };
+          return { bg: 'rgba(30, 41, 59, 0.8)', border: 'rgba(167, 139, 250, 0.50)' };
         case 'sand':
-          return { bg: 'rgba(62, 46, 18, 0.72)', border: 'rgba(251, 191, 36, 0.44)' };
+          return { bg: 'rgba(30, 41, 59, 0.8)', border: 'rgba(251, 191, 36, 0.48)' };
         case 'clay':
         case 'charcoal':
         default:
-          return { bg: 'rgba(30, 41, 59, 0.68)', border: 'rgba(148, 163, 184, 0.34)' };
+          return { bg: 'rgba(30, 41, 59, 0.8)', border: 'rgba(148, 163, 184, 0.34)' };
       }
     }
     switch (colorId) {
@@ -121,23 +121,23 @@ function getCompactNoteSurface(
     switch (colorId) {
       case 'mint':
       case 'sage':
-        return { bg: 'rgba(209, 250, 229, 0.76)', border: 'rgba(52, 211, 153, 0.62)' };
+        return { bg: 'rgba(255, 255, 255, 0.8)', border: 'rgba(52, 211, 153, 0.62)' };
       case 'coral':
       case 'blossom':
       case 'peach':
-        return { bg: 'rgba(255, 228, 230, 0.76)', border: 'rgba(251, 113, 133, 0.60)' };
+        return { bg: 'rgba(255, 255, 255, 0.8)', border: 'rgba(251, 113, 133, 0.60)' };
       case 'sky':
       case 'dusk':
-        return { bg: 'rgba(224, 242, 254, 0.76)', border: 'rgba(56, 189, 248, 0.60)' };
+        return { bg: 'rgba(255, 255, 255, 0.8)', border: 'rgba(56, 189, 248, 0.60)' };
       case 'lavender':
-        return { bg: 'rgba(243, 232, 255, 0.76)', border: 'rgba(192, 132, 252, 0.60)' };
+        return { bg: 'rgba(255, 255, 255, 0.8)', border: 'rgba(192, 132, 252, 0.60)' };
       case 'sand':
-        return { bg: 'rgba(254, 243, 199, 0.78)', border: 'rgba(251, 191, 36, 0.62)' };
+        return { bg: 'rgba(255, 255, 255, 0.8)', border: 'rgba(251, 191, 36, 0.62)' };
       case 'clay':
       case 'charcoal':
-        return { bg: 'rgba(226, 232, 240, 0.76)', border: 'rgba(148, 163, 184, 0.65)' };
+        return { bg: 'rgba(255, 255, 255, 0.8)', border: 'rgba(148, 163, 184, 0.65)' };
       default:
-        return { bg: 'rgba(255, 255, 255, 0.72)', border: 'rgba(203, 213, 225, 0.85)' };
+        return { bg: 'rgba(255, 255, 255, 0.8)', border: 'rgba(255, 255, 255, 0.90)' };
     }
   }
   switch (colorId) {
@@ -1033,7 +1033,7 @@ export default function NotesView({
     : NOTE_COLORS[0];
 
   return (
-    <div className="w-full max-w-none min-w-0 space-y-3 pb-4 overflow-visible">
+    <div data-manager-view="notes" className="w-full max-w-none min-w-0 space-y-3 pb-4 overflow-visible">
       {/* Sticky Header: Back + Title + Profile Avatar, Search Bar + Three-Dot Menu, and Filter Chips */}
       <div
         data-sticky-secondary-header="notes"
@@ -1108,7 +1108,7 @@ export default function NotesView({
               onChange={(e) => setSearchQuery(e.target.value)}
               placeholder="Search your notes..."
               aria-label="Search your notes"
-              className="w-full min-h-[42px] bg-white/95 border border-slate-400 text-slate-950 font-medium text-xs sm:text-sm rounded-2xl py-2 pl-10 pr-9 shadow-[0_2px_8px_rgba(15,23,42,0.06)] placeholder:text-slate-600 focus:outline-none focus:ring-2 focus:ring-blue-100 focus:border-blue-600 transition-all"
+              className="w-full min-h-[42px] bg-white/80 backdrop-blur-[16px] border border-slate-400/70 text-slate-950 font-medium text-xs sm:text-sm rounded-2xl py-2 pl-10 pr-9 shadow-[0_2px_8px_rgba(15,23,42,0.06)] placeholder:text-slate-600 focus:outline-none focus:ring-2 focus:ring-blue-100 focus:border-blue-600 transition-all"
             />
             {searchQuery && (
               <button
@@ -1278,10 +1278,10 @@ export default function NotesView({
                 setSelectedLabel(null);
                 setOnlyPinned(false);
               }}
-              className={`px-3 py-1.5 rounded-full text-xs font-semibold transition-all whitespace-nowrap shrink-0 cursor-pointer ${
+              className={`px-3 py-1.5 rounded-full text-xs font-semibold transition-all whitespace-nowrap shrink-0 cursor-pointer backdrop-blur-[16px] ${
                 selectedLabel === null && !onlyPinned
-                  ? 'bg-slate-900/90 text-white font-bold shadow-2xs border border-white/25'
-                  : 'bg-white/60 text-slate-700 border border-white/85'
+                  ? 'bg-slate-900/85 text-white font-bold shadow-2xs border border-white/25'
+                  : 'bg-white/80 text-slate-700 border border-white/90'
               }`}
             >
               All Notes
@@ -1291,10 +1291,10 @@ export default function NotesView({
               type="button"
               data-glass={onlyPinned ? 'category-active' : 'category'}
               onClick={() => setOnlyPinned((prev) => !prev)}
-              className={`px-3 py-1.5 rounded-full text-xs font-semibold transition-all whitespace-nowrap shrink-0 cursor-pointer flex items-center gap-1.5 ${
+              className={`px-3 py-1.5 rounded-full text-xs font-semibold transition-all whitespace-nowrap shrink-0 cursor-pointer flex items-center gap-1.5 backdrop-blur-[16px] ${
                 onlyPinned
-                  ? 'bg-slate-900/90 text-white shadow-2xs border border-white/25'
-                  : 'bg-white/60 text-slate-700 border border-white/85'
+                  ? 'bg-slate-900/85 text-white shadow-2xs border border-white/25'
+                  : 'bg-white/80 text-slate-700 border border-white/90'
               }`}
             >
               <Pin className={`w-3 h-3 ${onlyPinned ? 'fill-white text-white' : 'text-slate-700 fill-slate-700'}`} />
@@ -1307,10 +1307,10 @@ export default function NotesView({
                 type="button"
                 data-glass={selectedLabel === lbl ? 'category-active' : 'category'}
                 onClick={() => setSelectedLabel(selectedLabel === lbl ? null : lbl)}
-                className={`px-3 py-1.5 rounded-full text-xs font-semibold transition-all whitespace-nowrap shrink-0 cursor-pointer ${
+                className={`px-3 py-1.5 rounded-full text-xs font-semibold transition-all whitespace-nowrap shrink-0 cursor-pointer backdrop-blur-[16px] ${
                   selectedLabel === lbl
-                    ? 'bg-slate-900/90 text-white shadow-2xs border border-white/25'
-                    : 'bg-white/60 text-slate-700 border border-white/85'
+                    ? 'bg-slate-900/85 text-white shadow-2xs border border-white/25'
+                    : 'bg-white/80 text-slate-700 border border-white/90'
                 }`}
               >
                 {lbl}
@@ -1344,7 +1344,7 @@ export default function NotesView({
             <div
               key={slot}
               data-glass="surface"
-              className="rounded-2xl p-4 sm:p-5 border border-white/80 bg-white/55 animate-pulse flex flex-col gap-2.5"
+              className="rounded-2xl p-4 sm:p-5 border border-white/90 bg-white/80 backdrop-blur-[16px] animate-pulse flex flex-col gap-2.5"
             >
               <div className="flex items-center justify-between gap-2">
                 <div className="h-5 w-24 rounded-md bg-slate-200/80" />
@@ -1356,7 +1356,7 @@ export default function NotesView({
           ))}
         </div>
       ) : filteredNotes.length === 0 ? (
-        <div data-glass="surface" className="min-h-[360px] flex flex-col items-center justify-center py-14 text-center max-w-sm mx-auto space-y-3 bg-white/55 rounded-2xl border border-white/80 p-6">
+        <div data-glass="surface" className="min-h-[360px] flex flex-col items-center justify-center py-14 text-center max-w-sm mx-auto space-y-3 bg-white/80 backdrop-blur-[16px] rounded-2xl border border-white/90 p-6">
           <div className="w-14 h-14 rounded-2xl bg-gradient-to-br from-amber-500 to-orange-500 text-white flex items-center justify-center mx-auto shadow-md shadow-amber-500/25">
             <StickyNote className="w-6 h-6" />
           </div>
@@ -2163,7 +2163,7 @@ export default function NotesView({
           borderColor: isSelected ? '#3b82f6' : surface.border,
           borderRadius: 16,
         }}
-        className={`group relative w-full rounded-2xl p-4 sm:p-5 border transition-shadow duration-150 hover:shadow-md cursor-pointer flex flex-col gap-2.5 shadow-[0_2px_8px_rgba(15,23,42,0.04)] select-none overflow-hidden ${
+        className={`group relative w-full rounded-2xl p-4 sm:p-5 border backdrop-blur-[16px] transition-shadow duration-150 hover:shadow-md cursor-pointer flex flex-col gap-2.5 shadow-[0_2px_8px_rgba(15,23,42,0.04)] select-none overflow-hidden ${
           isSelected ? 'ring-2 ring-blue-500 shadow-md' : ''
         }`}
       >

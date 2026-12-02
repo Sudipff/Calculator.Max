@@ -103,43 +103,43 @@ function getTaskCardSurface(
   if (isDark) {
     if (completed) {
       return translucent
-        ? { bg: 'rgba(20, 42, 74, 0.74)', border: 'rgba(96, 165, 250, 0.46)' }
+        ? { bg: 'rgba(30, 41, 59, 0.8)', border: 'rgba(96, 165, 250, 0.48)' }
         : { bg: '#142a4a', border: '#3b82f6' };
     }
     switch (priority) {
       case 'high':
         return translucent
-          ? { bg: 'rgba(72, 22, 34, 0.74)', border: 'rgba(251, 113, 133, 0.46)' }
+          ? { bg: 'rgba(30, 41, 59, 0.8)', border: 'rgba(251, 113, 133, 0.48)' }
           : { bg: '#481622', border: '#f43f5e' };
       case 'low':
         return translucent
-          ? { bg: 'rgba(15, 56, 42, 0.74)', border: 'rgba(52, 211, 153, 0.46)' }
+          ? { bg: 'rgba(30, 41, 59, 0.8)', border: 'rgba(52, 211, 153, 0.48)' }
           : { bg: '#0f382a', border: '#10b981' };
       case 'medium':
       default:
         return translucent
-          ? { bg: 'rgba(62, 46, 18, 0.74)', border: 'rgba(251, 191, 36, 0.46)' }
+          ? { bg: 'rgba(30, 41, 59, 0.8)', border: 'rgba(251, 191, 36, 0.48)' }
           : { bg: '#3e2e12', border: '#f59e0b' };
     }
   }
   if (completed) {
     return translucent
-      ? { bg: 'rgba(219, 234, 254, 0.76)', border: 'rgba(96, 165, 250, 0.58)' }
+      ? { bg: 'rgba(255, 255, 255, 0.8)', border: 'rgba(96, 165, 250, 0.58)' }
       : { bg: '#dbeafe', border: '#93c5fd' };
   }
   switch (priority) {
     case 'high':
       return translucent
-        ? { bg: 'rgba(255, 228, 230, 0.78)', border: 'rgba(251, 113, 133, 0.62)' }
+        ? { bg: 'rgba(255, 255, 255, 0.8)', border: 'rgba(251, 113, 133, 0.62)' }
         : { bg: '#ffe4e6', border: '#fda4af' };
     case 'low':
       return translucent
-        ? { bg: 'rgba(209, 250, 229, 0.78)', border: 'rgba(52, 211, 153, 0.62)' }
+        ? { bg: 'rgba(255, 255, 255, 0.8)', border: 'rgba(52, 211, 153, 0.62)' }
         : { bg: '#d1fae5', border: '#6ee7b7' };
     case 'medium':
     default:
       return translucent
-        ? { bg: 'rgba(254, 243, 199, 0.78)', border: 'rgba(251, 191, 36, 0.62)' }
+        ? { bg: 'rgba(255, 255, 255, 0.8)', border: 'rgba(251, 191, 36, 0.62)' }
         : { bg: '#fef3c7', border: '#fcd34d' };
   }
 }
@@ -1121,7 +1121,7 @@ export default function TasksView({
   };
 
   return (
-    <div className="w-full max-w-none min-w-0 space-y-3 pb-4 overflow-visible">
+    <div data-manager-view="tasks" className="w-full max-w-none min-w-0 space-y-3 pb-4 overflow-visible">
       {/* Sticky Header: Back + Title + Profile Avatar, Search Bar + Three-Dot Menu (with Alert Toggle), Filter Chips, and List Tabs */}
       <div
         data-sticky-secondary-header="tasks"
@@ -1196,7 +1196,7 @@ export default function TasksView({
               onChange={(e) => setSearchQuery(e.target.value)}
               placeholder="Search tasks..."
               aria-label="Search tasks"
-              className="w-full min-h-[42px] bg-white/95 border border-slate-400 text-slate-950 font-medium text-xs sm:text-sm rounded-2xl py-2 pl-10 pr-9 shadow-[0_2px_8px_rgba(15,23,42,0.06)] placeholder:text-slate-600 focus:outline-none focus:ring-2 focus:ring-blue-100 focus:border-blue-600 transition-all"
+              className="w-full min-h-[42px] bg-white/80 backdrop-blur-[16px] border border-slate-400/70 text-slate-950 font-medium text-xs sm:text-sm rounded-2xl py-2 pl-10 pr-9 shadow-[0_2px_8px_rgba(15,23,42,0.06)] placeholder:text-slate-600 focus:outline-none focus:ring-2 focus:ring-blue-100 focus:border-blue-600 transition-all"
             />
             {searchQuery && (
               <button
@@ -1397,10 +1397,10 @@ export default function TasksView({
               type="button"
               data-glass={activeFilter === tab.id ? 'category-active' : 'category'}
               onClick={() => setActiveFilter(tab.id)}
-              className={`px-3.5 py-1.5 rounded-full text-xs font-semibold transition-all whitespace-nowrap shrink-0 cursor-pointer ${
+              className={`px-3.5 py-1.5 rounded-full text-xs font-semibold transition-all whitespace-nowrap shrink-0 cursor-pointer backdrop-blur-[16px] ${
                 activeFilter === tab.id
-                  ? 'bg-slate-900 text-white shadow-2xs font-bold'
-                  : 'bg-white/60 text-slate-700 hover:bg-white/80 border border-white/75'
+                  ? 'bg-slate-900/85 text-white shadow-2xs font-bold border border-white/25'
+                  : 'bg-white/80 text-slate-700 hover:bg-white/90 border border-white/90'
               }`}
             >
               {tab.label}
@@ -1418,10 +1418,10 @@ export default function TasksView({
               <div
                 key={list.id}
                 data-glass={activeListId === list.id ? 'tab-active' : 'tab'}
-                className={`shrink-0 inline-flex items-center rounded-xl text-[11px] font-bold transition-all ${
+                className={`shrink-0 inline-flex items-center rounded-xl text-[11px] font-bold transition-all backdrop-blur-[16px] ${
                   activeListId === list.id
-                    ? 'bg-blue-100 text-blue-800 border border-blue-300'
-                    : 'bg-white/60 text-slate-600 hover:bg-white/80 border border-white/75'
+                    ? 'bg-blue-100/85 text-blue-800 border border-blue-300'
+                    : 'bg-white/80 text-slate-600 hover:bg-white/90 border border-white/90'
                 }`}
               >
                 <button
@@ -1484,7 +1484,7 @@ export default function TasksView({
             <div
               key={slot}
               data-glass="surface"
-              className="rounded-2xl p-4 sm:p-5 border border-white/75 bg-white/60 animate-pulse flex flex-col gap-2.5"
+              className="rounded-2xl p-4 sm:p-5 border border-white/90 bg-white/80 backdrop-blur-[16px] animate-pulse flex flex-col gap-2.5"
             >
               <div className="flex items-center justify-between gap-2">
                 <div className="h-5 w-20 rounded-md bg-slate-200/80" />
@@ -1498,7 +1498,7 @@ export default function TasksView({
       ) : filteredTasks.length === 0 ? (
         <div
           data-glass="surface"
-          className="min-h-[360px] flex flex-col items-center justify-center py-14 text-center max-w-sm mx-auto space-y-3 bg-white/60 rounded-2xl border border-white/75 p-6"
+          className="min-h-[360px] flex flex-col items-center justify-center py-14 text-center max-w-sm mx-auto space-y-3 bg-white/80 backdrop-blur-[16px] rounded-2xl border border-white/90 p-6"
         >
           <div className="w-14 h-14 rounded-2xl bg-gradient-to-br from-blue-500 to-indigo-600 text-white flex items-center justify-center mx-auto shadow-md shadow-blue-500/25">
             <ListTodo className="w-6 h-6" />
@@ -2381,7 +2381,7 @@ export default function TasksView({
           backgroundColor: surface.bg,
           borderColor: isSelected ? '#3b82f6' : surface.border,
         }}
-        className={`group relative w-full rounded-2xl p-4 sm:p-5 border transition-all duration-150 hover:shadow-md cursor-pointer flex flex-col gap-2.5 shadow-[0_2px_8px_rgba(15,23,42,0.04)] select-none overflow-hidden ${
+        className={`group relative w-full rounded-2xl p-4 sm:p-5 border backdrop-blur-[16px] transition-all duration-150 hover:shadow-md cursor-pointer flex flex-col gap-2.5 shadow-[0_2px_8px_rgba(15,23,42,0.04)] select-none overflow-hidden ${
           isSelected ? 'ring-2 ring-blue-500 shadow-md' : ''
         }`}
       >

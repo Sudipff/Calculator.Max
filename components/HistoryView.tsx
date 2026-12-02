@@ -647,50 +647,50 @@ export default function HistoryView({
     {
       id: 'all',
       label: 'All',
-      activeClass: 'bg-slate-900 text-white border-slate-900 shadow-xs',
-      inactiveClass: 'bg-white text-slate-800 border-slate-300 hover:bg-slate-100',
+      activeClass: 'bg-slate-900/85 text-white border-slate-900/90 shadow-xs backdrop-blur-[16px]',
+      inactiveClass: 'bg-white/80 text-slate-800 border-slate-300/70 hover:bg-white/90 backdrop-blur-[16px]',
     },
     {
       id: 'favorites',
       label: favoritesCount > 0 ? `Favorites (${favoritesCount})` : 'Favorites',
-      activeClass: 'bg-amber-500 text-white border-amber-500 shadow-xs shadow-amber-500/25',
-      inactiveClass: 'bg-amber-100/90 text-amber-800 border-amber-300 hover:bg-amber-100',
+      activeClass: 'bg-amber-500/85 text-white border-amber-500/90 shadow-xs shadow-amber-500/25 backdrop-blur-[16px]',
+      inactiveClass: 'bg-white/80 text-amber-800 border-amber-300/80 hover:bg-white/90 backdrop-blur-[16px]',
     },
     {
       id: 'Calculator',
       label: 'Scientific',
-      activeClass: 'bg-violet-600 text-white border-violet-600 shadow-xs shadow-violet-500/25',
-      inactiveClass: 'bg-violet-100/90 text-violet-800 border-violet-300 hover:bg-violet-100',
+      activeClass: 'bg-violet-600/85 text-white border-violet-600/90 shadow-xs shadow-violet-500/25 backdrop-blur-[16px]',
+      inactiveClass: 'bg-white/80 text-violet-800 border-violet-300/80 hover:bg-white/90 backdrop-blur-[16px]',
     },
     {
       id: 'Unit',
       label: 'Unit',
-      activeClass: 'bg-amber-600 text-white border-amber-600 shadow-xs shadow-amber-500/25',
-      inactiveClass: 'bg-amber-100/90 text-amber-800 border-amber-300 hover:bg-amber-100',
+      activeClass: 'bg-amber-600/85 text-white border-amber-600/90 shadow-xs shadow-amber-500/25 backdrop-blur-[16px]',
+      inactiveClass: 'bg-white/80 text-amber-800 border-amber-300/80 hover:bg-white/90 backdrop-blur-[16px]',
     },
     {
       id: 'EMI',
       label: 'EMI',
-      activeClass: 'bg-emerald-600 text-white border-emerald-600 shadow-xs shadow-emerald-500/25',
-      inactiveClass: 'bg-emerald-100/90 text-emerald-800 border-emerald-300 hover:bg-emerald-100',
+      activeClass: 'bg-emerald-600/85 text-white border-emerald-600/90 shadow-xs shadow-emerald-500/25 backdrop-blur-[16px]',
+      inactiveClass: 'bg-white/80 text-emerald-800 border-emerald-300/80 hover:bg-white/90 backdrop-blur-[16px]',
     },
     {
       id: 'Discount',
       label: 'Discount',
-      activeClass: 'bg-rose-600 text-white border-rose-600 shadow-xs shadow-rose-500/25',
-      inactiveClass: 'bg-rose-100/90 text-rose-800 border-rose-300 hover:bg-rose-100',
+      activeClass: 'bg-rose-600/85 text-white border-rose-600/90 shadow-xs shadow-rose-500/25 backdrop-blur-[16px]',
+      inactiveClass: 'bg-white/80 text-rose-800 border-rose-300/80 hover:bg-white/90 backdrop-blur-[16px]',
     },
     {
       id: 'Financial',
       label: 'Financial',
-      activeClass: 'bg-indigo-600 text-white border-indigo-600 shadow-xs shadow-indigo-500/25',
-      inactiveClass: 'bg-indigo-100/90 text-indigo-800 border-indigo-300 hover:bg-indigo-100',
+      activeClass: 'bg-indigo-600/85 text-white border-indigo-600/90 shadow-xs shadow-indigo-500/25 backdrop-blur-[16px]',
+      inactiveClass: 'bg-white/80 text-indigo-800 border-indigo-300/80 hover:bg-white/90 backdrop-blur-[16px]',
     },
     {
       id: 'Age',
       label: 'Age',
-      activeClass: 'bg-sky-600 text-white border-sky-600 shadow-xs shadow-sky-500/25',
-      inactiveClass: 'bg-sky-100/90 text-sky-800 border-sky-300 hover:bg-sky-100',
+      activeClass: 'bg-sky-600/85 text-white border-sky-600/90 shadow-xs shadow-sky-500/25 backdrop-blur-[16px]',
+      inactiveClass: 'bg-white/80 text-sky-800 border-sky-300/80 hover:bg-white/90 backdrop-blur-[16px]',
     },
   ];
 
@@ -787,7 +787,7 @@ export default function HistoryView({
   };
 
   return (
-    <div className="w-full max-w-none min-w-0 space-y-3.5 sm:space-y-4 pb-6 overflow-visible">
+    <div data-manager-view="history" className="w-full max-w-none min-w-0 space-y-3.5 sm:space-y-4 pb-6 overflow-visible">
       {/* Sticky Top Header: Title + Profile Avatar, Shortened Search Bar + 3-Dot Menu, and Category Filter Chips */}
       <div
         data-sticky-secondary-header="history"
@@ -853,7 +853,7 @@ export default function HistoryView({
               onChange={(e) => setSearchQuery(e.target.value)}
               placeholder="Search calculations..."
               aria-label="Search calculation history"
-              className="w-full min-h-[42px] bg-white/95 border border-slate-400 text-slate-950 font-medium text-xs sm:text-sm rounded-2xl py-2 pl-10 pr-9 shadow-[0_2px_8px_rgba(15,23,42,0.06)] placeholder:text-slate-600 focus:outline-none focus:ring-2 focus:ring-indigo-100 focus:border-indigo-500 transition-all"
+              className="w-full min-h-[42px] bg-white/80 backdrop-blur-[16px] border border-slate-400/70 text-slate-950 font-medium text-xs sm:text-sm rounded-2xl py-2 pl-10 pr-9 shadow-[0_2px_8px_rgba(15,23,42,0.06)] placeholder:text-slate-600 focus:outline-none focus:ring-2 focus:ring-indigo-100 focus:border-indigo-500 transition-all"
             />
             {searchQuery && (
               <button
@@ -1103,8 +1103,8 @@ export default function HistoryView({
       <div className="w-full max-w-none px-2.5 sm:px-4 space-y-4 overflow-visible">
       {/* Empty States or Chronological Date-Grouped Cards */}
       {history.length === 0 && !transferringState ? (
-        <div data-glass="surface" className="min-h-[360px] flex flex-col items-center justify-center bg-white/60 border border-white/80 rounded-3xl p-8 sm:p-10 text-center shadow-xs">
-          <div className="w-12 h-12 bg-white/60 rounded-2xl flex items-center justify-center mx-auto mb-3 text-slate-400 border border-white/80">
+        <div data-glass="surface" className="min-h-[360px] flex flex-col items-center justify-center bg-white/80 backdrop-blur-[16px] border border-white/90 rounded-3xl p-8 sm:p-10 text-center shadow-xs">
+          <div className="w-12 h-12 bg-white/80 rounded-2xl flex items-center justify-center mx-auto mb-3 text-slate-400 border border-white/90">
             <Clock className="w-6 h-6" />
           </div>
           <p className="text-sm font-bold text-slate-700">No calculation history yet</p>
@@ -1113,7 +1113,7 @@ export default function HistoryView({
           </p>
         </div>
       ) : filteredHistory.length === 0 && !transferringState ? (
-        <div data-glass="surface" className="min-h-[360px] flex flex-col items-center justify-center bg-white/60 border border-white/80 rounded-3xl p-8 text-center shadow-xs space-y-2">
+        <div data-glass="surface" className="min-h-[360px] flex flex-col items-center justify-center bg-white/80 backdrop-blur-[16px] border border-white/90 rounded-3xl p-8 text-center shadow-xs space-y-2">
           <p className="text-sm font-bold text-slate-700">
             {searchQuery
               ? `No calculations matching "${searchQuery}"`
@@ -1187,12 +1187,12 @@ export default function HistoryView({
                         }
                         onInspectItem(item);
                       }}
-                      className={`min-w-0 bg-white/62 rounded-2xl p-4 sm:p-5 border shadow-[0_2px_10px_rgba(15,23,42,0.04)] transition-all cursor-pointer flex flex-col justify-between gap-3 text-left relative select-none ${
+                      className={`min-w-0 bg-white/80 backdrop-blur-[16px] rounded-2xl p-4 sm:p-5 border shadow-[0_2px_10px_rgba(15,23,42,0.04)] transition-all cursor-pointer flex flex-col justify-between gap-3 text-left relative select-none ${
                         isMenuOpen ? 'z-30' : 'z-0'
                       } ${
                         isSelected
-                          ? 'border-indigo-600 ring-2 ring-indigo-600/30 bg-indigo-50/45'
-                          : 'border-white/80 hover:border-slate-300/80 hover:shadow-md'
+                          ? 'border-indigo-600 ring-2 ring-indigo-600/30 bg-indigo-50/70'
+                          : 'border-white/90 hover:border-slate-300/80 hover:shadow-md'
                       }`}
                     >
                       {/* Top Card Row: Selection Checkbox (when active) + Category Badge + Timestamp + Favorite Indicator + Card 3-Dot Menu */}

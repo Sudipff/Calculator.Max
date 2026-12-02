@@ -1692,3 +1692,185 @@ html[data-theme='dark'] [data-logout-confirm-overlay="true"] {
     0 10px 28px -6px rgba(2, 6, 23, 0.55),
     inset 0 1px 0 rgba(255, 255, 255, 0.14) !important;
 }
+
+/* ==========================================================================
+   8. HIGH-CLARITY FROSTED GLASS — HISTORY, NOTES & TASKS MANAGERS
+   Applies backdrop-filter: blur(16px) and semi-transparent rgba(255, 255, 255, 0.8)
+   (dark mode: rgba(30, 41, 59, 0.8)) across all search bars, filter chips,
+   and cards in the History, Notes, and Tasks Managers.
+   ========================================================================== */
+
+/* 8a. Manager Search Bars */
+[data-manager-view] [data-glass="search"],
+[data-manager-view] input[type="search"],
+[data-manager-view] input[inputmode="search"] {
+  background: rgba(255, 255, 255, 0.8) !important;
+  background-color: rgba(255, 255, 255, 0.8) !important;
+  background-image: none !important;
+  backdrop-filter: blur(16px) !important;
+  -webkit-backdrop-filter: blur(16px) !important;
+  border: 1.5px solid rgba(100, 116, 139, 0.45) !important;
+  color: #020617 !important;
+  box-shadow:
+    0 8px 22px -6px rgba(15, 23, 42, 0.12),
+    0 2px 6px -1px rgba(15, 23, 42, 0.06),
+    inset 0 1px 0 rgba(255, 255, 255, 0.96) !important;
+}
+
+[data-manager-view] [data-glass="search"]:focus,
+[data-manager-view] input[type="search"]:focus,
+[data-manager-view] input[inputmode="search"]:focus {
+  background: rgba(255, 255, 255, 0.92) !important;
+  background-color: rgba(255, 255, 255, 0.92) !important;
+  backdrop-filter: blur(16px) !important;
+  -webkit-backdrop-filter: blur(16px) !important;
+  border-color: #2563eb !important;
+  box-shadow:
+    0 0 0 3px rgba(37, 99, 235, 0.18),
+    0 8px 22px -6px rgba(15, 23, 42, 0.14),
+    inset 0 1px 0 rgba(255, 255, 255, 0.98) !important;
+}
+
+html[data-theme='dark'] [data-manager-view] [data-glass="search"],
+html[data-theme='dark'] [data-manager-view] input[type="search"],
+html[data-theme='dark'] [data-manager-view] input[inputmode="search"] {
+  background: rgba(30, 41, 59, 0.8) !important;
+  background-color: rgba(30, 41, 59, 0.8) !important;
+  background-image: none !important;
+  backdrop-filter: blur(16px) !important;
+  -webkit-backdrop-filter: blur(16px) !important;
+  border: 1.5px solid rgba(148, 163, 184, 0.40) !important;
+  color: #f8fafc !important;
+  box-shadow:
+    0 10px 24px -6px rgba(2, 6, 23, 0.52),
+    0 2px 6px -1px rgba(2, 6, 23, 0.34),
+    inset 0 1px 0 rgba(255, 255, 255, 0.18) !important;
+}
+
+html[data-theme='dark'] [data-manager-view] [data-glass="search"]:focus,
+html[data-theme='dark'] [data-manager-view] input[type="search"]:focus,
+html[data-theme='dark'] [data-manager-view] input[inputmode="search"]:focus {
+  background: rgba(30, 41, 59, 0.92) !important;
+  background-color: rgba(30, 41, 59, 0.92) !important;
+  backdrop-filter: blur(16px) !important;
+  -webkit-backdrop-filter: blur(16px) !important;
+  border-color: #60a5fa !important;
+}
+
+/* 8b. Manager Filter Chips, List Tabs & Adjacent Glass Controls */
+[data-manager-view] [data-glass="category"],
+[data-manager-view] [data-glass="tab"],
+[data-manager-view] [data-glass="control"],
+[data-manager-view] [role="tab"]:not([aria-selected="true"]) {
+  background: rgba(255, 255, 255, 0.8) !important;
+  background-color: rgba(255, 255, 255, 0.8) !important;
+  background-image: none !important;
+  backdrop-filter: blur(16px) !important;
+  -webkit-backdrop-filter: blur(16px) !important;
+  border: 1px solid rgba(148, 163, 184, 0.36) !important;
+  color: #0f172a !important;
+  box-shadow:
+    0 4px 14px -4px rgba(15, 23, 42, 0.10),
+    0 1px 3px rgba(15, 23, 42, 0.05),
+    inset 0 1px 0 rgba(255, 255, 255, 0.96) !important;
+}
+
+[data-manager-view] [data-glass="category"]:hover:not(:disabled),
+[data-manager-view] [data-glass="tab"]:hover:not(:disabled),
+[data-manager-view] [data-glass="control"]:hover:not(:disabled),
+[data-manager-view] [role="tab"]:not([aria-selected="true"]):hover:not(:disabled) {
+  background: rgba(255, 255, 255, 0.92) !important;
+  background-color: rgba(255, 255, 255, 0.92) !important;
+  border-color: rgba(100, 116, 139, 0.48) !important;
+}
+
+[data-manager-view] [data-glass="category-active"],
+[data-manager-view] [data-glass="tab-active"],
+[data-manager-view] [role="tab"][aria-selected="true"] {
+  backdrop-filter: blur(16px) !important;
+  -webkit-backdrop-filter: blur(16px) !important;
+  box-shadow:
+    0 6px 16px -4px rgba(15, 23, 42, 0.22),
+    0 2px 5px -1px rgba(15, 23, 42, 0.10),
+    inset 0 1px 0 rgba(255, 255, 255, 0.28) !important;
+}
+
+html[data-theme='dark'] [data-manager-view] [data-glass="category"],
+html[data-theme='dark'] [data-manager-view] [data-glass="tab"],
+html[data-theme='dark'] [data-manager-view] [data-glass="control"],
+html[data-theme='dark'] [data-manager-view] [role="tab"]:not([aria-selected="true"]) {
+  background: rgba(30, 41, 59, 0.8) !important;
+  background-color: rgba(30, 41, 59, 0.8) !important;
+  background-image: none !important;
+  backdrop-filter: blur(16px) !important;
+  -webkit-backdrop-filter: blur(16px) !important;
+  border: 1px solid rgba(148, 163, 184, 0.30) !important;
+  color: #f1f5f9 !important;
+  box-shadow:
+    0 5px 16px -4px rgba(2, 6, 23, 0.50),
+    0 1px 3px rgba(2, 6, 23, 0.30),
+    inset 0 1px 0 rgba(255, 255, 255, 0.16) !important;
+}
+
+html[data-theme='dark'] [data-manager-view] [data-glass="category"]:hover:not(:disabled),
+html[data-theme='dark'] [data-manager-view] [data-glass="tab"]:hover:not(:disabled),
+html[data-theme='dark'] [data-manager-view] [data-glass="control"]:hover:not(:disabled),
+html[data-theme='dark'] [data-manager-view] [role="tab"]:not([aria-selected="true"]):hover:not(:disabled) {
+  background: rgba(51, 65, 85, 0.86) !important;
+  background-color: rgba(51, 65, 85, 0.86) !important;
+  border-color: rgba(148, 163, 184, 0.46) !important;
+}
+
+html[data-theme='dark'] [data-manager-view] [data-glass="category-active"],
+html[data-theme='dark'] [data-manager-view] [data-glass="tab-active"],
+html[data-theme='dark'] [data-manager-view] [role="tab"][aria-selected="true"] {
+  backdrop-filter: blur(16px) !important;
+  -webkit-backdrop-filter: blur(16px) !important;
+  box-shadow:
+    0 6px 18px -4px rgba(2, 6, 23, 0.58),
+    inset 0 1px 0 rgba(255, 255, 255, 0.22) !important;
+}
+
+/* 8c. Manager Cards (History Cards, Note Cards, Task Cards & Empty/Loading Cards) */
+[data-manager-view] [data-glass="list-item"],
+[data-manager-view] [data-glass="surface"],
+[data-manager-view] [data-note-card="true"]:not([data-note-editor="true"]),
+[data-manager-view] [data-task-card="true"]:not([data-task-detail="true"]) {
+  background: rgba(255, 255, 255, 0.8) !important;
+  background-color: rgba(255, 255, 255, 0.8) !important;
+  background-image: none !important;
+  backdrop-filter: blur(16px) !important;
+  -webkit-backdrop-filter: blur(16px) !important;
+  box-shadow:
+    0 8px 24px -6px rgba(15, 23, 42, 0.12),
+    0 2px 6px -1px rgba(15, 23, 42, 0.06),
+    0 0 0 1px rgba(148, 163, 184, 0.20),
+    inset 0 1px 0 rgba(255, 255, 255, 0.96) !important;
+}
+
+[data-manager-view] [data-glass="list-item"]:not(.border-indigo-600),
+[data-manager-view] [data-glass="surface"]:not(.border-indigo-600) {
+  border: 1px solid rgba(255, 255, 255, 0.90) !important;
+}
+
+html[data-theme='dark'] [data-manager-view] [data-glass="list-item"],
+html[data-theme='dark'] [data-manager-view] [data-glass="surface"],
+html[data-theme='dark'] [data-manager-view] [data-note-card="true"]:not([data-note-editor="true"]),
+html[data-theme='dark'] [data-manager-view] [data-task-card="true"]:not([data-task-detail="true"]) {
+  background: rgba(30, 41, 59, 0.8) !important;
+  background-color: rgba(30, 41, 59, 0.8) !important;
+  background-image: none !important;
+  backdrop-filter: blur(16px) !important;
+  -webkit-backdrop-filter: blur(16px) !important;
+  box-shadow:
+    0 10px 26px -6px rgba(2, 6, 23, 0.56),
+    0 2px 6px -1px rgba(2, 6, 23, 0.34),
+    0 0 0 1px rgba(148, 163, 184, 0.16),
+    inset 0 1px 0 rgba(255, 255, 255, 0.18) !important;
+}
+
+html[data-theme='dark'] [data-manager-view] [data-glass="list-item"]:not(.border-indigo-600),
+html[data-theme='dark'] [data-manager-view] [data-glass="surface"]:not(.border-indigo-600) {
+  border: 1px solid rgba(148, 163, 184, 0.28) !important;
+}
+
