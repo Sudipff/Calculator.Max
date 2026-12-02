@@ -2849,7 +2849,7 @@ export default function RetailCalc() {
               style={{
                 transform: `translate(-50%, ${isPullRefreshing ? 12 : Math.max(4, Math.min(28, pullDistance * 0.35))}px)`,
               }}
-              className="fixed top-[calc(3.5rem+env(safe-area-inset-top,0px))] left-1/2 z-[60] pointer-events-none transition-transform duration-150"
+              className="fixed top-[calc(3.5rem+env(safe-area-inset-top,0px))] left-1/2 z-[70] pointer-events-none transition-transform duration-150"
             >
               <div data-frosted-glass="true" className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-white/70 border border-white/85 shadow-lg text-xs font-bold text-slate-800 whitespace-nowrap">
                 {isPullRefreshing ? (
@@ -2930,16 +2930,18 @@ export default function RetailCalc() {
               className={`w-full max-w-none flex-1 flex flex-col m-0 p-0 overflow-visible space-y-0 ${
                 activeTab === 'calculator'
                   ? 'min-h-0 h-[calc(100dvh-var(--safe-inset-top)-var(--safe-inset-bottom))] max-h-[calc(100dvh-var(--safe-inset-top)-var(--safe-inset-bottom))]'
+                  : showFloatingBottomNav
+                  ? 'min-h-[calc(100dvh-var(--safe-inset-top)-var(--safe-inset-bottom)-var(--bottom-nav-clearance))]'
                   : 'min-h-[calc(100dvh-var(--safe-inset-top)-var(--safe-inset-bottom))]'
               }`}
             >
               {/* TAB: CALCULATOR MAX HOME DASHBOARD */}
               {activeTab === 'home' && (
                 <>
-                  {/* Main Header scoped inside Home & Search tab — edge-to-edge frosted glass sticky surface */}
+                  {/* Main Header scoped inside Home & Search tab — edge-to-edge transparent sticky blur surface */}
                   <header
                     data-sticky-home-header="true"
-                    className="mobile-edge-header w-full shrink-0 bg-transparent backdrop-blur-lg pt-1 sticky top-0 z-50 transition-colors"
+                    className="mobile-edge-header w-full shrink-0 bg-transparent backdrop-blur-[12px] pt-1 sticky top-0 z-[60] transition-colors"
                   >
                     <div className="w-full max-w-none h-14 px-3 sm:px-4 lg:px-5 flex justify-between items-center gap-3">
                       {/* Left: App Icon + Calculator Max Title */}
@@ -3054,7 +3056,7 @@ export default function RetailCalc() {
               {['age', 'emi', 'wishlist', 'discount', 'weight', 'unit', 'currency', 'quick'].includes(activeTab) && (
                 <header
                   data-sticky-secondary-header="tool"
-                  className="sticky top-0 z-40 w-full pt-2 pb-3 bg-transparent transition-colors"
+                  className="sticky top-0 z-[60] w-full pt-2 pb-3 bg-transparent backdrop-blur-[12px] transition-colors"
                 >
                   <div className="w-full max-w-none px-2.5 sm:px-4 flex items-center justify-between gap-2.5">
                     <div className="flex items-center gap-2.5 min-w-0">
