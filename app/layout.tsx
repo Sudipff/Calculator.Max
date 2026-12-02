@@ -1,6 +1,7 @@
 import './globals.css';
 import type { Metadata, Viewport } from 'next';
 import PwaRuntime from '../components/PwaRuntime';
+import ScrollGlassController from '../components/ScrollGlassController';
 import NotificationBanner from '../components/NotificationBanner';
 import { ThemeProvider } from '../components/ThemeProvider';
 import MotionProvider from '../components/MotionProvider';
@@ -274,6 +275,7 @@ export default function RootLayout({
         <ThemeProvider>
           <MotionProvider>
             {children}
+            <ScrollGlassController />
             <PwaRuntime />
             <NotificationBanner />
           </MotionProvider>

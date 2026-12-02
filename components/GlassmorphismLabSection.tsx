@@ -188,7 +188,7 @@ export default function GlassmorphismLabSection() {
                 Header, Nav &amp; Search Glass
               </p>
               <p className="text-[11px] text-slate-600 leading-snug">
-                Adjust opacity and blur live across every tab
+                Sets scrolled peak opacity &amp; blur (0–120px scroll transition)
               </p>
             </div>
           </div>
@@ -273,7 +273,7 @@ export default function GlassmorphismLabSection() {
               htmlFor="glass-lab-opacity-slider"
               className="text-xs font-bold text-slate-800"
             >
-              Background Opacity
+              Scrolled Peak Opacity
             </label>
             <span className="font-mono tabular-nums text-xs font-extrabold text-blue-700">
               {opacityPercent}% · {opacity.toFixed(2)}
@@ -288,7 +288,7 @@ export default function GlassmorphismLabSection() {
               step={1}
               value={opacityPercent}
               onChange={handleOpacityChange}
-              aria-label="Adjust frosted glass background opacity"
+              aria-label="Adjust scrolled peak frosted glass background opacity"
               className="w-full h-2 rounded-full cursor-pointer accent-blue-600"
             />
           </div>
@@ -306,7 +306,7 @@ export default function GlassmorphismLabSection() {
               htmlFor="glass-lab-blur-slider"
               className="text-xs font-bold text-slate-800"
             >
-              Backdrop Blur
+              Scrolled Peak Blur
             </label>
             <span className="font-mono tabular-nums text-xs font-extrabold text-blue-700">
               {blur}px

@@ -18,12 +18,16 @@
   --glass-blur-uniform: blur(20px) saturate(185%) contrast(103%);
   --glass-blur-soft: blur(24px) saturate(190%) contrast(103%);
   --glass-blur-subtle: blur(18px) saturate(180%) contrast(102%);
-  /* Unified Chrome Frosted Glass Variables (Sticky Header, Bottom Nav & Search Bars) */
+  /* Unified Chrome Frosted Glass Variables (Peak values — tuned by Glassmorphism Lab sliders) */
   --glass-chrome-rgb: 255, 255, 255;
   --glass-chrome-opacity: 0.7;
   --glass-chrome-blur: 10px;
   --glass-chrome-bg: rgba(var(--glass-chrome-rgb), var(--glass-chrome-opacity));
   --glass-chrome-filter: blur(var(--glass-chrome-blur));
+  /* Scroll-Driven Transition Variables (0 at top -> 1 at 120px scroll via ScrollGlassController) */
+  --scroll-progress: 0;
+  --scroll-bottom-progress: 0;
+  --scroll-fade-rgb: 234, 240, 248;
   --glass-blur-floating-bar: var(--glass-chrome-filter);
   --glass-blur-bar: var(--glass-chrome-filter);
   --glass-blur-nav: var(--glass-chrome-filter);
@@ -303,8 +307,9 @@ html[data-theme='dark'] {
   --glass-blur-uniform: blur(22px) saturate(190%) contrast(105%);
   --glass-blur-soft: blur(26px) saturate(195%) contrast(105%);
   --glass-blur-subtle: blur(20px) saturate(185%) contrast(104%);
-  /* Unified Chrome Frosted Glass Variables (Dark Mode — shares opacity & blur tokens) */
+  /* Unified Chrome Frosted Glass Variables (Dark Mode — shares opacity, blur & scroll tokens) */
   --glass-chrome-rgb: 15, 23, 42;
+  --scroll-fade-rgb: 8, 13, 26;
   --glass-chrome-bg: rgba(var(--glass-chrome-rgb), var(--glass-chrome-opacity));
   --glass-chrome-filter: blur(var(--glass-chrome-blur));
   --glass-blur-floating-bar: var(--glass-chrome-filter);
@@ -420,11 +425,21 @@ html[data-theme='dark'] .min-h-screen {
 }
 
 [data-status-bar-shield="true"] {
-  background: rgba(var(--glass-chrome-rgb, 255, 255, 255), var(--glass-chrome-opacity, 0.7)) !important;
-  background-color: rgba(var(--glass-chrome-rgb, 255, 255, 255), var(--glass-chrome-opacity, 0.7)) !important;
+  background: rgba(
+    var(--glass-chrome-rgb, 255, 255, 255),
+    calc(var(--glass-chrome-opacity, 0.7) * (0.28 + 0.72 * var(--scroll-progress, 0)))
+  ) !important;
+  background-color: rgba(
+    var(--glass-chrome-rgb, 255, 255, 255),
+    calc(var(--glass-chrome-opacity, 0.7) * (0.28 + 0.72 * var(--scroll-progress, 0)))
+  ) !important;
   background-image: none !important;
-  backdrop-filter: blur(var(--glass-chrome-blur, 10px)) !important;
-  -webkit-backdrop-filter: blur(var(--glass-chrome-blur, 10px)) !important;
+  backdrop-filter: blur(
+    calc(var(--glass-chrome-blur, 10px) * (0.30 + 0.70 * var(--scroll-progress, 0)))
+  ) !important;
+  -webkit-backdrop-filter: blur(
+    calc(var(--glass-chrome-blur, 10px) * (0.30 + 0.70 * var(--scroll-progress, 0)))
+  ) !important;
   border: none !important;
   outline: none !important;
   box-shadow: none !important;
@@ -437,11 +452,21 @@ html[data-theme='dark'] .bg-\[\#f5f7fa\]\/88 {
 }
 
 html[data-theme='dark'] [data-status-bar-shield="true"] {
-  background: rgba(var(--glass-chrome-rgb, 15, 23, 42), var(--glass-chrome-opacity, 0.7)) !important;
-  background-color: rgba(var(--glass-chrome-rgb, 15, 23, 42), var(--glass-chrome-opacity, 0.7)) !important;
+  background: rgba(
+    var(--glass-chrome-rgb, 15, 23, 42),
+    calc(var(--glass-chrome-opacity, 0.7) * (0.28 + 0.72 * var(--scroll-progress, 0)))
+  ) !important;
+  background-color: rgba(
+    var(--glass-chrome-rgb, 15, 23, 42),
+    calc(var(--glass-chrome-opacity, 0.7) * (0.28 + 0.72 * var(--scroll-progress, 0)))
+  ) !important;
   background-image: none !important;
-  backdrop-filter: blur(var(--glass-chrome-blur, 10px)) !important;
-  -webkit-backdrop-filter: blur(var(--glass-chrome-blur, 10px)) !important;
+  backdrop-filter: blur(
+    calc(var(--glass-chrome-blur, 10px) * (0.30 + 0.70 * var(--scroll-progress, 0)))
+  ) !important;
+  -webkit-backdrop-filter: blur(
+    calc(var(--glass-chrome-blur, 10px) * (0.30 + 0.70 * var(--scroll-progress, 0)))
+  ) !important;
   border: none !important;
   outline: none !important;
   box-shadow: none !important;
@@ -979,7 +1004,7 @@ html[data-theme='dark'] [data-logout-portal="true"] .logout-figure-back {
   background-color: #5e6ef7 !important;
 }
 
-/* Fixed High-Clarity Frosted Glass Capsule Navigation Bar (driven by --glass-chrome-opacity & --glass-chrome-blur, stays fixed at bottom with high z-index) */
+/* Fixed Scroll-Driven Frosted Glass Capsule Navigation Bar (intensifies smoothly over 0..120px scroll + feathered bottom edge-fade veil behind scrolling content) */
 [data-floating-bottom-nav-wrapper="true"] {
   position: fixed !important;
   bottom: 0 !important;
@@ -996,18 +1021,53 @@ html[data-theme='dark'] [data-logout-portal="true"] .logout-figure-back {
   padding-bottom: calc(1.125rem + var(--safe-inset-bottom)) !important;
   padding-left: calc(0.5rem + var(--safe-inset-left)) !important;
   padding-right: calc(0.5rem + var(--safe-inset-right)) !important;
+  isolation: isolate;
+}
+
+/* Seamless feathered bottom edge-fade & progressive blur veil as content scrolls underneath bottom nav */
+[data-floating-bottom-nav-wrapper="true"]::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: calc(6.25rem + var(--safe-inset-bottom));
+  pointer-events: none;
+  z-index: -1;
+  opacity: var(--scroll-bottom-progress, 0);
+  background: linear-gradient(
+    to top,
+    rgba(var(--scroll-fade-rgb, 234, 240, 248), 0.88) 0%,
+    rgba(var(--scroll-fade-rgb, 234, 240, 248), 0.46) 46%,
+    rgba(var(--scroll-fade-rgb, 234, 240, 248), 0) 100%
+  );
+  backdrop-filter: blur(calc(var(--glass-chrome-blur, 10px) * 0.55));
+  -webkit-backdrop-filter: blur(calc(var(--glass-chrome-blur, 10px) * 0.55));
+  -webkit-mask-image: linear-gradient(to top, #000 0%, rgba(0, 0, 0, 0.65) 48%, transparent 100%);
+  mask-image: linear-gradient(to top, #000 0%, rgba(0, 0, 0, 0.65) 48%, transparent 100%);
+  transition: opacity 150ms ease-out;
 }
 
 [data-floating-bottom-nav="true"] {
-  background: rgba(var(--glass-chrome-rgb, 255, 255, 255), var(--glass-chrome-opacity, 0.7)) !important;
-  background-color: rgba(var(--glass-chrome-rgb, 255, 255, 255), var(--glass-chrome-opacity, 0.7)) !important;
+  background: rgba(
+    var(--glass-chrome-rgb, 255, 255, 255),
+    calc(var(--glass-chrome-opacity, 0.7) * (0.52 + 0.48 * var(--scroll-progress, 0)))
+  ) !important;
+  background-color: rgba(
+    var(--glass-chrome-rgb, 255, 255, 255),
+    calc(var(--glass-chrome-opacity, 0.7) * (0.52 + 0.48 * var(--scroll-progress, 0)))
+  ) !important;
   background-image: none !important;
-  backdrop-filter: blur(var(--glass-chrome-blur, 10px)) !important;
-  -webkit-backdrop-filter: blur(var(--glass-chrome-blur, 10px)) !important;
-  border: 1px solid rgba(255, 255, 255, 0.68) !important;
+  backdrop-filter: blur(
+    calc(var(--glass-chrome-blur, 10px) * (0.45 + 0.55 * var(--scroll-progress, 0)))
+  ) !important;
+  -webkit-backdrop-filter: blur(
+    calc(var(--glass-chrome-blur, 10px) * (0.45 + 0.55 * var(--scroll-progress, 0)))
+  ) !important;
+  border: 1px solid rgba(255, 255, 255, calc(0.55 + 0.22 * var(--scroll-progress, 0))) !important;
   box-shadow:
-    0 12px 32px -8px rgba(15, 23, 42, 0.14),
-    0 3px 12px -3px rgba(15, 23, 42, 0.06),
+    0 12px 32px -8px rgba(15, 23, 42, calc(0.10 + 0.08 * var(--scroll-progress, 0))),
+    0 3px 12px -3px rgba(15, 23, 42, calc(0.05 + 0.04 * var(--scroll-progress, 0))),
     inset 0 1.5px 2px rgba(255, 255, 255, 0.80),
     inset 0 -1px 2px rgba(148, 163, 184, 0.14) !important;
 }
@@ -1048,15 +1108,25 @@ html[data-theme='dark'] [data-logout-portal="true"] .logout-figure-back {
 }
 
 html[data-theme='dark'] [data-floating-bottom-nav="true"] {
-  background: rgba(var(--glass-chrome-rgb, 15, 23, 42), var(--glass-chrome-opacity, 0.7)) !important;
-  background-color: rgba(var(--glass-chrome-rgb, 15, 23, 42), var(--glass-chrome-opacity, 0.7)) !important;
+  background: rgba(
+    var(--glass-chrome-rgb, 15, 23, 42),
+    calc(var(--glass-chrome-opacity, 0.7) * (0.52 + 0.48 * var(--scroll-progress, 0)))
+  ) !important;
+  background-color: rgba(
+    var(--glass-chrome-rgb, 15, 23, 42),
+    calc(var(--glass-chrome-opacity, 0.7) * (0.52 + 0.48 * var(--scroll-progress, 0)))
+  ) !important;
   background-image: none !important;
-  backdrop-filter: blur(var(--glass-chrome-blur, 10px)) !important;
-  -webkit-backdrop-filter: blur(var(--glass-chrome-blur, 10px)) !important;
-  border: 1px solid rgba(255, 255, 255, 0.20) !important;
+  backdrop-filter: blur(
+    calc(var(--glass-chrome-blur, 10px) * (0.45 + 0.55 * var(--scroll-progress, 0)))
+  ) !important;
+  -webkit-backdrop-filter: blur(
+    calc(var(--glass-chrome-blur, 10px) * (0.45 + 0.55 * var(--scroll-progress, 0)))
+  ) !important;
+  border: 1px solid rgba(255, 255, 255, calc(0.14 + 0.10 * var(--scroll-progress, 0))) !important;
   box-shadow:
-    0 14px 36px -8px rgba(2, 6, 23, 0.48),
-    0 4px 14px -3px rgba(2, 6, 23, 0.28),
+    0 14px 36px -8px rgba(2, 6, 23, calc(0.36 + 0.18 * var(--scroll-progress, 0))),
+    0 4px 14px -3px rgba(2, 6, 23, calc(0.22 + 0.10 * var(--scroll-progress, 0))),
     inset 0 1.5px 2px rgba(255, 255, 255, 0.20),
     inset 0 -1px 2px rgba(2, 6, 23, 0.24) !important;
 }
@@ -1133,21 +1203,55 @@ html[data-theme='dark'] [data-floating-bottom-nav="true"] .floating-nav-pill-bar
    and logout confirmation scoping) remain intact.
    ========================================================================== */
 
-/* 1. STICKY TOP HEADERS (Driven by unified --glass-chrome-opacity & --glass-chrome-blur variables, stays pinned & visible while content scrolls seamlessly behind) */
+/* 1. STICKY TOP HEADERS (Scroll-driven fade & blur over 0..120px up to peak --glass-chrome-opacity & --glass-chrome-blur + feathered edge-fade curtain beneath) */
 header[data-sticky-home-header="true"],
 [data-sticky-secondary-header],
 [data-glass="header"] {
   position: sticky !important;
   top: 0 !important;
   z-index: 60 !important;
-  background: rgba(var(--glass-chrome-rgb, 255, 255, 255), var(--glass-chrome-opacity, 0.7)) !important;
-  background-color: rgba(var(--glass-chrome-rgb, 255, 255, 255), var(--glass-chrome-opacity, 0.7)) !important;
+  background: rgba(
+    var(--glass-chrome-rgb, 255, 255, 255),
+    calc(var(--glass-chrome-opacity, 0.7) * (0.28 + 0.72 * var(--scroll-progress, 0)))
+  ) !important;
+  background-color: rgba(
+    var(--glass-chrome-rgb, 255, 255, 255),
+    calc(var(--glass-chrome-opacity, 0.7) * (0.28 + 0.72 * var(--scroll-progress, 0)))
+  ) !important;
   background-image: none !important;
-  backdrop-filter: blur(var(--glass-chrome-blur, 10px)) !important;
-  -webkit-backdrop-filter: blur(var(--glass-chrome-blur, 10px)) !important;
+  backdrop-filter: blur(
+    calc(var(--glass-chrome-blur, 10px) * (0.30 + 0.70 * var(--scroll-progress, 0)))
+  ) !important;
+  -webkit-backdrop-filter: blur(
+    calc(var(--glass-chrome-blur, 10px) * (0.30 + 0.70 * var(--scroll-progress, 0)))
+  ) !important;
   border: none !important;
-  box-shadow: none !important;
+  box-shadow: 0 8px 22px -12px rgba(15, 23, 42, calc(0.14 * var(--scroll-progress, 0))) !important;
   overflow: visible !important;
+}
+
+/* Seamless feathered top edge-fade & progressive blur veil as content scrolls underneath sticky header */
+header[data-sticky-home-header="true"]::after,
+[data-sticky-secondary-header]::after {
+  content: "";
+  position: absolute;
+  top: 100%;
+  left: 0;
+  right: 0;
+  height: 28px;
+  pointer-events: none;
+  z-index: -1;
+  opacity: var(--scroll-progress, 0);
+  background: linear-gradient(
+    to bottom,
+    rgba(var(--scroll-fade-rgb, 234, 240, 248), 0.78) 0%,
+    rgba(var(--scroll-fade-rgb, 234, 240, 248), 0.34) 52%,
+    rgba(var(--scroll-fade-rgb, 234, 240, 248), 0) 100%
+  );
+  backdrop-filter: blur(calc(var(--glass-chrome-blur, 10px) * 0.45));
+  -webkit-backdrop-filter: blur(calc(var(--glass-chrome-blur, 10px) * 0.45));
+  -webkit-mask-image: linear-gradient(to bottom, #000 0%, rgba(0, 0, 0, 0.55) 45%, transparent 100%);
+  mask-image: linear-gradient(to bottom, #000 0%, rgba(0, 0, 0, 0.55) 45%, transparent 100%);
 }
 
 html[data-theme='dark'] header[data-sticky-home-header="true"],
@@ -1156,13 +1260,23 @@ html[data-theme='dark'] [data-glass="header"] {
   position: sticky !important;
   top: 0 !important;
   z-index: 60 !important;
-  background: rgba(var(--glass-chrome-rgb, 15, 23, 42), var(--glass-chrome-opacity, 0.7)) !important;
-  background-color: rgba(var(--glass-chrome-rgb, 15, 23, 42), var(--glass-chrome-opacity, 0.7)) !important;
+  background: rgba(
+    var(--glass-chrome-rgb, 15, 23, 42),
+    calc(var(--glass-chrome-opacity, 0.7) * (0.28 + 0.72 * var(--scroll-progress, 0)))
+  ) !important;
+  background-color: rgba(
+    var(--glass-chrome-rgb, 15, 23, 42),
+    calc(var(--glass-chrome-opacity, 0.7) * (0.28 + 0.72 * var(--scroll-progress, 0)))
+  ) !important;
   background-image: none !important;
-  backdrop-filter: blur(var(--glass-chrome-blur, 10px)) !important;
-  -webkit-backdrop-filter: blur(var(--glass-chrome-blur, 10px)) !important;
+  backdrop-filter: blur(
+    calc(var(--glass-chrome-blur, 10px) * (0.30 + 0.70 * var(--scroll-progress, 0)))
+  ) !important;
+  -webkit-backdrop-filter: blur(
+    calc(var(--glass-chrome-blur, 10px) * (0.30 + 0.70 * var(--scroll-progress, 0)))
+  ) !important;
   border: none !important;
-  box-shadow: none !important;
+  box-shadow: 0 10px 26px -12px rgba(2, 6, 23, calc(0.45 * var(--scroll-progress, 0))) !important;
   overflow: visible !important;
 }
 
@@ -1194,7 +1308,7 @@ html[data-theme='dark'] [data-glass="header"] {
   padding-right: var(--safe-inset-right);
 }
 
-/* 2. SEARCH BARS (Unified frosted glass parity with header & bottom navigation via --glass-chrome-opacity & --glass-chrome-blur) */
+/* 2. SEARCH BARS (Scroll-driven frosted glass parity with header & bottom navigation over 0..120px scroll) */
 [data-glass="search"],
 input[type="search"],
 input[inputmode="search"],
@@ -1204,11 +1318,21 @@ header[data-sticky-home-header="true"] [data-glass="search"],
 header[data-sticky-home-header="true"] input[inputmode="search"],
 [data-sticky-secondary-header] input[type="search"],
 [data-sticky-secondary-header] input[inputmode="search"] {
-  background: rgba(var(--glass-chrome-rgb, 255, 255, 255), var(--glass-chrome-opacity, 0.7)) !important;
-  background-color: rgba(var(--glass-chrome-rgb, 255, 255, 255), var(--glass-chrome-opacity, 0.7)) !important;
+  background: rgba(
+    var(--glass-chrome-rgb, 255, 255, 255),
+    calc(var(--glass-chrome-opacity, 0.7) * (0.55 + 0.45 * var(--scroll-progress, 0)))
+  ) !important;
+  background-color: rgba(
+    var(--glass-chrome-rgb, 255, 255, 255),
+    calc(var(--glass-chrome-opacity, 0.7) * (0.55 + 0.45 * var(--scroll-progress, 0)))
+  ) !important;
   background-image: none !important;
-  backdrop-filter: blur(var(--glass-chrome-blur, 10px)) !important;
-  -webkit-backdrop-filter: blur(var(--glass-chrome-blur, 10px)) !important;
+  backdrop-filter: blur(
+    calc(var(--glass-chrome-blur, 10px) * (0.45 + 0.55 * var(--scroll-progress, 0)))
+  ) !important;
+  -webkit-backdrop-filter: blur(
+    calc(var(--glass-chrome-blur, 10px) * (0.45 + 0.55 * var(--scroll-progress, 0)))
+  ) !important;
   border: 1.5px solid rgba(100, 116, 139, 0.50) !important;
   color: #020617 !important;
   box-shadow:
@@ -1232,11 +1356,21 @@ html[data-theme='dark'] [data-glass="header"] [data-glass="search"],
 html[data-theme='dark'] header[data-sticky-home-header="true"] input[inputmode="search"],
 html[data-theme='dark'] [data-sticky-secondary-header] input[type="search"],
 html[data-theme='dark'] [data-sticky-secondary-header] input[inputmode="search"] {
-  background: rgba(var(--glass-chrome-rgb, 15, 23, 42), var(--glass-chrome-opacity, 0.7)) !important;
-  background-color: rgba(var(--glass-chrome-rgb, 15, 23, 42), var(--glass-chrome-opacity, 0.7)) !important;
+  background: rgba(
+    var(--glass-chrome-rgb, 15, 23, 42),
+    calc(var(--glass-chrome-opacity, 0.7) * (0.55 + 0.45 * var(--scroll-progress, 0)))
+  ) !important;
+  background-color: rgba(
+    var(--glass-chrome-rgb, 15, 23, 42),
+    calc(var(--glass-chrome-opacity, 0.7) * (0.55 + 0.45 * var(--scroll-progress, 0)))
+  ) !important;
   background-image: none !important;
-  backdrop-filter: blur(var(--glass-chrome-blur, 10px)) !important;
-  -webkit-backdrop-filter: blur(var(--glass-chrome-blur, 10px)) !important;
+  backdrop-filter: blur(
+    calc(var(--glass-chrome-blur, 10px) * (0.45 + 0.55 * var(--scroll-progress, 0)))
+  ) !important;
+  -webkit-backdrop-filter: blur(
+    calc(var(--glass-chrome-blur, 10px) * (0.45 + 0.55 * var(--scroll-progress, 0)))
+  ) !important;
   border: 1.5px solid rgba(148, 163, 184, 0.44) !important;
   color: #f8fafc !important;
   box-shadow:
@@ -1254,11 +1388,21 @@ html[data-theme='dark'] input[inputmode="search"]::placeholder {
 [data-glass="search"]:focus,
 input[type="search"]:focus,
 input[inputmode="search"]:focus {
-  background: rgba(var(--glass-chrome-rgb, 255, 255, 255), var(--glass-chrome-opacity, 0.7)) !important;
-  background-color: rgba(var(--glass-chrome-rgb, 255, 255, 255), var(--glass-chrome-opacity, 0.7)) !important;
+  background: rgba(
+    var(--glass-chrome-rgb, 255, 255, 255),
+    calc(var(--glass-chrome-opacity, 0.7) * (0.68 + 0.32 * var(--scroll-progress, 0)))
+  ) !important;
+  background-color: rgba(
+    var(--glass-chrome-rgb, 255, 255, 255),
+    calc(var(--glass-chrome-opacity, 0.7) * (0.68 + 0.32 * var(--scroll-progress, 0)))
+  ) !important;
   background-image: none !important;
-  backdrop-filter: blur(var(--glass-chrome-blur, 10px)) !important;
-  -webkit-backdrop-filter: blur(var(--glass-chrome-blur, 10px)) !important;
+  backdrop-filter: blur(
+    calc(var(--glass-chrome-blur, 10px) * (0.60 + 0.40 * var(--scroll-progress, 0)))
+  ) !important;
+  -webkit-backdrop-filter: blur(
+    calc(var(--glass-chrome-blur, 10px) * (0.60 + 0.40 * var(--scroll-progress, 0)))
+  ) !important;
   border-color: #2563eb !important;
   box-shadow:
     0 0 0 3px rgba(37, 99, 235, 0.20),
@@ -1269,11 +1413,21 @@ input[inputmode="search"]:focus {
 html[data-theme='dark'] [data-glass="search"]:focus,
 html[data-theme='dark'] input[type="search"]:focus,
 html[data-theme='dark'] input[inputmode="search"]:focus {
-  background: rgba(var(--glass-chrome-rgb, 15, 23, 42), var(--glass-chrome-opacity, 0.7)) !important;
-  background-color: rgba(var(--glass-chrome-rgb, 15, 23, 42), var(--glass-chrome-opacity, 0.7)) !important;
+  background: rgba(
+    var(--glass-chrome-rgb, 15, 23, 42),
+    calc(var(--glass-chrome-opacity, 0.7) * (0.68 + 0.32 * var(--scroll-progress, 0)))
+  ) !important;
+  background-color: rgba(
+    var(--glass-chrome-rgb, 15, 23, 42),
+    calc(var(--glass-chrome-opacity, 0.7) * (0.68 + 0.32 * var(--scroll-progress, 0)))
+  ) !important;
   background-image: none !important;
-  backdrop-filter: blur(var(--glass-chrome-blur, 10px)) !important;
-  -webkit-backdrop-filter: blur(var(--glass-chrome-blur, 10px)) !important;
+  backdrop-filter: blur(
+    calc(var(--glass-chrome-blur, 10px) * (0.60 + 0.40 * var(--scroll-progress, 0)))
+  ) !important;
+  -webkit-backdrop-filter: blur(
+    calc(var(--glass-chrome-blur, 10px) * (0.60 + 0.40 * var(--scroll-progress, 0)))
+  ) !important;
   border-color: #60a5fa !important;
   box-shadow:
     0 0 0 3px rgba(96, 165, 250, 0.26),
@@ -1710,15 +1864,25 @@ html[data-theme='dark'] [data-logout-confirm-overlay="true"] {
    and cards in the History, Notes, and Tasks Managers.
    ========================================================================== */
 
-/* 8a. Manager Search Bars (Unified frosted glass parity via --glass-chrome-opacity & --glass-chrome-blur) */
+/* 8a. Manager Search Bars (Scroll-driven frosted glass parity over 0..120px scroll) */
 [data-manager-view] [data-glass="search"],
 [data-manager-view] input[type="search"],
 [data-manager-view] input[inputmode="search"] {
-  background: rgba(var(--glass-chrome-rgb, 255, 255, 255), var(--glass-chrome-opacity, 0.7)) !important;
-  background-color: rgba(var(--glass-chrome-rgb, 255, 255, 255), var(--glass-chrome-opacity, 0.7)) !important;
+  background: rgba(
+    var(--glass-chrome-rgb, 255, 255, 255),
+    calc(var(--glass-chrome-opacity, 0.7) * (0.55 + 0.45 * var(--scroll-progress, 0)))
+  ) !important;
+  background-color: rgba(
+    var(--glass-chrome-rgb, 255, 255, 255),
+    calc(var(--glass-chrome-opacity, 0.7) * (0.55 + 0.45 * var(--scroll-progress, 0)))
+  ) !important;
   background-image: none !important;
-  backdrop-filter: blur(var(--glass-chrome-blur, 10px)) !important;
-  -webkit-backdrop-filter: blur(var(--glass-chrome-blur, 10px)) !important;
+  backdrop-filter: blur(
+    calc(var(--glass-chrome-blur, 10px) * (0.45 + 0.55 * var(--scroll-progress, 0)))
+  ) !important;
+  -webkit-backdrop-filter: blur(
+    calc(var(--glass-chrome-blur, 10px) * (0.45 + 0.55 * var(--scroll-progress, 0)))
+  ) !important;
   border: 1.5px solid rgba(100, 116, 139, 0.48) !important;
   color: #020617 !important;
   box-shadow:
@@ -1730,11 +1894,21 @@ html[data-theme='dark'] [data-logout-confirm-overlay="true"] {
 [data-manager-view] [data-glass="search"]:focus,
 [data-manager-view] input[type="search"]:focus,
 [data-manager-view] input[inputmode="search"]:focus {
-  background: rgba(var(--glass-chrome-rgb, 255, 255, 255), var(--glass-chrome-opacity, 0.7)) !important;
-  background-color: rgba(var(--glass-chrome-rgb, 255, 255, 255), var(--glass-chrome-opacity, 0.7)) !important;
+  background: rgba(
+    var(--glass-chrome-rgb, 255, 255, 255),
+    calc(var(--glass-chrome-opacity, 0.7) * (0.68 + 0.32 * var(--scroll-progress, 0)))
+  ) !important;
+  background-color: rgba(
+    var(--glass-chrome-rgb, 255, 255, 255),
+    calc(var(--glass-chrome-opacity, 0.7) * (0.68 + 0.32 * var(--scroll-progress, 0)))
+  ) !important;
   background-image: none !important;
-  backdrop-filter: blur(var(--glass-chrome-blur, 10px)) !important;
-  -webkit-backdrop-filter: blur(var(--glass-chrome-blur, 10px)) !important;
+  backdrop-filter: blur(
+    calc(var(--glass-chrome-blur, 10px) * (0.60 + 0.40 * var(--scroll-progress, 0)))
+  ) !important;
+  -webkit-backdrop-filter: blur(
+    calc(var(--glass-chrome-blur, 10px) * (0.60 + 0.40 * var(--scroll-progress, 0)))
+  ) !important;
   border-color: #2563eb !important;
   box-shadow:
     0 0 0 3px rgba(37, 99, 235, 0.18),
@@ -1745,11 +1919,21 @@ html[data-theme='dark'] [data-logout-confirm-overlay="true"] {
 html[data-theme='dark'] [data-manager-view] [data-glass="search"],
 html[data-theme='dark'] [data-manager-view] input[type="search"],
 html[data-theme='dark'] [data-manager-view] input[inputmode="search"] {
-  background: rgba(var(--glass-chrome-rgb, 15, 23, 42), var(--glass-chrome-opacity, 0.7)) !important;
-  background-color: rgba(var(--glass-chrome-rgb, 15, 23, 42), var(--glass-chrome-opacity, 0.7)) !important;
+  background: rgba(
+    var(--glass-chrome-rgb, 15, 23, 42),
+    calc(var(--glass-chrome-opacity, 0.7) * (0.55 + 0.45 * var(--scroll-progress, 0)))
+  ) !important;
+  background-color: rgba(
+    var(--glass-chrome-rgb, 15, 23, 42),
+    calc(var(--glass-chrome-opacity, 0.7) * (0.55 + 0.45 * var(--scroll-progress, 0)))
+  ) !important;
   background-image: none !important;
-  backdrop-filter: blur(var(--glass-chrome-blur, 10px)) !important;
-  -webkit-backdrop-filter: blur(var(--glass-chrome-blur, 10px)) !important;
+  backdrop-filter: blur(
+    calc(var(--glass-chrome-blur, 10px) * (0.45 + 0.55 * var(--scroll-progress, 0)))
+  ) !important;
+  -webkit-backdrop-filter: blur(
+    calc(var(--glass-chrome-blur, 10px) * (0.45 + 0.55 * var(--scroll-progress, 0)))
+  ) !important;
   border: 1.5px solid rgba(148, 163, 184, 0.42) !important;
   color: #f8fafc !important;
   box-shadow:
@@ -1761,11 +1945,21 @@ html[data-theme='dark'] [data-manager-view] input[inputmode="search"] {
 html[data-theme='dark'] [data-manager-view] [data-glass="search"]:focus,
 html[data-theme='dark'] [data-manager-view] input[type="search"]:focus,
 html[data-theme='dark'] [data-manager-view] input[inputmode="search"]:focus {
-  background: rgba(var(--glass-chrome-rgb, 15, 23, 42), var(--glass-chrome-opacity, 0.7)) !important;
-  background-color: rgba(var(--glass-chrome-rgb, 15, 23, 42), var(--glass-chrome-opacity, 0.7)) !important;
+  background: rgba(
+    var(--glass-chrome-rgb, 15, 23, 42),
+    calc(var(--glass-chrome-opacity, 0.7) * (0.68 + 0.32 * var(--scroll-progress, 0)))
+  ) !important;
+  background-color: rgba(
+    var(--glass-chrome-rgb, 15, 23, 42),
+    calc(var(--glass-chrome-opacity, 0.7) * (0.68 + 0.32 * var(--scroll-progress, 0)))
+  ) !important;
   background-image: none !important;
-  backdrop-filter: blur(var(--glass-chrome-blur, 10px)) !important;
-  -webkit-backdrop-filter: blur(var(--glass-chrome-blur, 10px)) !important;
+  backdrop-filter: blur(
+    calc(var(--glass-chrome-blur, 10px) * (0.60 + 0.40 * var(--scroll-progress, 0)))
+  ) !important;
+  -webkit-backdrop-filter: blur(
+    calc(var(--glass-chrome-blur, 10px) * (0.60 + 0.40 * var(--scroll-progress, 0)))
+  ) !important;
   border-color: #60a5fa !important;
 }
 
