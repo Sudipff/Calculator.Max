@@ -82,7 +82,7 @@ const themeInitScript = `
   }
   /* TEMPORARY: Glassmorphism Lab pre-paint hydration — safe to remove with GlassmorphismLabSection */
   try {
-    var savedGlassRaw = localStorage.getItem('calcmax-glass-tuning-v1');
+    var savedGlassRaw = localStorage.getItem('calcmax-glass-tuning-v2');
     if (savedGlassRaw) {
       var savedGlass = JSON.parse(savedGlassRaw);
       if (savedGlass && typeof savedGlass.opacity === 'number' && isFinite(savedGlass.opacity)) {

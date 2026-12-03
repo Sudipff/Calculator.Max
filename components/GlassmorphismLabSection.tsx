@@ -21,9 +21,9 @@ import { RotateCcw, Search, SlidersHorizontal } from 'lucide-react';
 import { motion } from 'motion/react';
 import { GPU_STYLE, SPRING_SNAPPY } from '@/lib/motion';
 
-export const GLASS_TUNING_STORAGE_KEY = 'calcmax-glass-tuning-v1';
-export const DEFAULT_GLASS_OPACITY = 0.7;
-export const DEFAULT_GLASS_BLUR = 10;
+export const GLASS_TUNING_STORAGE_KEY = 'calcmax-glass-tuning-v2';
+export const DEFAULT_GLASS_OPACITY = 0;
+export const DEFAULT_GLASS_BLUR = 19;
 
 const MIN_OPACITY = 0;
 const MAX_OPACITY = 1;
@@ -221,9 +221,9 @@ export default function GlassmorphismLabSection() {
               className="rounded-xl px-3 py-1.5 border border-white/40 flex items-center justify-between text-[11px] font-bold text-slate-900"
               style={{
                 backgroundColor:
-                  'rgba(var(--glass-chrome-rgb, 255, 255, 255), var(--glass-chrome-opacity, 0.7))',
-                backdropFilter: 'blur(var(--glass-chrome-blur, 10px))',
-                WebkitBackdropFilter: 'blur(var(--glass-chrome-blur, 10px))',
+                  'rgba(var(--glass-chrome-rgb, 255, 255, 255), var(--glass-chrome-opacity, 0))',
+                backdropFilter: 'blur(var(--glass-chrome-blur, 19px))',
+                WebkitBackdropFilter: 'blur(var(--glass-chrome-blur, 19px))',
               }}
             >
               <span>Calculator Max</span>
@@ -237,9 +237,9 @@ export default function GlassmorphismLabSection() {
               className="rounded-xl px-3 py-1.5 border border-white/45 flex items-center gap-2 text-[11px] font-medium text-slate-800"
               style={{
                 backgroundColor:
-                  'rgba(var(--glass-chrome-rgb, 255, 255, 255), var(--glass-chrome-opacity, 0.7))',
-                backdropFilter: 'blur(var(--glass-chrome-blur, 10px))',
-                WebkitBackdropFilter: 'blur(var(--glass-chrome-blur, 10px))',
+                  'rgba(var(--glass-chrome-rgb, 255, 255, 255), var(--glass-chrome-opacity, 0))',
+                backdropFilter: 'blur(var(--glass-chrome-blur, 19px))',
+                WebkitBackdropFilter: 'blur(var(--glass-chrome-blur, 19px))',
               }}
             >
               <Search className="w-3 h-3 shrink-0 opacity-75" />
@@ -252,9 +252,9 @@ export default function GlassmorphismLabSection() {
                 className="w-4/5 rounded-full px-3 py-1 border border-white/50 flex items-center justify-around text-[10px] font-bold text-slate-900"
                 style={{
                   backgroundColor:
-                    'rgba(var(--glass-chrome-rgb, 255, 255, 255), var(--glass-chrome-opacity, 0.7))',
-                  backdropFilter: 'blur(var(--glass-chrome-blur, 10px))',
-                  WebkitBackdropFilter: 'blur(var(--glass-chrome-blur, 10px))',
+                    'rgba(var(--glass-chrome-rgb, 255, 255, 255), var(--glass-chrome-opacity, 0))',
+                  backdropFilter: 'blur(var(--glass-chrome-blur, 19px))',
+                  WebkitBackdropFilter: 'blur(var(--glass-chrome-blur, 19px))',
                 }}
               >
                 <span className="text-rose-600">Home</span>
@@ -294,7 +294,7 @@ export default function GlassmorphismLabSection() {
           </div>
           <div className="flex justify-between text-xs font-medium text-slate-500 dark:text-slate-400 tabular-nums">
             <span>0% Clear</span>
-            <span>Default 70%</span>
+            <span>Default 0%</span>
             <span>100% Solid</span>
           </div>
         </div>
@@ -327,7 +327,7 @@ export default function GlassmorphismLabSection() {
           </div>
           <div className="flex justify-between text-xs font-medium text-slate-500 dark:text-slate-400 tabular-nums">
             <span>0px Sharp</span>
-            <span>Default 10px</span>
+            <span>Default 19px</span>
             <span>32px Deep</span>
           </div>
         </div>
