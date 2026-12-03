@@ -195,6 +195,23 @@ export default function AuthHeader({
       }
     }
 
+    // Immediately hydrate cached user before network session verification to prevent header avatar/state mismatch on launch
+    if (typeof window !== 'undefined') {
+      const stored = localStorage.getItem('retail_calc_auth_user');
+      if (stored) {
+        try {
+          const parsed = JSON.parse(stored);
+          if (parsed?.id) {
+            setUser((prev) => (prev?.id === parsed.id ? prev : parsed));
+            setLoading(false);
+            onUserChangedRef.current?.(parsed);
+          }
+        } catch {
+          localStorage.removeItem('retail_calc_auth_user');
+        }
+      }
+    }
+
     const getSession = async () => {
       try {
         const { data: { session } } = await supabase.auth.getSession();
@@ -225,7 +242,7 @@ export default function AuthHeader({
         if (isMounted) setLoading(false);
       }
     };
-    
+
     getSession();
 
     const { data: { subscription } } = supabase.auth.onAuthStateChange(

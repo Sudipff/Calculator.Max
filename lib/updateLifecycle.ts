@@ -13,8 +13,10 @@ export interface PostUpdateStateSnapshot {
   posReportRange: 'today' | '7days' | 'month' | 'all';
   currency: string;
   currencyCountryCode: string;
+  unitSystem: 'metric' | 'imperial';
   theme: 'light' | 'dark';
   scrollY: number;
+  cachedUserId: string | null;
 }
 
 const VALID_TABS = new Set<string>([
@@ -46,7 +48,11 @@ const CORE_PRELOAD_ASSETS = [
   '/apple-touch-icon.png',
 ];
 
-function scheduleIdleTask(task: () => void, timeoutMs = 600): void {
+let inFlightCacheRefresh: Promise<void> | null = null;
+let inFlightPreload: Promise<void> | null = null;
+const preloadedUrlsThisSession = new Set<string>();
+
+export function scheduleIdleTask(task: () => void, timeoutMs = 600): void {
   if (typeof window === 'undefined') return;
   const ric = (
     window as unknown as {
@@ -96,9 +102,21 @@ export function collectActiveStaticBundleUrls(): string[] {
   return Array.from(urls);
 }
 
+function readCachedUserIdSafe(): string | null {
+  if (typeof window === 'undefined') return null;
+  try {
+    const raw = window.localStorage.getItem('retail_calc_auth_user');
+    if (!raw) return null;
+    const parsed = JSON.parse(raw);
+    return typeof parsed?.id === 'string' ? parsed.id : null;
+  } catch {
+    return null;
+  }
+}
+
 /**
  * Captures a schema-validated snapshot of user state right before an update reload.
- * Defaults to restoring onto the Home screen instantly unless a safe state is explicitly requested.
+ * Ensures post-update relaunch restores directly onto the Home screen with zero state mismatch.
  */
 export function capturePreUpdateSnapshot(
   version = 'v12',
@@ -115,6 +133,9 @@ export function capturePreUpdateSnapshot(
     const currency = window.localStorage.getItem('retail-calc-currency') || '₹';
     const currencyCountryCode =
       window.localStorage.getItem('retail-calc-currency-country') || 'IN';
+    const rawUnitSystem = window.localStorage.getItem('calculator-max-unit-system');
+    const unitSystem: 'metric' | 'imperial' =
+      rawUnitSystem === 'imperial' ? 'imperial' : 'metric';
 
     const snapshot: PostUpdateStateSnapshot = {
       version: overrides?.version || version,
@@ -133,8 +154,13 @@ export function capturePreUpdateSnapshot(
           : 'today',
       currency: overrides?.currency || currency,
       currencyCountryCode: overrides?.currencyCountryCode || currencyCountryCode,
+      unitSystem: overrides?.unitSystem || unitSystem,
       theme: overrides?.theme || theme,
       scrollY: typeof overrides?.scrollY === 'number' ? Math.max(0, overrides.scrollY) : 0,
+      cachedUserId:
+        overrides?.cachedUserId !== undefined
+          ? overrides.cachedUserId
+          : readCachedUserIdSafe(),
     };
 
     window.sessionStorage.setItem(UPDATE_RESTORE_SNAPSHOT_KEY, JSON.stringify(snapshot));
@@ -159,6 +185,11 @@ export function consumePostUpdateSnapshot(): PostUpdateStateSnapshot | null {
 
     if (!raw && !appliedVer) return null;
 
+    const fallbackUnitSystem: 'metric' | 'imperial' =
+      window.localStorage.getItem('calculator-max-unit-system') === 'imperial'
+        ? 'imperial'
+        : 'metric';
+
     if (raw) {
       const parsed = JSON.parse(raw) as Partial<PostUpdateStateSnapshot>;
       const ageMs = Date.now() - (typeof parsed.timestamp === 'number' ? parsed.timestamp : 0);
@@ -182,8 +213,16 @@ export function consumePostUpdateSnapshot(): PostUpdateStateSnapshot | null {
           currency: typeof parsed.currency === 'string' ? parsed.currency : '₹',
           currencyCountryCode:
             typeof parsed.currencyCountryCode === 'string' ? parsed.currencyCountryCode : 'IN',
+          unitSystem:
+            parsed.unitSystem === 'imperial' || parsed.unitSystem === 'metric'
+              ? parsed.unitSystem
+              : fallbackUnitSystem,
           theme: parsed.theme === 'dark' ? 'dark' : 'light',
           scrollY: typeof parsed.scrollY === 'number' ? Math.max(0, parsed.scrollY) : 0,
+          cachedUserId:
+            typeof parsed.cachedUserId === 'string'
+              ? parsed.cachedUserId
+              : readCachedUserIdSafe(),
         };
       }
     }
@@ -198,12 +237,14 @@ export function consumePostUpdateSnapshot(): PostUpdateStateSnapshot | null {
         currency: window.localStorage.getItem('retail-calc-currency') || '₹',
         currencyCountryCode:
           window.localStorage.getItem('retail-calc-currency-country') || 'IN',
+        unitSystem: fallbackUnitSystem,
         theme:
           window.localStorage.getItem('calculator-max-user-theme-set') === 'true' &&
           window.localStorage.getItem('calculator-max-theme') === 'dark'
             ? 'dark'
             : 'light',
         scrollY: 0,
+        cachedUserId: readCachedUserIdSafe(),
       };
     }
   } catch {
@@ -218,62 +259,69 @@ export function consumePostUpdateSnapshot(): PostUpdateStateSnapshot | null {
  */
 export async function refreshCachesAsync(targetDeploymentVer?: string): Promise<void> {
   if (typeof window === 'undefined' || isDevOrPreviewHost()) return;
+  if (inFlightCacheRefresh) return inFlightCacheRefresh;
 
-  const bundleUrls = collectActiveStaticBundleUrls();
+  inFlightCacheRefresh = (async () => {
+    const bundleUrls = collectActiveStaticBundleUrls();
 
-  // Instruct active/waiting service worker to refresh caches asynchronously off the main thread
-  if ('serviceWorker' in navigator) {
-    try {
-      const reg =
-        (await navigator.serviceWorker.getRegistration('/')) ||
-        (await navigator.serviceWorker.getRegistration());
-      const payload = {
-        type: 'REFRESH_CACHES_ASYNC',
-        targetVersion: targetDeploymentVer || null,
-        preloadUrls: bundleUrls,
-      };
-      reg?.active?.postMessage(payload);
-      reg?.waiting?.postMessage(payload);
-      navigator.serviceWorker.controller?.postMessage(payload);
-    } catch {
-      // Ignore SW messaging failures
+    // Instruct active/waiting service worker to refresh caches asynchronously off the main thread
+    if ('serviceWorker' in navigator) {
+      try {
+        const reg =
+          (await navigator.serviceWorker.getRegistration('/')) ||
+          (await navigator.serviceWorker.getRegistration());
+        const payload = {
+          type: 'REFRESH_CACHES_ASYNC',
+          targetVersion: targetDeploymentVer || null,
+          preloadUrls: bundleUrls,
+        };
+        reg?.active?.postMessage(payload);
+        reg?.waiting?.postMessage(payload);
+        navigator.serviceWorker.controller?.postMessage(payload);
+      } catch {
+        // Ignore SW messaging failures
+      }
     }
-  }
 
-  if (!('caches' in window)) return;
+    if (!('caches' in window)) return;
 
-  await new Promise<void>((resolve) => {
-    scheduleIdleTask(() => {
-      void (async () => {
-        try {
-          const keys = await window.caches.keys();
-          for (const key of keys) {
-            const isCurrentPrefix = key.startsWith('calculator-max-pwa-v12');
-            const matchesTarget =
-              !targetDeploymentVer || key.endsWith(targetDeploymentVer);
+    await new Promise<void>((resolve) => {
+      scheduleIdleTask(() => {
+        void (async () => {
+          try {
+            const keys = await window.caches.keys();
+            for (const key of keys) {
+              const isCurrentPrefix = key.startsWith('calculator-max-pwa-v12');
+              const matchesTarget =
+                !targetDeploymentVer || key.endsWith(targetDeploymentVer);
 
-            if (!isCurrentPrefix || !matchesTarget) {
-              await window.caches.delete(key).catch(() => false);
-            } else {
-              const cache = await window.caches.open(key).catch(() => null);
-              if (cache) {
-                await Promise.allSettled([
-                  cache.delete('/manifest.webmanifest', { ignoreSearch: true }),
-                  cache.delete('/manifest.json', { ignoreSearch: true }),
-                ]);
+              if (!isCurrentPrefix || !matchesTarget) {
+                await window.caches.delete(key).catch(() => false);
+              } else {
+                const cache = await window.caches.open(key).catch(() => null);
+                if (cache) {
+                  await Promise.allSettled([
+                    cache.delete('/manifest.webmanifest', { ignoreSearch: true }),
+                    cache.delete('/manifest.json', { ignoreSearch: true }),
+                  ]);
+                }
               }
+              // Yield back to browser event loop between cache buckets
+              await new Promise((r) => window.setTimeout(r, 0));
             }
-            // Yield back to browser event loop between cache buckets
-            await new Promise((r) => window.setTimeout(r, 0));
+          } catch {
+            // Ignore cache inspection errors
+          } finally {
+            resolve();
           }
-        } catch {
-          // Ignore cache inspection errors
-        } finally {
-          resolve();
-        }
-      })();
-    }, 350);
+        })();
+      }, 350);
+    });
+  })().finally(() => {
+    inFlightCacheRefresh = null;
   });
+
+  return inFlightCacheRefresh;
 }
 
 /**
@@ -283,48 +331,61 @@ export async function refreshCachesAsync(targetDeploymentVer?: string): Promise<
 export async function preloadResourcesInBackground(): Promise<void> {
   if (typeof window === 'undefined' || isDevOrPreviewHost()) return;
   if (typeof navigator !== 'undefined' && !navigator.onLine) return;
+  if (inFlightPreload) return inFlightPreload;
 
-  const urls = collectActiveStaticBundleUrls();
+  inFlightPreload = (async () => {
+    const allUrls = collectActiveStaticBundleUrls();
+    const urls = allUrls.filter((u) => !preloadedUrlsThisSession.has(u));
+    if (urls.length === 0) return;
 
-  // Ask Service Worker to prewarm its active cache bucket concurrently
-  if ('serviceWorker' in navigator) {
-    try {
-      navigator.serviceWorker.controller?.postMessage({
-        type: 'PRELOAD_UPDATE_RESOURCES',
-        urls,
-      });
-    } catch {
-      // Ignore SW postMessage failure
+    // Ask Service Worker to prewarm its active cache bucket concurrently
+    if ('serviceWorker' in navigator) {
+      try {
+        navigator.serviceWorker.controller?.postMessage({
+          type: 'PRELOAD_UPDATE_RESOURCES',
+          urls: allUrls,
+        });
+      } catch {
+        // Ignore SW postMessage failure
+      }
     }
-  }
 
-  // Also warm the browser HTTP cache in non-blocking idle slices
-  await new Promise<void>((resolve) => {
-    scheduleIdleTask(() => {
-      void (async () => {
-        try {
-          const batchSize = 4;
-          for (let i = 0; i < urls.length; i += batchSize) {
-            const slice = urls.slice(i, i + batchSize);
-            await Promise.allSettled(
-              slice.map((urlPath) =>
-                fetch(urlPath, {
-                  method: 'GET',
-                  credentials: 'same-origin',
-                  cache: 'no-cache',
-                }).catch(() => null)
-              )
-            );
-            await new Promise((r) => window.setTimeout(r, 0));
+    // Warm the browser HTTP cache in non-blocking idle slices
+    await new Promise<void>((resolve) => {
+      scheduleIdleTask(() => {
+        void (async () => {
+          try {
+            const batchSize = 4;
+            for (let i = 0; i < urls.length; i += batchSize) {
+              const slice = urls.slice(i, i + batchSize);
+              await Promise.allSettled(
+                slice.map(async (urlPath) => {
+                  const res = await fetch(urlPath, {
+                    method: 'GET',
+                    credentials: 'same-origin',
+                    cache: 'no-cache',
+                    priority: 'low',
+                  } as RequestInit).catch(() => null);
+                  if (res && res.ok) {
+                    preloadedUrlsThisSession.add(urlPath);
+                  }
+                })
+              );
+              await new Promise((r) => window.setTimeout(r, 0));
+            }
+          } catch {
+            // Ignore background fetch errors
+          } finally {
+            resolve();
           }
-        } catch {
-          // Ignore background fetch errors
-        } finally {
-          resolve();
-        }
-      })();
-    }, 300);
+        })();
+      }, 300);
+    });
+  })().finally(() => {
+    inFlightPreload = null;
   });
+
+  return inFlightPreload;
 }
 
 /**

@@ -117,6 +117,8 @@ import {
   consumePostUpdateSnapshot,
   preloadResourcesInBackground,
   refreshCachesAsync,
+  scheduleIdleTask,
+  type PostUpdateStateSnapshot,
 } from '../lib/updateLifecycle';
 
 type ActiveTab = 'home' | 'age' | 'calculator' | 'emi' | 'wishlist' | 'discount' | 'weight' | 'unit' | 'currency' | 'quick' | 'bill' | 'notes' | 'tasks' | 'history' | 'profile';
@@ -431,6 +433,8 @@ export default function RetailCalc() {
   const lastBackPressAtRef = useRef<number>(0);
   const tabScrollPositionsRef = useRef<Partial<Record<ActiveTab, number>>>({});
   const pendingTabScrollTargetRef = useRef<number | null>(null);
+  const postUpdateSnapshotRef = useRef<PostUpdateStateSnapshot | null>(null);
+  const skipSplashOnLaunchRef = useRef<boolean>(false);
 
   const [history, setHistory] = useState<HistoryItem[]>([]);
   const [deleteConfirmTarget, setDeleteConfirmTarget] = useState<
@@ -569,9 +573,16 @@ export default function RetailCalc() {
   const handleUserChanged = useCallback((user: any) => {
     setCurrentUser((prev: any) => (prev?.id === user?.id ? prev : user));
     if (user) {
-      loadUserHistory(user);
+      setHistory((prev) => (prev.length > 0 ? prev : getCalculationHistory(user.id)));
+      setDashboardNotes(getLocalNotes(user.id));
+      setDashboardTasksCount(getLocalTasks(user.id).length);
+      scheduleIdleTask(() => {
+        void loadUserHistory(user);
+      }, 700);
     } else {
       setHistory(getCalculationHistory());
+      setDashboardNotes(getLocalNotes());
+      setDashboardTasksCount(getLocalTasks().length);
     }
   }, [loadUserHistory]);
 
@@ -791,15 +802,65 @@ export default function RetailCalc() {
     };
   }, [currentUser?.id]);
 
+  // Pre-paint synchronous state hydration: restores post-update snapshot & local workspace before Frame 0 paint
   useLayoutEffect(() => {
     try {
+      const restoredSnapshot = consumePostUpdateSnapshot();
+      postUpdateSnapshotRef.current = restoredSnapshot;
       const shouldSkipSplash =
-        document.documentElement.dataset.skipStartupSplash === 'true' ||
-        Boolean(sessionStorage.getItem('calcmax_app_update_applied')) ||
-        Boolean(sessionStorage.getItem('calcmax_post_update_restore_v1'));
+        Boolean(restoredSnapshot) ||
+        document.documentElement.dataset.skipStartupSplash === 'true';
+
       if (shouldSkipSplash) {
+        skipSplashOnLaunchRef.current = true;
         setShowStartupSplash(false);
+        delete document.documentElement.dataset.skipStartupSplash;
       }
+
+      const savedCurrency =
+        restoredSnapshot?.currency || localStorage.getItem('retail-calc-currency');
+      if (savedCurrency) setCurrency(savedCurrency);
+
+      const savedCountryCode =
+        restoredSnapshot?.currencyCountryCode ||
+        localStorage.getItem('retail-calc-currency-country');
+      if (savedCountryCode) setCurrencyCountryCode(savedCountryCode);
+
+      const savedUnitSys =
+        restoredSnapshot?.unitSystem || localStorage.getItem('calculator-max-unit-system');
+      if (savedUnitSys === 'metric' || savedUnitSys === 'imperial') {
+        setUnitSystem(savedUnitSys);
+        if (savedUnitSys === 'imperial') {
+          setUnitType('lb_to_kg');
+          setTargetWeightUnit('lb');
+        }
+      }
+
+      if (restoredSnapshot) {
+        if (restoredSnapshot.posSubTab) setBillSubTab(restoredSnapshot.posSubTab);
+        if (restoredSnapshot.posReportRange) {
+          setBillReportRange(restoredSnapshot.posReportRange);
+        }
+        setActiveTab('home');
+      }
+
+      let parsedUser: any = null;
+      const localUserRaw = localStorage.getItem('retail_calc_auth_user');
+      if (localUserRaw) {
+        try {
+          parsedUser = JSON.parse(localUserRaw);
+        } catch {
+          parsedUser = null;
+        }
+      }
+
+      const targetUid = parsedUser?.id || restoredSnapshot?.cachedUserId || undefined;
+      if (parsedUser) {
+        setCurrentUser(parsedUser);
+      }
+      setDashboardNotes(getLocalNotes(targetUid));
+      setDashboardTasksCount(getLocalTasks(targetUid).length);
+      setHistory(getCalculationHistory(targetUid));
     } catch {
       // Ignore storage restrictions
     }
@@ -808,44 +869,17 @@ export default function RetailCalc() {
   useEffect(() => {
     setIsClient(true);
     let splashTimer: ReturnType<typeof setTimeout> | null = null;
-    let isPostUpdateReload = false;
+    const restoredSnapshot = postUpdateSnapshotRef.current;
+    const isPostUpdateReload =
+      skipSplashOnLaunchRef.current || Boolean(restoredSnapshot);
 
-    const restoredSnapshot = consumePostUpdateSnapshot();
-    try {
-      const skipSplash =
-        Boolean(restoredSnapshot) ||
-        document.documentElement.dataset.skipStartupSplash === 'true';
-      if (skipSplash) {
-        isPostUpdateReload = true;
-        setShowStartupSplash(false);
-        delete document.documentElement.dataset.skipStartupSplash;
-
-        if (restoredSnapshot) {
-          React.startTransition(() => {
-            if (restoredSnapshot.currency) setCurrency(restoredSnapshot.currency);
-            if (restoredSnapshot.currencyCountryCode) {
-              setCurrencyCountryCode(restoredSnapshot.currencyCountryCode);
-            }
-            if (restoredSnapshot.posSubTab) setBillSubTab(restoredSnapshot.posSubTab);
-            if (restoredSnapshot.posReportRange) {
-              setBillReportRange(restoredSnapshot.posReportRange);
-            }
-            // Guarantee home screen renders instantly upon post-update launch without visual lag
-            setActiveTab('home');
-          });
-
-          if (restoredSnapshot.version) {
-            showNotification({
-              id: 'sw-manual-update',
-              message: `Update ${restoredSnapshot.version} applied`,
-              type: 'success',
-              duration: 2400,
-            });
-          }
-        }
-      }
-    } catch {
-      // Ignore sessionStorage restrictions
+    if (restoredSnapshot?.version) {
+      showNotification({
+        id: 'sw-manual-update',
+        message: `Update ${restoredSnapshot.version} applied`,
+        type: 'success',
+        duration: 2400,
+      });
     }
 
     if (!isPostUpdateReload) {
@@ -853,11 +887,6 @@ export default function RetailCalc() {
         setShowStartupSplash(false);
       }, 280);
     }
-
-    const savedCurrency = localStorage.getItem('retail-calc-currency');
-    if (savedCurrency) setCurrency(savedCurrency);
-    const savedCountryCode = localStorage.getItem('retail-calc-currency-country');
-    if (savedCountryCode) setCurrencyCountryCode(savedCountryCode);
 
     const userSetTheme = localStorage.getItem('calculator-max-user-theme-set') === 'true';
     const savedTheme = localStorage.getItem('calculator-max-theme');
@@ -878,16 +907,6 @@ export default function RetailCalc() {
     };
     window.addEventListener('calcmax:theme-changed', handleThemeSync);
 
-    const savedUnitSys = localStorage.getItem('calculator-max-unit-system');
-    if (savedUnitSys === 'metric' || savedUnitSys === 'imperial') {
-      setUnitSystem(savedUnitSys);
-      if (savedUnitSys === 'imperial') {
-        setUnitType('lb_to_kg');
-        setTargetWeightUnit('lb');
-      }
-    }
-
-    // Hydrate local calculation history immediately inside startTransition, and defer cloud sync + background cache refresh until after first paint
     let parsedUser: any = null;
     if (typeof window !== 'undefined') {
       const local = localStorage.getItem('retail_calc_auth_user');
@@ -900,15 +919,6 @@ export default function RetailCalc() {
       }
     }
 
-    React.startTransition(() => {
-      if (parsedUser) {
-        setCurrentUser(parsedUser);
-        setHistory(getCalculationHistory(parsedUser.id));
-      } else {
-        setHistory(getCalculationHistory());
-      }
-    });
-
     const runDeferredLaunchTasks = () => {
       if (parsedUser?.id) {
         void loadUserHistory(parsedUser);
@@ -919,16 +929,7 @@ export default function RetailCalc() {
 
     if (typeof window !== 'undefined') {
       window.requestAnimationFrame(() => {
-        const ric = (
-          window as unknown as {
-            requestIdleCallback?: (cb: () => void, opts?: { timeout: number }) => number;
-          }
-        ).requestIdleCallback;
-        if (typeof ric === 'function') {
-          ric(runDeferredLaunchTasks, { timeout: 900 });
-        } else {
-          window.setTimeout(runDeferredLaunchTasks, 80);
-        }
+        scheduleIdleTask(runDeferredLaunchTasks, 900);
       });
     }
 
