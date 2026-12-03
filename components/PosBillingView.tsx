@@ -33,12 +33,16 @@ import {
   TrendingUp,
   Box,
   ChevronDown,
+  Bell,
+  BellOff,
+  MessageCircle,
 } from 'lucide-react';
 import { createClient } from '@/utils/supabase/client';
 import FrostedMenuPortal from '@/components/FrostedMenuPortal';
 import HorizontalFadeBar from '@/components/HorizontalFadeBar';
 import { OfflineWifiIndicator } from '@/components/PwaRuntime';
 import { useTheme } from '@/components/ThemeProvider';
+import { showNotification } from '@/lib/notifications';
 import {
   PosProduct,
   PosInvoice,
@@ -162,6 +166,9 @@ export default function PosBillingView({
   const [cartItems, setCartItems] = useState<PosInvoiceItem[]>([]);
   const [customerName, setCustomerName] = useState('');
   const [customerPhone, setCustomerPhone] = useState('');
+  const [checkoutValidationAttempted, setCheckoutValidationAttempted] = useState(false);
+  const customerNameInputRef = useRef<HTMLInputElement | null>(null);
+  const customerPhoneInputRef = useRef<HTMLInputElement | null>(null);
   const [discountType, setDiscountType] = useState<'percent' | 'flat'>('percent');
   const [discountValue, setDiscountValue] = useState<string>('');
   const [billTaxRate, setBillTaxRate] = useState<string>('');
@@ -171,6 +178,26 @@ export default function PosBillingView({
   const [splitDigitalAmount, setSplitDigitalAmount] = useState<string>('');
   const [invoiceNotes, setInvoiceNotes] = useState('');
   const [isCheckoutOpen, setIsCheckoutOpen] = useState(false);
+
+  // Inventory stock alert push notification preference
+  const stockAlertsStorageKey = `pos_stock_alerts_enabled_${userId || 'guest'}`;
+  const [stockAlertsEnabled, setStockAlertsEnabled] = useState<boolean>(() => {
+    if (typeof window === 'undefined') return false;
+    try {
+      return window.localStorage.getItem(`pos_stock_alerts_enabled_${userId || 'guest'}`) === 'true';
+    } catch {
+      return false;
+    }
+  });
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    try {
+      setStockAlertsEnabled(window.localStorage.getItem(stockAlertsStorageKey) === 'true');
+    } catch {
+      setStockAlertsEnabled(false);
+    }
+  }, [stockAlertsStorageKey]);
 
   // Sticky Cart sheet pull-down-to-close state
   const cartDragY = useMotionValue(0);
@@ -249,6 +276,81 @@ export default function PosBillingView({
   const showToast = useCallback((msg: string) => {
     setToastMessage(msg);
   }, []);
+
+  const handleToggleStockAlerts = useCallback(async () => {
+    const next = !stockAlertsEnabled;
+    setStockAlertsEnabled(next);
+    try {
+      window.localStorage.setItem(stockAlertsStorageKey, String(next));
+    } catch {
+      // ignore storage errors
+    }
+
+    if (next) {
+      if (typeof window !== 'undefined' && 'Notification' in window) {
+        if (Notification.permission === 'default') {
+          try {
+            const permission = await Notification.requestPermission();
+            if (permission === 'granted') {
+              showToast('Stock alert push notifications enabled');
+              return;
+            }
+          } catch {
+            // fallback to in-app stock alert
+          }
+        } else if (Notification.permission === 'granted') {
+          showToast('Stock alert push notifications enabled');
+          return;
+        }
+      }
+      showToast('Stock alerts enabled (in-app alerts active)');
+    } else {
+      showToast('Stock alert notifications disabled');
+    }
+  }, [stockAlertsEnabled, stockAlertsStorageKey, showToast]);
+
+  const notifyStockAlertsIfEnabled = useCallback(
+    (affectedProducts: PosProduct[]) => {
+      if (!stockAlertsEnabled || affectedProducts.length === 0) return;
+      const critical = affectedProducts.filter(
+        (p) => p.isActive && (p.stockQty <= 0 || p.stockQty <= p.lowStockThreshold)
+      );
+      if (critical.length === 0) return;
+
+      const summary =
+        critical.length === 1
+          ? critical[0].stockQty <= 0
+            ? `${critical[0].name} (${critical[0].sku}) is out of stock.`
+            : `${critical[0].name} (${critical[0].sku}) is low on stock (${critical[0].stockQty} ${critical[0].unit} left).`
+          : `${critical.length} products are low or out of stock (${critical
+              .slice(0, 2)
+              .map((p) => p.name)
+              .join(', ')}${critical.length > 2 ? '…' : ''}).`;
+
+      showNotification({
+        id: 'pos-stock-alert',
+        type: 'warning',
+        message: `Stock Alert: ${summary}`,
+        duration: 4200,
+      });
+
+      if (
+        typeof window !== 'undefined' &&
+        'Notification' in window &&
+        Notification.permission === 'granted'
+      ) {
+        try {
+          new Notification('Inventory Stock Alert', {
+            body: summary,
+            tag: 'calculator-max-stock-alert',
+          });
+        } catch {
+          // ignore browser notification errors in restricted contexts
+        }
+      }
+    },
+    [stockAlertsEnabled]
+  );
 
   useEffect(() => {
     if (!toastMessage) return;
@@ -764,9 +866,23 @@ export default function PosBillingView({
     };
   }, [cartItems, discountType, discountValue, billTaxRate, cashTendered, paymentMode]);
 
+  const isCustomerInfoValid =
+    customerName.trim().length > 0 && customerPhone.trim().length > 0;
+
   const handleCheckout = async (shouldPrintAfter: boolean) => {
     if (cartItems.length === 0) {
       showToast('Add at least one item to generate a bill');
+      return;
+    }
+
+    if (!customerName.trim() || !customerPhone.trim()) {
+      setCheckoutValidationAttempted(true);
+      showToast('Customer Name and Phone/Mobile are required');
+      const missingInput = !customerName.trim()
+        ? customerNameInputRef.current
+        : customerPhoneInputRef.current;
+      missingInput?.focus();
+      missingInput?.scrollIntoView({ behavior: 'smooth', block: 'center' });
       return;
     }
 
@@ -806,13 +922,20 @@ export default function PosBillingView({
       updatedAt: now,
     };
 
+    const billedProductIds = new Set(
+      cartItems.map((item) => item.productId).filter((id): id is string => Boolean(id))
+    );
     const result = await createPosInvoiceCloudFirst(newInvoice, userId);
     setProducts(result.products);
     setInvoices(result.invoices);
 
+    const affectedAfterCheckout = result.products.filter((p) => billedProductIds.has(p.id));
+    notifyStockAlertsIfEnabled(affectedAfterCheckout);
+
     setCartItems([]);
     setCustomerName('');
     setCustomerPhone('');
+    setCheckoutValidationAttempted(false);
     setDiscountValue('');
     setCashTendered('');
     setSplitCashAmount('');
@@ -914,6 +1037,9 @@ export default function PosBillingView({
     };
     const res = await upsertPosProductCloudFirst(updated, userId);
     setProducts(res.products);
+    if (delta < 0) {
+      notifyStockAlertsIfEnabled([updated]);
+    }
   };
 
   const handleDeleteProduct = async (prod: PosProduct) => {
@@ -921,6 +1047,20 @@ export default function PosBillingView({
     setProducts(res.products);
     showToast(`Removed ${prod.sku} from catalog`);
   };
+
+  const buildWhatsAppInvoiceUrl = useCallback(
+    (invoice: PosInvoice) => {
+      const text = formatInvoiceTextForShare(invoice, businessProfile);
+      const rawDigits = (invoice.customerPhone || '').replace(/[^\d]/g, '');
+      const normalizedDigits =
+        rawDigits.length === 10 && (!businessProfile.currencySymbol || businessProfile.currencySymbol === '₹')
+          ? `91${rawDigits}`
+          : rawDigits;
+      const base = normalizedDigits ? `https://wa.me/${normalizedDigits}` : 'https://wa.me/';
+      return `${base}?text=${encodeURIComponent(text)}`;
+    },
+    [businessProfile]
+  );
 
   const handleShareInvoice = async (invoice: PosInvoice) => {
     const text = formatInvoiceTextForShare(invoice, businessProfile);
@@ -1374,6 +1514,38 @@ export default function PosBillingView({
 
                 <div className="my-1 border-t border-slate-100" />
 
+                {/* Inventory Stock Alert Push Notification Toggle — placed directly above Receipt & Thermal Setup */}
+                {subTab === 'inventory' && (
+                  <button
+                    type="button"
+                    role="switch"
+                    aria-checked={stockAlertsEnabled}
+                    onClick={() => void handleToggleStockAlerts()}
+                    className="w-full px-4 py-3 text-left text-sm font-semibold text-slate-700 flex items-center justify-between gap-2.5 cursor-pointer"
+                  >
+                    <span className="flex items-center gap-2.5 min-w-0">
+                      {stockAlertsEnabled ? (
+                        <Bell className="w-[18px] h-[18px] stroke-[2.1] text-amber-600 shrink-0" />
+                      ) : (
+                        <BellOff className="w-[18px] h-[18px] stroke-[2.1] text-slate-400 shrink-0" />
+                      )}
+                      <span className="truncate">Stock Alerts</span>
+                    </span>
+                    <span
+                      aria-hidden="true"
+                      className={`w-10 h-6 rounded-full p-0.5 transition-colors flex items-center shrink-0 ${
+                        stockAlertsEnabled ? 'bg-blue-600' : 'bg-slate-300'
+                      }`}
+                    >
+                      <span
+                        className={`w-5 h-5 rounded-full bg-white shadow-xs transition-transform ${
+                          stockAlertsEnabled ? 'translate-x-4' : 'translate-x-0'
+                        }`}
+                      />
+                    </span>
+                  </button>
+                )}
+
                 {/* Reports CSV Exports — placed directly above Receipt & Thermal Setup */}
                 {subTab === 'reports' && (
                   <>
@@ -1500,7 +1672,7 @@ export default function PosBillingView({
 
       {/* 1. POS BILLING SCREEN (Catalog-first; Current Bill hidden until items added) */}
       {subTab === 'pos' && (
-        <div className="space-y-4 pb-24">
+        <div className="space-y-4 pb-8">
           {/* Compact Current Bill Bar (appears ONLY when items are added to cart; tapping opens sticky Cart panel) */}
           <AnimatePresence>
             {cartItems.length > 0 && (
@@ -1696,36 +1868,6 @@ export default function PosBillingView({
           )}
         </div>
       )}
-
-      {/* FLOATING CART TRIGGER PILL (appears ONLY when items are in cart; 'Done' text removed) */}
-      <AnimatePresence>
-        {subTab === 'pos' &&
-          cartItems.length > 0 &&
-          !isCheckoutOpen &&
-          !activeInvoicePreview &&
-          !isProductModalOpen &&
-          !isStoreSettingsOpen &&
-          !showCustomItemModal && (
-            <div className="fixed bottom-[calc(5.85rem+env(safe-area-inset-bottom,0px))] right-4 sm:right-6 z-40">
-              <motion.button
-                key="fab-open-cart"
-                type="button"
-                initial={{ opacity: 0, scale: 0.88, y: 8 }}
-                animate={{ opacity: 1, scale: 1, y: 0 }}
-                exit={{ opacity: 0, scale: 0.88, y: 8 }}
-                transition={{ duration: 0.16, ease: [0.16, 1, 0.3, 1] }}
-                onClick={() => setIsCheckoutOpen(true)}
-                aria-label="Open Cart"
-                className="h-14 px-5 rounded-2xl bg-blue-600 hover:bg-blue-700 active:scale-95 text-white shadow-xl shadow-blue-600/35 flex items-center gap-2.5 font-extrabold text-[15px] whitespace-nowrap transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:ring-offset-2"
-              >
-                <ShoppingCart className="w-5 h-5 shrink-0" strokeWidth={2.25} />
-                <span className="text-[14.5px] font-extrabold tabular-nums whitespace-nowrap">
-                  {cartItems.length} · {formatPosCurrency(billSummary.grandTotal, currencySymbol)}
-                </span>
-              </motion.button>
-            </div>
-          )}
-      </AnimatePresence>
 
       {/* STICKY ANCHORED CART PANEL (Pull down and release to automatically close) */}
       <AnimatePresence>
@@ -1969,37 +2111,79 @@ export default function PosBillingView({
                       : 'bg-white border-slate-200/90 shadow-xs'
                   }`}
                 >
-                  <h3 className="text-[13px] sm:text-sm font-extrabold uppercase tracking-wider text-slate-500 dark:text-slate-400">
-                    Customer &amp; Invoice Note
-                  </h3>
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                    <div className="relative">
-                      <User className="w-[18px] h-[18px] stroke-[2.1] text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
-                      <input
-                        type="text"
-                        value={customerName}
-                        onChange={(e) => setCustomerName(e.target.value)}
-                        placeholder="Customer Name (optional)"
-                        className={`w-full min-h-[44px] pl-10 pr-3.5 py-2.5 rounded-xl text-[15px] font-medium border outline-none ${
-                          isDark
-                            ? 'bg-slate-950/70 border-slate-800 text-white placeholder:text-slate-500 focus:border-blue-500'
-                            : 'bg-slate-50 border-slate-200 text-slate-900 placeholder:text-slate-500 focus:border-blue-500'
-                        }`}
-                      />
+                  <div className="flex items-center justify-between gap-2">
+                    <h3 className="text-[13px] sm:text-sm font-extrabold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                      Customer &amp; Invoice Note
+                    </h3>
+                    <span className="text-xs font-semibold text-rose-500">
+                      * Required
+                    </span>
+                  </div>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div>
+                      <label
+                        htmlFor="checkout-customer-name"
+                        className="block text-[13.5px] font-bold text-slate-700 dark:text-slate-200 mb-1.5"
+                      >
+                        Customer Name <span className="text-rose-500">*</span>
+                      </label>
+                      <div className="relative">
+                        <User className="w-[18px] h-[18px] stroke-[2.1] text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
+                        <input
+                          ref={customerNameInputRef}
+                          id="checkout-customer-name"
+                          type="text"
+                          required
+                          value={customerName}
+                          onChange={(e) => setCustomerName(e.target.value)}
+                          placeholder="Enter customer name"
+                          className={`w-full min-h-[46px] pl-10 pr-3.5 py-2.5 rounded-xl text-[15px] font-medium border outline-none transition-colors ${
+                            checkoutValidationAttempted && !customerName.trim()
+                              ? 'border-rose-500 ring-2 ring-rose-500/20 bg-rose-50/40 dark:bg-rose-950/20 text-slate-900 dark:text-white'
+                              : isDark
+                                ? 'bg-slate-950/70 border-slate-800 text-white placeholder:text-slate-500 focus:border-blue-500'
+                                : 'bg-slate-50 border-slate-200 text-slate-900 placeholder:text-slate-500 focus:border-blue-500'
+                          }`}
+                        />
+                      </div>
+                      {checkoutValidationAttempted && !customerName.trim() && (
+                        <p className="text-xs font-semibold text-rose-500 mt-1">
+                          Customer name is required
+                        </p>
+                      )}
                     </div>
-                    <div className="relative">
-                      <Phone className="w-[18px] h-[18px] stroke-[2.1] text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
-                      <input
-                        type="tel"
-                        value={customerPhone}
-                        onChange={(e) => setCustomerPhone(e.target.value)}
-                        placeholder="Phone / Mobile (optional)"
-                        className={`w-full min-h-[44px] pl-10 pr-3.5 py-2.5 rounded-xl text-[15px] font-medium border outline-none ${
-                          isDark
-                            ? 'bg-slate-950/70 border-slate-800 text-white placeholder:text-slate-500 focus:border-blue-500'
-                            : 'bg-slate-50 border-slate-200 text-slate-900 placeholder:text-slate-500 focus:border-blue-500'
-                        }`}
-                      />
+                    <div>
+                      <label
+                        htmlFor="checkout-customer-phone"
+                        className="block text-[13.5px] font-bold text-slate-700 dark:text-slate-200 mb-1.5"
+                      >
+                        Phone / Mobile <span className="text-rose-500">*</span>
+                      </label>
+                      <div className="relative">
+                        <Phone className="w-[18px] h-[18px] stroke-[2.1] text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
+                        <input
+                          ref={customerPhoneInputRef}
+                          id="checkout-customer-phone"
+                          type="tel"
+                          inputMode="tel"
+                          required
+                          value={customerPhone}
+                          onChange={(e) => setCustomerPhone(e.target.value)}
+                          placeholder="Enter phone / mobile number"
+                          className={`w-full min-h-[46px] pl-10 pr-3.5 py-2.5 rounded-xl text-[15px] font-medium border outline-none transition-colors ${
+                            checkoutValidationAttempted && !customerPhone.trim()
+                              ? 'border-rose-500 ring-2 ring-rose-500/20 bg-rose-50/40 dark:bg-rose-950/20 text-slate-900 dark:text-white'
+                              : isDark
+                                ? 'bg-slate-950/70 border-slate-800 text-white placeholder:text-slate-500 focus:border-blue-500'
+                                : 'bg-slate-50 border-slate-200 text-slate-900 placeholder:text-slate-500 focus:border-blue-500'
+                          }`}
+                        />
+                      </div>
+                      {checkoutValidationAttempted && !customerPhone.trim() && (
+                        <p className="text-xs font-semibold text-rose-500 mt-1">
+                          Phone / Mobile number is required
+                        </p>
+                      )}
                     </div>
                   </div>
                   <input
@@ -2007,7 +2191,7 @@ export default function PosBillingView({
                     value={invoiceNotes}
                     onChange={(e) => setInvoiceNotes(e.target.value)}
                     placeholder="Add receipt note or delivery instructions (optional)..."
-                    className={`w-full min-h-[44px] px-3.5 py-2.5 rounded-xl text-[15px] font-medium border outline-none ${
+                    className={`w-full min-h-[46px] px-3.5 py-2.5 rounded-xl text-[15px] font-medium border outline-none ${
                       isDark
                         ? 'bg-slate-950/70 border-slate-800 text-white placeholder:text-slate-500 focus:border-blue-500'
                         : 'bg-slate-50 border-slate-200 text-slate-900 placeholder:text-slate-500 focus:border-blue-500'
@@ -2265,17 +2449,23 @@ export default function PosBillingView({
 
               {/* Sticky Anchored Bottom Checkout Actions inside Cart Panel */}
               <div
-                className={`shrink-0 border-t backdrop-blur-md px-4 sm:px-5 pt-3 pb-[calc(0.95rem+env(safe-area-inset-bottom,0px))] ${
+                className={`shrink-0 border-t backdrop-blur-md px-4 sm:px-5 pt-3 pb-[calc(0.95rem+env(safe-area-inset-bottom,0px))] space-y-2 ${
                   isDark
                     ? 'bg-slate-950/95 border-slate-800/90'
                     : 'bg-white/95 border-slate-200/90'
                 }`}
               >
+                {!isCustomerInfoValid && (
+                  <p className="text-xs font-semibold text-amber-600 dark:text-amber-400 text-center">
+                    Enter Customer Name and Phone / Mobile to save or print bill
+                  </p>
+                )}
                 <div className="grid grid-cols-2 gap-3">
                   <button
                     type="button"
+                    disabled={!isCustomerInfoValid}
                     onClick={() => void handleCheckout(false)}
-                    className={`min-h-[48px] py-3 px-4 rounded-2xl text-sm font-extrabold border flex items-center justify-center gap-2 transition-all active:scale-[0.98] whitespace-nowrap cursor-pointer ${
+                    className={`min-h-[48px] py-3 px-4 rounded-2xl text-sm font-extrabold border flex items-center justify-center gap-2 transition-all active:scale-[0.98] whitespace-nowrap cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed disabled:active:scale-100 ${
                       isDark
                         ? 'bg-slate-800 border-slate-700 text-white hover:bg-slate-700'
                         : 'bg-slate-100 border-slate-200 text-slate-800 hover:bg-slate-200'
@@ -2286,8 +2476,9 @@ export default function PosBillingView({
                   </button>
                   <button
                     type="button"
+                    disabled={!isCustomerInfoValid}
                     onClick={() => void handleCheckout(true)}
-                    className="min-h-[48px] py-3 px-4 rounded-2xl text-sm font-extrabold bg-blue-600 hover:bg-blue-700 text-white shadow-lg shadow-blue-600/25 flex items-center justify-center gap-2 transition-all active:scale-[0.98] whitespace-nowrap cursor-pointer"
+                    className="min-h-[48px] py-3 px-4 rounded-2xl text-sm font-extrabold bg-blue-600 hover:bg-blue-700 text-white shadow-lg shadow-blue-600/25 flex items-center justify-center gap-2 transition-all active:scale-[0.98] whitespace-nowrap cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed disabled:shadow-none disabled:active:scale-100"
                   >
                     <Printer className="w-4 h-4" />
                     <span>Save &amp; Print</span>
@@ -2631,9 +2822,9 @@ export default function PosBillingView({
                     </div>
                   </div>
 
-                  {/* Bottom Row: Item Count & Timestamp on Left | Cleanly Aligned Action Icons on Right */}
+                  {/* Bottom Row: Item Count & Timestamp on Left | Reorganized Action Tools + WhatsApp on Right */}
                   <div
-                    className="mt-3 pt-3 border-t border-slate-500/12 flex items-center justify-between gap-3"
+                    className="mt-3 pt-3 border-t border-slate-500/12 flex flex-wrap items-center justify-between gap-2.5"
                     onClick={(e) => e.stopPropagation()}
                   >
                     <p className="text-[13px] font-medium text-slate-500 dark:text-slate-400 truncate tabular-nums">
@@ -2652,6 +2843,20 @@ export default function PosBillingView({
                     </p>
 
                     <div className="flex items-center gap-2 shrink-0">
+                      <a
+                        href={buildWhatsAppInvoiceUrl(inv)}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        aria-label={`Send invoice ${inv.invoiceNumber} on WhatsApp`}
+                        title={
+                          inv.customerPhone
+                            ? `Send on WhatsApp (${inv.customerPhone})`
+                            : 'Share on WhatsApp'
+                        }
+                        className="w-10 h-10 rounded-xl bg-emerald-600 text-white hover:bg-emerald-700 flex items-center justify-center transition-colors cursor-pointer"
+                      >
+                        <MessageCircle className="w-[18px] h-[18px] stroke-[2.15]" />
+                      </a>
                       <button
                         type="button"
                         onClick={() =>
@@ -2970,20 +3175,20 @@ export default function PosBillingView({
               top: viewportMetrics.offsetTop,
               height: viewportMetrics.height ? `${viewportMetrics.height}px` : '100dvh',
             }}
-            className={`fixed inset-x-0 z-[85] flex flex-col overflow-hidden ${
+            className={`fixed inset-x-0 z-[95] flex flex-col overflow-hidden ${
               isDark ? 'bg-slate-950 text-slate-100' : 'bg-slate-50 text-slate-900'
             }`}
           >
             {/* Dedicated Full-Page Top Header matching History & Bill Typography */}
             <header
-              className={`shrink-0 border-b pt-[calc(0.5rem+env(safe-area-inset-top,0px))] pb-3 transition-colors ${
+              className={`shrink-0 border-b pt-[calc(max(0.75rem,var(--safe-inset-top))+0.75rem)] pb-3.5 transition-colors ${
                 isDark
                   ? 'bg-slate-950/95 border-slate-800/90'
                   : 'bg-white/95 border-slate-200/90'
               }`}
             >
               <div className="w-full max-w-3xl mx-auto px-3 sm:px-5 lg:px-6 flex items-center justify-between gap-3">
-                <div className="flex items-center gap-2 min-w-0">
+                <div className="flex items-center gap-2.5 min-w-0">
                   <button
                     type="button"
                     data-glass="back-btn"
@@ -2995,7 +3200,7 @@ export default function PosBillingView({
                     <ArrowLeft className="w-[22px] h-[22px] stroke-[2.25]" />
                   </button>
                   <h2 className="text-xl sm:text-2xl font-black text-slate-900 dark:text-white tracking-tight uppercase truncate">
-                    {editingProduct ? 'Edit SKU' : 'Add SKU'}
+                    {editingProduct ? 'Edit' : 'Add'}
                   </h2>
                 </div>
                 {editingProduct && (
@@ -3614,7 +3819,16 @@ export default function PosBillingView({
               </div>
             </div>
 
-            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+            <div className="grid grid-cols-2 sm:grid-cols-5 gap-2">
+              <a
+                href={buildWhatsAppInvoiceUrl(activeInvoicePreview)}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="py-2.5 px-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-extrabold flex items-center justify-center gap-1.5"
+              >
+                <MessageCircle className="w-3.5 h-3.5" />
+                <span>WhatsApp</span>
+              </a>
               <button
                 type="button"
                 onClick={() =>
