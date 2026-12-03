@@ -3526,7 +3526,7 @@ export default function RetailCalc() {
 
               {/* 14. POS BILLING & INVENTORY TAB */}
               {activeTab === 'bill' && (
-                <section aria-label="POS Billing and Inventory System" className="w-full">
+                <section aria-label="POS Billing and Inventory System" className="w-full m-0 p-0 overflow-visible">
                   <PosBillingView
                     userId={currentUser?.id}
                     userEmail={currentUser?.email}
