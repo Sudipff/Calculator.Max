@@ -92,6 +92,7 @@ export async function GET(req: NextRequest) {
   let planId: SubscriptionPlanId = 'starter';
   let limitBytes = TEN_MB_LIMIT_BYTES;
   let countryRegion = 'India';
+  let hasCloudPlan = false;
 
   try {
     const { url, key } = getSupabaseConfig();
@@ -118,6 +119,7 @@ export async function GET(req: NextRequest) {
             Number(rpcData.limit_bytes) || 0,
             getPlanLimitBytes(planId)
           );
+          hasCloudPlan = true;
         }
         if (rpcData.country_region) countryRegion = String(rpcData.country_region);
       }
@@ -148,6 +150,7 @@ export async function GET(req: NextRequest) {
           Number(subRes.data.storage_limit_bytes) || 0,
           getPlanLimitBytes(planId)
         );
+        hasCloudPlan = true;
       }
       if (subRes.data?.country_region) {
         countryRegion = String(subRes.data.country_region);
@@ -186,6 +189,7 @@ export async function GET(req: NextRequest) {
         tasks: tasksCount,
       },
       planId,
+      hasCloudPlan,
       countryRegion,
       syncedWithCloud: true,
       syncedAt: new Date().toISOString(),

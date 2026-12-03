@@ -11,6 +11,7 @@ import {
   CheckCircle2,
   Cloud,
   CreditCard,
+  Crown,
   HardDrive,
   Lock,
   RefreshCw,
@@ -89,6 +90,15 @@ function formatExpiryInput(raw: string): string {
   const digits = raw.replace(/\D/g, '').slice(0, 4);
   if (digits.length <= 2) return digits;
   return `${digits.slice(0, 2)}/${digits.slice(2)}`;
+}
+
+function formatQuotaPercentLabel(percent: number, bytes: number): string {
+  if (bytes <= 0 || percent <= 0) return '0%';
+  if (percent >= 100) return '100%';
+  if (percent > 99.9) return '99.9%';
+  if (percent < 0.01) return '< 0.01%';
+  if (percent < 0.1) return `${percent.toFixed(2)}%`;
+  return `${percent.toFixed(1)}%`;
 }
 
 function SubscriptionScrollManager({
@@ -245,28 +255,7 @@ export default function SubscriptionView({
     );
   }, [currentUser]);
 
-  const userHandle = useMemo(() => {
-    if (currentUser?.user_metadata?.user_name) {
-      return `@${currentUser.user_metadata.user_name}`;
-    }
-    if (currentUser?.email) {
-      return `@${currentUser.email.split('@')[0]}`;
-    }
-    return '@guest_workspace';
-  }, [currentUser]);
-
-  const memberSinceLabel = useMemo(() => {
-    if (currentUser?.created_at) {
-      const dt = new Date(currentUser.created_at);
-      if (!Number.isNaN(dt.getTime())) {
-        return `Member since ${dt.toLocaleDateString('en-US', {
-          month: 'short',
-          year: 'numeric',
-        })}`;
-      }
-    }
-    return 'Member since Oct 2021';
-  }, [currentUser]);
+  const primaryEmail = currentUser?.email || 'Not signed in · Local Workspace';
 
   const avatarUrl = currentUser?.user_metadata?.avatar_url;
 
@@ -548,8 +537,10 @@ export default function SubscriptionView({
     setActiveScrollIndex(idx);
   };
 
-  const rawPercent = Math.min(100, Math.max(0, (usedBytes / Math.max(1, limitBytes)) * 100));
+  const activeQuotaBytes = Math.max(1, limitBytes);
+  const rawPercent = Math.min(100, Math.max(0, (usedBytes / activeQuotaBytes) * 100));
   const progressBarPercent = usedBytes > 0 ? rawPercent : 0;
+  const totalPercentLabel = formatQuotaPercentLabel(rawPercent, usedBytes);
   const usedShortLabel = formatUsedStorageShort(usedBytes);
   const limitShortLabel = formatStorageLimitLabel(limitBytes);
   const usedKbNumber =
@@ -562,8 +553,6 @@ export default function SubscriptionView({
   const activePlanSpec =
     SUBSCRIPTION_PLANS.find((p) => p.id === activePlanId) || SUBSCRIPTION_PLANS[0];
 
-  const totalBreakdownBytes =
-    breakdown.calculationsBytes + breakdown.notesBytes + breakdown.tasksBytes;
   const breakdownSections = [
     {
       id: 'calculations',
@@ -585,20 +574,11 @@ export default function SubscriptionView({
     },
   ].map((item) => {
     const shareRaw =
-      totalBreakdownBytes > 0
-        ? Math.min(100, Math.max(0, (item.bytes / totalBreakdownBytes) * 100))
+      item.bytes > 0
+        ? Math.min(100, Math.max(0, (item.bytes / activeQuotaBytes) * 100))
         : 0;
     const barPercent = item.bytes > 0 ? shareRaw : 0;
-    const shareLabel =
-      item.bytes <= 0
-        ? '0%'
-        : shareRaw < 0.1
-        ? '< 0.1%'
-        : shareRaw > 99.9 && shareRaw < 100
-        ? '99.9%'
-        : shareRaw >= 100
-        ? '100%'
-        : `${shareRaw.toFixed(1)}%`;
+    const shareLabel = formatQuotaPercentLabel(shareRaw, item.bytes);
     const byteSizeLabel =
       item.bytes <= 0
         ? '0 KB'
@@ -673,60 +653,131 @@ export default function SubscriptionView({
       </div>
 
       <div className="w-full max-w-5xl mx-auto px-3 sm:px-5 lg:px-8 space-y-5 overflow-visible">
-      {/* User Identity Horizontal Card with Current Membership Badge */}
+      {/* Subscriber Header Card: Prominent Email + Dynamic Plan & Storage Usage Indicators */}
       <section
         aria-label="Subscriber Profile"
         data-glass="surface"
-        className="w-full bg-white/65 dark:bg-slate-900/75 rounded-2xl sm:rounded-3xl border border-white/80 dark:border-slate-700/70 shadow-[0_4px_20px_rgba(15,23,42,0.05)] p-4 sm:p-5 flex items-center gap-3.5 sm:gap-5"
+        className="w-full bg-white/65 dark:bg-slate-900/75 rounded-2xl sm:rounded-3xl border border-white/80 dark:border-slate-700/70 shadow-[0_4px_20px_rgba(15,23,42,0.05)] p-4 sm:p-5 space-y-4"
       >
-        <div className="relative shrink-0">
-          {avatarUrl ? (
-            <div
-              data-glass="profile-icon"
-              className="w-16 h-16 sm:w-20 sm:h-20 rounded-full p-1 flex items-center justify-center"
-            >
-              <img
-                src={avatarUrl}
-                alt={displayName}
-                referrerPolicy="no-referrer"
-                className="w-full h-full rounded-full object-cover"
-              />
-            </div>
-          ) : (
-            <div
-              data-glass="profile-icon"
-              className="w-16 h-16 sm:w-20 sm:h-20 rounded-full flex items-center justify-center text-xl sm:text-2xl font-black"
-            >
-              {(displayName[0] || 'U').toUpperCase()}
-            </div>
-          )}
-          <span
-            className={`absolute -bottom-0.5 -right-0.5 w-6 h-6 rounded-full ring-2 ring-white dark:ring-slate-900 flex items-center justify-center shadow-sm ${
-              currentUser ? 'bg-emerald-500 text-white' : 'bg-slate-400 text-white'
-            }`}
-            title={currentUser ? 'Cloud Account Connected' : 'Local Guest Mode'}
-          >
-            {currentUser ? <Check className="w-3.5 h-3.5" /> : <User className="w-3.5 h-3.5" />}
-          </span>
-        </div>
-
-        <div className="min-w-0 flex-1 space-y-1">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <h3 className="text-lg sm:text-[22px] font-black text-slate-900 dark:text-slate-50 tracking-tight uppercase truncate">
-              {displayName}
-            </h3>
+        <div className="flex items-center gap-3.5 sm:gap-4 min-w-0">
+          <div className="relative shrink-0">
+            {avatarUrl ? (
+              <div
+                data-glass="profile-icon"
+                className="w-14 h-14 sm:w-16 sm:h-16 rounded-full p-1 flex items-center justify-center"
+              >
+                <img
+                  src={avatarUrl}
+                  alt={primaryEmail}
+                  referrerPolicy="no-referrer"
+                  className="w-full h-full rounded-full object-cover"
+                />
+              </div>
+            ) : (
+              <div
+                data-glass="profile-icon"
+                className="w-14 h-14 sm:w-16 sm:h-16 rounded-full flex items-center justify-center text-lg sm:text-xl font-black"
+              >
+                {(currentUser?.email?.[0] || displayName[0] || 'U').toUpperCase()}
+              </div>
+            )}
             <span
-              className={`px-3 py-1 rounded-full text-xs sm:text-[13px] font-extrabold uppercase tracking-wide border shrink-0 ${
-                activePlanId === 'starter'
-                  ? 'bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 border-emerald-200 dark:border-emerald-500/35'
-                  : 'bg-blue-50 dark:bg-blue-950/60 text-blue-700 dark:text-blue-300 border-blue-200 dark:border-blue-500/35'
+              className={`absolute -bottom-0.5 -right-0.5 w-5 h-5 rounded-full ring-2 ring-white dark:ring-slate-900 flex items-center justify-center shadow-sm ${
+                currentUser ? 'bg-emerald-500 text-white' : 'bg-slate-400 text-white'
               }`}
+              title={currentUser ? 'Cloud Account Connected' : 'Local Guest Mode'}
             >
-              {getPlanDisplayName(activePlanId)} Plan
+              {currentUser ? <Check className="w-3 h-3" /> : <User className="w-3 h-3" />}
             </span>
           </div>
-          <p className="text-sm sm:text-[15px] font-semibold text-slate-600 dark:text-slate-300 truncate">{userHandle}</p>
-          <p className="text-[13px] sm:text-sm font-medium text-slate-500 dark:text-slate-400 truncate">{memberSinceLabel}</p>
+
+          <div className="min-w-0 flex-1">
+            <span className="block text-[11px] sm:text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+              Account Email
+            </span>
+            <h3
+              title={primaryEmail}
+              className="text-base sm:text-[21px] font-extrabold text-slate-900 dark:text-slate-50 tracking-tight truncate mt-0.5"
+            >
+              {primaryEmail}
+            </h3>
+          </div>
+        </div>
+
+        {/* Dynamic Active Plan & Storage Usage Indicators */}
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 sm:gap-3">
+          <div
+            data-glass="panel"
+            className={`rounded-xl border px-3.5 py-2.5 flex items-center justify-between gap-3 min-w-0 ${
+              activePlanId === 'enterprise'
+                ? 'bg-amber-50/75 dark:bg-amber-950/50 border-amber-200 dark:border-amber-500/40'
+                : activePlanId === 'team'
+                ? 'bg-violet-50/75 dark:bg-violet-950/50 border-violet-200 dark:border-violet-500/40'
+                : activePlanId === 'pro'
+                ? 'bg-blue-50/75 dark:bg-blue-950/50 border-blue-200 dark:border-blue-500/40'
+                : 'bg-emerald-50/75 dark:bg-emerald-950/50 border-emerald-200 dark:border-emerald-500/40'
+            }`}
+          >
+            <div className="flex items-center gap-2.5 min-w-0">
+              <span
+                className={`w-8 h-8 rounded-lg flex items-center justify-center shrink-0 text-white shadow-xs ${
+                  activePlanId === 'enterprise'
+                    ? 'bg-amber-600'
+                    : activePlanId === 'team'
+                    ? 'bg-violet-600'
+                    : activePlanId === 'pro'
+                    ? 'bg-blue-600'
+                    : 'bg-emerald-600'
+                }`}
+              >
+                <Crown className="w-4 h-4" />
+              </span>
+              <div className="min-w-0">
+                <span className="block text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-300">
+                  Active Plan
+                </span>
+                <span className="block text-sm sm:text-[15px] font-extrabold text-slate-900 dark:text-white truncate">
+                  {getPlanDisplayName(activePlanId)} Plan
+                </span>
+              </div>
+            </div>
+            <span className="text-xs sm:text-[13px] font-extrabold text-slate-700 dark:text-slate-200 tabular-nums shrink-0 whitespace-nowrap">
+              {limitShortLabel}
+            </span>
+          </div>
+
+          <div
+            data-glass="panel"
+            className="rounded-xl bg-slate-50/75 dark:bg-slate-800/75 border border-slate-200/80 dark:border-slate-700/75 px-3.5 py-2.5 flex flex-col justify-center gap-1.5 min-w-0"
+          >
+            <div className="flex items-center justify-between gap-2 min-w-0">
+              <span className="inline-flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-300 truncate">
+                <HardDrive className="w-3.5 h-3.5 text-blue-600 dark:text-sky-400 shrink-0" />
+                <span>Storage Usage</span>
+              </span>
+              <span className="text-xs sm:text-[13px] font-extrabold text-blue-700 dark:text-sky-400 tabular-nums shrink-0">
+                {totalPercentLabel}
+              </span>
+            </div>
+            <div className="flex items-center justify-between gap-2.5 min-w-0">
+              <span className="text-xs sm:text-[13.5px] font-extrabold text-slate-900 dark:text-white tabular-nums truncate">
+                {usedShortLabel} <span className="font-semibold text-slate-500 dark:text-slate-300">/ {limitShortLabel}</span>
+              </span>
+              <div className="w-20 sm:w-24 h-2 rounded-full bg-slate-200/90 dark:bg-slate-900/90 overflow-hidden shrink-0">
+                <motion.div
+                  initial={false}
+                  animate={{ width: `${progressBarPercent}%` }}
+                  transition={{ duration: 0.35, ease: [0.22, 1, 0.36, 1] }}
+                  style={{ minWidth: usedBytes > 0 ? '3px' : '0px' }}
+                  className={`h-full rounded-full ${
+                    rawPercent >= 90
+                      ? 'bg-gradient-to-r from-rose-600 to-amber-500'
+                      : 'bg-gradient-to-r from-blue-600 to-sky-400'
+                  }`}
+                />
+              </div>
+            </div>
+          </div>
         </div>
       </section>
 
@@ -777,9 +828,7 @@ export default function SubscriptionView({
 
             <span className="inline-flex items-center gap-1.5 text-[13.5px] sm:text-sm font-bold text-slate-600 dark:text-slate-300 tabular-nums shrink-0">
               <Cloud className="w-4 h-4 text-blue-500 dark:text-sky-400" />
-              <span>
-                {rawPercent < 0.1 && usedBytes > 0 ? '< 0.1%' : `${rawPercent.toFixed(1)}%`}
-              </span>
+              <span>{totalPercentLabel}</span>
             </span>
           </div>
 
@@ -843,10 +892,10 @@ export default function SubscriptionView({
 
                   <div
                     role="progressbar"
-                    aria-label={`${section.label} storage share`}
+                    aria-label={`${section.label} storage usage out of ${limitShortLabel} plan capacity`}
                     aria-valuemin={0}
                     aria-valuemax={100}
-                    aria-valuenow={Number(section.shareRaw.toFixed(1))}
+                    aria-valuenow={Number(section.shareRaw.toFixed(2))}
                     className="w-full h-2.5 rounded-full bg-slate-200/90 dark:bg-slate-900/90 overflow-hidden p-0.5 shadow-inner"
                   >
                     <motion.div

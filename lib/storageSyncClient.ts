@@ -301,15 +301,18 @@ export async function fetchAndCacheStorageSnapshot(
           finalTasksCount = Number(cloudData.counts?.tasks) || 0;
         }
 
-        if (isValidPlanId(cloudData.planId)) {
+        if (
+          (cloudData.hasCloudPlan && isValidPlanId(cloudData.planId)) ||
+          (isValidPlanId(cloudData.planId) && cloudData.planId !== 'starter')
+        ) {
           resolvedPlan = cloudData.planId;
+          resolvedLimitBytes = Math.max(
+            Number(cloudData.limitBytes) || 0,
+            getPlanLimitBytes(resolvedPlan)
+          );
         } else {
-          resolvedPlan = 'starter';
+          resolvedLimitBytes = getPlanLimitBytes(resolvedPlan);
         }
-        resolvedLimitBytes = Math.max(
-          Number(cloudData.limitBytes) || 0,
-          getPlanLimitBytes(resolvedPlan)
-        );
       }
     } catch {
       // Offline fallback to local measurements
