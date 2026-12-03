@@ -1783,16 +1783,30 @@ export default function NotesView({
                 )}
 
                 {showFullPageTagInput && (
-                  <div className="w-full max-w-md bg-white/90 rounded-2xl border border-black/10 p-3.5 space-y-3 shadow-sm">
+                  <div
+                    className={`w-full max-w-md rounded-2xl border p-3.5 space-y-3 shadow-sm ${
+                      isDark
+                        ? 'bg-slate-800/85 border-slate-700/80 text-slate-100'
+                        : 'bg-white/90 border-black/10'
+                    }`}
+                  >
                     <div className="flex items-center justify-between gap-2">
-                      <span className="text-[15px] font-bold text-slate-700 flex items-center gap-1.5">
-                        <Tag className="w-4 h-4 text-slate-500" />
+                      <span
+                        className={`text-[15px] font-bold flex items-center gap-1.5 ${
+                          isDark ? 'text-slate-100' : 'text-slate-700'
+                        }`}
+                      >
+                        <Tag className={`w-4 h-4 ${isDark ? 'text-slate-300' : 'text-slate-500'}`} />
                         <span>Add Label / Tags</span>
                       </span>
                       <button
                         type="button"
                         onClick={() => setShowFullPageTagInput(false)}
-                        className="text-[15px] font-bold text-blue-700 hover:bg-blue-50 px-2.5 py-1 rounded-lg cursor-pointer"
+                        className={`text-[15px] font-bold px-2.5 py-1 rounded-lg cursor-pointer ${
+                          isDark
+                            ? 'text-sky-400 hover:bg-sky-950/60'
+                            : 'text-blue-700 hover:bg-blue-50'
+                        }`}
                       >
                         Done
                       </button>
@@ -1810,13 +1824,21 @@ export default function NotesView({
                           }
                         }}
                         placeholder="Type tag name (e.g. Work, Math, Shopping)"
-                        className="flex-1 min-w-0 min-h-[44px] bg-slate-50 border border-slate-200 rounded-xl px-3.5 text-[15px] sm:text-base font-medium text-slate-900 placeholder:text-slate-400 focus:outline-none focus:border-slate-400"
+                        className={`flex-1 min-w-0 min-h-[44px] border rounded-xl px-3.5 text-[15px] sm:text-base font-medium focus:outline-none ${
+                          isDark
+                            ? 'bg-slate-900/90 border-slate-700 text-slate-100 placeholder:text-slate-400 focus:border-sky-400'
+                            : 'bg-slate-50 border-slate-200 text-slate-900 placeholder:text-slate-400 focus:border-slate-400'
+                        }`}
                       />
                       <button
                         type="button"
                         onClick={() => handleAddTagInEditor()}
                         disabled={!fullPageNewTag.trim()}
-                        className="min-h-[44px] px-4 bg-slate-900 disabled:bg-slate-200 disabled:text-slate-400 text-white text-[15px] font-bold rounded-xl cursor-pointer whitespace-nowrap shrink-0"
+                        className={`min-h-[44px] px-4 text-[15px] font-bold rounded-xl cursor-pointer whitespace-nowrap shrink-0 transition-colors ${
+                          isDark
+                            ? 'bg-blue-600 hover:bg-blue-500 disabled:bg-slate-700 disabled:text-slate-400 text-white'
+                            : 'bg-slate-900 disabled:bg-slate-200 disabled:text-slate-400 text-white'
+                        }`}
                       >
                         Add
                       </button>
@@ -1829,7 +1851,11 @@ export default function NotesView({
                             key={preset}
                             type="button"
                             onClick={() => handleAddTagInEditor(preset)}
-                            className="px-3 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-sm font-semibold cursor-pointer transition-colors"
+                            className={`px-3 py-1.5 rounded-lg text-sm font-semibold cursor-pointer transition-colors ${
+                              isDark
+                                ? 'bg-slate-700/80 hover:bg-slate-600 text-slate-100'
+                                : 'bg-slate-100 hover:bg-slate-200 text-slate-700'
+                            }`}
                           >
                             + {preset}
                           </button>
@@ -2023,7 +2049,13 @@ export default function NotesView({
                         }`}
                       />
                     ) : (
-                      <div className="bg-white/85 rounded-2xl border border-black/10 divide-y divide-black/5 overflow-hidden shadow-[0_1px_4px_rgba(15,23,42,0.03)]">
+                      <div
+                        className={`rounded-2xl border divide-y overflow-hidden shadow-[0_1px_4px_rgba(15,23,42,0.03)] ${
+                          isDark
+                            ? 'bg-slate-800/85 border-slate-700/80 divide-slate-700/70'
+                            : 'bg-white/85 border-black/10 divide-black/5'
+                        }`}
+                      >
                         {editingNote.checklistItems.map((ci) => {
                           const otherWords = editingNote.checklistItems
                             .filter((item) => item.id !== ci.id)
@@ -2041,11 +2073,19 @@ export default function NotesView({
                                     ),
                                   }));
                                 }}
-                                className="min-h-[38px] min-w-[38px] flex items-center justify-center text-slate-600 hover:text-blue-600 cursor-pointer shrink-0"
+                                className={`min-h-[38px] min-w-[38px] flex items-center justify-center cursor-pointer shrink-0 ${
+                                  isDark
+                                    ? 'text-slate-300 hover:text-sky-400'
+                                    : 'text-slate-600 hover:text-blue-600'
+                                }`}
                                 aria-label={ci.completed ? 'Mark incomplete' : 'Mark complete'}
                               >
                                 {ci.completed ? (
-                                  <CheckSquare className="w-5 h-5 stroke-[2.15] text-blue-600" />
+                                  <CheckSquare
+                                    className={`w-5 h-5 stroke-[2.15] ${
+                                      isDark ? 'text-sky-400' : 'text-blue-600'
+                                    }`}
+                                  />
                                 ) : (
                                   <Square className="w-5 h-5 stroke-[2.15]" />
                                 )}
@@ -2112,7 +2152,11 @@ export default function NotesView({
                                   }
                                 }}
                                 className={`flex-1 min-w-0 bg-transparent text-[20px] sm:text-[22px] leading-snug focus:outline-none ${
-                                  ci.completed ? 'line-through text-slate-400' : 'text-slate-900 font-medium'
+                                  ci.completed
+                                    ? 'line-through text-slate-400'
+                                    : isDark
+                                    ? 'text-slate-100 font-medium'
+                                    : 'text-slate-900 font-medium'
                                 }`}
                               />
                               <button
@@ -2123,7 +2167,11 @@ export default function NotesView({
                                     checklistItems: prev.checklistItems.filter((item) => item.id !== ci.id),
                                   }));
                                 }}
-                                className="min-h-[36px] min-w-[36px] flex items-center justify-center text-slate-400 hover:text-rose-600 cursor-pointer shrink-0"
+                                className={`min-h-[36px] min-w-[36px] flex items-center justify-center cursor-pointer shrink-0 ${
+                                  isDark
+                                    ? 'text-slate-400 hover:text-rose-400'
+                                    : 'text-slate-400 hover:text-rose-600'
+                                }`}
                                 aria-label="Remove checklist item"
                               >
                                 <X className="w-[18px] h-[18px] stroke-[2.2]" />
@@ -2132,7 +2180,11 @@ export default function NotesView({
                           );
                         })}
 
-                        <div className="flex items-center gap-2 px-3 py-2.5 bg-slate-50/70">
+                        <div
+                          className={`flex items-center gap-2 px-3 py-2.5 ${
+                            isDark ? 'bg-slate-900/75' : 'bg-slate-50/70'
+                          }`}
+                        >
                           <Plus className="w-[18px] h-[18px] stroke-[2.2] text-slate-400 shrink-0 ml-2" />
                           <input
                             type="text"
@@ -2202,13 +2254,21 @@ export default function NotesView({
                                 ? `Reached ${MAX_BODY_WORDS}-word limit`
                                 : 'Add list item...'
                             }
-                            className="flex-1 min-w-0 bg-transparent text-[19px] sm:text-[21px] text-slate-900 placeholder:text-slate-400 focus:outline-none py-1.5"
+                            className={`flex-1 min-w-0 bg-transparent text-[19px] sm:text-[21px] focus:outline-none py-1.5 ${
+                              isDark
+                                ? 'text-slate-100 placeholder:text-slate-400'
+                                : 'text-slate-900 placeholder:text-slate-400'
+                            }`}
                           />
                           <button
                             type="button"
                             onClick={handleAddChecklistItemToEditor}
                             disabled={!checklistDraftItem.trim() || bodyWords >= MAX_BODY_WORDS}
-                            className="min-h-[40px] px-4 rounded-lg bg-slate-900 disabled:bg-slate-200 disabled:text-slate-400 text-white text-[15.5px] font-bold cursor-pointer whitespace-nowrap shrink-0"
+                            className={`min-h-[40px] px-4 rounded-lg text-[15.5px] font-bold cursor-pointer whitespace-nowrap shrink-0 transition-colors ${
+                              isDark
+                                ? 'bg-blue-600 hover:bg-blue-500 disabled:bg-slate-700 disabled:text-slate-400 text-white'
+                                : 'bg-slate-900 disabled:bg-slate-200 disabled:text-slate-400 text-white'
+                            }`}
                           >
                             Add
                           </button>
@@ -2223,9 +2283,19 @@ export default function NotesView({
               {(editingNote.reminderAt || showFullPageReminder) && (
                 <div className="pt-1.5 space-y-2.5">
                   {editingNote.reminderAt && (
-                    <div className="flex items-center justify-between gap-2 p-3.5 bg-amber-50/95 text-amber-950 rounded-xl border border-amber-200/90 text-[15.5px] sm:text-base font-semibold">
+                    <div
+                      className={`flex items-center justify-between gap-2 p-3.5 rounded-xl border text-[15.5px] sm:text-base font-semibold ${
+                        isDark
+                          ? 'bg-amber-950/65 text-amber-100 border-amber-500/40'
+                          : 'bg-amber-50/95 text-amber-950 border-amber-200/90'
+                      }`}
+                    >
                       <span className="flex items-center gap-2 min-w-0">
-                        <Clock3 className="w-5 h-5 stroke-[2.15] text-amber-700 shrink-0" />
+                        <Clock3
+                          className={`w-5 h-5 stroke-[2.15] shrink-0 ${
+                            isDark ? 'text-amber-400' : 'text-amber-700'
+                          }`}
+                        />
                         <span className="truncate">
                           {new Date(editingNote.reminderAt).toLocaleString([], {
                             dateStyle: 'medium',
@@ -2233,7 +2303,9 @@ export default function NotesView({
                           })}
                         </span>
                         {editingNote.isEmergency && (
-                          <span className="text-rose-700 font-bold shrink-0">· Urgent</span>
+                          <span className={`font-bold shrink-0 ${isDark ? 'text-rose-400' : 'text-rose-700'}`}>
+                            · Urgent
+                          </span>
                         )}
                       </span>
                       <button
@@ -2241,7 +2313,11 @@ export default function NotesView({
                         onClick={() =>
                           updateEditingNote((prev) => ({ ...prev, reminderAt: null, isEmergency: false }))
                         }
-                        className="text-[15px] font-bold text-rose-600 hover:text-rose-700 px-2.5 py-1 rounded-lg hover:bg-rose-50 cursor-pointer shrink-0"
+                        className={`text-[15px] font-bold px-2.5 py-1 rounded-lg cursor-pointer shrink-0 ${
+                          isDark
+                            ? 'text-rose-400 hover:text-rose-300 hover:bg-rose-950/60'
+                            : 'text-rose-600 hover:text-rose-700 hover:bg-rose-50'
+                        }`}
                       >
                         Remove
                       </button>
@@ -2249,23 +2325,47 @@ export default function NotesView({
                   )}
 
                   {showFullPageReminder && (
-                    <div className="bg-white/90 rounded-2xl border border-black/10 p-4 space-y-3 shadow-sm">
+                    <div
+                      className={`rounded-2xl border p-4 space-y-3 shadow-sm ${
+                        isDark
+                          ? 'bg-slate-800/85 border-slate-700/80'
+                          : 'bg-white/90 border-black/10'
+                      }`}
+                    >
                       <div className="flex items-center justify-between gap-2">
-                        <span className="text-base font-bold text-slate-700 flex items-center gap-2">
-                          <BellRing className="w-[18px] h-[18px] stroke-[2.15] text-slate-500" />
+                        <span
+                          className={`text-base font-bold flex items-center gap-2 ${
+                            isDark ? 'text-slate-100' : 'text-slate-700'
+                          }`}
+                        >
+                          <BellRing
+                            className={`w-[18px] h-[18px] stroke-[2.15] ${
+                              isDark ? 'text-slate-300' : 'text-slate-500'
+                            }`}
+                          />
                           <span>Set Reminder</span>
                         </span>
                         <button
                           type="button"
                           onClick={() => setShowFullPageReminder(false)}
-                          className="text-base font-bold text-blue-700 hover:bg-blue-50 px-2.5 py-1 rounded-lg cursor-pointer"
+                          className={`text-base font-bold px-2.5 py-1 rounded-lg cursor-pointer ${
+                            isDark
+                              ? 'text-sky-400 hover:bg-sky-950/60'
+                              : 'text-blue-700 hover:bg-blue-50'
+                          }`}
                         >
                           Done
                         </button>
                       </div>
 
                       {notificationPerm !== 'granted' && notificationPerm !== 'unsupported' && (
-                        <div className="flex items-center justify-between gap-2 p-3 bg-indigo-50/90 text-indigo-950 rounded-xl border border-indigo-200/80 text-sm">
+                        <div
+                          className={`flex items-center justify-between gap-2 p-3 rounded-xl border text-sm ${
+                            isDark
+                              ? 'bg-indigo-950/70 text-indigo-100 border-indigo-500/40'
+                              : 'bg-indigo-50/90 text-indigo-950 border-indigo-200/80'
+                          }`}
+                        >
                           <span className="font-medium leading-snug">
                             {notificationPerm === 'denied'
                               ? 'Notifications are blocked in browser settings.'
@@ -2278,7 +2378,11 @@ export default function NotesView({
                                 const perm = await requestNotificationPermission(currentUser?.id);
                                 setNotificationPerm(perm);
                               }}
-                              className="px-3 py-1.5 rounded-lg bg-slate-900 text-white font-bold text-sm shrink-0 cursor-pointer"
+                              className={`px-3 py-1.5 rounded-lg font-bold text-sm shrink-0 cursor-pointer ${
+                                isDark
+                                  ? 'bg-blue-600 hover:bg-blue-500 text-white'
+                                  : 'bg-slate-900 text-white'
+                              }`}
                             >
                               Allow
                             </button>
@@ -2298,9 +2402,17 @@ export default function NotesView({
                               reminderAt: e.target.value ? new Date(e.target.value).toISOString() : null,
                             }));
                           }}
-                          className="flex-1 min-h-[46px] bg-slate-50 border border-slate-200 rounded-xl px-3.5 py-2 text-[15px] sm:text-base font-semibold text-slate-900 focus:outline-none focus:border-slate-400"
+                          className={`flex-1 min-h-[46px] border rounded-xl px-3.5 py-2 text-[15px] sm:text-base font-semibold focus:outline-none ${
+                            isDark
+                              ? 'bg-slate-900/90 border-slate-700 text-slate-100 focus:border-sky-400'
+                              : 'bg-slate-50 border-slate-200 text-slate-900 focus:border-slate-400'
+                          }`}
                         />
-                        <label className="flex items-center gap-2 text-[15px] font-semibold text-rose-700 cursor-pointer select-none min-h-[40px]">
+                        <label
+                          className={`flex items-center gap-2 text-[15px] font-semibold cursor-pointer select-none min-h-[40px] ${
+                            isDark ? 'text-rose-400' : 'text-rose-700'
+                          }`}
+                        >
                           <input
                             type="checkbox"
                             checked={!!editingNote.isEmergency}

@@ -627,14 +627,14 @@ export default function ScientificCalculator({
 
   // Adaptive color classes (Crisp rich indigo-tinted scientific keys & vivid tangerine operators/accents)
   const shellBg = isDark
-    ? 'bg-[#0b1120] text-slate-100 md:border md:border-slate-800/90'
+    ? 'bg-[#060b16] text-white md:border md:border-slate-700/75'
     : 'bg-white text-slate-900 md:border md:border-slate-200/80';
 
   const keyBase =
     'min-h-0 h-full rounded-[18px] sm:rounded-[20px] flex items-center justify-center transition-all duration-150 active:scale-[0.94] cursor-pointer select-none touch-manipulation focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#F97316]';
 
   const sciKeyClass = isDark
-    ? `${keyBase} bg-[#162036] hover:bg-[#1e2c48] text-indigo-100 text-sm sm:text-[15px] font-medium border border-indigo-400/25`
+    ? `${keyBase} bg-[#16223b] hover:bg-[#1f3154] text-indigo-100 text-sm sm:text-[15px] font-medium border border-indigo-400/30`
     : `${keyBase} bg-[#E4EAFC] hover:bg-[#D4DFF9] text-indigo-950 text-sm sm:text-[15px] font-medium border border-indigo-200 shadow-[0_1px_2px_rgba(37,99,235,0.08)]`;
 
   const sciKeyActiveClass = isDark
@@ -642,7 +642,7 @@ export default function ScientificCalculator({
     : `${keyBase} bg-[#FFEDD5] text-[#C2410C] text-sm sm:text-[15px] font-semibold border border-[#FB923C]`;
 
   const numKeyClass = isDark
-    ? `${keyBase} bg-[#1a2234] hover:bg-[#243047] text-white text-xl sm:text-[22px] font-normal tabular-nums border border-slate-700/80`
+    ? `${keyBase} bg-[#131b2c] hover:bg-[#1c2840] text-white text-xl sm:text-[22px] font-normal tabular-nums border border-slate-700/80`
     : `${keyBase} bg-[#F8FAFC] hover:bg-[#EDF2F7] text-slate-950 text-xl sm:text-[22px] font-normal tabular-nums border border-slate-300/75 shadow-[0_1px_2px_rgba(15,23,42,0.06)]`;
 
   const operatorKeyClass = isDark
@@ -654,7 +654,7 @@ export default function ScientificCalculator({
     : `${keyBase} bg-gradient-to-br from-[#FF6B1A] to-[#EA430C] hover:from-[#FF7D36] hover:to-[#F24D12] text-white text-xl sm:text-[22px] font-semibold shadow-[0_4px_14px_rgba(249,115,22,0.38)]`;
 
   const modeSwitchKeyClass = isDark
-    ? `${keyBase} bg-[#162036] hover:bg-[#1e2c48] text-[#FB923C] border border-orange-400/30`
+    ? `${keyBase} bg-[#16223b] hover:bg-[#1e2c48] text-[#FB923C] border border-orange-400/35`
     : `${keyBase} bg-[#E4EAFC] hover:bg-[#D4DFF9] text-[#EA580C] border border-indigo-200 shadow-[0_1px_2px_rgba(37,99,235,0.08)]`;
 
   return (
@@ -781,7 +781,7 @@ export default function ScientificCalculator({
                 </p>
                 <p
                   className={`text-sm mt-1 ${
-                    isDark ? 'text-zinc-500' : 'text-zinc-500'
+                    isDark ? 'text-slate-300' : 'text-zinc-500'
                   }`}
                 >
                   Completed equations will appear here.
@@ -835,14 +835,14 @@ export default function ScientificCalculator({
                         >
                           <div
                             className={`text-xs font-normal tabular-nums mb-0.5 ${
-                              isDark ? 'text-zinc-500' : 'text-zinc-400'
+                              isDark ? 'text-slate-300' : 'text-zinc-500'
                             }`}
                           >
                             {item.time}
                           </div>
                           <div
                             className={`text-[15px] sm:text-base font-normal tabular-nums leading-snug whitespace-normal break-words ${
-                              isDark ? 'text-zinc-300' : 'text-zinc-600'
+                              isDark ? 'text-slate-200' : 'text-zinc-600'
                             }`}
                           >
                             {item.expr}
@@ -943,17 +943,15 @@ export default function ScientificCalculator({
             <AnimatePresence>
               {showMenu && (
                 <motion.div
+                  role="menu"
                   data-frosted-glass="true"
+                  data-glass="dropdown"
                   initial={{ opacity: 0, scale: 0.92, y: -6 }}
                   animate={{ opacity: 1, scale: 1, y: 0 }}
                   exit={{ opacity: 0, scale: 0.94, y: -4 }}
                   transition={SPRING_SNAPPY}
                   style={GPU_STYLE}
-                  className={`origin-top-right absolute right-0 top-12 z-[60] w-56 rounded-2xl p-1.5 shadow-2xl border ${
-                    isDark
-                      ? 'bg-[#141c2e]/95 border-slate-700/85 text-slate-100'
-                      : 'bg-white/96 border-slate-200/90 text-slate-800'
-                  }`}
+                  className="origin-top-right absolute right-0 top-12 z-[60] w-56 rounded-2xl p-1.5 shadow-2xl"
                 >
                   <button
                     type="button"
@@ -962,9 +960,7 @@ export default function ScientificCalculator({
                       setShowClearConfirm(false);
                       setShowHistoryPage(true);
                     }}
-                    className={`w-full flex items-center gap-2.5 px-3 py-2.5 rounded-xl text-sm font-medium transition-colors cursor-pointer whitespace-nowrap ${
-                      isDark ? 'hover:bg-zinc-800' : 'hover:bg-black/5'
-                    }`}
+                    className="w-full flex items-center gap-2.5 px-3 py-2.5 rounded-xl text-sm font-medium transition-colors cursor-pointer whitespace-nowrap"
                   >
                     <History className="w-4 h-4 text-[#F97316] shrink-0" />
                     <span>Histories</span>
@@ -977,9 +973,7 @@ export default function ScientificCalculator({
                       handleCopy();
                       setShowMenu(false);
                     }}
-                    className={`w-full flex items-center gap-2.5 px-3 py-2.5 rounded-xl text-sm font-medium transition-colors cursor-pointer disabled:opacity-40 whitespace-nowrap ${
-                      isDark ? 'hover:bg-zinc-800' : 'hover:bg-black/5'
-                    }`}
+                    className="w-full flex items-center gap-2.5 px-3 py-2.5 rounded-xl text-sm font-medium transition-colors cursor-pointer disabled:opacity-40 whitespace-nowrap"
                   >
                     {copied ? (
                       <Check className="w-4 h-4 text-emerald-500 shrink-0" />
@@ -990,7 +984,7 @@ export default function ScientificCalculator({
                   </button>
 
                   <div
-                    className={`my-1 h-px ${isDark ? 'bg-zinc-800' : 'bg-slate-200/80'}`}
+                    className={`my-1 h-px ${isDark ? 'bg-slate-400/25' : 'bg-slate-400/25'}`}
                     aria-hidden="true"
                   />
 
@@ -1000,9 +994,7 @@ export default function ScientificCalculator({
                     aria-checked={isHapticOn}
                     data-haptic={isHapticOn ? 'off' : 'custom'}
                     onClick={handleToggleHapticSetting}
-                    className={`w-full flex items-center justify-between gap-2.5 px-3 py-2.5 rounded-xl text-sm font-medium transition-colors cursor-pointer whitespace-nowrap ${
-                      isDark ? 'hover:bg-zinc-800' : 'hover:bg-black/5'
-                    }`}
+                    className="w-full flex items-center justify-between gap-2.5 px-3 py-2.5 rounded-xl text-sm font-medium transition-colors cursor-pointer whitespace-nowrap"
                   >
                     <span className="flex items-center gap-2.5">
                       <Vibrate className="w-4 h-4 text-[#F97316] shrink-0" />
@@ -1014,8 +1006,8 @@ export default function ScientificCalculator({
                         isHapticOn
                           ? 'bg-[#F97316]'
                           : isDark
-                          ? 'bg-zinc-700'
-                          : 'bg-zinc-300'
+                          ? 'bg-slate-600/75'
+                          : 'bg-slate-300'
                       }`}
                     >
                       <span

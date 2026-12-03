@@ -2345,7 +2345,11 @@ export default function TasksView({
                 onClick={() => void handleToggleComplete(detailTask.id)}
                 className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-[15px] sm:text-base font-bold border transition-colors cursor-pointer ${
                   detailTask.completed
-                    ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                    ? isDark
+                      ? 'bg-emerald-950/65 text-emerald-300 border-emerald-500/40'
+                      : 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                    : isDark
+                    ? 'bg-slate-800/85 text-slate-100 border-slate-700/80 hover:bg-slate-800'
                     : 'bg-white/85 text-slate-700 border-black/10 hover:bg-white'
                 }`}
               >
@@ -2353,7 +2357,11 @@ export default function TasksView({
                 <span>{detailTask.completed ? 'Completed' : 'Active'}</span>
               </button>
 
-              <div className="inline-flex items-center gap-1 bg-white/75 border border-black/10 rounded-xl p-1">
+              <div
+                className={`inline-flex items-center gap-1 border rounded-xl p-1 ${
+                  isDark ? 'bg-slate-800/85 border-slate-700/80' : 'bg-white/75 border-black/10'
+                }`}
+              >
                 {(['high', 'medium', 'low'] as TaskPriority[]).map((pri) => {
                   const badge = getPriorityBadgeConfig(pri);
                   const isCurrent = resolvePriority(detailTask) === pri;
@@ -2365,6 +2373,8 @@ export default function TasksView({
                       className={`px-3 py-1.5 rounded-lg text-[15px] sm:text-base font-bold transition-all cursor-pointer ${
                         isCurrent
                           ? `${badge.className} shadow-2xs`
+                          : isDark
+                          ? 'text-slate-300 hover:bg-slate-700/70'
                           : 'text-slate-600 hover:bg-slate-100/80'
                       }`}
                     >
@@ -2374,21 +2384,35 @@ export default function TasksView({
                 })}
               </div>
 
-              <div className="inline-flex items-center gap-1.5 bg-white/85 border border-black/10 rounded-xl px-3 py-2 text-[15px] sm:text-base font-semibold text-slate-700">
-                <CalendarClock className="w-[18px] h-[18px] stroke-[2.15] text-slate-500 shrink-0" />
+              <div
+                className={`inline-flex items-center gap-1.5 border rounded-xl px-3 py-2 text-[15px] sm:text-base font-semibold ${
+                  isDark
+                    ? 'bg-slate-800/85 border-slate-700/80 text-slate-100'
+                    : 'bg-white/85 border-black/10 text-slate-700'
+                }`}
+              >
+                <CalendarClock
+                  className={`w-[18px] h-[18px] stroke-[2.15] shrink-0 ${
+                    isDark ? 'text-slate-300' : 'text-slate-500'
+                  }`}
+                />
                 <input
                   type="datetime-local"
                   value={editDueDate}
                   onChange={(e) => void handleChangeDetailDueDate(e.target.value)}
                   aria-label="Task due date"
-                  className="bg-transparent text-[15px] sm:text-base font-semibold text-slate-700 focus:outline-none max-w-[210px]"
+                  className={`bg-transparent text-[15px] sm:text-base font-semibold focus:outline-none max-w-[210px] ${
+                    isDark ? 'text-slate-100' : 'text-slate-700'
+                  }`}
                 />
                 {editDueDate && (
                   <button
                     type="button"
                     onClick={() => void handleChangeDetailDueDate('')}
                     aria-label="Clear due date"
-                    className="text-slate-400 hover:text-rose-600 cursor-pointer"
+                    className={`cursor-pointer ${
+                      isDark ? 'text-slate-300 hover:text-rose-400' : 'text-slate-400 hover:text-rose-600'
+                    }`}
                   >
                     <X className="w-4 h-4 stroke-[2.25]" />
                   </button>
@@ -2647,13 +2671,19 @@ export default function TasksView({
                     }
                   }}
                   placeholder="Add a subtask..."
-                  className="flex-1 min-w-0 bg-slate-50 border border-slate-200 rounded-xl px-3.5 py-2.5 text-[17px] sm:text-[18px] text-slate-800 focus:outline-none focus:ring-1 focus:ring-blue-500"
+                  className={`flex-1 min-w-0 border rounded-xl px-3.5 py-2.5 text-[17px] sm:text-[18px] focus:outline-none focus:ring-1 focus:ring-blue-500 ${
+                    isDark
+                      ? 'bg-slate-900/90 border-slate-700 text-slate-100 placeholder:text-slate-400'
+                      : 'bg-slate-50 border-slate-200 text-slate-800 placeholder:text-slate-400'
+                  }`}
                 />
                 <button
                   type="button"
                   onClick={() => handleAddSubtask(detailTask.id, detailSubtaskTitle)}
                   disabled={!detailSubtaskTitle.trim()}
-                  className="px-4 py-2.5 bg-slate-900 disabled:opacity-40 text-white font-bold text-base rounded-xl cursor-pointer shrink-0"
+                  className={`px-4 py-2.5 disabled:opacity-40 text-white font-bold text-base rounded-xl cursor-pointer shrink-0 transition-colors ${
+                    isDark ? 'bg-blue-600 hover:bg-blue-500' : 'bg-slate-900'
+                  }`}
                 >
                   Add
                 </button>

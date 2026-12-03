@@ -1133,13 +1133,7 @@ export default function ProfileSettingsView({
 
   const displayEmail = currentUser?.email || 'Not signed in · Local Workspace';
   const avatarUrl = currentUser?.user_metadata?.avatar_url;
-  const createdYear = currentUser?.created_at
-    ? new Date(currentUser.created_at).getFullYear()
-    : 2026;
   const planDisplayName = getPlanDisplayName(activePlanLabel);
-  const memberStatusLabel = currentUser
-    ? `${planDisplayName} Member · Since ${isNaN(createdYear) ? 2026 : createdYear}`
-    : `${planDisplayName} · Free Plan`;
 
   const activeCurrencyList = currencies.length > 0 ? currencies : WORLD_CURRENCIES;
   const activeCurrencyObj = findCurrencyOption(
@@ -1327,7 +1321,7 @@ export default function ProfileSettingsView({
       </div>
 
       <div className="w-full max-w-3xl mx-auto px-3 sm:px-5 lg:px-6 space-y-5 overflow-visible">
-      {/* User Identity Card: Avatar, Name, Email, Member Status */}
+      {/* User Identity Card: Avatar & Name */}
       <section
         aria-label="User Identity"
         className="flex flex-col items-center text-center pt-1 pb-2 space-y-2.5"
@@ -1363,25 +1357,10 @@ export default function ProfileSettingsView({
           </span>
         </div>
 
-        <div className="space-y-1 min-w-0 w-full max-w-md mx-auto px-2">
+        <div className="min-w-0 w-full max-w-md mx-auto px-2">
           <h3 className="text-2xl sm:text-[26px] font-extrabold text-slate-900 dark:text-slate-50 tracking-tight truncate">
             {displayName}
           </h3>
-          <p className="text-sm sm:text-[15px] font-medium text-slate-500 dark:text-slate-400 truncate">
-            {displayEmail}
-          </p>
-          <div className="pt-1 flex items-center justify-center">
-            <span
-              className={`inline-flex items-center gap-1.5 max-w-full text-[13px] sm:text-sm font-bold px-3.5 py-1 rounded-full border ${
-                currentUser
-                  ? 'bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 border-emerald-200 dark:border-emerald-500/35'
-                  : 'bg-slate-100 dark:bg-slate-800/80 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700'
-              }`}
-            >
-              <Crown className="w-3.5 h-3.5 shrink-0" />
-              <span className="truncate">{memberStatusLabel}</span>
-            </span>
-          </div>
         </div>
       </section>
 
@@ -1435,32 +1414,36 @@ export default function ProfileSettingsView({
                 >
                   <div className="px-4 pb-4 pt-2 bg-slate-50/60 dark:bg-slate-900/50 border-t border-slate-100 dark:border-slate-800 space-y-3">
                     {currentUser ? (
-                      <form onSubmit={handleSaveProfileInfo} className="space-y-3">
+                      <form onSubmit={handleSaveProfileInfo} className="space-y-2.5">
                         <div>
-                          <label className="block text-[13px] sm:text-sm font-bold text-slate-600 dark:text-slate-300 mb-1.5">
+                          <label
+                            htmlFor="profile-display-name-input"
+                            className="block text-[13px] sm:text-sm font-bold text-slate-600 dark:text-slate-300 mb-1.5"
+                          >
                             Display Name
                           </label>
-                          <input
-                            type="text"
-                            value={editName}
-                            onChange={(e) => setEditName(e.target.value)}
-                            maxLength={80}
-                            className="w-full bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl px-3.5 py-2.5 text-sm sm:text-[15px] font-semibold text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-blue-100 focus:border-blue-400"
-                            placeholder="Your display name"
-                          />
+                          <div className="flex items-center gap-2">
+                            <input
+                              id="profile-display-name-input"
+                              type="text"
+                              value={editName}
+                              onChange={(e) => setEditName(e.target.value)}
+                              maxLength={80}
+                              className="flex-1 min-w-0 min-h-[44px] bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl px-3.5 py-2.5 text-sm sm:text-[15px] font-semibold text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-blue-100 focus:border-blue-400"
+                              placeholder="Your display name"
+                            />
+                            <button
+                              type="submit"
+                              disabled={savingProfile}
+                              className="min-h-[44px] px-4 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-sm font-bold transition-colors cursor-pointer disabled:opacity-50 shrink-0 whitespace-nowrap"
+                            >
+                              {savingProfile ? 'Saving...' : 'Save'}
+                            </button>
+                          </div>
                         </div>
-                        <div className="flex items-center justify-between gap-2">
-                          <span className="text-[13px] sm:text-sm text-slate-500 dark:text-slate-400 truncate">
-                            Email: {displayEmail}
-                          </span>
-                          <button
-                            type="submit"
-                            disabled={savingProfile}
-                            className="px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-sm font-bold transition-colors cursor-pointer disabled:opacity-50 shrink-0"
-                          >
-                            {savingProfile ? 'Saving...' : 'Save'}
-                          </button>
-                        </div>
+                        <span className="block text-[13px] sm:text-sm text-slate-500 dark:text-slate-400 truncate">
+                          Email: {displayEmail}
+                        </span>
                       </form>
                     ) : (
                       <div className="flex items-center justify-between gap-3 py-1">
