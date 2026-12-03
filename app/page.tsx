@@ -3541,6 +3541,7 @@ export default function RetailCalc() {
                     onBack={() => handleStepBackHierarchy()}
                     onOpenProfile={() => handleTabChange('profile')}
                     refreshSignal={billRefreshSignal}
+                    onFullScreenChange={(isFull) => setIsNoteFullScreen(isFull)}
                     onSubOverlayChange={(hasOverlay) => setIsManagerSubOverlayOpen(hasOverlay)}
                     closeSubViewSignal={noteEditorCloseSignal}
                   />

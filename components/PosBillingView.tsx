@@ -32,6 +32,7 @@ import {
   Layers,
   TrendingUp,
   Box,
+  ChevronDown,
 } from 'lucide-react';
 import { createClient } from '@/utils/supabase/client';
 import FrostedMenuPortal from '@/components/FrostedMenuPortal';
@@ -78,6 +79,7 @@ interface PosBillingViewProps {
   onBack: () => void;
   onOpenProfile?: () => void;
   refreshSignal?: number;
+  onFullScreenChange?: (isFullScreen: boolean) => void;
   onSubOverlayChange?: (isOpen: boolean) => void;
   closeSubViewSignal?: number;
 }
@@ -96,6 +98,24 @@ const PAYMENT_MODES: {
 
 const UNIT_OPTIONS = ['pcs', 'pack', 'kg', 'g', 'L', 'ml', 'box', 'bag', 'btl', 'tetrapack'];
 
+const STANDARD_PRODUCT_CATEGORIES = [
+  'Grocery & Staples',
+  'Beverages & Drinks',
+  'Dairy & Bakery',
+  'Snacks & Confectionery',
+  'Fruits & Vegetables',
+  'Personal Care',
+  'Household & Cleaning',
+  'Electronics & Accessories',
+  'Apparel & Footwear',
+  'Stationery & Books',
+  'Health & Pharmacy',
+  'Hardware & Tools',
+  'Home & Kitchen',
+  'Services & Custom',
+  'General',
+] as const;
+
 export default function PosBillingView({
   currentUser,
   userId,
@@ -107,6 +127,7 @@ export default function PosBillingView({
   onBack,
   onOpenProfile,
   refreshSignal = 0,
+  onFullScreenChange,
   onSubOverlayChange,
   closeSubViewSignal = 0,
 }: PosBillingViewProps) {
@@ -243,6 +264,13 @@ export default function PosBillingView({
     isCheckoutOpen;
 
   useEffect(() => {
+    onFullScreenChange?.(isProductModalOpen);
+    return () => {
+      onFullScreenChange?.(false);
+    };
+  }, [isProductModalOpen, onFullScreenChange]);
+
+  useEffect(() => {
     onSubOverlayChange?.(hasAnyModalOpen);
     return () => {
       onSubOverlayChange?.(false);
@@ -255,22 +283,94 @@ export default function PosBillingView({
     }
   }, [cartItems.length]);
 
-  // Reset drag position and lock background scroll while the sticky Cart panel is open
+  // Dynamic visualViewport tracking so on-screen keyboards never obscure inputs in Add SKU or Cart
+  const [viewportMetrics, setViewportMetrics] = useState<{
+    height: number | null;
+    offsetTop: number;
+    keyboardOpen: boolean;
+  }>({
+    height: null,
+    offsetTop: 0,
+    keyboardOpen: false,
+  });
+
+  const isKeyboardTrackedOverlayOpen = isProductModalOpen || isCheckoutOpen;
+
   useEffect(() => {
+    if (!isKeyboardTrackedOverlayOpen) {
+      setViewportMetrics({ height: null, offsetTop: 0, keyboardOpen: false });
+      return;
+    }
+
     if (isCheckoutOpen) {
       cartDragY.set(0);
-      const prevOverflow = document.body.style.overflow;
-      document.body.style.overflow = 'hidden';
-      const handleEsc = (e: KeyboardEvent) => {
-        if (e.key === 'Escape') setIsCheckoutOpen(false);
-      };
-      window.addEventListener('keydown', handleEsc);
-      return () => {
-        document.body.style.overflow = prevOverflow;
-        window.removeEventListener('keydown', handleEsc);
-      };
     }
-  }, [isCheckoutOpen, cartDragY]);
+
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+
+    const syncViewport = () => {
+      const vv = window.visualViewport;
+      if (vv) {
+        const nextHeight = Math.round(vv.height);
+        const nextOffsetTop = Math.max(0, Math.round(vv.offsetTop));
+        const kbOpen = window.innerHeight - vv.height > 110;
+        setViewportMetrics((prev) =>
+          prev.height === nextHeight &&
+          prev.offsetTop === nextOffsetTop &&
+          prev.keyboardOpen === kbOpen
+            ? prev
+            : { height: nextHeight, offsetTop: nextOffsetTop, keyboardOpen: kbOpen }
+        );
+      } else {
+        const nextHeight = window.innerHeight;
+        setViewportMetrics((prev) =>
+          prev.height === nextHeight && prev.offsetTop === 0 && !prev.keyboardOpen
+            ? prev
+            : { height: nextHeight, offsetTop: 0, keyboardOpen: false }
+        );
+      }
+    };
+
+    syncViewport();
+    const vv = window.visualViewport;
+    vv?.addEventListener('resize', syncViewport);
+    vv?.addEventListener('scroll', syncViewport);
+    window.addEventListener('resize', syncViewport);
+
+    const handleEsc = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        if (isProductModalOpen) setIsProductModalOpen(false);
+        else if (isCheckoutOpen) setIsCheckoutOpen(false);
+      }
+    };
+    window.addEventListener('keydown', handleEsc);
+
+    return () => {
+      document.body.style.overflow = prevOverflow;
+      vv?.removeEventListener('resize', syncViewport);
+      vv?.removeEventListener('scroll', syncViewport);
+      window.removeEventListener('resize', syncViewport);
+      window.removeEventListener('keydown', handleEsc);
+    };
+  }, [isKeyboardTrackedOverlayOpen, isProductModalOpen, isCheckoutOpen, cartDragY]);
+
+  const handleKeyboardFocusScroll = useCallback((e: React.FocusEvent<HTMLElement>) => {
+    const target = e.target as HTMLElement | null;
+    if (!target) return;
+    if (!target.matches('input, select, textarea')) return;
+
+    const scrollTargetIntoView = () => {
+      try {
+        target.scrollIntoView({ behavior: 'smooth', block: 'center', inline: 'nearest' });
+      } catch {
+        // ignore environments where scrollIntoView options are unsupported
+      }
+    };
+
+    window.requestAnimationFrame(scrollTargetIntoView);
+    window.setTimeout(scrollTargetIntoView, 280);
+  }, []);
 
   const finishCartDrag = useCallback(() => {
     const session = cartDragSessionRef.current;
@@ -483,6 +583,15 @@ export default function PosBillingView({
     const set = new Set<string>(['All']);
     for (const p of products) {
       if (p.category) set.add(p.category);
+    }
+    return Array.from(set);
+  }, [products]);
+
+  const allProductCategories = useMemo(() => {
+    const set = new Set<string>(STANDARD_PRODUCT_CATEGORIES);
+    for (const p of products) {
+      const trimmed = p.category?.trim();
+      if (trimmed) set.add(trimmed);
     }
     return Array.from(set);
   }, [products]);
@@ -731,13 +840,17 @@ export default function PosBillingView({
     setEditingProduct(null);
     setFormSku(generateNextSku(products));
     setFormName('');
-    setFormCategory('General');
+    setFormCategory('');
     setFormPrice('');
     setFormCostPrice('');
-    setFormTaxRate(String(businessProfile.defaultTaxRate ?? 5));
+    setFormTaxRate(
+      businessProfile.defaultTaxRate && businessProfile.defaultTaxRate > 0
+        ? String(businessProfile.defaultTaxRate)
+        : ''
+    );
     setFormUnit('pcs');
-    setFormStockQty('20');
-    setFormLowStockThreshold('5');
+    setFormStockQty('');
+    setFormLowStockThreshold('');
     setIsProductModalOpen(true);
   };
 
@@ -745,11 +858,11 @@ export default function PosBillingView({
     setEditingProduct(prod);
     setFormSku(prod.sku);
     setFormName(prod.name);
-    setFormCategory(prod.category);
+    setFormCategory(prod.category || '');
     setFormPrice(String(prod.price));
-    setFormCostPrice(String(prod.costPrice));
-    setFormTaxRate(String(prod.taxRate));
-    setFormUnit(prod.unit);
+    setFormCostPrice(prod.costPrice ? String(prod.costPrice) : '');
+    setFormTaxRate(prod.taxRate ? String(prod.taxRate) : '');
+    setFormUnit(prod.unit || 'pcs');
     setFormStockQty(String(prod.stockQty));
     setFormLowStockThreshold(String(prod.lowStockThreshold));
     setIsProductModalOpen(true);
@@ -761,13 +874,17 @@ export default function PosBillingView({
       showToast('Product Name and SKU are required');
       return;
     }
+    if (!formCategory.trim()) {
+      showToast('Please select a product category');
+      return;
+    }
 
     const now = new Date().toISOString();
     const product: PosProduct = {
       id: editingProduct?.id || `prod_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
       sku: formSku.trim().toUpperCase(),
       name: formName.trim(),
-      category: formCategory.trim() || 'General',
+      category: formCategory.trim(),
       price: Math.max(0, parseFloat(formPrice) || 0),
       costPrice: Math.max(0, parseFloat(formCostPrice) || 0),
       taxRate: Math.min(100, Math.max(0, parseFloat(formTaxRate) || 0)),
@@ -1619,7 +1736,11 @@ export default function PosBillingView({
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
             transition={{ duration: 0.18 }}
-            style={{ opacity: cartBackdropOpacity }}
+            style={{
+              opacity: cartBackdropOpacity,
+              top: viewportMetrics.offsetTop,
+              height: viewportMetrics.height ? `${viewportMetrics.height}px` : '100dvh',
+            }}
             onPointerDown={(e) => {
               cartPointerDownOnBackdropRef.current = e.target === e.currentTarget;
             }}
@@ -1629,7 +1750,7 @@ export default function PosBillingView({
               }
               cartPointerDownOnBackdropRef.current = false;
             }}
-            className="fixed inset-0 z-[75] flex flex-col justify-end bg-slate-950/45 backdrop-blur-sm"
+            className="fixed inset-x-0 z-[75] flex flex-col justify-end bg-slate-950/45 backdrop-blur-sm"
           >
             <motion.div
               key="sticky-cart-panel"
@@ -1639,7 +1760,11 @@ export default function PosBillingView({
               transition={{ type: 'spring', stiffness: 360, damping: 34 }}
               style={{ y: cartDragY }}
               onClick={(e) => e.stopPropagation()}
-              className={`w-full max-w-4xl mx-auto h-[86dvh] max-h-[86dvh] rounded-t-3xl border-t border-x flex flex-col overflow-hidden shadow-2xl ${
+              className={`w-full max-w-4xl mx-auto rounded-t-3xl border-t border-x flex flex-col overflow-hidden shadow-2xl ${
+                viewportMetrics.keyboardOpen
+                  ? 'h-[94%] max-h-[94%]'
+                  : 'h-[86dvh] max-h-[86dvh]'
+              } ${
                 isDark
                   ? 'bg-slate-950 border-slate-800 text-slate-100'
                   : 'bg-slate-50 border-slate-200/90 text-slate-900'
@@ -1720,6 +1845,7 @@ export default function PosBillingView({
               {/* Scrollable Cart Body (pulling down at scrollTop === 0 also closes the panel) */}
               <div
                 ref={cartScrollBodyRef}
+                onFocusCapture={handleKeyboardFocusScroll}
                 onTouchStart={(e) => {
                   const t = e.touches[0];
                   if (t) handleCartDragStart(t.clientX, t.clientY, 'body', e.target);
@@ -2831,222 +2957,380 @@ export default function PosBillingView({
       )}
       </div>
 
-      {/* MODAL 1: ADD / EDIT PRODUCT SKU */}
-      {isProductModalOpen && (
-        <div
-          className="fixed inset-0 z-[100] flex items-center justify-center p-4 bg-slate-950/60 backdrop-blur-md"
-          onClick={() => setIsProductModalOpen(false)}
-        >
-          <div
-            onClick={(e) => e.stopPropagation()}
-            className={`w-full max-w-md rounded-3xl border p-5 space-y-4 max-h-[90vh] overflow-y-auto ${
-              isDark
-                ? 'bg-slate-900 border-slate-800 text-white'
-                : 'bg-white border-slate-200 text-slate-900 shadow-2xl'
+      {/* FULL-PAGE VIEW 1: ADD / EDIT PRODUCT SKU (Keyboard-Aware Dedicated Screen) */}
+      <AnimatePresence>
+        {isProductModalOpen && (
+          <motion.div
+            key="add-sku-fullpage"
+            initial={{ opacity: 0, y: 18 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: 18 }}
+            transition={{ duration: 0.2, ease: [0.16, 1, 0.3, 1] }}
+            style={{
+              top: viewportMetrics.offsetTop,
+              height: viewportMetrics.height ? `${viewportMetrics.height}px` : '100dvh',
+            }}
+            className={`fixed inset-x-0 z-[85] flex flex-col overflow-hidden ${
+              isDark ? 'bg-slate-950 text-slate-100' : 'bg-slate-50 text-slate-900'
             }`}
           >
-            <div className="flex items-center justify-between">
-              <h3 className="text-base font-extrabold">
-                {editingProduct ? `Edit SKU (${editingProduct.sku})` : 'Add New Product SKU'}
-              </h3>
-              <button
-                type="button"
-                onClick={() => setIsProductModalOpen(false)}
-                className="p-1.5 rounded-xl hover:bg-slate-500/10"
-              >
-                <X className="w-4 h-4" />
-              </button>
-            </div>
-
-            <form onSubmit={(e) => void handleSaveProductForm(e)} className="space-y-3">
-              <div className="grid grid-cols-2 gap-2.5">
-                <div>
-                  <label className="block text-[11px] font-bold text-slate-400 mb-1">
-                    SKU Code *
-                  </label>
-                  <input
-                    type="text"
-                    required
-                    value={formSku}
-                    onChange={(e) => setFormSku(e.target.value.toUpperCase())}
-                    placeholder="SKU-1009"
-                    className={`w-full px-3 py-2 rounded-xl text-xs font-mono font-bold border outline-none ${
-                      isDark
-                        ? 'bg-slate-950 border-slate-800 text-white'
-                        : 'bg-slate-50 border-slate-200 text-slate-900'
-                    }`}
-                  />
+            {/* Dedicated Full-Page Top Header matching History & Bill Typography */}
+            <header
+              className={`shrink-0 border-b pt-[calc(0.5rem+env(safe-area-inset-top,0px))] pb-3 transition-colors ${
+                isDark
+                  ? 'bg-slate-950/95 border-slate-800/90'
+                  : 'bg-white/95 border-slate-200/90'
+              }`}
+            >
+              <div className="w-full max-w-3xl mx-auto px-3 sm:px-5 lg:px-6 flex items-center justify-between gap-3">
+                <div className="flex items-center gap-2 min-w-0">
+                  <button
+                    type="button"
+                    data-glass="back-btn"
+                    onClick={() => setIsProductModalOpen(false)}
+                    aria-label="Back"
+                    title="Back"
+                    className="min-w-[44px] min-h-[44px] flex items-center justify-center rounded-2xl text-slate-800 dark:text-slate-100 active:scale-95 transition-all cursor-pointer shrink-0"
+                  >
+                    <ArrowLeft className="w-[22px] h-[22px] stroke-[2.25]" />
+                  </button>
+                  <h2 className="text-xl sm:text-2xl font-black text-slate-900 dark:text-white tracking-tight uppercase truncate">
+                    {editingProduct ? 'Edit SKU' : 'Add SKU'}
+                  </h2>
                 </div>
-                <div>
-                  <label className="block text-[11px] font-bold text-slate-400 mb-1">
-                    Category
-                  </label>
-                  <input
-                    type="text"
-                    value={formCategory}
-                    onChange={(e) => setFormCategory(e.target.value)}
-                    placeholder="Grocery, Electronics..."
-                    className={`w-full px-3 py-2 rounded-xl text-xs font-medium border outline-none ${
-                      isDark
-                        ? 'bg-slate-950 border-slate-800 text-white'
-                        : 'bg-slate-50 border-slate-200 text-slate-900'
-                    }`}
-                  />
-                </div>
+                {editingProduct && (
+                  <span className="text-sm font-mono font-bold text-slate-500 dark:text-slate-400 tabular-nums shrink-0">
+                    {editingProduct.sku}
+                  </span>
+                )}
               </div>
+            </header>
 
-              <div>
-                <label className="block text-[11px] font-bold text-slate-400 mb-1">
-                  Product Name *
-                </label>
-                <input
-                  type="text"
-                  required
-                  value={formName}
-                  onChange={(e) => setFormName(e.target.value)}
-                  placeholder="Enter product name"
-                  className={`w-full px-3 py-2 rounded-xl text-xs font-medium border outline-none ${
-                    isDark
-                      ? 'bg-slate-950 border-slate-800 text-white'
-                      : 'bg-slate-50 border-slate-200 text-slate-900'
-                  }`}
-                />
-              </div>
-
-              <div className="grid grid-cols-3 gap-2">
-                <div>
-                  <label className="block text-[11px] font-bold text-slate-400 mb-1">
-                    Selling Price ({currencySymbol}) *
-                  </label>
-                  <input
-                    type="number"
-                    step="any"
-                    min="0"
-                    required
-                    value={formPrice}
-                    onChange={(e) => setFormPrice(e.target.value)}
-                    placeholder="0.00"
-                    className={`w-full px-3 py-2 rounded-xl text-xs font-bold border outline-none ${
+            {/* Full-Page Scrollable Form (auto-adjusts to virtual keyboard height & scrolls focused input into view) */}
+            <form
+              id="pos-sku-fullpage-form"
+              onSubmit={(e) => void handleSaveProductForm(e)}
+              onFocusCapture={handleKeyboardFocusScroll}
+              className="flex-1 min-h-0 flex flex-col overflow-hidden"
+            >
+              <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain">
+                <div className="w-full max-w-3xl mx-auto px-3 sm:px-5 lg:px-6 py-5 pb-10 space-y-5">
+                  {/* Section 1: Product Identity & Mandatory Category */}
+                  <section
+                    className={`rounded-2xl border p-4 sm:p-5 space-y-4 ${
                       isDark
-                        ? 'bg-slate-950 border-slate-800 text-white'
-                        : 'bg-slate-50 border-slate-200 text-slate-900'
-                    }`}
-                  />
-                </div>
-                <div>
-                  <label className="block text-[11px] font-bold text-slate-400 mb-1">
-                    Cost Price ({currencySymbol})
-                  </label>
-                  <input
-                    type="number"
-                    step="any"
-                    min="0"
-                    value={formCostPrice}
-                    onChange={(e) => setFormCostPrice(e.target.value)}
-                    placeholder="0.00"
-                    className={`w-full px-3 py-2 rounded-xl text-xs font-bold border outline-none ${
-                      isDark
-                        ? 'bg-slate-950 border-slate-800 text-white'
-                        : 'bg-slate-50 border-slate-200 text-slate-900'
-                    }`}
-                  />
-                </div>
-                <div>
-                  <label className="block text-[11px] font-bold text-slate-400 mb-1">
-                    Tax / GST (%)
-                  </label>
-                  <input
-                    type="number"
-                    step="any"
-                    min="0"
-                    max="100"
-                    value={formTaxRate}
-                    onChange={(e) => setFormTaxRate(e.target.value)}
-                    placeholder="5"
-                    className={`w-full px-3 py-2 rounded-xl text-xs font-bold border outline-none ${
-                      isDark
-                        ? 'bg-slate-950 border-slate-800 text-white'
-                        : 'bg-slate-50 border-slate-200 text-slate-900'
-                    }`}
-                  />
-                </div>
-              </div>
-
-              <div className="grid grid-cols-3 gap-2">
-                <div>
-                  <label className="block text-[11px] font-bold text-slate-400 mb-1">
-                    Current Stock
-                  </label>
-                  <input
-                    type="number"
-                    step="any"
-                    value={formStockQty}
-                    onChange={(e) => setFormStockQty(e.target.value)}
-                    className={`w-full px-3 py-2 rounded-xl text-xs font-bold border outline-none ${
-                      isDark
-                        ? 'bg-slate-950 border-slate-800 text-white'
-                        : 'bg-slate-50 border-slate-200 text-slate-900'
-                    }`}
-                  />
-                </div>
-                <div>
-                  <label className="block text-[11px] font-bold text-slate-400 mb-1">
-                    Low-Stock Alert
-                  </label>
-                  <input
-                    type="number"
-                    step="any"
-                    min="0"
-                    value={formLowStockThreshold}
-                    onChange={(e) => setFormLowStockThreshold(e.target.value)}
-                    className={`w-full px-3 py-2 rounded-xl text-xs font-bold border outline-none ${
-                      isDark
-                        ? 'bg-slate-950 border-slate-800 text-white'
-                        : 'bg-slate-50 border-slate-200 text-slate-900'
-                    }`}
-                  />
-                </div>
-                <div>
-                  <label className="block text-[11px] font-bold text-slate-400 mb-1">
-                    Unit
-                  </label>
-                  <select
-                    value={formUnit}
-                    onChange={(e) => setFormUnit(e.target.value)}
-                    className={`w-full px-2.5 py-2 rounded-xl text-xs font-bold border outline-none ${
-                      isDark
-                        ? 'bg-slate-950 border-slate-800 text-white'
-                        : 'bg-slate-50 border-slate-200 text-slate-900'
+                        ? 'bg-slate-900/90 border-slate-800'
+                        : 'bg-white border-slate-200/90 shadow-xs'
                     }`}
                   >
-                    {UNIT_OPTIONS.map((u) => (
-                      <option key={u} value={u}>
-                        {u}
-                      </option>
-                    ))}
-                  </select>
+                    <h3 className="text-base sm:text-lg font-extrabold text-slate-900 dark:text-white">
+                      Product Details
+                    </h3>
+
+                    <div>
+                      <label
+                        htmlFor="sku-product-name"
+                        className="block text-[15px] sm:text-base font-bold text-slate-800 dark:text-slate-100 mb-2"
+                      >
+                        Product Name <span className="text-rose-500">*</span>
+                      </label>
+                      <input
+                        id="sku-product-name"
+                        type="text"
+                        required
+                        enterKeyHint="next"
+                        value={formName}
+                        onChange={(e) => setFormName(e.target.value)}
+                        placeholder="Enter product name"
+                        className={`w-full min-h-[52px] px-4 py-3 rounded-2xl text-base font-semibold border outline-none transition-all focus:ring-2 focus:ring-blue-500/25 focus:border-blue-600 ${
+                          isDark
+                            ? 'bg-slate-950 border-slate-800 text-white placeholder:text-slate-500'
+                            : 'bg-slate-50 border-slate-300/80 text-slate-950 placeholder:text-slate-400'
+                        }`}
+                      />
+                    </div>
+
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                      <div>
+                        <label
+                          htmlFor="sku-category-select"
+                          className="block text-[15px] sm:text-base font-bold text-slate-800 dark:text-slate-100 mb-2"
+                        >
+                          Category <span className="text-rose-500">*</span>
+                        </label>
+                        <div className="relative">
+                          <select
+                            id="sku-category-select"
+                            required
+                            value={formCategory}
+                            onChange={(e) => setFormCategory(e.target.value)}
+                            className={`w-full min-h-[52px] pl-4 pr-11 py-3 rounded-2xl text-base font-semibold border outline-none appearance-none transition-all cursor-pointer focus:ring-2 focus:ring-blue-500/25 focus:border-blue-600 ${
+                              !formCategory
+                                ? isDark
+                                  ? 'bg-slate-950 border-slate-800 text-slate-400'
+                                  : 'bg-slate-50 border-slate-300/80 text-slate-500'
+                                : isDark
+                                  ? 'bg-slate-950 border-slate-800 text-white'
+                                  : 'bg-slate-50 border-slate-300/80 text-slate-950'
+                            }`}
+                          >
+                            <option value="" disabled>
+                              Select a product category
+                            </option>
+                            {allProductCategories.map((cat) => (
+                              <option key={cat} value={cat}>
+                                {cat}
+                              </option>
+                            ))}
+                          </select>
+                          <ChevronDown className="w-5 h-5 text-slate-500 dark:text-slate-400 pointer-events-none absolute right-3.5 top-1/2 -translate-y-1/2" />
+                        </div>
+                      </div>
+
+                      <div>
+                        <label
+                          htmlFor="sku-code-input"
+                          className="block text-[15px] sm:text-base font-bold text-slate-800 dark:text-slate-100 mb-2"
+                        >
+                          SKU Code <span className="text-rose-500">*</span>
+                        </label>
+                        <input
+                          id="sku-code-input"
+                          type="text"
+                          required
+                          enterKeyHint="next"
+                          value={formSku}
+                          onChange={(e) => setFormSku(e.target.value.toUpperCase())}
+                          placeholder="SKU-1001"
+                          className={`w-full min-h-[52px] px-4 py-3 rounded-2xl text-base font-mono font-bold tabular-nums border outline-none transition-all focus:ring-2 focus:ring-blue-500/25 focus:border-blue-600 ${
+                            isDark
+                              ? 'bg-slate-950 border-slate-800 text-white placeholder:text-slate-500'
+                              : 'bg-slate-50 border-slate-300/80 text-slate-950 placeholder:text-slate-400'
+                          }`}
+                        />
+                      </div>
+                    </div>
+                  </section>
+
+                  {/* Section 2: Pricing & Tax */}
+                  <section
+                    className={`rounded-2xl border p-4 sm:p-5 space-y-4 ${
+                      isDark
+                        ? 'bg-slate-900/90 border-slate-800'
+                        : 'bg-white border-slate-200/90 shadow-xs'
+                    }`}
+                  >
+                    <h3 className="text-base sm:text-lg font-extrabold text-slate-900 dark:text-white">
+                      Pricing &amp; Tax
+                    </h3>
+
+                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                      <div>
+                        <label
+                          htmlFor="sku-selling-price"
+                          className="block text-[15px] sm:text-base font-bold text-slate-800 dark:text-slate-100 mb-2"
+                        >
+                          Selling Price ({currencySymbol}) <span className="text-rose-500">*</span>
+                        </label>
+                        <input
+                          id="sku-selling-price"
+                          type="number"
+                          inputMode="decimal"
+                          step="any"
+                          min="0"
+                          required
+                          enterKeyHint="next"
+                          value={formPrice}
+                          onChange={(e) => setFormPrice(e.target.value)}
+                          placeholder="0.00"
+                          className={`w-full min-h-[52px] px-4 py-3 rounded-2xl text-base font-bold tabular-nums border outline-none transition-all focus:ring-2 focus:ring-blue-500/25 focus:border-blue-600 ${
+                            isDark
+                              ? 'bg-slate-950 border-slate-800 text-white placeholder:text-slate-500'
+                              : 'bg-slate-50 border-slate-300/80 text-slate-950 placeholder:text-slate-400'
+                          }`}
+                        />
+                      </div>
+
+                      <div>
+                        <label
+                          htmlFor="sku-cost-price"
+                          className="block text-[15px] sm:text-base font-bold text-slate-800 dark:text-slate-100 mb-2"
+                        >
+                          Cost Price ({currencySymbol})
+                        </label>
+                        <input
+                          id="sku-cost-price"
+                          type="number"
+                          inputMode="decimal"
+                          step="any"
+                          min="0"
+                          enterKeyHint="next"
+                          value={formCostPrice}
+                          onChange={(e) => setFormCostPrice(e.target.value)}
+                          placeholder="0.00"
+                          className={`w-full min-h-[52px] px-4 py-3 rounded-2xl text-base font-bold tabular-nums border outline-none transition-all focus:ring-2 focus:ring-blue-500/25 focus:border-blue-600 ${
+                            isDark
+                              ? 'bg-slate-950 border-slate-800 text-white placeholder:text-slate-500'
+                              : 'bg-slate-50 border-slate-300/80 text-slate-950 placeholder:text-slate-400'
+                          }`}
+                        />
+                      </div>
+
+                      <div>
+                        <label
+                          htmlFor="sku-tax-rate"
+                          className="block text-[15px] sm:text-base font-bold text-slate-800 dark:text-slate-100 mb-2"
+                        >
+                          Tax / GST (%)
+                        </label>
+                        <input
+                          id="sku-tax-rate"
+                          type="number"
+                          inputMode="decimal"
+                          step="any"
+                          min="0"
+                          max="100"
+                          enterKeyHint="next"
+                          value={formTaxRate}
+                          onChange={(e) => setFormTaxRate(e.target.value)}
+                          placeholder="0"
+                          className={`w-full min-h-[52px] px-4 py-3 rounded-2xl text-base font-bold tabular-nums border outline-none transition-all focus:ring-2 focus:ring-blue-500/25 focus:border-blue-600 ${
+                            isDark
+                              ? 'bg-slate-950 border-slate-800 text-white placeholder:text-slate-500'
+                              : 'bg-slate-50 border-slate-300/80 text-slate-950 placeholder:text-slate-400'
+                          }`}
+                        />
+                      </div>
+                    </div>
+                  </section>
+
+                  {/* Section 3: Stock & Measurement */}
+                  <section
+                    className={`rounded-2xl border p-4 sm:p-5 space-y-4 ${
+                      isDark
+                        ? 'bg-slate-900/90 border-slate-800'
+                        : 'bg-white border-slate-200/90 shadow-xs'
+                    }`}
+                  >
+                    <h3 className="text-base sm:text-lg font-extrabold text-slate-900 dark:text-white">
+                      Inventory &amp; Unit
+                    </h3>
+
+                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                      <div>
+                        <label
+                          htmlFor="sku-stock-qty"
+                          className="block text-[15px] sm:text-base font-bold text-slate-800 dark:text-slate-100 mb-2"
+                        >
+                          Current Stock
+                        </label>
+                        <input
+                          id="sku-stock-qty"
+                          type="number"
+                          inputMode="decimal"
+                          step="any"
+                          min="0"
+                          enterKeyHint="next"
+                          value={formStockQty}
+                          onChange={(e) => setFormStockQty(e.target.value)}
+                          placeholder="0"
+                          className={`w-full min-h-[52px] px-4 py-3 rounded-2xl text-base font-bold tabular-nums border outline-none transition-all focus:ring-2 focus:ring-blue-500/25 focus:border-blue-600 ${
+                            isDark
+                              ? 'bg-slate-950 border-slate-800 text-white placeholder:text-slate-500'
+                              : 'bg-slate-50 border-slate-300/80 text-slate-950 placeholder:text-slate-400'
+                          }`}
+                        />
+                      </div>
+
+                      <div>
+                        <label
+                          htmlFor="sku-low-stock"
+                          className="block text-[15px] sm:text-base font-bold text-slate-800 dark:text-slate-100 mb-2"
+                        >
+                          Low-Stock Alert
+                        </label>
+                        <input
+                          id="sku-low-stock"
+                          type="number"
+                          inputMode="decimal"
+                          step="any"
+                          min="0"
+                          enterKeyHint="done"
+                          value={formLowStockThreshold}
+                          onChange={(e) => setFormLowStockThreshold(e.target.value)}
+                          placeholder="5"
+                          className={`w-full min-h-[52px] px-4 py-3 rounded-2xl text-base font-bold tabular-nums border outline-none transition-all focus:ring-2 focus:ring-blue-500/25 focus:border-blue-600 ${
+                            isDark
+                              ? 'bg-slate-950 border-slate-800 text-white placeholder:text-slate-500'
+                              : 'bg-slate-50 border-slate-300/80 text-slate-950 placeholder:text-slate-400'
+                          }`}
+                        />
+                      </div>
+
+                      <div>
+                        <label
+                          htmlFor="sku-unit-select"
+                          className="block text-[15px] sm:text-base font-bold text-slate-800 dark:text-slate-100 mb-2"
+                        >
+                          Unit
+                        </label>
+                        <div className="relative">
+                          <select
+                            id="sku-unit-select"
+                            value={formUnit}
+                            onChange={(e) => setFormUnit(e.target.value)}
+                            className={`w-full min-h-[52px] pl-4 pr-11 py-3 rounded-2xl text-base font-semibold border outline-none appearance-none transition-all cursor-pointer focus:ring-2 focus:ring-blue-500/25 focus:border-blue-600 ${
+                              isDark
+                                ? 'bg-slate-950 border-slate-800 text-white'
+                                : 'bg-slate-50 border-slate-300/80 text-slate-950'
+                            }`}
+                          >
+                            {UNIT_OPTIONS.map((u) => (
+                              <option key={u} value={u}>
+                                {u}
+                              </option>
+                            ))}
+                          </select>
+                          <ChevronDown className="w-5 h-5 text-slate-500 dark:text-slate-400 pointer-events-none absolute right-3.5 top-1/2 -translate-y-1/2" />
+                        </div>
+                      </div>
+                    </div>
+                  </section>
                 </div>
               </div>
 
-              <div className="flex items-center justify-end gap-2 pt-2">
-                <button
-                  type="button"
-                  onClick={() => setIsProductModalOpen(false)}
-                  className="px-4 py-2.5 rounded-xl text-xs font-bold border border-slate-500/20"
-                >
-                  Cancel
-                </button>
-                <button
-                  type="submit"
-                  className="px-5 py-2.5 rounded-xl text-xs font-extrabold bg-blue-600 hover:bg-blue-700 text-white"
-                >
-                  {editingProduct ? 'Update SKU' : 'Save SKU to Cloud'}
-                </button>
+              {/* Sticky Keyboard-Safe Bottom Action Bar */}
+              <div
+                className={`shrink-0 border-t px-3 sm:px-5 lg:px-6 pt-3 pb-[calc(0.75rem+env(safe-area-inset-bottom,0px))] ${
+                  isDark
+                    ? 'bg-slate-950/95 border-slate-800/90'
+                    : 'bg-white/95 border-slate-200/90'
+                }`}
+              >
+                <div className="w-full max-w-3xl mx-auto flex items-center gap-3">
+                  <button
+                    type="button"
+                    onClick={() => setIsProductModalOpen(false)}
+                    className={`min-h-[52px] px-5 rounded-2xl text-[15px] sm:text-base font-bold border transition-colors cursor-pointer ${
+                      isDark
+                        ? 'bg-slate-900 border-slate-800 text-slate-200 hover:bg-slate-800'
+                        : 'bg-slate-100 border-slate-200 text-slate-800 hover:bg-slate-200'
+                    }`}
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    type="submit"
+                    className="flex-1 min-h-[52px] px-6 rounded-2xl text-[15px] sm:text-base font-extrabold bg-blue-600 hover:bg-blue-700 active:scale-[0.99] text-white shadow-lg shadow-blue-600/25 transition-all cursor-pointer"
+                  >
+                    {editingProduct ? 'Update SKU' : 'Save SKU'}
+                  </button>
+                </div>
               </div>
             </form>
-          </div>
-        </div>
-      )}
+          </motion.div>
+        )}
+      </AnimatePresence>
 
       {/* MODAL 2: QUICK CUSTOM LINE ITEM */}
       {showCustomItemModal && (
