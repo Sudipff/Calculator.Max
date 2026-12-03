@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import {
   AlertCircle,
@@ -91,6 +91,27 @@ function formatExpiryInput(raw: string): string {
   return `${digits.slice(0, 2)}/${digits.slice(2)}`;
 }
 
+function SubscriptionScrollManager({
+  onMountEffect,
+}: {
+  onMountEffect: () => number | null;
+}) {
+  useLayoutEffect(() => {
+    if (typeof window === 'undefined') return;
+    const targetY = onMountEffect();
+    if (targetY === null) return;
+    const clampedY = Math.max(0, targetY);
+    window.scrollTo({ top: clampedY, behavior: 'auto' });
+    const raf = window.requestAnimationFrame(() => {
+      window.scrollTo({ top: clampedY, behavior: 'auto' });
+      window.dispatchEvent(new Event('scroll'));
+    });
+    return () => window.cancelAnimationFrame(raf);
+  }, [onMountEffect]);
+
+  return null;
+}
+
 export default function SubscriptionView({
   currentUser,
   currency,
@@ -114,6 +135,30 @@ export default function SubscriptionView({
   const [showBackupSettings, setShowBackupSettings] = useState(false);
   const prevCloseBackupSignalRef = useRef(closeBackupSignal);
   const prevRefreshSignalRef = useRef(refreshSignal);
+  const mainScrollYRef = useRef<number>(0);
+  const shouldRestoreMainScrollRef = useRef<boolean>(false);
+  const prevBackupOpenRef = useRef<boolean>(false);
+
+  const handleMainMountScroll = useCallback((): number | null => {
+    if (!shouldRestoreMainScrollRef.current) return null;
+    shouldRestoreMainScrollRef.current = false;
+    return mainScrollYRef.current;
+  }, []);
+
+  const handleSubMenuMountScroll = useCallback((): number | null => 0, []);
+
+  useEffect(() => {
+    if (!prevBackupOpenRef.current && showBackupSettings) {
+      if (typeof window !== 'undefined') {
+        mainScrollYRef.current = Math.max(
+          0,
+          window.scrollY || window.pageYOffset || document.documentElement.scrollTop || 0
+        );
+      }
+      shouldRestoreMainScrollRef.current = true;
+    }
+    prevBackupOpenRef.current = showBackupSettings;
+  }, [showBackupSettings]);
 
   const [activePlanId, setActivePlanId] = useState<SubscriptionPlanId>(
     initialSnapshot.planId || 'starter'
@@ -165,9 +210,6 @@ export default function SubscriptionView({
     }
     if (showBackupSettings) {
       setShowBackupSettings(false);
-      if (typeof window !== 'undefined') {
-        window.scrollTo({ top: 0, behavior: 'auto' });
-      }
     }
   }, [checkoutPlan, closeBackupSignal, isProcessingPayment, showBackupSettings]);
 
@@ -502,16 +544,45 @@ export default function SubscriptionView({
   const activePlanSpec =
     SUBSCRIPTION_PLANS.find((p) => p.id === activePlanId) || SUBSCRIPTION_PLANS[0];
 
+  const totalUsedForBreakdown = Math.max(1, usedBytes);
+  const breakdownSections = [
+    {
+      id: 'calculations',
+      label: 'Calculations',
+      count: counts.calculations,
+      bytes: breakdown.calculationsBytes,
+    },
+    {
+      id: 'notes',
+      label: 'Notes',
+      count: counts.notes,
+      bytes: breakdown.notesBytes,
+    },
+    {
+      id: 'tasks',
+      label: 'Tasks',
+      count: counts.tasks,
+      bytes: breakdown.tasksBytes,
+    },
+  ].map((item) => {
+    const shareRaw =
+      usedBytes > 0 ? Math.min(100, (item.bytes / totalUsedForBreakdown) * 100) : 0;
+    const barPercent = item.bytes > 0 ? Math.max(4, shareRaw) : 0;
+    const shareLabel =
+      shareRaw < 0.1 && item.bytes > 0 ? '< 0.1%' : `${shareRaw.toFixed(1)}%`;
+    return {
+      ...item,
+      shareRaw,
+      barPercent,
+      shareLabel,
+    };
+  });
+
   return (
     <div className="relative w-full">
       <AnimatePresence
         mode="wait"
         initial={false}
-        onExitComplete={() => {
-          if (typeof window !== 'undefined' && window.scrollY > 0) {
-            window.scrollTo({ top: 0, behavior: 'auto' });
-          }
-        }}
       >
         {showBackupSettings ? (
           <motion.div
@@ -521,6 +592,7 @@ export default function SubscriptionView({
             exit={{ opacity: 0, x: 14, transition: SCREEN_EXIT_TRANSITION }}
             className="w-full overflow-visible"
           >
+            <SubscriptionScrollManager onMountEffect={handleSubMenuMountScroll} />
             <BackupSettingsView
               currentUser={currentUser}
               onBack={() => {
@@ -536,6 +608,7 @@ export default function SubscriptionView({
             exit={{ opacity: 0, x: -12, transition: SCREEN_EXIT_TRANSITION }}
             className="w-full min-w-0 pb-8 space-y-4 sm:space-y-5 overflow-x-clip overflow-y-visible"
           >
+            <SubscriptionScrollManager onMountEffect={handleMainMountScroll} />
       {/* Top Header Bar: Back Button + "Subscription" Title */}
       <div
         data-glass="header"
@@ -547,8 +620,8 @@ export default function SubscriptionView({
             type="button"
             data-glass="back-btn"
             onClick={onClose}
-            aria-label="Back to Profile Settings"
-            title="Back to Profile Settings"
+            aria-label="Back to Settings"
+            title="Back to Settings"
             className="min-w-[44px] min-h-[44px] rounded-2xl text-slate-800 dark:text-slate-100 flex items-center justify-center transition-colors cursor-pointer shrink-0 active:scale-95"
           >
             <ArrowLeft className="w-5 h-5" />
@@ -704,39 +777,51 @@ export default function SubscriptionView({
           {/* Cloud Item & Byte Breakdown */}
           <div className="pt-3 border-t border-slate-100 dark:border-slate-800">
             <div className="grid grid-cols-1 min-[420px]:grid-cols-3 gap-2.5 w-full min-w-0 tabular-nums">
-              <div data-glass="panel" data-component-panel="active" className="rounded-xl bg-slate-50/62 dark:bg-slate-800/75 border border-white/80 dark:border-slate-700/70 px-3 py-2.5 min-w-0">
-                <span className="block text-xs sm:text-[13px] font-bold uppercase tracking-wide text-slate-500 dark:text-slate-400 truncate">
-                  Calculations
-                </span>
-                <span className="block text-[15px] sm:text-base font-extrabold text-slate-900 dark:text-slate-100 truncate mt-0.5">
-                  {counts.calculations}{' '}
-                  <span className="text-xs sm:text-[13px] font-medium text-slate-500 dark:text-slate-400">
-                    ({(breakdown.calculationsBytes / 1024).toFixed(1)} KB)
-                  </span>
-                </span>
-              </div>
-              <div data-glass="panel" data-component-panel="active" className="rounded-xl bg-slate-50/62 dark:bg-slate-800/75 border border-white/80 dark:border-slate-700/70 px-3 py-2.5 min-w-0">
-                <span className="block text-xs sm:text-[13px] font-bold uppercase tracking-wide text-slate-500 dark:text-slate-400 truncate">
-                  Notes
-                </span>
-                <span className="block text-[15px] sm:text-base font-extrabold text-slate-900 dark:text-slate-100 truncate mt-0.5">
-                  {counts.notes}{' '}
-                  <span className="text-xs sm:text-[13px] font-medium text-slate-500 dark:text-slate-400">
-                    ({(breakdown.notesBytes / 1024).toFixed(1)} KB)
-                  </span>
-                </span>
-              </div>
-              <div data-glass="panel" data-component-panel="active" className="rounded-xl bg-slate-50/62 dark:bg-slate-800/75 border border-white/80 dark:border-slate-700/70 px-3 py-2.5 min-w-0">
-                <span className="block text-xs sm:text-[13px] font-bold uppercase tracking-wide text-slate-500 dark:text-slate-400 truncate">
-                  Tasks
-                </span>
-                <span className="block text-[15px] sm:text-base font-extrabold text-slate-900 dark:text-slate-100 truncate mt-0.5">
-                  {counts.tasks}{' '}
-                  <span className="text-xs sm:text-[13px] font-medium text-slate-500 dark:text-slate-400">
-                    ({(breakdown.tasksBytes / 1024).toFixed(1)} KB)
-                  </span>
-                </span>
-              </div>
+              {breakdownSections.map((section) => (
+                <div
+                  key={section.id}
+                  data-glass="panel"
+                  data-component-panel="active"
+                  className="rounded-xl bg-slate-50/62 dark:bg-slate-800/75 border border-white/80 dark:border-slate-700/70 px-3 py-2.5 min-w-0 flex flex-col justify-between gap-2"
+                >
+                  <div className="min-w-0">
+                    <div className="flex items-center justify-between gap-1.5 min-w-0">
+                      <span className="block text-xs sm:text-[13px] font-bold uppercase tracking-wide text-slate-500 dark:text-slate-400 truncate">
+                        {section.label}
+                      </span>
+                      <span className="text-xs sm:text-[13px] font-bold text-slate-600 dark:text-slate-300 tabular-nums shrink-0">
+                        {section.shareLabel}
+                      </span>
+                    </div>
+                    <span className="block text-[15px] sm:text-base font-extrabold text-slate-900 dark:text-slate-100 truncate mt-0.5">
+                      {section.count}{' '}
+                      <span className="text-xs sm:text-[13px] font-medium text-slate-500 dark:text-slate-400">
+                        ({(section.bytes / 1024).toFixed(1)} KB)
+                      </span>
+                    </span>
+                  </div>
+
+                  <div
+                    role="progressbar"
+                    aria-label={`${section.label} storage share`}
+                    aria-valuemin={0}
+                    aria-valuemax={100}
+                    aria-valuenow={Number(section.shareRaw.toFixed(1))}
+                    className="w-full h-2.5 rounded-full bg-slate-200/90 dark:bg-slate-900/90 overflow-hidden p-0.5 shadow-inner"
+                  >
+                    <motion.div
+                      initial={false}
+                      animate={{ width: `${section.barPercent}%` }}
+                      transition={{ duration: 0.35, ease: [0.22, 1, 0.36, 1] }}
+                      className={`h-full rounded-full ${
+                        rawPercent >= 90
+                          ? 'bg-gradient-to-r from-rose-600 to-amber-500'
+                          : 'bg-gradient-to-r from-blue-600 via-blue-500 to-sky-400'
+                      }`}
+                    />
+                  </div>
+                </div>
+              ))}
             </div>
           </div>
         </div>

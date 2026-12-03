@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useEffect, useMemo, useCallback, useRef } from 'react';
+import React, { useState, useEffect, useLayoutEffect, useMemo, useCallback, useRef } from 'react';
 import Image from 'next/image';
 import {
   Calculator,
@@ -335,8 +335,8 @@ const CALCULATOR_TOOLS_INFO: ToolInfoItem[] = [
   },
   {
     id: 'profile',
-    title: 'Profile Settings',
-    subtitle: 'Account, preferences & backup',
+    title: 'Settings',
+    subtitle: 'Profile, account, preferences & backup',
     icon: User,
     colorBg: 'bg-slate-800',
     colorText: 'text-slate-800',
@@ -348,6 +348,27 @@ const CALCULATOR_TOOLS_INFO: ToolInfoItem[] = [
     example: 'e.g. Switch currency, sync cloud history, or export backup',
   },
 ];
+
+function TabScrollRestore({
+  onMountApply,
+}: {
+  onMountApply: () => number | null;
+}) {
+  useLayoutEffect(() => {
+    if (typeof window === 'undefined') return;
+    const targetY = onMountApply();
+    if (targetY === null) return;
+    const clampedY = Math.max(0, targetY);
+    window.scrollTo({ top: clampedY, behavior: 'auto' });
+    const raf = window.requestAnimationFrame(() => {
+      window.scrollTo({ top: clampedY, behavior: 'auto' });
+      window.dispatchEvent(new Event('scroll'));
+    });
+    return () => window.cancelAnimationFrame(raf);
+  }, [onMountApply]);
+
+  return null;
+}
 
 export default function RetailCalc() {
   const viewport = useViewport();
@@ -381,6 +402,8 @@ export default function RetailCalc() {
   const searchInputRef = useRef<HTMLInputElement | null>(null);
   const navStackRef = useRef<ActiveTab[]>(['home']);
   const lastBackPressAtRef = useRef<number>(0);
+  const tabScrollPositionsRef = useRef<Partial<Record<ActiveTab, number>>>({});
+  const pendingTabScrollTargetRef = useRef<number | null>(null);
 
   const [history, setHistory] = useState<HistoryItem[]>([]);
   const [deleteConfirmTarget, setDeleteConfirmTarget] = useState<
@@ -874,6 +897,20 @@ export default function RetailCalc() {
     setHapticEnabled(nextEnabled);
   }, []);
 
+  const captureTabScroll = useCallback((tab: ActiveTab) => {
+    if (typeof window === 'undefined') return;
+    tabScrollPositionsRef.current[tab] = Math.max(
+      0,
+      window.scrollY || window.pageYOffset || document.documentElement.scrollTop || 0
+    );
+  }, []);
+
+  const applyPendingTabScroll = useCallback((): number | null => {
+    const target = pendingTabScrollTargetRef.current;
+    pendingTabScrollTargetRef.current = null;
+    return target;
+  }, []);
+
   const handleTabChange = useCallback(
     (newTab: ActiveTab) => {
       setIsBottomSearchSelected(false);
@@ -883,6 +920,11 @@ export default function RetailCalc() {
         }
         return;
       }
+      captureTabScroll(activeTab);
+      pendingTabScrollTargetRef.current = BOTTOM_NAV_TABS.has(newTab)
+        ? tabScrollPositionsRef.current[newTab] ?? 0
+        : 0;
+
       const currentIdx = TAB_ORDER[activeTab] ?? 0;
       const newIdx = TAB_ORDER[newTab] ?? 0;
       const isEnteringToolFromHome =
@@ -913,7 +955,14 @@ export default function RetailCalc() {
 
       setActiveTab(newTab);
     },
-    [activeTab, isManagerSubOverlayOpen, isNoteFullScreen, pushHistoryGuard]
+    [
+      activeTab,
+      captureTabScroll,
+      isManagerSubOverlayOpen,
+      isNoteFullScreen,
+      pushHistoryGuard,
+      triggerVibration,
+    ]
   );
 
   const handleStepBackHierarchy = useCallback((): boolean => {
@@ -942,6 +991,7 @@ export default function RetailCalc() {
       return true;
     }
     if (activeTab !== 'home') {
+      captureTabScroll(activeTab);
       const stack = navStackRef.current;
       let targetTab: ActiveTab = 'home';
       if (stack.length > 1) {
@@ -950,21 +1000,18 @@ export default function RetailCalc() {
       } else {
         navStackRef.current = ['home'];
       }
+      pendingTabScrollTargetRef.current = tabScrollPositionsRef.current[targetTab] ?? 0;
       const isPoppingToolToHome =
         targetTab === 'home' && !BOTTOM_NAV_TABS.has(activeTab) && activeTab !== 'profile';
       setDirection(-1);
       setTabTransitionMode(isPoppingToolToHome ? 'zoom-out' : 'slide');
       setActiveTab(targetTab);
-      if (typeof window !== 'undefined' && window.scrollY > 0) {
-        window.requestAnimationFrame(() => {
-          window.scrollTo({ top: 0, behavior: 'auto' });
-        });
-      }
       return true;
     }
     return false;
   }, [
     activeTab,
+    captureTabScroll,
     dashboardSearch,
     deleteConfirmTarget,
     isAuthModalOpen,
@@ -1411,6 +1458,7 @@ export default function RetailCalc() {
     triggerVibration('click');
     if (activeTab !== 'home') {
       handleTabChange('home');
+      pendingTabScrollTargetRef.current = 0;
     }
     setIsBottomSearchSelected(true);
     setTimeout(() => {
@@ -2906,11 +2954,6 @@ export default function RetailCalc() {
             mode="wait"
             initial={false}
             custom={{ dir: direction, mode: tabTransitionMode }}
-            onExitComplete={() => {
-              if (typeof window !== 'undefined' && window.scrollY > 0) {
-                window.scrollTo({ top: 0, behavior: 'auto' });
-              }
-            }}
           >
             <motion.div
               key={activeTab}
@@ -2967,6 +3010,7 @@ export default function RetailCalc() {
                   : 'min-h-[calc(100dvh-var(--safe-inset-top)-var(--safe-inset-bottom))]'
               }`}
             >
+              <TabScrollRestore onMountApply={applyPendingTabScroll} />
               {/* TAB: CALCULATOR MAX HOME DASHBOARD */}
               {activeTab === 'home' && (
                 <>

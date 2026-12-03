@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal, flushSync } from 'react-dom';
 import Image from 'next/image';
 import {
@@ -107,6 +107,27 @@ interface ProfileSettingsViewProps {
 
 type ExpandedAccountPanel = 'profile_info' | 'security' | 'subscriptions' | null;
 
+function SubViewScrollManager({
+  onMountEffect,
+}: {
+  onMountEffect: () => number | null;
+}) {
+  useLayoutEffect(() => {
+    if (typeof window === 'undefined') return;
+    const targetY = onMountEffect();
+    if (targetY === null) return;
+    const clampedY = Math.max(0, targetY);
+    window.scrollTo({ top: clampedY, behavior: 'auto' });
+    const raf = window.requestAnimationFrame(() => {
+      window.scrollTo({ top: clampedY, behavior: 'auto' });
+      window.dispatchEvent(new Event('scroll'));
+    });
+    return () => window.cancelAnimationFrame(raf);
+  }, [onMountEffect]);
+
+  return null;
+}
+
 export default function ProfileSettingsView({
   currentUser,
   currency,
@@ -170,7 +191,28 @@ export default function ProfileSettingsView({
   const prevCloseSignalRef = useRef<number>(closeSubViewSignal);
   const versionTapCountRef = useRef<number>(0);
   const versionTapResetTimerRef = useRef<number | null>(null);
+  const mainScrollYRef = useRef<number>(0);
+  const shouldRestoreMainScrollRef = useRef<boolean>(false);
   const authProvider = getAuthProviderInfo(currentUser);
+
+  const captureScrollAndOpenSubMenu = useCallback((openFn: () => void) => {
+    if (typeof window !== 'undefined') {
+      mainScrollYRef.current = Math.max(
+        0,
+        window.scrollY || window.pageYOffset || document.documentElement.scrollTop || 0
+      );
+    }
+    shouldRestoreMainScrollRef.current = true;
+    openFn();
+  }, []);
+
+  const handleMainSettingsMountScroll = useCallback((): number | null => {
+    if (!shouldRestoreMainScrollRef.current) return null;
+    shouldRestoreMainScrollRef.current = false;
+    return mainScrollYRef.current;
+  }, []);
+
+  const handleSubMenuMountScroll = useCallback((): number | null => 0, []);
 
   const hasSubOverlay = Boolean(
     showSubscriptionView ||
@@ -1066,11 +1108,6 @@ export default function ProfileSettingsView({
       <AnimatePresence
         mode="wait"
         initial={false}
-        onExitComplete={() => {
-          if (typeof window !== 'undefined' && window.scrollY > 0) {
-            window.scrollTo({ top: 0, behavior: 'auto' });
-          }
-        }}
       >
         {showSubscriptionView ? (
           <motion.div
@@ -1080,6 +1117,7 @@ export default function ProfileSettingsView({
             exit={{ opacity: 0, x: 14, transition: SCREEN_EXIT_TRANSITION }}
             className="w-full overflow-visible"
           >
+            <SubViewScrollManager onMountEffect={handleSubMenuMountScroll} />
             <SubscriptionView
               currentUser={currentUser}
               currency={currency}
@@ -1107,9 +1145,10 @@ export default function ProfileSettingsView({
             exit={{ opacity: 0, x: 14, transition: SCREEN_EXIT_TRANSITION }}
             className="w-full overflow-visible"
           >
+            <SubViewScrollManager onMountEffect={handleSubMenuMountScroll} />
             <BackupSettingsView
               currentUser={currentUser}
-              backLabel="Back to Profile Settings"
+              backLabel="Back to Settings"
               onBack={() => setShowBackupSettingsView(false)}
             />
           </motion.div>
@@ -1121,6 +1160,7 @@ export default function ProfileSettingsView({
             exit={{ opacity: 0, x: 14, transition: SCREEN_EXIT_TRANSITION }}
             className="w-full pb-10 space-y-5 overflow-visible"
           >
+            <SubViewScrollManager onMountEffect={handleSubMenuMountScroll} />
             {/* Top Sticky Header for Advanced Options */}
             <div
               data-sticky-secondary-header="advanced-options"
@@ -1132,8 +1172,8 @@ export default function ProfileSettingsView({
                     type="button"
                     data-glass="back-btn"
                     onClick={() => setShowAdvancedOptionsView(false)}
-                    aria-label="Back to Profile Settings"
-                    title="Back to Profile Settings"
+                    aria-label="Back to Settings"
+                    title="Back to Settings"
                     className="min-w-[44px] min-h-[44px] rounded-2xl text-slate-800 dark:text-slate-100 flex items-center justify-center transition-colors cursor-pointer shrink-0 active:scale-95"
                   >
                     <ArrowLeft className="w-5 h-5" />
@@ -1191,7 +1231,8 @@ export default function ProfileSettingsView({
             exit={{ opacity: 0, x: -12, transition: SCREEN_EXIT_TRANSITION }}
             className="w-full pb-8 space-y-5"
           >
-      {/* Top Profile Title & Quick Session Control — Sticky flush header prevents status bar overlap */}
+            <SubViewScrollManager onMountEffect={handleMainSettingsMountScroll} />
+      {/* Top Settings Title & Quick Session Control — Sticky flush header prevents status bar overlap */}
       <div
         data-sticky-secondary-header="profile"
         className="sticky top-0 z-40 w-full pt-2 pb-3 bg-transparent transition-colors"
@@ -1211,7 +1252,7 @@ export default function ProfileSettingsView({
             </button>
           )}
           <span className="text-[15px] sm:text-base font-extrabold uppercase tracking-[0.12em] text-slate-800 dark:text-slate-100 truncate">
-            Profile Settings
+            Settings
           </span>
         </div>
         <div className="flex items-center gap-2 shrink-0">
@@ -1474,7 +1515,7 @@ export default function ProfileSettingsView({
           <div>
             <button
               type="button"
-              onClick={() => setShowSubscriptionView(true)}
+              onClick={() => captureScrollAndOpenSubMenu(() => setShowSubscriptionView(true))}
               className="w-full px-4 py-4 flex items-center justify-between gap-3 hover:bg-slate-50/80 dark:hover:bg-slate-800/50 transition-colors cursor-pointer text-left"
             >
               <div className="flex items-center gap-3 min-w-0">
@@ -1745,12 +1786,9 @@ export default function ProfileSettingsView({
           {/* Backup Settings (Relocated directly above Sync with Cloud) */}
           <button
             type="button"
-            onClick={() => {
-              setShowBackupSettingsView(true);
-              if (typeof window !== 'undefined') {
-                window.scrollTo({ top: 0, behavior: 'auto' });
-              }
-            }}
+            onClick={() =>
+              captureScrollAndOpenSubMenu(() => setShowBackupSettingsView(true))
+            }
             aria-label="Open Backup Settings"
             className="w-full px-4 py-4 flex items-center justify-between gap-3 hover:bg-slate-50/80 dark:hover:bg-slate-800/50 transition-colors cursor-pointer text-left"
           >
@@ -1859,12 +1897,9 @@ export default function ProfileSettingsView({
               animate={{ opacity: 1, height: 'auto' }}
               exit={{ opacity: 0, height: 0 }}
               transition={{ duration: 0.22, ease: EASE_120HZ }}
-              onClick={() => {
-                setShowAdvancedOptionsView(true);
-                if (typeof window !== 'undefined') {
-                  window.scrollTo({ top: 0, behavior: 'auto' });
-                }
-              }}
+              onClick={() =>
+                captureScrollAndOpenSubMenu(() => setShowAdvancedOptionsView(true))
+              }
               aria-label="Open Advanced Options developer menu"
               className="w-full px-4 py-4 flex items-center justify-between gap-3 hover:bg-slate-50/80 dark:hover:bg-slate-800/50 transition-colors cursor-pointer text-left"
             >
