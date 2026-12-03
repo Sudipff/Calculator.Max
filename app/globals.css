@@ -482,7 +482,7 @@ html[data-theme='dark'] [data-status-bar-shield="true"] {
   box-shadow: none !important;
 }
 
-html[data-theme='dark'] .bg-white,
+html[data-theme='dark'] .bg-white:not([data-switch-thumb="true"]),
 html[data-theme='dark'] .bg-white\/95,
 html[data-theme='dark'] .bg-white\/90,
 html[data-theme='dark'] .bg-white\/85,
@@ -2808,4 +2808,10 @@ html[data-theme='dark'] .calcmax-spinner-ring-auto,
   .calcmax-spinner-ring {
     animation-duration: 1.8s;
   }
+}
+
+html[data-skip-startup-splash="true"] [data-startup-splash="true"] {
+  display: none !important;
+  opacity: 0 !important;
+  pointer-events: none !important;
 }

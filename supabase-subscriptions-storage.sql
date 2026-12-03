@@ -55,6 +55,9 @@ DECLARE
   v_notes_bytes BIGINT := 0;
   v_tasks_bytes BIGINT := 0;
   v_lists_bytes BIGINT := 0;
+  v_calc_count BIGINT := 0;
+  v_notes_count BIGINT := 0;
+  v_tasks_count BIGINT := 0;
   v_total_bytes BIGINT := 0;
   v_limit_bytes BIGINT := 10485760; -- 10 MB per-user default limit
   v_plan_id TEXT := 'starter';
@@ -67,40 +70,51 @@ BEGIN
       'calculations_bytes', 0,
       'notes_bytes', 0,
       'tasks_bytes', 0,
+      'calculations_count', 0,
+      'notes_count', 0,
+      'tasks_count', 0,
       'plan_id', 'starter'
     );
   END IF;
 
-  -- Measure calculations storage bytes
+  -- Measure calculations count and UTF-8 JSON payload bytes
   IF to_regclass('public.calculations') IS NOT NULL THEN
-    SELECT COALESCE(SUM(pg_column_size(c.*)), 0)
-      INTO v_calc_bytes
+    SELECT
+      COUNT(*),
+      COALESCE(SUM(octet_length((to_jsonb(c.*) - 'user_id' - 'id' - 'created_at' - 'updated_at')::text)), 0)
+      INTO v_calc_count, v_calc_bytes
       FROM public.calculations c
       WHERE c.user_id = v_uid;
   END IF;
 
-  -- Measure notes storage bytes
+  -- Measure notes count and UTF-8 JSON payload bytes
   IF to_regclass('public.notes') IS NOT NULL THEN
-    SELECT COALESCE(SUM(pg_column_size(n.*)), 0)
-      INTO v_notes_bytes
+    SELECT
+      COUNT(*),
+      COALESCE(SUM(octet_length((to_jsonb(n.*) - 'user_id' - 'created_at' - 'updated_at')::text)), 0)
+      INTO v_notes_count, v_notes_bytes
       FROM public.notes n
       WHERE n.user_id = v_uid;
   END IF;
 
-  -- Measure tasks storage bytes
+  -- Measure top-level tasks count and all task + subtask UTF-8 JSON payload bytes
   IF to_regclass('public.tasks') IS NOT NULL THEN
-    SELECT COALESCE(SUM(pg_column_size(t.*)), 0)
-      INTO v_tasks_bytes
+    SELECT
+      COUNT(*) FILTER (WHERE t.parent_id IS NULL),
+      COALESCE(SUM(octet_length((to_jsonb(t.*) - 'user_id' - 'created_at' - 'updated_at')::text)), 0)
+      INTO v_tasks_count, v_tasks_bytes
       FROM public.tasks t
       WHERE t.user_id = v_uid;
   END IF;
 
-  -- Measure task_lists storage bytes
-  IF to_regclass('public.task_lists') IS NOT NULL THEN
-    SELECT COALESCE(SUM(pg_column_size(tl.*)), 0)
+  -- Measure custom task_lists only when user has active tasks (prevents phantom KB at 0 tasks)
+  IF v_tasks_count > 0 AND to_regclass('public.task_lists') IS NOT NULL THEN
+    SELECT
+      COALESCE(SUM(octet_length((to_jsonb(tl.*) - 'user_id' - 'created_at' - 'updated_at')::text)), 0)
       INTO v_lists_bytes
       FROM public.task_lists tl
-      WHERE tl.user_id = v_uid;
+      WHERE tl.user_id = v_uid
+        AND tl.id NOT IN ('default-my-tasks', 'default-work', 'default-shopping');
   END IF;
 
   v_total_bytes := v_calc_bytes + v_notes_bytes + v_tasks_bytes + v_lists_bytes;
@@ -120,6 +134,9 @@ BEGIN
     'calculations_bytes', v_calc_bytes,
     'notes_bytes', v_notes_bytes,
     'tasks_bytes', v_tasks_bytes + v_lists_bytes,
+    'calculations_count', v_calc_count,
+    'notes_count', v_notes_count,
+    'tasks_count', v_tasks_count,
     'plan_id', v_plan_id,
     'country_region', v_country,
     'updated_at', NOW()
@@ -140,18 +157,22 @@ DECLARE
   v_usage JSONB;
   v_used BIGINT;
   v_limit BIGINT;
+  v_new_bytes BIGINT;
+  v_old_bytes BIGINT;
   v_incoming_delta BIGINT;
 BEGIN
   v_usage := public.get_user_storage_usage();
   v_used := COALESCE((v_usage->>'used_bytes')::BIGINT, 0);
   v_limit := COALESCE((v_usage->>'limit_bytes')::BIGINT, 10485760);
+  v_new_bytes := octet_length((to_jsonb(NEW.*) - 'user_id' - 'created_at' - 'updated_at')::text);
 
   IF TG_OP = 'INSERT' THEN
-    IF v_used >= v_limit OR v_used + pg_column_size(NEW.*) > v_limit THEN
+    IF v_used >= v_limit OR v_used + v_new_bytes > v_limit THEN
       RAISE EXCEPTION 'STORAGE_QUOTA_EXCEEDED: Cloud storage quota exceeded. Manage storage or upgrade your subscription plan.';
     END IF;
   ELSIF TG_OP = 'UPDATE' THEN
-    v_incoming_delta := GREATEST(0, pg_column_size(NEW.*) - pg_column_size(OLD.*));
+    v_old_bytes := octet_length((to_jsonb(OLD.*) - 'user_id' - 'created_at' - 'updated_at')::text);
+    v_incoming_delta := GREATEST(0, v_new_bytes - v_old_bytes);
     IF v_incoming_delta > 0 AND v_used + v_incoming_delta > v_limit THEN
       RAISE EXCEPTION 'STORAGE_QUOTA_EXCEEDED: Cloud storage quota exceeded. Manage storage or upgrade your subscription plan.';
     END IF;

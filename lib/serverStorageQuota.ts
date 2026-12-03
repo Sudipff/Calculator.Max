@@ -97,11 +97,22 @@ export async function checkServerStorageQuotaForInsert(
       limitBytes = Number(subRes.data.storage_limit_bytes) || getPlanLimitBytes(planId);
     }
 
+    const taskRows = tasksRes.data || [];
+    const customListRows =
+      taskRows.length > 0
+        ? (listsRes.data || []).filter(
+            (l) =>
+              l?.id !== 'default-my-tasks' &&
+              l?.id !== 'default-work' &&
+              l?.id !== 'default-shopping'
+          )
+        : [];
+
     usedBytes =
       measurePayloadUtf8Bytes(calcRes.data || []) +
       measurePayloadUtf8Bytes(notesRes.data || []) +
-      measurePayloadUtf8Bytes(tasksRes.data || []) +
-      measurePayloadUtf8Bytes(listsRes.data || []);
+      measurePayloadUtf8Bytes(taskRows) +
+      measurePayloadUtf8Bytes(customListRows);
 
     const allowed = usedBytes < limitBytes && usedBytes + incomingRowBytes <= limitBytes;
     return { allowed, isUpdate: false, usedBytes, limitBytes, planId };

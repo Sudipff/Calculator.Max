@@ -259,8 +259,20 @@ export default function PwaRuntime() {
 
     registerSW();
 
+    const isManualUpdateActive = () => {
+      try {
+        return Boolean(
+          (window as unknown as Record<string, unknown>).__calcmaxManualUpdateInProgress
+        );
+      } catch {
+        return false;
+      }
+    };
+
     const handleControllerChange = () => {
-      if (!hadControllerInitially || hasReloadedForSwRef.current) return;
+      if (!hadControllerInitially || hasReloadedForSwRef.current || isManualUpdateActive()) {
+        return;
+      }
       hasReloadedForSwRef.current = true;
       window.location.reload();
     };
@@ -285,7 +297,8 @@ export default function PwaRuntime() {
               (msgType === 'CALCMAX_SW_CHECK_COMPLETE' && Boolean(event.data?.updated))) &&
             prevVersion &&
             prevVersion !== incomingVersion &&
-            !hasReloadedForSwRef.current
+            !hasReloadedForSwRef.current &&
+            !isManualUpdateActive()
           ) {
             hasReloadedForSwRef.current = true;
             window.location.reload();

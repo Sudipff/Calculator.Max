@@ -310,6 +310,19 @@ export default function SubscriptionView({
     const snap = buildLocalStorageSnapshot(currentUser?.id);
     applySnapshotToState(snap);
     void syncStorageWithCloud(false);
+
+    const targetScopeUid = currentUser?.id || 'guest';
+    const handleStorageUpdated = (e: Event) => {
+      const detail = (e as CustomEvent)?.detail;
+      if (!detail?.snapshot) return;
+      if (!detail.uid || detail.uid === targetScopeUid) {
+        applySnapshotToState(detail.snapshot);
+      }
+    };
+    window.addEventListener('calcmax:storage-updated', handleStorageUpdated);
+    return () => {
+      window.removeEventListener('calcmax:storage-updated', handleStorageUpdated);
+    };
   }, [applySnapshotToState, currentUser?.id, syncStorageWithCloud]);
 
   // Manual pull-to-refresh signal from parent triggers Cloud Sync animation explicitly
@@ -535,16 +548,22 @@ export default function SubscriptionView({
     setActiveScrollIndex(idx);
   };
 
-  const rawPercent = Math.min(100, (usedBytes / Math.max(1, limitBytes)) * 100);
-  const progressBarPercent = usedBytes > 0 ? Math.max(4, rawPercent) : 0;
+  const rawPercent = Math.min(100, Math.max(0, (usedBytes / Math.max(1, limitBytes)) * 100));
+  const progressBarPercent = usedBytes > 0 ? rawPercent : 0;
   const usedShortLabel = formatUsedStorageShort(usedBytes);
   const limitShortLabel = formatStorageLimitLabel(limitBytes);
-  const usedKbNumber = (usedBytes / 1024).toFixed(1);
+  const usedKbNumber =
+    usedBytes === 0
+      ? '0.0'
+      : usedBytes < 1024
+      ? (usedBytes / 1024).toFixed(2)
+      : (usedBytes / 1024).toFixed(1);
 
   const activePlanSpec =
     SUBSCRIPTION_PLANS.find((p) => p.id === activePlanId) || SUBSCRIPTION_PLANS[0];
 
-  const totalUsedForBreakdown = Math.max(1, usedBytes);
+  const totalBreakdownBytes =
+    breakdown.calculationsBytes + breakdown.notesBytes + breakdown.tasksBytes;
   const breakdownSections = [
     {
       id: 'calculations',
@@ -566,15 +585,34 @@ export default function SubscriptionView({
     },
   ].map((item) => {
     const shareRaw =
-      usedBytes > 0 ? Math.min(100, (item.bytes / totalUsedForBreakdown) * 100) : 0;
-    const barPercent = item.bytes > 0 ? Math.max(4, shareRaw) : 0;
+      totalBreakdownBytes > 0
+        ? Math.min(100, Math.max(0, (item.bytes / totalBreakdownBytes) * 100))
+        : 0;
+    const barPercent = item.bytes > 0 ? shareRaw : 0;
     const shareLabel =
-      shareRaw < 0.1 && item.bytes > 0 ? '< 0.1%' : `${shareRaw.toFixed(1)}%`;
+      item.bytes <= 0
+        ? '0%'
+        : shareRaw < 0.1
+        ? '< 0.1%'
+        : shareRaw > 99.9 && shareRaw < 100
+        ? '99.9%'
+        : shareRaw >= 100
+        ? '100%'
+        : `${shareRaw.toFixed(1)}%`;
+    const byteSizeLabel =
+      item.bytes <= 0
+        ? '0 KB'
+        : item.bytes < 1024
+        ? `${item.bytes} B`
+        : item.bytes < 1024 * 1024
+        ? `${(item.bytes / 1024).toFixed(1)} KB`
+        : formatUsedStorageShort(item.bytes);
     return {
       ...item,
       shareRaw,
       barPercent,
       shareLabel,
+      byteSizeLabel,
     };
   });
 
@@ -611,6 +649,7 @@ export default function SubscriptionView({
             <SubscriptionScrollManager onMountEffect={handleMainMountScroll} />
       {/* Top Header Bar: Back Button + "Subscription" Title */}
       <div
+        data-sticky-secondary-header="subscription"
         data-glass="header"
         className="sticky top-0 z-40 w-full pt-2 pb-3 bg-transparent transition-colors"
       >
@@ -662,7 +701,7 @@ export default function SubscriptionView({
             </div>
           )}
           <span
-            className={`absolute -bottom-0.5 -right-0.5 w-6 h-6 rounded-full ring-2 ring-white dark:ring-slate-900 flex items-center justify-center shadow-xs ${
+            className={`absolute -bottom-0.5 -right-0.5 w-6 h-6 rounded-full ring-2 ring-white dark:ring-slate-900 flex items-center justify-center shadow-sm ${
               currentUser ? 'bg-emerald-500 text-white' : 'bg-slate-400 text-white'
             }`}
             title={currentUser ? 'Cloud Account Connected' : 'Local Guest Mode'}
@@ -758,6 +797,7 @@ export default function SubscriptionView({
                 initial={false}
                 animate={{ width: `${progressBarPercent}%` }}
                 transition={{ duration: 0.35, ease: [0.22, 1, 0.36, 1] }}
+                style={{ minWidth: usedBytes > 0 ? '4px' : '0px' }}
                 className={`h-full rounded-full ${
                   rawPercent >= 90
                     ? 'bg-gradient-to-r from-rose-600 to-amber-500'
@@ -776,16 +816,16 @@ export default function SubscriptionView({
 
           {/* Cloud Item & Byte Breakdown */}
           <div className="pt-3 border-t border-slate-100 dark:border-slate-800">
-            <div className="grid grid-cols-1 min-[420px]:grid-cols-3 gap-2.5 w-full min-w-0 tabular-nums">
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 sm:gap-3 w-full min-w-0 tabular-nums">
               {breakdownSections.map((section) => (
                 <div
                   key={section.id}
                   data-glass="panel"
                   data-component-panel="active"
-                  className="rounded-xl bg-slate-50/62 dark:bg-slate-800/75 border border-white/80 dark:border-slate-700/70 px-3 py-2.5 min-w-0 flex flex-col justify-between gap-2"
+                  className="rounded-xl bg-slate-50/60 dark:bg-slate-800/75 border border-white/80 dark:border-slate-700/70 px-3.5 py-3 min-w-0 flex flex-col justify-between gap-2.5"
                 >
                   <div className="min-w-0">
-                    <div className="flex items-center justify-between gap-1.5 min-w-0">
+                    <div className="flex items-center justify-between gap-2 min-w-0">
                       <span className="block text-xs sm:text-[13px] font-bold uppercase tracking-wide text-slate-500 dark:text-slate-400 truncate">
                         {section.label}
                       </span>
@@ -796,7 +836,7 @@ export default function SubscriptionView({
                     <span className="block text-[15px] sm:text-base font-extrabold text-slate-900 dark:text-slate-100 truncate mt-0.5">
                       {section.count}{' '}
                       <span className="text-xs sm:text-[13px] font-medium text-slate-500 dark:text-slate-400">
-                        ({(section.bytes / 1024).toFixed(1)} KB)
+                        ({section.byteSizeLabel})
                       </span>
                     </span>
                   </div>
@@ -813,6 +853,7 @@ export default function SubscriptionView({
                       initial={false}
                       animate={{ width: `${section.barPercent}%` }}
                       transition={{ duration: 0.35, ease: [0.22, 1, 0.36, 1] }}
+                      style={{ minWidth: section.bytes > 0 ? '4px' : '0px' }}
                       className={`h-full rounded-full ${
                         rawPercent >= 90
                           ? 'bg-gradient-to-r from-rose-600 to-amber-500'
@@ -908,7 +949,7 @@ export default function SubscriptionView({
                       <button
                         type="button"
                         onClick={() => void handleSelectPlan(plan)}
-                        className="w-full min-h-[42px] px-3.5 py-2 rounded-full bg-white/85 dark:bg-slate-900/80 hover:bg-white dark:hover:bg-slate-900 border border-emerald-400/70 text-emerald-900 dark:text-emerald-300 text-[13.5px] sm:text-sm font-bold shadow-2xs transition-colors cursor-pointer whitespace-nowrap"
+                        className="w-full min-h-[42px] px-3.5 py-2 rounded-full bg-white/85 dark:bg-slate-900/80 hover:bg-white dark:hover:bg-slate-900 border border-emerald-400/70 text-emerald-900 dark:text-emerald-300 text-[13.5px] sm:text-sm font-bold shadow-sm transition-colors cursor-pointer whitespace-nowrap"
                       >
                         Switch to Free
                       </button>
@@ -920,7 +961,7 @@ export default function SubscriptionView({
                           backgroundColor: isDark ? '#d97706' : '#b45309',
                           color: '#ffffff',
                         }}
-                        className="w-full min-h-[42px] px-3.5 py-2 rounded-lg text-[13.5px] sm:text-sm font-bold shadow-xs hover:opacity-95 transition-opacity cursor-pointer whitespace-nowrap"
+                        className="w-full min-h-[42px] px-3.5 py-2 rounded-lg text-[13.5px] sm:text-sm font-bold shadow-sm hover:opacity-95 transition-opacity cursor-pointer whitespace-nowrap"
                       >
                         Upgrade ($49.99)
                       </button>
@@ -928,7 +969,7 @@ export default function SubscriptionView({
                       <button
                         type="button"
                         onClick={() => openPaymentGateway(plan)}
-                        className="w-full min-h-[42px] px-3.5 py-2 rounded-full bg-white/85 dark:bg-slate-900/80 hover:bg-white dark:hover:bg-slate-900 border border-slate-300 dark:border-slate-600 text-slate-800 dark:text-slate-100 text-[13.5px] sm:text-sm font-bold shadow-2xs transition-colors cursor-pointer whitespace-nowrap"
+                        className="w-full min-h-[42px] px-3.5 py-2 rounded-full bg-white/85 dark:bg-slate-900/80 hover:bg-white dark:hover:bg-slate-900 border border-slate-300 dark:border-slate-600 text-slate-800 dark:text-slate-100 text-[13.5px] sm:text-sm font-bold shadow-sm transition-colors cursor-pointer whitespace-nowrap"
                       >
                         Switch Plan
                       </button>
@@ -936,7 +977,7 @@ export default function SubscriptionView({
                       <button
                         type="button"
                         onClick={() => void handleSelectPlan(plan)}
-                        className="w-full min-h-[42px] px-3.5 py-2 rounded-full bg-white/90 dark:bg-slate-900/85 hover:bg-white dark:hover:bg-slate-900 border border-purple-400/70 text-slate-900 dark:text-slate-100 text-[13.5px] sm:text-sm font-bold shadow-2xs transition-colors cursor-pointer whitespace-nowrap"
+                        className="w-full min-h-[42px] px-3.5 py-2 rounded-full bg-white/90 dark:bg-slate-900/85 hover:bg-white dark:hover:bg-slate-900 border border-purple-400/70 text-slate-900 dark:text-slate-100 text-[13.5px] sm:text-sm font-bold shadow-sm transition-colors cursor-pointer whitespace-nowrap"
                       >
                         Upgrade
                       </button>
@@ -959,9 +1000,9 @@ export default function SubscriptionView({
               }
               aria-label="Scroll subscription plans horizontally"
               title="Next plans"
-              className="w-10 h-10 rounded-full bg-white/70 hover:bg-white text-slate-700 border border-white/80 shadow-lg flex items-center justify-center transition-colors cursor-pointer"
+              className="w-10 h-10 rounded-full bg-white/75 dark:bg-slate-800/85 hover:bg-white dark:hover:bg-slate-800 text-slate-700 dark:text-slate-100 border border-white/80 dark:border-slate-700 shadow-lg flex items-center justify-center transition-colors cursor-pointer"
             >
-              <ArrowRight className="w-4.5 h-4.5" />
+              <ArrowRight className="w-[18px] h-[18px]" />
             </button>
           </div>
         </div>
@@ -982,8 +1023,8 @@ export default function SubscriptionView({
               }}
               className={`h-2 rounded-full transition-all cursor-pointer ${
                 activeScrollIndex === idx
-                  ? 'w-4 bg-blue-600'
-                  : 'w-2 bg-slate-300 hover:bg-slate-400'
+                  ? 'w-4 bg-blue-600 dark:bg-blue-500'
+                  : 'w-2 bg-slate-300 dark:bg-slate-700 hover:bg-slate-400 dark:hover:bg-slate-600'
               }`}
             />
           ))}
@@ -1024,7 +1065,7 @@ export default function SubscriptionView({
                   aria-modal="true"
                   aria-labelledby="payment-gateway-title"
                   onClick={(e) => e.stopPropagation()}
-                  className="w-full max-w-lg bg-white/75 rounded-t-3xl sm:rounded-3xl shadow-2xl border border-white/80 p-5 sm:p-6 space-y-4 max-h-[90dvh] overflow-y-auto overscroll-contain pb-6"
+                  className="w-full max-w-lg bg-white/80 dark:bg-slate-900/90 rounded-t-3xl sm:rounded-3xl shadow-2xl border border-white/80 dark:border-slate-700/80 p-5 sm:p-6 space-y-4 max-h-[90dvh] overflow-y-auto overscroll-contain pb-6"
                 >
                   {/* Modal Header */}
                   <div className="flex items-start justify-between gap-3">
@@ -1057,7 +1098,7 @@ export default function SubscriptionView({
                         aria-label="Close payment gateway"
                         className="p-2 rounded-xl text-slate-400 hover:text-slate-700 dark:hover:text-slate-100 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
                       >
-                        <X className="w-4.5 h-4.5" />
+                        <X className="w-[18px] h-[18px]" />
                       </button>
                     )}
                   </div>
@@ -1119,7 +1160,7 @@ export default function SubscriptionView({
                           setCheckoutPlan(null);
                           setPaymentReceipt(null);
                         }}
-                        className="w-full py-3 bg-slate-900 dark:bg-blue-600 hover:bg-slate-800 dark:hover:bg-blue-500 text-white font-extrabold text-[13.5px] sm:text-sm rounded-xl shadow-xs cursor-pointer transition-colors"
+                        className="w-full py-3 bg-slate-900 dark:bg-blue-600 hover:bg-slate-800 dark:hover:bg-blue-500 text-white font-extrabold text-[13.5px] sm:text-sm rounded-xl shadow-sm cursor-pointer transition-colors"
                       >
                         Done
                       </button>
@@ -1341,7 +1382,7 @@ export default function SubscriptionView({
                         <button
                           type="submit"
                           disabled={isProcessingPayment}
-                          className="px-5 py-2.5 bg-slate-900 dark:bg-blue-600 hover:bg-slate-800 dark:hover:bg-blue-500 disabled:opacity-60 text-white font-extrabold text-[13px] sm:text-sm rounded-xl shadow-xs cursor-pointer transition-all flex items-center gap-2"
+                          className="px-5 py-2.5 bg-slate-900 dark:bg-blue-600 hover:bg-slate-800 dark:hover:bg-blue-500 disabled:opacity-60 text-white font-extrabold text-[13px] sm:text-sm rounded-xl shadow-sm cursor-pointer transition-all flex items-center gap-2"
                         >
                           {isProcessingPayment ? (
                             <>

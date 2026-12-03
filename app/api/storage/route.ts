@@ -12,6 +12,12 @@ import {
 
 export const dynamic = 'force-dynamic';
 
+const DEFAULT_SEEDED_TASK_LIST_IDS = new Set([
+  'default-my-tasks',
+  'default-work',
+  'default-shopping',
+]);
+
 function getUtf8ByteLength(payload: unknown): number {
   try {
     const str = typeof payload === 'string' ? payload : JSON.stringify(payload ?? '');
@@ -19,6 +25,55 @@ function getUtf8ByteLength(payload: unknown): number {
   } catch {
     return 0;
   }
+}
+
+function projectCanonicalCalculationRows(rows: any[]): unknown[] {
+  return rows.map((c) => ({
+    type: c?.type || '',
+    details: c?.details || '',
+    result: c?.result || '',
+  }));
+}
+
+function projectCanonicalNoteRows(rows: any[]): unknown[] {
+  return rows.map((n) => ({
+    id: n?.id || '',
+    title: n?.title || '',
+    content: n?.content || '',
+    color: n?.color || 'default',
+    is_pinned: Boolean(n?.is_pinned),
+    is_checklist: Boolean(n?.is_checklist),
+    checklist_items: Array.isArray(n?.checklist_items) ? n.checklist_items : [],
+    labels: Array.isArray(n?.labels) ? n.labels : [],
+    reminder_at: n?.reminder_at || null,
+    is_emergency: Boolean(n?.is_emergency),
+  }));
+}
+
+function projectCanonicalTaskRows(rows: any[]): unknown[] {
+  return rows.map((t) => ({
+    id: t?.id || '',
+    list_id: t?.list_id || null,
+    parent_id: t?.parent_id || null,
+    title: t?.title || '',
+    description: t?.description || '',
+    completed: Boolean(t?.completed),
+    is_starred: Boolean(t?.is_starred),
+    priority: t?.priority || (t?.is_starred ? 'high' : 'medium'),
+    due_date: t?.due_date || null,
+    reminder_at: t?.reminder_at || null,
+  }));
+}
+
+function projectCanonicalCustomListRows(rows: any[]): unknown[] {
+  return rows
+    .filter((l) => l?.id && !DEFAULT_SEEDED_TASK_LIST_IDS.has(String(l.id)))
+    .map((l) => ({
+      id: l.id,
+      name: l.name || '',
+      color: l.color || 'blue',
+      is_default: Boolean(l.is_default),
+    }));
 }
 
 export async function GET(req: NextRequest) {
@@ -37,7 +92,6 @@ export async function GET(req: NextRequest) {
   let planId: SubscriptionPlanId = 'starter';
   let limitBytes = TEN_MB_LIMIT_BYTES;
   let countryRegion = 'India';
-  let rpcSucceeded = false;
 
   try {
     const { url, key } = getSupabaseConfig();
@@ -46,13 +100,18 @@ export async function GET(req: NextRequest) {
         global: token ? { headers: { Authorization: `Bearer ${token}` } } : undefined,
       });
 
-      // 1. Try invoking the database-level get_user_storage_usage() RPC first
-      const { data: rpcData, error: rpcError } = await supabase.rpc('get_user_storage_usage');
-      if (!rpcError && rpcData && typeof rpcData === 'object') {
-        rpcSucceeded = true;
-        calculationsBytes = Number(rpcData.calculations_bytes) || 0;
-        notesBytes = Number(rpcData.notes_bytes) || 0;
-        tasksBytes = Number(rpcData.tasks_bytes) || 0;
+      // 1. Query cloud tables & RPC plan/subscription status in parallel
+      const [rpcRes, calcRes, notesRes, tasksRes, listsRes, subRes] = await Promise.all([
+        supabase.rpc('get_user_storage_usage'),
+        supabase.from('calculations').select('*').eq('user_id', uid),
+        supabase.from('notes').select('*').eq('user_id', uid),
+        supabase.from('tasks').select('*').eq('user_id', uid),
+        supabase.from('task_lists').select('*').eq('user_id', uid),
+        supabase.from('user_subscriptions').select('*').eq('user_id', uid).maybeSingle(),
+      ]);
+
+      const rpcData = !rpcRes.error && rpcRes.data && typeof rpcRes.data === 'object' ? rpcRes.data : null;
+      if (rpcData) {
         if (isValidPlanId(rpcData.plan_id)) {
           planId = rpcData.plan_id;
           limitBytes = Math.max(
@@ -63,31 +122,25 @@ export async function GET(req: NextRequest) {
         if (rpcData.country_region) countryRegion = String(rpcData.country_region);
       }
 
-      // 2. Also query row counts & exact payload sizes across cloud tables
-      const [calcRes, notesRes, tasksRes, listsRes, subRes] = await Promise.all([
-        supabase.from('calculations').select('*').eq('user_id', uid),
-        supabase.from('notes').select('*').eq('user_id', uid),
-        supabase.from('tasks').select('*').eq('user_id', uid),
-        supabase.from('task_lists').select('*').eq('user_id', uid),
-        supabase.from('user_subscriptions').select('*').eq('user_id', uid).maybeSingle(),
-      ]);
-
       const calcRows = Array.isArray(calcRes.data) ? calcRes.data : [];
       const noteRows = Array.isArray(notesRes.data) ? notesRes.data : [];
       const taskRows = Array.isArray(tasksRes.data) ? tasksRes.data : [];
       const listRows = Array.isArray(listsRes.data) ? listsRes.data : [];
 
+      const topLevelTaskRows = taskRows.filter((t) => !t?.parent_id);
       calculationsCount = calcRows.length;
       notesCount = noteRows.length;
-      tasksCount = taskRows.length;
+      tasksCount = topLevelTaskRows.length;
 
-      if (!rpcSucceeded) {
-        calculationsBytes = calcRows.length > 0 ? getUtf8ByteLength(calcRows) : 0;
-        notesBytes = noteRows.length > 0 ? getUtf8ByteLength(noteRows) : 0;
-        tasksBytes =
-          (taskRows.length > 0 ? getUtf8ByteLength(taskRows) : 0) +
-          (listRows.length > 0 ? getUtf8ByteLength(listRows) : 0);
-      }
+      calculationsBytes =
+        calcRows.length > 0 ? getUtf8ByteLength(projectCanonicalCalculationRows(calcRows)) : 0;
+      notesBytes =
+        noteRows.length > 0 ? getUtf8ByteLength(projectCanonicalNoteRows(noteRows)) : 0;
+
+      const customListRows = tasksCount > 0 ? projectCanonicalCustomListRows(listRows) : [];
+      tasksBytes =
+        (taskRows.length > 0 ? getUtf8ByteLength(projectCanonicalTaskRows(taskRows)) : 0) +
+        (customListRows.length > 0 ? getUtf8ByteLength(customListRows) : 0);
 
       if (subRes.data && isValidPlanId(subRes.data.plan_id)) {
         planId = subRes.data.plan_id;
@@ -109,7 +162,7 @@ export async function GET(req: NextRequest) {
       const dbCalcs = await getUserCalculations(uid, token);
       if (Array.isArray(dbCalcs) && dbCalcs.length > 0) {
         calculationsCount = dbCalcs.length;
-        calculationsBytes = getUtf8ByteLength(dbCalcs);
+        calculationsBytes = getUtf8ByteLength(projectCanonicalCalculationRows(dbCalcs));
       }
     } catch {
       // ignore

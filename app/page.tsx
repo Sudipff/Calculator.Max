@@ -525,6 +525,7 @@ export default function RetailCalc() {
       });
       setHistory(mergedCloudItems);
       setCalculationHistory(mergedCloudItems, user.id);
+      refreshLocalStorageSnapshot(user.id);
 
       // Clean up legacy calculation_history from user_metadata so stale tokens never resurrect deleted items
       try {
@@ -667,6 +668,7 @@ export default function RetailCalc() {
                     return true;
                   });
                   setCalculationHistory(filtered, userId);
+                  queueMicrotask(() => refreshLocalStorageSnapshot(userId));
                   return filtered;
                 });
               }
@@ -693,6 +695,7 @@ export default function RetailCalc() {
                   if (exists) return prev;
                   const updated = [newItem, ...prev].slice(0, 50);
                   setCalculationHistory(updated, userId);
+                  queueMicrotask(() => refreshLocalStorageSnapshot(userId));
                   return updated;
                 });
               }
@@ -747,14 +750,33 @@ export default function RetailCalc() {
     };
   }, [currentUser?.id]);
 
+  useLayoutEffect(() => {
+    try {
+      const shouldSkipSplash =
+        document.documentElement.dataset.skipStartupSplash === 'true' ||
+        Boolean(sessionStorage.getItem('calcmax_app_update_applied'));
+      if (shouldSkipSplash) {
+        setShowStartupSplash(false);
+      }
+    } catch {
+      // Ignore storage restrictions
+    }
+  }, []);
+
   useEffect(() => {
     setIsClient(true);
-    const splashTimer = setTimeout(() => {
-      setShowStartupSplash(false);
-      try {
-        const appliedVer = sessionStorage.getItem('calcmax_app_update_applied');
+    let splashTimer: ReturnType<typeof setTimeout> | null = null;
+    let isPostUpdateReload = false;
+
+    try {
+      const appliedVer = sessionStorage.getItem('calcmax_app_update_applied');
+      const skipSplash = document.documentElement.dataset.skipStartupSplash === 'true';
+      if (appliedVer || skipSplash) {
+        isPostUpdateReload = true;
+        setShowStartupSplash(false);
+        sessionStorage.removeItem('calcmax_app_update_applied');
+        delete document.documentElement.dataset.skipStartupSplash;
         if (appliedVer) {
-          sessionStorage.removeItem('calcmax_app_update_applied');
           showNotification({
             id: 'sw-manual-update',
             message: `Update ${appliedVer} applied`,
@@ -762,10 +784,16 @@ export default function RetailCalc() {
             duration: 2400,
           });
         }
-      } catch {
-        // Ignore sessionStorage restrictions
       }
-    }, 320);
+    } catch {
+      // Ignore sessionStorage restrictions
+    }
+
+    if (!isPostUpdateReload) {
+      splashTimer = setTimeout(() => {
+        setShowStartupSplash(false);
+      }, 320);
+    }
     const savedCurrency = localStorage.getItem('retail-calc-currency');
     if (savedCurrency) setCurrency(savedCurrency);
     const savedCountryCode = localStorage.getItem('retail-calc-currency-country');
@@ -829,7 +857,7 @@ export default function RetailCalc() {
     window.addEventListener(HAPTIC_CHANGED_EVENT, handleHapticSync);
 
     return () => {
-      clearTimeout(splashTimer);
+      if (splashTimer) clearTimeout(splashTimer);
       window.removeEventListener('calcmax:theme-changed', handleThemeSync);
       window.removeEventListener(HAPTIC_CHANGED_EVENT, handleHapticSync);
     };
@@ -1749,6 +1777,7 @@ export default function RetailCalc() {
       triggerVibration('click');
       const updated = toggleCalculationHistoryFavorite(itemId, currentUser?.id);
       setHistory(updated);
+      refreshLocalStorageSnapshot(currentUser?.id);
     },
     [currentUser?.id]
   );
@@ -2850,6 +2879,7 @@ export default function RetailCalc() {
           {showStartupSplash && (
             <motion.div
               key="calcmax-startup-overlay"
+              data-startup-splash="true"
               role="status"
               aria-live="polite"
               aria-label="Calculator Max loading screen"
@@ -3454,6 +3484,9 @@ export default function RetailCalc() {
                           setDashboardTasksCount(mergedTasks.length);
                           count += validTasks.length;
                         }
+                      }
+                      if (count > 0) {
+                        refreshLocalStorageSnapshot(uid);
                       }
                       return count;
                     }}

@@ -107,7 +107,7 @@ export default function CurrencySelectionModal({
             <div className="px-4 sm:px-5 pt-2.5 sm:pt-4 pb-3 flex items-center justify-between gap-3 shrink-0">
               <div className="flex items-center gap-3 min-w-0">
                 <span className="w-9 h-9 rounded-2xl bg-amber-100 dark:bg-amber-950/70 text-amber-600 dark:text-amber-300 flex items-center justify-center shrink-0">
-                  <Coins className="w-4.5 h-4.5" />
+                  <Coins className="w-[18px] h-[18px]" />
                 </span>
                 <div className="min-w-0">
                   <h3

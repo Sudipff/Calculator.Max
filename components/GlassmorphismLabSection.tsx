@@ -179,11 +179,11 @@ export default function GlassmorphismLabSection() {
       >
         {/* Header Row + One-Tap Reset */}
         <div className="flex items-center justify-between gap-3">
-          <div className="flex items-center gap-3 min-w-0">
-            <span className="w-9 h-9 rounded-xl bg-gradient-to-br from-cyan-500 to-blue-600 text-white shadow-xs shadow-cyan-500/25 flex items-center justify-center shrink-0">
-              <SlidersHorizontal className="w-4.5 h-4.5" />
+          <div className="flex items-center gap-3 min-w-0 flex-1">
+            <span className="w-9 h-9 rounded-xl bg-gradient-to-br from-cyan-500 to-blue-600 text-white shadow-sm shadow-cyan-500/25 flex items-center justify-center shrink-0">
+              <SlidersHorizontal className="w-[18px] h-[18px]" />
             </span>
-            <div className="min-w-0">
+            <div className="min-w-0 flex-1">
               <p className="text-base sm:text-[17px] font-semibold text-slate-900 dark:text-slate-100 truncate">
                 Header, Nav &amp; Search Glass
               </p>

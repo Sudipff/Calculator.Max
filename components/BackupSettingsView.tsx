@@ -153,6 +153,7 @@ export default function BackupSettingsView({
     >
       {/* Top Header Bar: Back Button + "Backup Settings" Title */}
       <div
+        data-sticky-secondary-header="backup"
         data-glass="header"
         className="sticky top-0 z-40 w-full pt-2 pb-3 bg-transparent transition-colors"
       >
@@ -201,7 +202,7 @@ export default function BackupSettingsView({
               <div
                 key={item.key}
                 data-glass="list-item"
-                className="w-full bg-white/60 dark:bg-slate-900/75 rounded-2xl border border-white/80 dark:border-slate-700/70 shadow-[0_2px_14px_rgba(15,23,42,0.04)] px-4 py-4 sm:px-5 sm:py-4.5 flex items-center justify-between gap-3 sm:gap-4"
+                className="w-full bg-white/60 dark:bg-slate-900/75 rounded-2xl border border-white/80 dark:border-slate-700/70 shadow-[0_2px_14px_rgba(15,23,42,0.04)] px-4 py-4 sm:px-5 sm:py-[18px] flex items-center justify-between gap-3 sm:gap-4"
               >
                 <div className="flex items-center gap-3 sm:gap-3.5 min-w-0 flex-1">
                   <span
@@ -243,10 +244,11 @@ export default function BackupSettingsView({
                     }`}
                   >
                     <motion.span
+                      data-switch-thumb="true"
                       animate={{ x: isEnabled ? 20 : 0 }}
                       transition={SPRING_SNAPPY}
                       style={GPU_STYLE}
-                      className="absolute top-0.5 left-0.5 w-6 h-6 rounded-full bg-white shadow-xs"
+                      className="absolute top-0.5 left-0.5 w-6 h-6 rounded-full bg-white shadow-sm pointer-events-none"
                     />
                   </button>
                 </div>

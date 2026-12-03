@@ -121,7 +121,7 @@ export default function StorageFullModal({
             {/* Category Usage Breakdown */}
             <div className="mt-5 space-y-3">
               <div className="flex items-center gap-3">
-                <span className="w-6 h-6 rounded-md bg-[#2b7de9] text-white flex items-center justify-center shrink-0 shadow-2xs">
+                <span className="w-6 h-6 rounded-md bg-[#2b7de9] text-white flex items-center justify-center shrink-0 shadow-sm">
                   <History className="w-3.5 h-3.5 stroke-[2.4]" />
                 </span>
                 <span className="text-[15px] font-medium text-slate-900 dark:text-slate-100 tabular-nums">
@@ -130,7 +130,7 @@ export default function StorageFullModal({
               </div>
 
               <div className="flex items-center gap-3">
-                <span className="w-6 h-6 rounded-md bg-[#1db954] text-white flex items-center justify-center shrink-0 shadow-2xs">
+                <span className="w-6 h-6 rounded-md bg-[#1db954] text-white flex items-center justify-center shrink-0 shadow-sm">
                   <FileText className="w-3.5 h-3.5 stroke-[2.4]" />
                 </span>
                 <span className="text-[15px] font-medium text-slate-900 dark:text-slate-100 tabular-nums">
@@ -139,7 +139,7 @@ export default function StorageFullModal({
               </div>
 
               <div className="flex items-center gap-3">
-                <span className="w-6 h-6 rounded-md bg-[#9333ea] text-white flex items-center justify-center shrink-0 shadow-2xs">
+                <span className="w-6 h-6 rounded-md bg-[#9333ea] text-white flex items-center justify-center shrink-0 shadow-sm">
                   <Check className="w-3.5 h-3.5 stroke-[2.8]" />
                 </span>
                 <span className="text-[15px] font-medium text-slate-900 dark:text-slate-100 tabular-nums">
