@@ -15,9 +15,7 @@ import {
   Printer,
   Share2,
   Download,
-  AlertTriangle,
   CheckCircle2,
-  RefreshCw,
   EllipsisVertical,
   Edit3,
   User,
@@ -29,7 +27,6 @@ import {
   Split,
   X,
   Store,
-  Sparkles,
   FileSpreadsheet,
   Check,
   ShoppingCart,
@@ -115,10 +112,7 @@ export default function PosBillingView({
     getPosBusinessProfile(userId)
   );
 
-  // Cloud sync states
-  const [isSyncing, setIsSyncing] = useState(false);
-  const [cloudConnected, setCloudConnected] = useState(false);
-  const [lastSyncedAt, setLastSyncedAt] = useState<string | null>(null);
+  // Toast notification state
   const [toastMessage, setToastMessage] = useState<string | null>(null);
 
   // Header 3-dot menu
@@ -228,26 +222,17 @@ export default function PosBillingView({
 
   const handleCloudSync = useCallback(
     async (silent = false) => {
-      if (!silent) setIsSyncing(true);
-      try {
-        const res = await syncPosDataWithCloud(userId);
-        setProducts(res.products);
-        setInvoices(res.invoices);
-        setCloudConnected(res.cloudConnected);
-        if (res.cloudConnected) {
-          setLastSyncedAt(new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }));
-        }
-        if (!silent) {
-          showToast(
-            res.cloudConnected
-              ? 'Cloud POS & Inventory synchronized'
-              : userId
-                ? 'Saved locally (run POS SQL in Supabase for live cloud tables)'
-                : 'Local mode active — sign in for real-time cloud sync'
-          );
-        }
-      } finally {
-        if (!silent) setIsSyncing(false);
+      const res = await syncPosDataWithCloud(userId);
+      setProducts(res.products);
+      setInvoices(res.invoices);
+      if (!silent) {
+        showToast(
+          res.cloudConnected
+            ? 'Cloud POS & Inventory synchronized'
+            : userId
+              ? 'Saved locally (run POS SQL in Supabase for live cloud tables)'
+              : 'Local mode active — sign in for real-time cloud sync'
+        );
       }
     },
     [userId, showToast]
@@ -930,14 +915,14 @@ export default function PosBillingView({
     }
   };
 
-  const subViewHeading =
+  const activeHeaderTitle =
     subTab === 'inventory'
       ? 'Inventory'
       : subTab === 'invoices'
         ? 'Invoices'
         : subTab === 'reports'
           ? 'Reports'
-          : null;
+          : 'Bill';
 
   return (
     <div
@@ -955,13 +940,13 @@ export default function PosBillingView({
         </div>
       )}
 
-      {/* Sticky Top Header matching History & Notes layout: Back + 'Bill' + Top-Right Store/Home Icon, Search Bar + 3-Dot Menu, and Contextual Filter Chips */}
+      {/* Sticky Top Header matching History & Notes layout: Back + Dynamic Title + Top-Right Store/Home Icon, Search Bar + 3-Dot Menu, and Contextual Filter Chips */}
       <div
         data-sticky-secondary-header="bill"
         className="sticky top-0 z-40 w-full pt-2 pb-3 bg-transparent transition-colors"
       >
         <div className="w-full max-w-6xl mx-auto px-3 sm:px-5 lg:px-8 space-y-2.5">
-          {/* Row 1: Back Button + Simply 'Bill' on Left | Relocated Home/Store Icon at Top-Right Corner */}
+          {/* Row 1: Back Button + Dynamic Section Title on Left | Relocated Home/Store Icon at Top-Right Corner */}
           <div className="flex items-center justify-between gap-2 min-w-0">
             <div className="flex items-center gap-2 min-w-0">
               <button
@@ -975,7 +960,7 @@ export default function PosBillingView({
                 <ArrowLeft className="w-[22px] h-[22px] stroke-[2.25]" />
               </button>
               <h2 className="text-xl sm:text-2xl font-black text-slate-900 dark:text-white tracking-tight uppercase truncate">
-                Bill
+                {activeHeaderTitle}
               </h2>
             </div>
 
@@ -1112,66 +1097,7 @@ export default function PosBillingView({
 
                 <div className="my-1 border-t border-slate-100" />
 
-                {/* Quick POS Actions */}
-                <button
-                  type="button"
-                  onClick={() => {
-                    setIsHeaderMenuOpen(false);
-                    openAddProductModal();
-                  }}
-                  className="w-full px-4 py-3 text-left text-sm font-semibold text-slate-700 flex items-center gap-2.5 cursor-pointer"
-                >
-                  <Plus className="w-[18px] h-[18px] stroke-[2.1] text-blue-600 shrink-0" />
-                  <span>Add New Product SKU</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setIsHeaderMenuOpen(false);
-                    void handleCloudSync(false);
-                  }}
-                  className="w-full px-4 py-3 text-left text-sm font-semibold text-slate-700 flex items-center gap-2.5 cursor-pointer"
-                >
-                  <RefreshCw
-                    className={`w-[18px] h-[18px] stroke-[2.1] text-slate-500 shrink-0 ${
-                      isSyncing ? 'animate-spin' : ''
-                    }`}
-                  />
-                  <span>Sync Cloud Data</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setIsHeaderMenuOpen(false);
-                    void handleLoadSampleCatalog();
-                  }}
-                  className="w-full px-4 py-3 text-left text-sm font-semibold text-slate-700 flex items-center gap-2.5 cursor-pointer"
-                >
-                  <Sparkles className="w-[18px] h-[18px] stroke-[2.1] text-amber-600 shrink-0" />
-                  <span>Load Sample SKUs</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setIsHeaderMenuOpen(false);
-                    handleExportSalesCsv();
-                  }}
-                  className="w-full px-4 py-3 text-left text-sm font-semibold text-slate-700 flex items-center gap-2.5 cursor-pointer"
-                >
-                  <FileSpreadsheet className="w-[18px] h-[18px] stroke-[2.1] text-emerald-600 shrink-0" />
-                  <span>Export Sales CSV</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setIsHeaderMenuOpen(false);
-                    handleExportInventoryCsv();
-                  }}
-                  className="w-full px-4 py-3 text-left text-sm font-semibold text-slate-700 flex items-center gap-2.5 cursor-pointer"
-                >
-                  <Download className="w-[18px] h-[18px] stroke-[2.1] text-indigo-600 shrink-0" />
-                  <span>Export Inventory CSV</span>
-                </button>
+                {/* Receipt & Thermal Printer Setup */}
                 <button
                   type="button"
                   onClick={() => {
@@ -1226,20 +1152,6 @@ export default function PosBillingView({
 
       {/* Main Content Container matching History & Notes (max-w-6xl, px-3 sm:px-5 lg:px-8) */}
       <div className="w-full max-w-6xl mx-auto px-3 sm:px-5 lg:px-8 space-y-4 overflow-visible">
-        {subViewHeading && (
-          <div className="flex items-center justify-between gap-2 px-0.5">
-            <h3 className="text-[13px] sm:text-sm font-extrabold uppercase tracking-wider text-slate-500 dark:text-slate-400">
-              {subViewHeading}
-            </h3>
-            <button
-              type="button"
-              onClick={() => setSubTab('pos')}
-              className="text-sm font-bold text-blue-600 dark:text-blue-400 hover:underline whitespace-nowrap cursor-pointer"
-            >
-              Back to Billing
-            </button>
-          </div>
-        )}
 
       {/* 1. POS BILLING SCREEN (Catalog-first; Current Bill hidden until items added) */}
       {subTab === 'pos' && (
@@ -1462,7 +1374,7 @@ export default function PosBillingView({
                 No matching products found
               </p>
               <p className="text-[15px] text-slate-500 dark:text-slate-400 mt-1.5 max-w-xs mx-auto leading-relaxed">
-                Add a new SKU to your catalog, load starter products, or tap + for a custom item.
+                Add a new SKU to your catalog or load starter products to begin billing.
               </p>
               <div className="flex flex-wrap items-center justify-center gap-2.5 mt-5">
                 <button
@@ -1572,53 +1484,37 @@ export default function PosBillingView({
         </div>
       )}
 
-      {/* FLOATING BOTTOM ACTION BUTTON: '+' (Custom Item) when cart empty -> 'Done' (Open Current Bill) when items in cart */}
-      {subTab === 'pos' &&
-        !isCheckoutOpen &&
-        !activeInvoicePreview &&
-        !isProductModalOpen &&
-        !isStoreSettingsOpen &&
-        !showCustomItemModal && (
-          <div className="fixed bottom-[calc(5.85rem+env(safe-area-inset-bottom,0px))] right-4 sm:right-6 z-40">
-            <AnimatePresence mode="wait" initial={false}>
-              {cartItems.length === 0 ? (
-                <motion.button
-                  key="fab-custom-item"
-                  type="button"
-                  initial={{ opacity: 0, scale: 0.85, y: 8 }}
-                  animate={{ opacity: 1, scale: 1, y: 0 }}
-                  exit={{ opacity: 0, scale: 0.85, y: 8 }}
-                  transition={{ duration: 0.16, ease: [0.16, 1, 0.3, 1] }}
-                  onClick={() => setShowCustomItemModal(true)}
-                  aria-label="Add Custom Item"
-                  title="Add Custom Item"
-                  className="w-14 h-14 rounded-2xl bg-blue-600 hover:bg-blue-700 active:scale-95 text-white shadow-xl shadow-blue-600/35 flex items-center justify-center transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:ring-offset-2"
-                >
-                  <Plus className="w-6 h-6" strokeWidth={2.5} />
-                </motion.button>
-              ) : (
-                <motion.button
-                  key="fab-done-checkout"
-                  type="button"
-                  initial={{ opacity: 0, scale: 0.88, y: 8 }}
-                  animate={{ opacity: 1, scale: 1, y: 0 }}
-                  exit={{ opacity: 0, scale: 0.88, y: 8 }}
-                  transition={{ duration: 0.16, ease: [0.16, 1, 0.3, 1] }}
-                  onClick={() => setIsCheckoutOpen(true)}
-                  aria-label="Done, open Current Bill checkout"
-                  className="h-14 px-5 rounded-2xl bg-blue-600 hover:bg-blue-700 active:scale-95 text-white shadow-xl shadow-blue-600/35 flex items-center gap-2.5 font-extrabold text-[15px] whitespace-nowrap transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:ring-offset-2"
-                >
-                  <Check className="w-5 h-5 shrink-0" strokeWidth={2.5} />
-                  <span>Done</span>
-                  <span className="w-px h-5 bg-white/30 shrink-0" aria-hidden="true" />
-                  <span className="text-[13.5px] font-bold text-blue-100 tabular-nums whitespace-nowrap">
-                    {cartItems.length} · {formatPosCurrency(billSummary.grandTotal, currencySymbol)}
-                  </span>
-                </motion.button>
-              )}
-            </AnimatePresence>
-          </div>
-        )}
+      {/* FLOATING 'DONE' CHECKOUT BUTTON (appears ONLY when items are in cart; '+' FAB removed) */}
+      <AnimatePresence>
+        {subTab === 'pos' &&
+          cartItems.length > 0 &&
+          !isCheckoutOpen &&
+          !activeInvoicePreview &&
+          !isProductModalOpen &&
+          !isStoreSettingsOpen &&
+          !showCustomItemModal && (
+            <div className="fixed bottom-[calc(5.85rem+env(safe-area-inset-bottom,0px))] right-4 sm:right-6 z-40">
+              <motion.button
+                key="fab-done-checkout"
+                type="button"
+                initial={{ opacity: 0, scale: 0.88, y: 8 }}
+                animate={{ opacity: 1, scale: 1, y: 0 }}
+                exit={{ opacity: 0, scale: 0.88, y: 8 }}
+                transition={{ duration: 0.16, ease: [0.16, 1, 0.3, 1] }}
+                onClick={() => setIsCheckoutOpen(true)}
+                aria-label="Done, open Current Bill checkout"
+                className="h-14 px-5 rounded-2xl bg-blue-600 hover:bg-blue-700 active:scale-95 text-white shadow-xl shadow-blue-600/35 flex items-center gap-2.5 font-extrabold text-[15px] whitespace-nowrap transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:ring-offset-2"
+              >
+                <Check className="w-5 h-5 shrink-0" strokeWidth={2.5} />
+                <span>Done</span>
+                <span className="w-px h-5 bg-white/30 shrink-0" aria-hidden="true" />
+                <span className="text-[13.5px] font-bold text-blue-100 tabular-nums whitespace-nowrap">
+                  {cartItems.length} · {formatPosCurrency(billSummary.grandTotal, currencySymbol)}
+                </span>
+              </motion.button>
+            </div>
+          )}
+      </AnimatePresence>
 
       {/* FULL 'CURRENT BILL' CHECKOUT SCREEN (Opened via Done button) */}
       <AnimatePresence>
@@ -2142,49 +2038,8 @@ export default function PosBillingView({
 
       {/* 2. PRODUCT CATALOG & SKU INVENTORY MANAGEMENT */}
       {subTab === 'inventory' && (
-        <div className="space-y-3.5">
-          {(lowStockProducts.length > 0 || outOfStockProducts.length > 0) && (
-            <div
-              className={`p-3.5 rounded-2xl border flex flex-wrap items-center justify-between gap-2 ${
-                outOfStockProducts.length > 0
-                  ? isDark
-                    ? 'bg-rose-950/35 border-rose-500/40 text-rose-200'
-                    : 'bg-rose-50 border-rose-200 text-rose-800'
-                  : isDark
-                    ? 'bg-amber-950/35 border-amber-500/40 text-amber-200'
-                    : 'bg-amber-50 border-amber-200 text-amber-800'
-              }`}
-            >
-              <div className="flex items-center gap-2.5">
-                <AlertTriangle className="w-4 h-4 shrink-0" />
-                <div className="text-xs">
-                  <span className="font-extrabold">Inventory Alert: </span>
-                  <span>
-                    {outOfStockProducts.length} SKU(s) out of stock, {lowStockProducts.length}{' '}
-                    SKU(s) below low-stock threshold.
-                  </span>
-                </div>
-              </div>
-              <div className="flex items-center gap-1.5">
-                <button
-                  type="button"
-                  onClick={() => setInventoryStockFilter('low')}
-                  className="px-2.5 py-1 rounded-lg text-[11px] font-bold bg-black/10 hover:bg-black/20"
-                >
-                  View Low Stock
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setInventoryStockFilter('all')}
-                  className="px-2.5 py-1 rounded-lg text-[11px] font-bold bg-black/10 hover:bg-black/20"
-                >
-                  Show All
-                </button>
-              </div>
-            </div>
-          )}
-
-          <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="space-y-4 pb-8">
+          <div className="flex flex-wrap items-center justify-between gap-2.5">
             <div className="flex items-center gap-2 overflow-x-auto no-scrollbar">
               {(
                 [
@@ -2212,269 +2067,306 @@ export default function PosBillingView({
             <button
               type="button"
               onClick={openAddProductModal}
-              className="min-h-[40px] px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-sm font-bold flex items-center gap-1.5 shadow-sm whitespace-nowrap cursor-pointer"
+              className="min-h-[42px] px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-sm font-bold flex items-center gap-1.5 shadow-sm whitespace-nowrap transition-colors cursor-pointer"
             >
               <Plus className="w-4 h-4 stroke-[2.2]" />
               <span>Add SKU</span>
             </button>
           </div>
 
-          <div className="space-y-2">
-            {filteredInventoryProducts.map((prod) => {
-              const isOut = prod.stockQty <= 0;
-              const isLow = !isOut && prod.stockQty <= prod.lowStockThreshold;
-              return (
-                <div
-                  key={prod.id}
-                  className={`p-3.5 rounded-2xl border flex flex-wrap sm:flex-nowrap items-center justify-between gap-3 transition-all ${
-                    isDark
-                      ? 'bg-slate-900/85 border-slate-800'
-                      : 'bg-white border-slate-200/85 shadow-2xs'
-                  }`}
-                >
-                  <div className="min-w-0 flex-1">
-                    <div className="flex items-center flex-wrap gap-1.5 mb-1">
-                      <span
-                        className={`text-[10px] font-mono font-extrabold px-2 py-0.5 rounded-md ${
-                          isDark
-                            ? 'bg-slate-800 text-blue-300'
-                            : 'bg-blue-50 text-blue-700'
-                        }`}
-                      >
-                        {prod.sku}
-                      </span>
-                      <span
-                        className={`text-[10px] font-bold px-2 py-0.5 rounded-md ${
-                          isDark
-                            ? 'bg-slate-800 text-slate-300'
-                            : 'bg-slate-100 text-slate-600'
-                        }`}
-                      >
-                        {prod.category}
-                      </span>
-                      <span
-                        className={`text-[10px] font-extrabold px-2 py-0.5 rounded-md ${
-                          isOut
-                            ? isDark
-                              ? 'bg-rose-500/20 text-rose-300'
-                              : 'bg-rose-100 text-rose-700'
-                            : isLow
-                              ? isDark
-                                ? 'bg-amber-500/20 text-amber-300'
-                                : 'bg-amber-100 text-amber-700'
-                              : isDark
-                                ? 'bg-emerald-500/15 text-emerald-300'
-                                : 'bg-emerald-50 text-emerald-700'
-                        }`}
-                      >
-                        {isOut
-                          ? 'OUT OF STOCK'
-                          : isLow
-                            ? `LOW STOCK (Alert ≤ ${prod.lowStockThreshold})`
-                            : 'IN STOCK'}
-                      </span>
-                    </div>
-
-                    <p
-                      className={`text-sm font-extrabold truncate ${
-                        isDark ? 'text-white' : 'text-slate-900'
-                      }`}
-                    >
-                      {prod.name}
-                    </p>
-                    <p className="text-xs text-slate-400 mt-0.5">
-                      Selling:{' '}
-                      <strong className={isDark ? 'text-slate-200' : 'text-slate-700'}>
-                        {formatPosCurrency(prod.price, currencySymbol)}
-                      </strong>{' '}
-                      • Cost: {formatPosCurrency(prod.costPrice, currencySymbol)} • Tax:{' '}
-                      {prod.taxRate}%
-                    </p>
-                  </div>
-
-                  <div className="flex items-center gap-2 shrink-0">
-                    <div
-                      className={`flex items-center gap-1 p-1 rounded-xl border ${
-                        isDark
-                          ? 'bg-slate-950/70 border-slate-800'
-                          : 'bg-slate-50 border-slate-200'
-                      }`}
-                    >
-                      <button
-                        type="button"
-                        onClick={() => void handleQuickAdjustStock(prod, -1)}
-                        title="Decrease stock by 1"
-                        className={`w-7 h-7 rounded-lg flex items-center justify-center ${
-                          isDark
-                            ? 'hover:bg-slate-800 text-slate-300'
-                            : 'hover:bg-white text-slate-700'
-                        }`}
-                      >
-                        <Minus className="w-3.5 h-3.5" />
-                      </button>
-                      <div className="px-2 text-center min-w-[54px]">
-                        <p
-                          className={`text-xs font-extrabold ${
+          {filteredInventoryProducts.length === 0 ? (
+            <div
+              data-glass="surface"
+              className="min-h-[300px] flex flex-col items-center justify-center bg-white/80 dark:bg-slate-900/75 backdrop-blur-[16px] border border-white/90 dark:border-slate-700/70 rounded-3xl p-8 text-center shadow-xs"
+            >
+              <div className="w-14 h-14 bg-white/80 dark:bg-slate-800/80 rounded-2xl flex items-center justify-center mx-auto mb-3 text-blue-600 dark:text-blue-400 border border-white/90 dark:border-slate-700">
+                <Package className="w-7 h-7 stroke-[2.15]" />
+              </div>
+              <p className="text-base font-bold text-slate-800 dark:text-slate-100">
+                No matching inventory items
+              </p>
+              <p className="text-[15px] text-slate-500 dark:text-slate-400 mt-1.5 max-w-xs mx-auto leading-relaxed">
+                Adjust your search filter or add a new SKU to start tracking stock levels.
+              </p>
+            </div>
+          ) : (
+            <div className="space-y-3">
+              {filteredInventoryProducts.map((prod) => {
+                const isOut = prod.stockQty <= 0;
+                const isLow = !isOut && prod.stockQty <= prod.lowStockThreshold;
+                return (
+                  <div
+                    key={prod.id}
+                    data-glass="list-item"
+                    className={`p-4 rounded-2xl border backdrop-blur-[16px] flex flex-wrap sm:flex-nowrap items-center justify-between gap-3.5 transition-all ${
+                      isDark
+                        ? 'bg-slate-900/80 border-slate-800 hover:border-slate-700'
+                        : 'bg-white/80 border-white/90 hover:border-slate-300/80 shadow-[0_2px_10px_rgba(15,23,42,0.04)]'
+                    }`}
+                  >
+                    <div className="min-w-0 flex-1">
+                      <div className="flex items-center flex-wrap gap-x-2 gap-y-0.5 mb-1.5 text-[13px]">
+                        <span className="font-mono font-semibold text-slate-500 dark:text-slate-400">
+                          {prod.sku}
+                        </span>
+                        <span className="text-slate-400 dark:text-slate-600" aria-hidden="true">
+                          ·
+                        </span>
+                        <span className="font-medium text-slate-500 dark:text-slate-400">
+                          {prod.category}
+                        </span>
+                        <span className="text-slate-400 dark:text-slate-600" aria-hidden="true">
+                          ·
+                        </span>
+                        <span
+                          className={`font-semibold tabular-nums ${
                             isOut
-                              ? 'text-rose-500'
+                              ? 'text-rose-600 dark:text-rose-400'
                               : isLow
-                                ? 'text-amber-500'
-                                : isDark
-                                  ? 'text-white'
-                                  : 'text-slate-900'
+                                ? 'text-amber-600 dark:text-amber-400'
+                                : 'text-emerald-600 dark:text-emerald-400'
                           }`}
                         >
-                          {prod.stockQty}
-                        </p>
-                        <p className="text-[9px] text-slate-400 uppercase">{prod.unit}</p>
+                          {isOut
+                            ? 'Out of Stock'
+                            : isLow
+                              ? `Low Stock (≤ ${prod.lowStockThreshold})`
+                              : 'In Stock'}
+                        </span>
                       </div>
-                      <button
-                        type="button"
-                        onClick={() => void handleQuickAdjustStock(prod, 1)}
-                        title="Increase stock by 1"
-                        className={`w-7 h-7 rounded-lg flex items-center justify-center ${
-                          isDark
-                            ? 'hover:bg-slate-800 text-slate-300'
-                            : 'hover:bg-white text-slate-700'
+
+                      <p
+                        className={`text-[15px] sm:text-base font-bold truncate leading-snug ${
+                          isDark ? 'text-slate-100' : 'text-slate-900'
                         }`}
                       >
-                        <Plus className="w-3.5 h-3.5" />
-                      </button>
+                        {prod.name}
+                      </p>
+                      <p className="text-[13px] sm:text-[13.5px] font-medium text-slate-500 dark:text-slate-400 mt-1 tabular-nums">
+                        <span
+                          className={`text-base sm:text-lg font-extrabold mr-1.5 ${
+                            isDark ? 'text-white' : 'text-slate-950'
+                          }`}
+                        >
+                          {formatPosCurrency(prod.price, currencySymbol)}
+                        </span>
+                        <span>
+                          · Cost {formatPosCurrency(prod.costPrice, currencySymbol)} ·{' '}
+                          {prod.taxRate > 0 ? `GST ${prod.taxRate}%` : 'Tax Exempt'}
+                        </span>
+                      </p>
                     </div>
 
-                    <button
-                      type="button"
-                      onClick={() => openEditProductModal(prod)}
-                      aria-label={`Edit ${prod.name}`}
-                      className={`p-2 rounded-xl border ${
-                        isDark
-                          ? 'bg-slate-800 border-slate-700 text-slate-200 hover:bg-slate-700'
-                          : 'bg-slate-100 border-slate-200 text-slate-700 hover:bg-slate-200'
-                      }`}
-                    >
-                      <Edit3 className="w-3.5 h-3.5" />
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => void handleDeleteProduct(prod)}
-                      aria-label={`Delete ${prod.name}`}
-                      className={`p-2 rounded-xl border ${
-                        isDark
-                          ? 'bg-rose-950/30 border-rose-500/30 text-rose-300 hover:bg-rose-900/40'
-                          : 'bg-rose-50 border-rose-200 text-rose-600 hover:bg-rose-100'
-                      }`}
-                    >
-                      <Trash2 className="w-3.5 h-3.5" />
-                    </button>
+                    <div className="flex items-center gap-2 shrink-0">
+                      <div
+                        className={`flex items-center gap-1 p-1 rounded-xl border ${
+                          isDark
+                            ? 'bg-slate-950/70 border-slate-800'
+                            : 'bg-slate-50 border-slate-200'
+                        }`}
+                      >
+                        <button
+                          type="button"
+                          onClick={() => void handleQuickAdjustStock(prod, -1)}
+                          aria-label={`Decrease stock for ${prod.name}`}
+                          title="Decrease stock by 1"
+                          className={`w-9 h-9 rounded-lg flex items-center justify-center transition-colors cursor-pointer ${
+                            isDark
+                              ? 'hover:bg-slate-800 text-slate-200'
+                              : 'hover:bg-white text-slate-700'
+                          }`}
+                        >
+                          <Minus className="w-4 h-4 stroke-[2.2]" />
+                        </button>
+                        <div className="px-2 text-center min-w-[58px]">
+                          <p
+                            className={`text-sm font-extrabold tabular-nums leading-tight ${
+                              isOut
+                                ? 'text-rose-600 dark:text-rose-400'
+                                : isLow
+                                  ? 'text-amber-600 dark:text-amber-400'
+                                  : isDark
+                                    ? 'text-white'
+                                    : 'text-slate-900'
+                            }`}
+                          >
+                            {prod.stockQty}
+                          </p>
+                          <p className="text-[12.5px] font-medium text-slate-500 dark:text-slate-400 leading-tight">
+                            {prod.unit}
+                          </p>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => void handleQuickAdjustStock(prod, 1)}
+                          aria-label={`Increase stock for ${prod.name}`}
+                          title="Increase stock by 1"
+                          className={`w-9 h-9 rounded-lg flex items-center justify-center transition-colors cursor-pointer ${
+                            isDark
+                              ? 'hover:bg-slate-800 text-slate-200'
+                              : 'hover:bg-white text-slate-700'
+                          }`}
+                        >
+                          <Plus className="w-4 h-4 stroke-[2.2]" />
+                        </button>
+                      </div>
+
+                      <button
+                        type="button"
+                        onClick={() => openEditProductModal(prod)}
+                        aria-label={`Edit ${prod.name}`}
+                        title={`Edit ${prod.name}`}
+                        className={`min-w-[40px] min-h-[40px] w-10 h-10 rounded-xl border flex items-center justify-center transition-colors cursor-pointer ${
+                          isDark
+                            ? 'bg-slate-800 border-slate-700 text-slate-200 hover:bg-slate-700'
+                            : 'bg-slate-100 border-slate-200 text-slate-700 hover:bg-slate-200'
+                        }`}
+                      >
+                        <Edit3 className="w-[18px] h-[18px] stroke-[2.15]" />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => void handleDeleteProduct(prod)}
+                        aria-label={`Delete ${prod.name}`}
+                        title={`Delete ${prod.name}`}
+                        className={`min-w-[40px] min-h-[40px] w-10 h-10 rounded-xl border flex items-center justify-center transition-colors cursor-pointer ${
+                          isDark
+                            ? 'bg-rose-950/30 border-rose-500/30 text-rose-300 hover:bg-rose-900/40'
+                            : 'bg-rose-50 border-rose-200 text-rose-600 hover:bg-rose-100'
+                        }`}
+                      >
+                        <Trash2 className="w-[18px] h-[18px] stroke-[2.15]" />
+                      </button>
+                    </div>
                   </div>
-                </div>
-              );
-            })}
-          </div>
+                );
+              })}
+            </div>
+          )}
         </div>
       )}
 
       {/* 3. SAVED INVOICES & THERMAL PRINTER RECEIPTS */}
       {subTab === 'invoices' && (
-        <div className="space-y-3.5">
-          <div className="flex items-center gap-2 overflow-x-auto no-scrollbar">
-            {(['all', 'cash', 'upi', 'card', 'bank', 'split'] as const).map((m) => (
-              <button
-                key={m}
-                type="button"
-                data-glass={invoiceModeFilter === m ? 'category-active' : 'category'}
-                onClick={() => setInvoiceModeFilter(m)}
-                className={`px-4 py-2 min-h-[38px] rounded-full text-[13.5px] sm:text-sm font-semibold uppercase border transition-all whitespace-nowrap shrink-0 cursor-pointer ${
-                  invoiceModeFilter === m
-                    ? 'bg-slate-900/85 text-white font-bold border-white/25'
-                    : 'bg-white/70 text-slate-700 border-white/80'
-                }`}
-              >
-                {m}
-              </button>
-            ))}
-          </div>
+        <div className="space-y-4 pb-8">
+          <HorizontalFadeBar
+            role="tablist"
+            ariaLabel="Filter invoices by payment mode"
+            showScrollButton
+            scrollStep={160}
+            className="min-h-[38px]"
+            trackClassName="gap-2 min-h-[38px]"
+          >
+            {(
+              [
+                { id: 'all', label: 'All' },
+                { id: 'cash', label: 'Cash' },
+                { id: 'upi', label: 'UPI' },
+                { id: 'card', label: 'Card' },
+                { id: 'bank', label: 'Bank' },
+                { id: 'split', label: 'Split' },
+              ] as const
+            ).map(({ id, label }) => {
+              const active = invoiceModeFilter === id;
+              return (
+                <button
+                  key={id}
+                  type="button"
+                  role="tab"
+                  aria-selected={active}
+                  data-glass={active ? 'category-active' : 'category'}
+                  onClick={() => setInvoiceModeFilter(id)}
+                  className={`px-4 py-2 min-h-[38px] rounded-full text-[13.5px] sm:text-sm font-semibold border transition-all whitespace-nowrap shrink-0 cursor-pointer ${
+                    active
+                      ? 'bg-slate-900/85 text-white font-bold border-white/25'
+                      : 'bg-white/70 text-slate-700 border-white/80'
+                  }`}
+                >
+                  {label}
+                </button>
+              );
+            })}
+          </HorizontalFadeBar>
 
           {filteredInvoices.length === 0 ? (
             <div
-              className={`p-10 rounded-3xl border text-center ${
-                isDark
-                  ? 'bg-slate-900/60 border-slate-800 text-slate-300'
-                  : 'bg-white border-slate-200 text-slate-600'
-              }`}
+              data-glass="surface"
+              className="min-h-[300px] flex flex-col items-center justify-center bg-white/80 dark:bg-slate-900/75 backdrop-blur-[16px] border border-white/90 dark:border-slate-700/70 rounded-3xl p-8 text-center shadow-xs"
             >
-              <Printer className="w-8 h-8 mx-auto mb-2 text-blue-500 opacity-80" />
-              <p className="text-sm font-bold">No invoices recorded yet</p>
-              <p className="text-xs opacity-75 mt-1">
+              <div className="w-14 h-14 bg-white/80 dark:bg-slate-800/80 rounded-2xl flex items-center justify-center mx-auto mb-3 text-blue-600 dark:text-blue-400 border border-white/90 dark:border-slate-700">
+                <Printer className="w-7 h-7 stroke-[2.15]" />
+              </div>
+              <p className="text-base font-bold text-slate-800 dark:text-slate-100">
+                No invoices recorded yet
+              </p>
+              <p className="text-[15px] text-slate-500 dark:text-slate-400 mt-1.5 max-w-xs mx-auto leading-relaxed">
                 Complete a sale on the Billing screen to generate thermal &amp; A4 invoices.
               </p>
             </div>
           ) : (
-            <div className="space-y-2">
+            <div className="space-y-3">
               {filteredInvoices.map((inv) => (
                 <div
                   key={inv.id}
+                  data-glass="list-item"
                   onClick={() => setActiveInvoicePreview(inv)}
                   role="button"
                   tabIndex={0}
                   onKeyDown={(e) => {
                     if (e.key === 'Enter' || e.key === ' ') setActiveInvoicePreview(inv);
                   }}
-                  className={`p-3.5 rounded-2xl border flex flex-wrap items-center justify-between gap-3 cursor-pointer transition-all ${
+                  className={`p-4 rounded-2xl border backdrop-blur-[16px] flex flex-wrap items-center justify-between gap-3.5 cursor-pointer transition-all ${
                     isDark
-                      ? 'bg-slate-900/85 border-slate-800 hover:border-blue-500/50'
-                      : 'bg-white border-slate-200/85 hover:border-blue-300 shadow-2xs'
+                      ? 'bg-slate-900/80 border-slate-800 hover:border-slate-700'
+                      : 'bg-white/80 border-white/90 hover:border-slate-300/80 shadow-[0_2px_10px_rgba(15,23,42,0.04)]'
                   }`}
                 >
-                  <div className="min-w-0">
-                    <div className="flex items-center gap-2 mb-1">
-                      <span
-                        className={`text-xs font-mono font-extrabold ${
-                          isDark ? 'text-blue-400' : 'text-blue-600'
-                        }`}
-                      >
+                  <div className="min-w-0 flex-1">
+                    <div className="flex items-center flex-wrap gap-x-2 gap-y-0.5 mb-1.5 text-[13px]">
+                      <span className="font-mono font-semibold text-blue-600 dark:text-blue-400">
                         {inv.invoiceNumber}
                       </span>
-                      <span
-                        className={`text-[10px] font-bold uppercase px-2 py-0.5 rounded-md ${
-                          isDark
-                            ? 'bg-slate-800 text-slate-300'
-                            : 'bg-slate-100 text-slate-700'
-                        }`}
-                      >
+                      <span className="text-slate-400 dark:text-slate-600" aria-hidden="true">
+                        ·
+                      </span>
+                      <span className="font-semibold uppercase text-slate-500 dark:text-slate-400">
                         {inv.paymentMode}
                       </span>
-                      <span className="text-[10px] text-emerald-500 font-bold">
-                        ● {inv.status.toUpperCase()}
+                      <span className="text-slate-400 dark:text-slate-600" aria-hidden="true">
+                        ·
+                      </span>
+                      <span className="font-semibold capitalize text-emerald-600 dark:text-emerald-400">
+                        {inv.status}
                       </span>
                     </div>
                     <p
-                      className={`text-xs font-bold ${
-                        isDark ? 'text-slate-200' : 'text-slate-800'
+                      className={`text-[15px] sm:text-base font-bold truncate leading-snug ${
+                        isDark ? 'text-slate-100' : 'text-slate-900'
                       }`}
                     >
                       {inv.customerName || 'Walk-in Customer'}
-                      {inv.customerPhone ? ` (${inv.customerPhone})` : ''} • {inv.items.length} item(s)
+                      {inv.customerPhone ? ` (${inv.customerPhone})` : ''}
                     </p>
-                    <p className="text-[11px] text-slate-400">
+                    <p className="text-[13px] sm:text-[13.5px] font-medium text-slate-500 dark:text-slate-400 mt-0.5 tabular-nums">
+                      {inv.items.length} {inv.items.length === 1 ? 'item' : 'items'} ·{' '}
                       {new Date(inv.createdAt).toLocaleString()}
                     </p>
                   </div>
 
                   <div
-                    className="flex items-center gap-2"
+                    className="flex items-center gap-2 shrink-0"
                     onClick={(e) => e.stopPropagation()}
                   >
                     <div className="text-right mr-1">
                       <p
-                        className={`text-sm font-black ${
-                          isDark ? 'text-white' : 'text-slate-900'
+                        className={`text-base sm:text-lg font-extrabold tabular-nums leading-tight ${
+                          isDark ? 'text-white' : 'text-slate-950'
                         }`}
                       >
                         {formatPosCurrency(inv.grandTotal, currencySymbol)}
                       </p>
                       {inv.taxAmount > 0 && (
-                        <p className="text-[10px] text-slate-400">
+                        <p className="text-[12.5px] font-medium text-slate-500 dark:text-slate-400 mt-0.5 tabular-nums">
                           incl. {formatPosCurrency(inv.taxAmount, currencySymbol)} tax
                         </p>
                       )}
@@ -2489,10 +2381,11 @@ export default function PosBillingView({
                           businessProfile.preferredPrintWidth || '80mm'
                         )
                       }
+                      aria-label={`Print invoice ${inv.invoiceNumber}`}
                       title="Print Thermal Receipt"
-                      className="p-2 rounded-xl bg-blue-600 text-white hover:bg-blue-700"
+                      className="min-w-[40px] min-h-[40px] w-10 h-10 rounded-xl bg-blue-600 text-white hover:bg-blue-700 flex items-center justify-center transition-colors cursor-pointer"
                     >
-                      <Printer className="w-3.5 h-3.5" />
+                      <Printer className="w-[18px] h-[18px] stroke-[2.15]" />
                     </button>
                     <button
                       type="button"
@@ -2503,26 +2396,28 @@ export default function PosBillingView({
                           businessProfile.preferredPrintWidth || '80mm'
                         )
                       }
+                      aria-label={`Download PDF for ${inv.invoiceNumber}`}
                       title="Download PDF"
-                      className={`p-2 rounded-xl border ${
+                      className={`min-w-[40px] min-h-[40px] w-10 h-10 rounded-xl border flex items-center justify-center transition-colors cursor-pointer ${
                         isDark
-                          ? 'bg-slate-800 border-slate-700 text-slate-200'
-                          : 'bg-slate-100 border-slate-200 text-slate-700'
+                          ? 'bg-slate-800 border-slate-700 text-slate-200 hover:bg-slate-700'
+                          : 'bg-slate-100 border-slate-200 text-slate-700 hover:bg-slate-200'
                       }`}
                     >
-                      <Download className="w-3.5 h-3.5" />
+                      <Download className="w-[18px] h-[18px] stroke-[2.15]" />
                     </button>
                     <button
                       type="button"
                       onClick={() => void handleShareInvoice(inv)}
+                      aria-label={`Share invoice ${inv.invoiceNumber}`}
                       title="Share Invoice"
-                      className={`p-2 rounded-xl border ${
+                      className={`min-w-[40px] min-h-[40px] w-10 h-10 rounded-xl border flex items-center justify-center transition-colors cursor-pointer ${
                         isDark
-                          ? 'bg-slate-800 border-slate-700 text-slate-200'
-                          : 'bg-slate-100 border-slate-200 text-slate-700'
+                          ? 'bg-slate-800 border-slate-700 text-slate-200 hover:bg-slate-700'
+                          : 'bg-slate-100 border-slate-200 text-slate-700 hover:bg-slate-200'
                       }`}
                     >
-                      <Share2 className="w-3.5 h-3.5" />
+                      <Share2 className="w-[18px] h-[18px] stroke-[2.15]" />
                     </button>
                   </div>
                 </div>
@@ -2534,9 +2429,9 @@ export default function PosBillingView({
 
       {/* 4. DAILY SALES & INVENTORY REPORTS */}
       {subTab === 'reports' && (
-        <div className="space-y-4">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <div className="inline-flex p-1 rounded-2xl border bg-slate-500/10 border-slate-500/15">
+        <div className="space-y-4 pb-8">
+          <div className="flex flex-wrap items-center justify-between gap-2.5">
+            <div className="flex items-center gap-2 overflow-x-auto no-scrollbar">
               {(
                 [
                   { id: 'today', label: 'Today' },
@@ -2544,119 +2439,129 @@ export default function PosBillingView({
                   { id: 'month', label: 'This Month' },
                   { id: 'all', label: 'All Time' },
                 ] as const
-              ).map((r) => (
-                <button
-                  key={r.id}
-                  type="button"
-                  onClick={() => setReportRange(r.id)}
-                  className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all ${
-                    reportRange === r.id
-                      ? 'bg-blue-600 text-white shadow-xs'
-                      : isDark
-                        ? 'text-slate-300 hover:text-white'
-                        : 'text-slate-600 hover:text-slate-900'
-                  }`}
-                >
-                  {r.label}
-                </button>
-              ))}
+              ).map((r) => {
+                const active = reportRange === r.id;
+                return (
+                  <button
+                    key={r.id}
+                    type="button"
+                    data-glass={active ? 'category-active' : 'category'}
+                    onClick={() => setReportRange(r.id)}
+                    className={`px-4 py-2 min-h-[38px] rounded-full text-[13.5px] sm:text-sm font-semibold border transition-all whitespace-nowrap shrink-0 cursor-pointer ${
+                      active
+                        ? 'bg-slate-900/85 text-white font-bold border-white/25'
+                        : 'bg-white/70 text-slate-700 border-white/80'
+                    }`}
+                  >
+                    {r.label}
+                  </button>
+                );
+              })}
             </div>
 
             <div className="flex items-center gap-2">
               <button
                 type="button"
                 onClick={handleExportSalesCsv}
-                className={`px-3 py-2 rounded-xl text-xs font-bold border flex items-center gap-1.5 ${
+                className={`min-h-[42px] px-4 py-2 rounded-xl text-sm font-bold border flex items-center gap-1.5 whitespace-nowrap transition-colors cursor-pointer ${
                   isDark
                     ? 'bg-slate-900 border-slate-800 text-slate-200 hover:bg-slate-800'
                     : 'bg-white border-slate-200 text-slate-700 hover:bg-slate-50'
                 }`}
               >
-                <FileSpreadsheet className="w-3.5 h-3.5 text-emerald-500" />
+                <FileSpreadsheet className="w-4 h-4 stroke-[2.2] text-emerald-500" />
                 <span>Sales CSV</span>
               </button>
               <button
                 type="button"
                 onClick={handleExportInventoryCsv}
-                className={`px-3 py-2 rounded-xl text-xs font-bold border flex items-center gap-1.5 ${
+                className={`min-h-[42px] px-4 py-2 rounded-xl text-sm font-bold border flex items-center gap-1.5 whitespace-nowrap transition-colors cursor-pointer ${
                   isDark
                     ? 'bg-slate-900 border-slate-800 text-slate-200 hover:bg-slate-800'
                     : 'bg-white border-slate-200 text-slate-700 hover:bg-slate-50'
                 }`}
               >
-                <Download className="w-3.5 h-3.5 text-blue-500" />
+                <Download className="w-4 h-4 stroke-[2.2] text-blue-500" />
                 <span>Inventory CSV</span>
               </button>
             </div>
           </div>
 
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
             {[
               {
                 label: 'Total Revenue',
                 value: formatPosCurrency(reportsData.totalRevenue, currencySymbol),
                 sub: `${reportsData.scopedInvoices.length} paid bills`,
-                accent: 'text-blue-500',
+                accent: 'text-blue-600 dark:text-blue-400',
               },
               {
                 label: 'Tax Collected',
                 value: formatPosCurrency(reportsData.totalTax, currencySymbol),
                 sub: `Discounts: ${formatPosCurrency(reportsData.totalDiscount, currencySymbol)}`,
-                accent: 'text-emerald-500',
+                accent: 'text-emerald-600 dark:text-emerald-400',
               },
               {
                 label: 'Items Sold',
                 value: `${reportsData.totalItemsSold}`,
                 sub: `Avg Bill: ${formatPosCurrency(reportsData.avgOrderValue, currencySymbol)}`,
-                accent: 'text-purple-500',
+                accent: 'text-indigo-600 dark:text-indigo-400',
               },
               {
                 label: 'Stock Valuation',
                 value: formatPosCurrency(reportsData.totalRetailValue, currencySymbol),
                 sub: `Est. Margin: ${formatPosCurrency(reportsData.estimatedMargin, currencySymbol)}`,
-                accent: 'text-amber-500',
+                accent: 'text-amber-600 dark:text-amber-400',
               },
             ].map((card) => (
               <div
                 key={card.label}
-                className={`p-3.5 rounded-2xl border ${
+                data-glass="list-item"
+                className={`p-4 rounded-2xl border backdrop-blur-[16px] ${
                   isDark
-                    ? 'bg-slate-900/85 border-slate-800'
-                    : 'bg-white border-slate-200/85 shadow-2xs'
+                    ? 'bg-slate-900/80 border-slate-800'
+                    : 'bg-white/80 border-white/90 shadow-[0_2px_10px_rgba(15,23,42,0.04)]'
                 }`}
               >
-                <p className="text-[11px] font-bold text-slate-400">{card.label}</p>
-                <p className={`text-base sm:text-lg font-black mt-1 ${card.accent}`}>
+                <p className="text-[13px] font-semibold text-slate-500 dark:text-slate-400">
+                  {card.label}
+                </p>
+                <p
+                  className={`text-base sm:text-lg font-extrabold tabular-nums leading-tight mt-1.5 ${card.accent}`}
+                >
                   {card.value}
                 </p>
-                <p className="text-[10px] text-slate-400 mt-0.5">{card.sub}</p>
+                <p className="text-[12.5px] font-medium text-slate-500 dark:text-slate-400 mt-1 tabular-nums">
+                  {card.sub}
+                </p>
               </div>
             ))}
           </div>
 
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
             <div
-              className={`p-4 rounded-3xl border space-y-3 ${
+              data-glass="surface"
+              className={`p-4 sm:p-5 rounded-2xl border backdrop-blur-[16px] space-y-3.5 ${
                 isDark
                   ? 'bg-slate-900/85 border-slate-800'
-                  : 'bg-white border-slate-200/85'
+                  : 'bg-white/85 border-white/90 shadow-xs'
               }`}
             >
-              <div className="flex items-center justify-between">
+              <div className="flex items-center justify-between gap-2">
                 <h3
-                  className={`text-sm font-extrabold flex items-center gap-2 ${
+                  className={`text-[15px] sm:text-base font-bold flex items-center gap-2 ${
                     isDark ? 'text-white' : 'text-slate-900'
                   }`}
                 >
-                  <TrendingUp className="w-4 h-4 text-blue-500" />
+                  <TrendingUp className="w-5 h-5 stroke-[2.15] text-blue-500 shrink-0" />
                   <span>Sales by Payment Mode</span>
                 </h3>
-                <span className="text-[11px] text-slate-400">
+                <span className="text-[13px] font-medium text-slate-500 dark:text-slate-400 tabular-nums whitespace-nowrap">
                   {reportsData.scopedInvoices.length} Transactions
                 </span>
               </div>
 
-              <div className="space-y-2.5">
+              <div className="space-y-3">
                 {PAYMENT_MODES.map(({ id, label, Icon }) => {
                   const stat = reportsData.byPaymentMode[id];
                   const pct =
@@ -2664,14 +2569,20 @@ export default function PosBillingView({
                       ? Math.min(100, (stat.total / reportsData.totalRevenue) * 100)
                       : 0;
                   return (
-                    <div key={id} className="space-y-1">
-                      <div className="flex items-center justify-between text-xs">
-                        <span className="font-bold flex items-center gap-1.5">
-                          <Icon className="w-3.5 h-3.5 text-blue-500" />
+                    <div key={id} className="space-y-1.5">
+                      <div className="flex items-center justify-between gap-2 text-[13.5px] sm:text-sm">
+                        <span className="font-semibold flex items-center gap-2 text-slate-800 dark:text-slate-200">
+                          <Icon className="w-4 h-4 text-blue-500 shrink-0" />
                           <span>{label}</span>
-                          <span className="text-[10px] text-slate-400">({stat.count})</span>
+                          <span className="text-[13px] font-medium text-slate-500 dark:text-slate-400 tabular-nums">
+                            ({stat.count})
+                          </span>
                         </span>
-                        <span className="font-extrabold">
+                        <span
+                          className={`font-bold tabular-nums ${
+                            isDark ? 'text-white' : 'text-slate-900'
+                          }`}
+                        >
                           {formatPosCurrency(stat.total, currencySymbol)} ({pct.toFixed(0)}%)
                         </span>
                       </div>
@@ -2692,47 +2603,52 @@ export default function PosBillingView({
             </div>
 
             <div
-              className={`p-4 rounded-3xl border space-y-3 ${
+              data-glass="surface"
+              className={`p-4 sm:p-5 rounded-2xl border backdrop-blur-[16px] space-y-3.5 ${
                 isDark
                   ? 'bg-slate-900/85 border-slate-800'
-                  : 'bg-white border-slate-200/85'
+                  : 'bg-white/85 border-white/90 shadow-xs'
               }`}
             >
-              <div className="flex items-center justify-between">
+              <div className="flex items-center justify-between gap-2">
                 <h3
-                  className={`text-sm font-extrabold flex items-center gap-2 ${
+                  className={`text-[15px] sm:text-base font-bold flex items-center gap-2 ${
                     isDark ? 'text-white' : 'text-slate-900'
                   }`}
                 >
-                  <Layers className="w-4 h-4 text-emerald-500" />
+                  <Layers className="w-5 h-5 stroke-[2.15] text-emerald-500 shrink-0" />
                   <span>Top-Selling Products (SKUs)</span>
                 </h3>
               </div>
 
               {reportsData.topProducts.length === 0 ? (
-                <p className="text-xs text-slate-400 py-6 text-center">
+                <p className="text-[15px] text-slate-500 dark:text-slate-400 py-8 text-center">
                   No sales recorded in the selected period.
                 </p>
               ) : (
-                <div className="space-y-2">
+                <div className="space-y-2.5">
                   {reportsData.topProducts.map((tp, index) => (
                     <div
                       key={tp.sku + tp.name}
-                      className={`p-2.5 rounded-xl border flex items-center justify-between text-xs ${
+                      className={`px-3.5 py-3 rounded-xl border flex items-center justify-between gap-2.5 ${
                         isDark
                           ? 'bg-slate-950/60 border-slate-800'
-                          : 'bg-slate-50 border-slate-200/70'
+                          : 'bg-slate-50/90 border-slate-200/80'
                       }`}
                     >
-                      <div className="min-w-0 pr-2">
-                        <p className="font-bold truncate">
+                      <div className="min-w-0 flex-1">
+                        <p
+                          className={`text-[15px] font-bold truncate ${
+                            isDark ? 'text-slate-100' : 'text-slate-900'
+                          }`}
+                        >
                           #{index + 1} {tp.name}
                         </p>
-                        <p className="text-[10px] text-slate-400">
-                          {tp.sku} • Qty Sold: {tp.qtySold}
+                        <p className="text-[13px] font-medium text-slate-500 dark:text-slate-400 tabular-nums mt-0.5">
+                          {tp.sku} · Qty Sold: {tp.qtySold}
                         </p>
                       </div>
-                      <span className="font-extrabold text-blue-500 shrink-0">
+                      <span className="text-[15px] sm:text-base font-extrabold text-blue-600 dark:text-blue-400 tabular-nums shrink-0">
                         {formatPosCurrency(tp.revenue, currencySymbol)}
                       </span>
                     </div>
@@ -2743,37 +2659,38 @@ export default function PosBillingView({
           </div>
 
           <div
-            className={`p-4 rounded-3xl border space-y-3 ${
+            data-glass="surface"
+            className={`p-4 sm:p-5 rounded-2xl border backdrop-blur-[16px] space-y-3.5 ${
               isDark
                 ? 'bg-slate-900/85 border-slate-800'
-                : 'bg-white border-slate-200/85'
+                : 'bg-white/85 border-white/90 shadow-xs'
             }`}
           >
-            <div className="flex items-center justify-between">
+            <div className="flex flex-wrap items-center justify-between gap-2">
               <h3
-                className={`text-sm font-extrabold flex items-center gap-2 ${
+                className={`text-[15px] sm:text-base font-bold flex items-center gap-2 ${
                   isDark ? 'text-white' : 'text-slate-900'
                 }`}
               >
-                <Box className="w-4 h-4 text-amber-500" />
-                <span>Inventory Stock Health &amp; Replenishment Report</span>
+                <Box className="w-5 h-5 stroke-[2.15] text-amber-500 shrink-0" />
+                <span>Inventory Stock Health</span>
               </h3>
-              <span className="text-xs font-bold text-slate-400">
-                {reportsData.totalStockUnits} total units across {products.length} SKUs
+              <span className="text-[13px] font-semibold text-slate-500 dark:text-slate-400 tabular-nums">
+                {reportsData.totalStockUnits} total units · {products.length} SKUs
               </span>
             </div>
 
             {lowStockProducts.length === 0 && outOfStockProducts.length === 0 ? (
-              <div className="p-4 rounded-2xl bg-emerald-500/10 border border-emerald-500/25 text-xs text-emerald-500 font-bold flex items-center gap-2">
-                <CheckCircle2 className="w-4 h-4" />
+              <div className="p-4 rounded-xl bg-emerald-500/10 border border-emerald-500/25 text-sm text-emerald-600 dark:text-emerald-400 font-semibold flex items-center gap-2">
+                <CheckCircle2 className="w-5 h-5 shrink-0" />
                 <span>All catalog SKUs are well-stocked above their alert thresholds.</span>
               </div>
             ) : (
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 {[...outOfStockProducts, ...lowStockProducts].map((p) => (
                   <div
                     key={p.id}
-                    className={`p-2.5 rounded-xl border flex items-center justify-between gap-2 ${
+                    className={`p-3.5 rounded-xl border flex items-center justify-between gap-2.5 ${
                       p.stockQty <= 0
                         ? isDark
                           ? 'bg-rose-950/30 border-rose-500/35'
@@ -2783,17 +2700,23 @@ export default function PosBillingView({
                           : 'bg-amber-50 border-amber-200'
                     }`}
                   >
-                    <div className="min-w-0">
-                      <p className="text-xs font-bold truncate">{p.name}</p>
-                      <p className="text-[10px] opacity-75">
-                        {p.sku} • Remaining: <strong>{p.stockQty}</strong> / Alert at{' '}
+                    <div className="min-w-0 flex-1">
+                      <p
+                        className={`text-[15px] font-bold truncate ${
+                          isDark ? 'text-slate-100' : 'text-slate-900'
+                        }`}
+                      >
+                        {p.name}
+                      </p>
+                      <p className="text-[13px] font-medium text-slate-600 dark:text-slate-300 tabular-nums mt-0.5">
+                        {p.sku} · Left: <strong>{p.stockQty}</strong> / Alert ≤{' '}
                         {p.lowStockThreshold} {p.unit}
                       </p>
                     </div>
                     <button
                       type="button"
                       onClick={() => void handleQuickAdjustStock(p, 10)}
-                      className="px-2.5 py-1 rounded-lg bg-blue-600 text-white text-[11px] font-bold shrink-0 hover:bg-blue-700"
+                      className="min-h-[38px] px-3.5 py-1.5 rounded-xl bg-blue-600 text-white text-[13.5px] font-bold shrink-0 hover:bg-blue-700 transition-colors whitespace-nowrap cursor-pointer"
                     >
                       +10 Restock
                     </button>
