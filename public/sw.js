@@ -514,8 +514,11 @@ self.addEventListener('activate', (event) => {
     (async () => {
       await self.clients.claim();
       await syncDeploymentVersionInSW(false);
-      await purgeOutdatedCaches(activeCacheName);
-      await checkAndScheduleRemindersInSW();
+      // Run cache pruning and reminder scheduling concurrently without blocking client activation message
+      const backgroundTasks = Promise.allSettled([
+        purgeOutdatedCaches(activeCacheName),
+        checkAndScheduleRemindersInSW(),
+      ]);
 
       const clients = await self.clients.matchAll({
         type: 'window',
@@ -528,9 +531,43 @@ self.addEventListener('activate', (event) => {
           cacheName: activeCacheName,
         });
       });
+
+      await backgroundTasks;
     })()
   );
 });
+
+async function preloadUrlListIntoCache(cacheName, urls) {
+  if (IS_DEV_HOST || !Array.isArray(urls) || urls.length === 0) return;
+  try {
+    const cache = await caches.open(cacheName);
+    const uniqueUrls = Array.from(
+      new Set(urls.filter((u) => typeof u === 'string' && u.startsWith('/')))
+    );
+    const batchSize = 4;
+    for (let i = 0; i < uniqueUrls.length; i += batchSize) {
+      const slice = uniqueUrls.slice(i, i + batchSize);
+      await Promise.allSettled(
+        slice.map(async (urlPath) => {
+          try {
+            const req = new Request(urlPath, {
+              cache: urlPath === '/' ? 'no-cache' : 'force-cache',
+            });
+            const res = await fetch(req);
+            const parsedUrl = new URL(urlPath, self.location.origin);
+            if (isValidResponseForRequest(req, parsedUrl, res, false)) {
+              await cache.put(urlPath, res.clone());
+            }
+          } catch {
+            // Ignore single resource preload failure
+          }
+        })
+      );
+    }
+  } catch {
+    // Ignore cache open errors
+  }
+}
 
 self.addEventListener('message', (event) => {
   const payload = event.data;
@@ -567,6 +604,24 @@ self.addEventListener('message', (event) => {
     event.waitUntil(checkAndScheduleRemindersInSW());
   } else if (payload.type === 'SKIP_WAITING') {
     self.skipWaiting();
+  } else if (payload.type === 'PRELOAD_UPDATE_RESOURCES') {
+    event.waitUntil(
+      (async () => {
+        await hydrateSavedCacheVersion();
+        await preloadUrlListIntoCache(activeCacheName, payload.urls || PRECACHE_URLS);
+      })()
+    );
+  } else if (payload.type === 'REFRESH_CACHES_ASYNC') {
+    event.waitUntil(
+      (async () => {
+        await syncDeploymentVersionInSW(true);
+        await purgeOutdatedCaches(activeCacheName);
+        await precacheCoreAssets(activeCacheName);
+        if (Array.isArray(payload.preloadUrls) && payload.preloadUrls.length > 0) {
+          await preloadUrlListIntoCache(activeCacheName, payload.preloadUrls);
+        }
+      })()
+    );
   } else if (payload.type === 'CHECK_FOR_UPDATES') {
     event.waitUntil(
       (async () => {

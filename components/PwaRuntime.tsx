@@ -24,6 +24,11 @@ import {
   clearAllBrowserCachesAndDevWorkers,
   isDevOrPreviewHost,
 } from '@/lib/chunkRecovery';
+import {
+  preloadResourcesInBackground,
+  refreshCachesAsync,
+  triggerSingleFlightUpdateReload,
+} from '@/lib/updateLifecycle';
 import { getViewportSnapshot } from '@/lib/useViewport';
 
 export function useOnlineStatus(): boolean {
@@ -116,30 +121,17 @@ export default function PwaRuntime() {
       void clearAllBrowserCachesAndDevWorkers(true);
       return;
     }
-    if ('caches' in window) {
-      window.caches
-        .keys()
-        .then((keys) => {
-          keys.forEach((key) => {
-            if (!key.startsWith('calculator-max-pwa-v12')) {
-              void window.caches.delete(key);
-            } else {
-              void window.caches.open(key).then((cache) => {
-                void cache.delete('/manifest.webmanifest', { ignoreSearch: true });
-                void cache.delete('/manifest.json', { ignoreSearch: true });
-              });
-            }
-          });
-        })
-        .catch(() => {});
-    }
+    // Refresh caches asynchronously off the main thread without blocking paint or input
+    void refreshCachesAsync();
     if (!('serviceWorker' in navigator)) return;
     if (typeof navigator !== 'undefined' && !navigator.onLine) return;
 
     const reg = swRegistrationRef.current;
     if (reg) {
       if (reg.waiting) {
-        reg.waiting.postMessage({ type: 'SKIP_WAITING' });
+        void preloadResourcesInBackground().finally(() => {
+          reg.waiting?.postMessage({ type: 'SKIP_WAITING' });
+        });
       }
       reg.update().catch(() => {});
     }
@@ -211,7 +203,13 @@ export default function PwaRuntime() {
 
     const promptWaitingWorker = (worker: ServiceWorker | null) => {
       if (!worker) return;
-      worker.postMessage({ type: 'SKIP_WAITING' });
+      // Preload critical shell & bundles in background before activating waiting worker
+      void Promise.allSettled([
+        preloadResourcesInBackground(),
+        refreshCachesAsync(),
+      ]).finally(() => {
+        worker.postMessage({ type: 'SKIP_WAITING' });
+      });
     };
 
     const registerSW = () => {
@@ -229,6 +227,8 @@ export default function PwaRuntime() {
           reg.addEventListener('updatefound', () => {
             const installingWorker = reg.installing;
             if (!installingWorker) return;
+            // Start background resource preloading as soon as a new worker begins installing
+            void preloadResourcesInBackground();
             installingWorker.addEventListener('statechange', () => {
               if (
                 installingWorker.state === 'installed' &&
@@ -274,7 +274,7 @@ export default function PwaRuntime() {
         return;
       }
       hasReloadedForSwRef.current = true;
-      window.location.reload();
+      triggerSingleFlightUpdateReload();
     };
 
     const handleSwMessage = (event: MessageEvent) => {
@@ -301,7 +301,12 @@ export default function PwaRuntime() {
             !isManualUpdateActive()
           ) {
             hasReloadedForSwRef.current = true;
-            window.location.reload();
+            void Promise.allSettled([
+              preloadResourcesInBackground(),
+              refreshCachesAsync(incomingVersion),
+            ]).finally(() => {
+              triggerSingleFlightUpdateReload(incomingVersion);
+            });
           }
         } catch {
           // Ignore storage restrictions

@@ -96,7 +96,10 @@ const themeInitScript = `
     }
   } catch (e) {}
   try {
-    if (sessionStorage.getItem('calcmax_app_update_applied')) {
+    if (
+      sessionStorage.getItem('calcmax_app_update_applied') ||
+      sessionStorage.getItem('calcmax_post_update_restore_v1')
+    ) {
       document.documentElement.dataset.skipStartupSplash = 'true';
     }
   } catch (e) {}
@@ -201,45 +204,29 @@ const themeInitScript = `
       } catch (e) {}
     });
 
-    if (isDevPreviewHost) {
-      purgeCachesAndDevWorkers(true);
-    } else if ('caches' in window) {
-      caches.keys().then(function(keys) {
-        var deletedStale = false;
-        var promises = [];
-        keys.forEach(function(key) {
-          if (key.indexOf('calculator-max-pwa-v12') !== 0) {
-            deletedStale = true;
-            promises.push(caches.delete(key));
-          } else {
-            promises.push(
+    var runIdleCacheMaintenance = function() {
+      if (isDevPreviewHost) {
+        purgeCachesAndDevWorkers(true);
+      } else if ('caches' in window) {
+        caches.keys().then(function(keys) {
+          keys.forEach(function(key) {
+            if (key.indexOf('calculator-max-pwa-v12') !== 0) {
+              caches.delete(key).catch(function() {});
+            } else {
               caches.open(key).then(function(cache) {
-                return Promise.all([
-                  cache.delete('/manifest.webmanifest', { ignoreSearch: true }),
-                  cache.delete('/manifest.json', { ignoreSearch: true })
-                ]);
-              })
-            );
-          }
-        });
-        Promise.all(promises).then(function() {
-          var alreadyReset = localStorage.getItem('calcmax_sw_hard_reset_v12') === '1';
-          if (!alreadyReset) {
-            localStorage.setItem('calcmax_sw_hard_reset_v12', '1');
-            if ('serviceWorker' in navigator) {
-              navigator.serviceWorker.getRegistrations().then(function(regs) {
-                regs.forEach(function(r) {
-                  if (r.waiting) r.waiting.postMessage({ type: 'SKIP_WAITING' });
-                  r.update().catch(function() {});
-                });
-              });
+                cache.delete('/manifest.webmanifest', { ignoreSearch: true }).catch(function() {});
+                cache.delete('/manifest.json', { ignoreSearch: true }).catch(function() {});
+              }).catch(function() {});
             }
-            if (deletedStale) {
-              window.location.reload();
-            }
-          }
-        });
-      });
+          });
+        }).catch(function() {});
+      }
+    };
+
+    if (typeof window.requestIdleCallback === 'function') {
+      window.requestIdleCallback(runIdleCacheMaintenance, { timeout: 1200 });
+    } else {
+      window.setTimeout(runIdleCacheMaintenance, 180);
     }
   } catch (e) {}
   try {

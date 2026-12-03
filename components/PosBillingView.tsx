@@ -5,6 +5,7 @@ import { createPortal } from 'react-dom';
 import { motion, AnimatePresence, useMotionValue, useTransform, animate } from 'motion/react';
 import {
   ArrowLeft,
+  ArrowRight,
   ReceiptText,
   Package,
   BarChart3,
@@ -182,6 +183,7 @@ export default function PosBillingView({
   const [splitDigitalAmount, setSplitDigitalAmount] = useState<string>('');
   const [invoiceNotes, setInvoiceNotes] = useState('');
   const [isCheckoutOpen, setIsCheckoutOpen] = useState(false);
+  const [checkoutStep, setCheckoutStep] = useState<1 | 2 | 3>(1);
 
   // Inventory stock alert push notification preference
   const stockAlertsStorageKey = `pos_stock_alerts_enabled_${userId || 'guest'}`;
@@ -433,6 +435,7 @@ export default function PosBillingView({
   useEffect(() => {
     if (cartItems.length === 0) {
       setIsCheckoutOpen(false);
+      setCheckoutStep(1);
     }
   }, [cartItems.length]);
 
@@ -496,7 +499,13 @@ export default function PosBillingView({
       if (e.key === 'Escape') {
         if (showCustomItemModal) setShowCustomItemModal(false);
         else if (isProductModalOpen) setIsProductModalOpen(false);
-        else if (isCheckoutOpen) setIsCheckoutOpen(false);
+        else if (isCheckoutOpen) {
+          if (checkoutStep > 1) {
+            setCheckoutStep((prev) => (prev === 3 ? 2 : 1));
+          } else {
+            setIsCheckoutOpen(false);
+          }
+        }
       }
     };
     window.addEventListener('keydown', handleEsc);
@@ -513,6 +522,7 @@ export default function PosBillingView({
     showCustomItemModal,
     isProductModalOpen,
     isCheckoutOpen,
+    checkoutStep,
     cartDragY,
   ]);
 
@@ -639,7 +649,13 @@ export default function PosBillingView({
     else if (isProductModalOpen) setIsProductModalOpen(false);
     else if (isStoreSettingsOpen) setIsStoreSettingsOpen(false);
     else if (showCustomItemModal) setShowCustomItemModal(false);
-    else if (isCheckoutOpen) setIsCheckoutOpen(false);
+    else if (isCheckoutOpen) {
+      if (checkoutStep > 1) {
+        setCheckoutStep((prev) => (prev === 3 ? 2 : 1));
+      } else {
+        setIsCheckoutOpen(false);
+      }
+    }
   }, [
     closeSubViewSignal,
     activeInvoicePreview,
@@ -647,6 +663,7 @@ export default function PosBillingView({
     isStoreSettingsOpen,
     showCustomItemModal,
     isCheckoutOpen,
+    checkoutStep,
   ]);
 
   const handleCloudSync = useCallback(
@@ -1000,6 +1017,7 @@ export default function PosBillingView({
     setSplitCashAmount('');
     setSplitDigitalAmount('');
     setInvoiceNotes('');
+    setCheckoutStep(1);
     setIsCheckoutOpen(false);
 
     setActiveInvoicePreview(result.invoice);
@@ -1573,6 +1591,42 @@ export default function PosBillingView({
 
                 <div className="my-1 border-t border-slate-100" />
 
+                {/* Daily System Push Stock Alerts Toggle — located inside the 3-dot options menu above Receipt & Thermal Setup */}
+                {subTab === 'inventory' && (
+                  <button
+                    type="button"
+                    role="menuitemcheckbox"
+                    aria-checked={stockAlertsEnabled}
+                    onClick={() => void handleToggleStockAlerts()}
+                    className="w-full px-4 py-3 text-left text-sm font-semibold text-slate-700 flex items-center justify-between gap-2.5 cursor-pointer"
+                  >
+                    <span className="flex items-center gap-2.5 min-w-0">
+                      {stockAlertsEnabled ? (
+                        <Bell className="w-[18px] h-[18px] stroke-[2.1] text-amber-500 shrink-0" />
+                      ) : (
+                        <BellOff className="w-[18px] h-[18px] stroke-[2.1] text-slate-500 shrink-0" />
+                      )}
+                      <span className="truncate">Stock Alerts</span>
+                    </span>
+                    <span
+                      aria-hidden="true"
+                      className={`w-9 h-5 rounded-full p-0.5 transition-colors flex items-center shrink-0 ${
+                        stockAlertsEnabled
+                          ? 'bg-blue-600'
+                          : isDark
+                            ? 'bg-slate-600'
+                            : 'bg-slate-300'
+                      }`}
+                    >
+                      <span
+                        className={`w-4 h-4 rounded-full bg-white shadow-xs transition-transform ${
+                          stockAlertsEnabled ? 'translate-x-4' : 'translate-x-0'
+                        }`}
+                      />
+                    </span>
+                  </button>
+                )}
+
                 {/* Reports CSV Exports — placed directly above Receipt & Thermal Setup */}
                 {subTab === 'reports' && (
                   <>
@@ -1719,7 +1773,10 @@ export default function PosBillingView({
                 <div className="flex items-center justify-between gap-2 px-4 py-3">
                   <button
                     type="button"
-                    onClick={() => setIsCheckoutOpen(true)}
+                    onClick={() => {
+                      setCheckoutStep(1);
+                      setIsCheckoutOpen(true);
+                    }}
                     className="flex items-center gap-3 min-w-0 flex-1 text-left min-h-[44px] cursor-pointer"
                   >
                     <div className="w-10 h-10 rounded-xl bg-blue-600/15 text-blue-600 dark:text-blue-400 flex items-center justify-center shrink-0">
@@ -1972,37 +2029,76 @@ export default function PosBillingView({
                 </div>
 
                 <div className="px-4 sm:px-5 pb-3 pt-1 flex items-center justify-between gap-3">
-                  <div className="min-w-0">
-                    <h2
-                      className={`text-lg sm:text-xl font-black tracking-tight uppercase truncate ${
-                        isDark ? 'text-white' : 'text-slate-900'
-                      }`}
-                    >
-                      Current Bill
-                    </h2>
-                    <p className="text-[13px] font-medium text-slate-500 dark:text-slate-400 truncate tabular-nums">
-                      {generateNextInvoiceNumber(invoices)} · {cartItems.length}{' '}
-                      {cartItems.length === 1 ? 'item' : 'items'}
-                    </p>
+                  <div className="flex items-center gap-2.5 min-w-0">
+                    {checkoutStep > 1 && (
+                      <button
+                        type="button"
+                        data-no-drag="true"
+                        onClick={() => {
+                          setCheckoutStep((prev) => (prev === 3 ? 2 : 1));
+                          cartScrollBodyRef.current?.scrollTo({ top: 0, behavior: 'smooth' });
+                        }}
+                        aria-label="Previous checkout step"
+                        className={`w-10 h-10 rounded-xl border flex items-center justify-center shrink-0 transition-colors cursor-pointer ${
+                          isDark
+                            ? 'bg-slate-900 border-slate-700 text-slate-200 hover:bg-slate-800'
+                            : 'bg-white border-slate-200 text-slate-700 hover:bg-slate-100'
+                        }`}
+                      >
+                        <ArrowLeft className="w-4 h-4 stroke-[2.25]" />
+                      </button>
+                    )}
+                    <div className="min-w-0">
+                      <div className="flex items-center gap-2">
+                        <h2
+                          className={`text-lg sm:text-xl font-black tracking-tight uppercase truncate ${
+                            isDark ? 'text-white' : 'text-slate-900'
+                          }`}
+                        >
+                          {checkoutStep === 1
+                            ? 'Current Bill'
+                            : checkoutStep === 2
+                              ? 'Customer Details'
+                              : 'Bill Adjustments'}
+                        </h2>
+                        <span
+                          className={`px-2 py-0.5 rounded-full text-[11px] font-extrabold uppercase tracking-wider shrink-0 ${
+                            isDark
+                              ? 'bg-blue-500/20 text-blue-300 border border-blue-500/30'
+                              : 'bg-blue-50 text-blue-700 border border-blue-200'
+                          }`}
+                        >
+                          Step {checkoutStep} of 3
+                        </span>
+                      </div>
+                      <p className="text-[13px] font-medium text-slate-500 dark:text-slate-400 truncate tabular-nums">
+                        {generateNextInvoiceNumber(invoices)} · {cartItems.length}{' '}
+                        {cartItems.length === 1 ? 'item' : 'items'} ·{' '}
+                        {formatPosCurrency(billSummary.grandTotal, currencySymbol)}
+                      </p>
+                    </div>
                   </div>
 
                   <div className="flex items-center gap-2 shrink-0" data-no-drag="true">
-                    <button
-                      type="button"
-                      onClick={() => setShowCustomItemModal(true)}
-                      className={`min-h-[40px] px-3 rounded-xl text-[13.5px] sm:text-sm font-bold border flex items-center gap-1.5 whitespace-nowrap transition-colors cursor-pointer ${
-                        isDark
-                          ? 'bg-slate-900 border-slate-700 text-slate-200 hover:bg-slate-800'
-                          : 'bg-white border-slate-200 text-slate-700 hover:bg-slate-50'
-                      }`}
-                    >
-                      <Plus className="w-4 h-4 stroke-[2.2] text-blue-500" />
-                      <span>Custom</span>
-                    </button>
+                    {checkoutStep === 1 && (
+                      <button
+                        type="button"
+                        onClick={() => setShowCustomItemModal(true)}
+                        className={`min-h-[40px] px-3 rounded-xl text-[13.5px] sm:text-sm font-bold border flex items-center gap-1.5 whitespace-nowrap transition-colors cursor-pointer ${
+                          isDark
+                            ? 'bg-slate-900 border-slate-700 text-slate-200 hover:bg-slate-800'
+                            : 'bg-white border-slate-200 text-slate-700 hover:bg-slate-50'
+                        }`}
+                      >
+                        <Plus className="w-4 h-4 stroke-[2.2] text-blue-500" />
+                        <span>Custom</span>
+                      </button>
+                    )}
                     <button
                       type="button"
                       onClick={() => {
                         setCartItems([]);
+                        setCheckoutStep(1);
                         setIsCheckoutOpen(false);
                       }}
                       className="min-h-[40px] px-3 rounded-xl text-[13.5px] sm:text-sm font-bold text-rose-600 dark:text-rose-400 hover:bg-rose-500/10 whitespace-nowrap transition-colors cursor-pointer"
@@ -2027,456 +2123,514 @@ export default function PosBillingView({
                 }}
                 onTouchEnd={() => finishCartDrag()}
                 onTouchCancel={() => finishCartDrag()}
-                className="flex-1 min-h-0 overflow-y-auto overscroll-contain px-4 sm:px-5 py-4 grid grid-cols-1 lg:grid-cols-12 gap-5 items-start"
+                className="flex-1 min-h-0 overflow-y-auto overscroll-contain px-4 sm:px-5 py-4 space-y-4"
               >
-              {/* Left Column: Line Items + Customer Info + Notes */}
-              <div className="lg:col-span-7 space-y-4">
-                {/* Bill Items List */}
-                <div
-                  className={`rounded-2xl border p-4 sm:p-5 space-y-3 ${
-                    isDark
-                      ? 'bg-slate-900/90 border-slate-800'
-                      : 'bg-white border-slate-200/90 shadow-xs'
-                  }`}
-                >
-                  <div className="flex items-center justify-between">
-                    <h3 className="text-[13px] sm:text-sm font-extrabold uppercase tracking-wider text-slate-500 dark:text-slate-400">
-                      Bill Items ({cartItems.length})
-                    </h3>
-                    <button
-                      type="button"
-                      onClick={() => setIsCheckoutOpen(false)}
-                      className="text-sm font-bold text-blue-600 dark:text-blue-400 hover:underline whitespace-nowrap cursor-pointer"
+                {/* STEP 1: Primary Billing Screen — Added Items List & Custom Item Option */}
+                {checkoutStep === 1 && (
+                  <div className="max-w-3xl mx-auto space-y-4">
+                    <div
+                      className={`rounded-2xl border p-4 sm:p-5 space-y-3 ${
+                        isDark
+                          ? 'bg-slate-900/90 border-slate-800'
+                          : 'bg-white border-slate-200/90 shadow-xs'
+                      }`}
                     >
-                      + Add More
-                    </button>
-                  </div>
+                      <div className="flex items-center justify-between gap-2">
+                        <h3 className="text-[13px] sm:text-sm font-extrabold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                          Added Items ({cartItems.length})
+                        </h3>
+                        <div className="flex items-center gap-3">
+                          <button
+                            type="button"
+                            onClick={() => setShowCustomItemModal(true)}
+                            className="text-sm font-bold text-blue-600 dark:text-blue-400 hover:underline whitespace-nowrap flex items-center gap-1 cursor-pointer"
+                          >
+                            <Plus className="w-4 h-4 stroke-[2.2]" />
+                            <span>Custom Item</span>
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setIsCheckoutOpen(false)}
+                            className="text-sm font-bold text-slate-600 dark:text-slate-300 hover:underline whitespace-nowrap cursor-pointer"
+                          >
+                            + Catalog
+                          </button>
+                        </div>
+                      </div>
 
-                  <div className="divide-y divide-slate-500/15">
-                    {cartItems.map((item) => (
+                      <div className="divide-y divide-slate-500/15">
+                        {cartItems.map((item) => (
+                          <div
+                            key={item.id}
+                            className="py-3.5 first:pt-1 last:pb-1 flex items-center justify-between gap-2.5"
+                          >
+                            <div className="min-w-0 flex-1">
+                              <p
+                                className={`text-[15px] sm:text-base font-bold truncate ${
+                                  isDark ? 'text-slate-100' : 'text-slate-900'
+                                }`}
+                              >
+                                {item.name}
+                              </p>
+                              <p className="text-[13px] font-medium text-slate-500 dark:text-slate-400 tabular-nums mt-0.5">
+                                {item.sku} · {formatPosCurrency(item.unitPrice, currencySymbol)}/{item.unit}
+                                {item.taxRate > 0 ? ` · GST ${item.taxRate}%` : ''}
+                              </p>
+                            </div>
+
+                            <div className="flex items-center gap-1.5 shrink-0">
+                              <button
+                                type="button"
+                                aria-label={`Decrease quantity for ${item.name}`}
+                                onClick={() => updateCartItemQuantity(item.id, -1)}
+                                className={`w-9 h-9 rounded-xl flex items-center justify-center border transition-colors cursor-pointer ${
+                                  isDark
+                                    ? 'bg-slate-800 border-slate-700 text-slate-200 hover:bg-slate-700'
+                                    : 'bg-slate-50 border-slate-200 text-slate-700 hover:bg-slate-100'
+                                }`}
+                              >
+                                <Minus className="w-4 h-4 stroke-[2.2]" />
+                              </button>
+                              <input
+                                type="number"
+                                step="any"
+                                min="0.01"
+                                value={item.quantity}
+                                onChange={(e) => setCartItemQuantityDirect(item.id, e.target.value)}
+                                className={`w-12 h-9 text-center text-sm font-bold rounded-xl border outline-none tabular-nums ${
+                                  isDark
+                                    ? 'bg-slate-950 border-slate-700 text-white focus:border-blue-500'
+                                    : 'bg-white border-slate-200 text-slate-900 focus:border-blue-500'
+                                }`}
+                              />
+                              <button
+                                type="button"
+                                aria-label={`Increase quantity for ${item.name}`}
+                                onClick={() => updateCartItemQuantity(item.id, 1)}
+                                className={`w-9 h-9 rounded-xl flex items-center justify-center border transition-colors cursor-pointer ${
+                                  isDark
+                                    ? 'bg-slate-800 border-slate-700 text-slate-200 hover:bg-slate-700'
+                                    : 'bg-slate-50 border-slate-200 text-slate-700 hover:bg-slate-100'
+                                }`}
+                              >
+                                <Plus className="w-4 h-4 stroke-[2.2]" />
+                              </button>
+                            </div>
+
+                            <div className="text-right shrink-0 min-w-[80px]">
+                              <p
+                                className={`text-[15px] sm:text-base font-extrabold tabular-nums ${
+                                  isDark ? 'text-white' : 'text-slate-900'
+                                }`}
+                              >
+                                {formatPosCurrency(item.lineTotal, currencySymbol)}
+                              </p>
+                              <button
+                                type="button"
+                                onClick={() => removeCartItem(item.id)}
+                                className="text-[13px] font-semibold text-rose-600 dark:text-rose-400 hover:underline cursor-pointer"
+                              >
+                                Remove
+                              </button>
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  </div>
+                )}
+
+                {/* STEP 2: Dedicated Customer Details Screen */}
+                {checkoutStep === 2 && (
+                  <div className="max-w-2xl mx-auto space-y-4">
+                    <div
+                      className={`rounded-2xl border p-4 sm:p-5 space-y-4 ${
+                        isDark
+                          ? 'bg-slate-900/90 border-slate-800'
+                          : 'bg-white border-slate-200/90 shadow-xs'
+                      }`}
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <h3 className="text-[13.5px] sm:text-sm font-extrabold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                          Customer Details
+                        </h3>
+                        <span className="text-xs font-semibold text-rose-500">
+                          * Required
+                        </span>
+                      </div>
+
+                      <div className="grid grid-cols-1 gap-4">
+                        <div>
+                          <label
+                            htmlFor="checkout-customer-name"
+                            className="block text-[14px] sm:text-[15px] font-bold text-slate-700 dark:text-slate-200 mb-1.5"
+                          >
+                            Customer Name <span className="text-rose-500">*</span>
+                          </label>
+                          <div className="relative">
+                            <User className="w-[18px] h-[18px] stroke-[2.1] text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
+                            <input
+                              ref={customerNameInputRef}
+                              id="checkout-customer-name"
+                              type="text"
+                              required
+                              value={customerName}
+                              onChange={(e) => setCustomerName(e.target.value)}
+                              placeholder="Enter customer name"
+                              className={`w-full min-h-[48px] pl-10 pr-3.5 py-2.5 rounded-xl text-[15px] sm:text-base font-medium border outline-none transition-colors ${
+                                checkoutValidationAttempted && !customerName.trim()
+                                  ? 'border-rose-500 ring-2 ring-rose-500/20 bg-rose-50/40 dark:bg-rose-950/20 text-slate-900 dark:text-white'
+                                  : isDark
+                                    ? 'bg-slate-950/70 border-slate-800 text-white placeholder:text-slate-500 focus:border-blue-500'
+                                    : 'bg-slate-50 border-slate-200 text-slate-900 placeholder:text-slate-500 focus:border-blue-500'
+                              }`}
+                            />
+                          </div>
+                          {checkoutValidationAttempted && !customerName.trim() && (
+                            <p className="text-xs font-semibold text-rose-500 mt-1">
+                              Customer name is required
+                            </p>
+                          )}
+                        </div>
+
+                        <div>
+                          <label
+                            htmlFor="checkout-customer-phone"
+                            className="block text-[14px] sm:text-[15px] font-bold text-slate-700 dark:text-slate-200 mb-1.5"
+                          >
+                            Phone / Mobile <span className="text-rose-500">*</span>
+                          </label>
+                          <div className="relative">
+                            <Phone className="w-[18px] h-[18px] stroke-[2.1] text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
+                            <input
+                              ref={customerPhoneInputRef}
+                              id="checkout-customer-phone"
+                              type="tel"
+                              inputMode="tel"
+                              required
+                              value={customerPhone}
+                              onChange={(e) => setCustomerPhone(e.target.value)}
+                              placeholder="Enter phone / mobile number"
+                              className={`w-full min-h-[48px] pl-10 pr-3.5 py-2.5 rounded-xl text-[15px] sm:text-base font-medium border outline-none transition-colors ${
+                                checkoutValidationAttempted && !customerPhone.trim()
+                                  ? 'border-rose-500 ring-2 ring-rose-500/20 bg-rose-50/40 dark:bg-rose-950/20 text-slate-900 dark:text-white'
+                                  : isDark
+                                    ? 'bg-slate-950/70 border-slate-800 text-white placeholder:text-slate-500 focus:border-blue-500'
+                                    : 'bg-slate-50 border-slate-200 text-slate-900 placeholder:text-slate-500 focus:border-blue-500'
+                              }`}
+                            />
+                          </div>
+                          {checkoutValidationAttempted && !customerPhone.trim() && (
+                            <p className="text-xs font-semibold text-rose-500 mt-1">
+                              Phone / Mobile number is required
+                            </p>
+                          )}
+                        </div>
+
+                        <div>
+                          <label
+                            htmlFor="checkout-invoice-notes"
+                            className="block text-[14px] sm:text-[15px] font-bold text-slate-700 dark:text-slate-200 mb-1.5"
+                          >
+                            Invoice Note (Optional)
+                          </label>
+                          <input
+                            id="checkout-invoice-notes"
+                            type="text"
+                            value={invoiceNotes}
+                            onChange={(e) => setInvoiceNotes(e.target.value)}
+                            placeholder="Add receipt note or delivery instructions..."
+                            className={`w-full min-h-[48px] px-3.5 py-2.5 rounded-xl text-[15px] sm:text-base font-medium border outline-none ${
+                              isDark
+                                ? 'bg-slate-950/70 border-slate-800 text-white placeholder:text-slate-500 focus:border-blue-500'
+                                : 'bg-slate-50 border-slate-200 text-slate-900 placeholder:text-slate-500 focus:border-blue-500'
+                            }`}
+                          />
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                )}
+
+                {/* STEP 3: Financial Adjustments Screen — Discounts, Extra Tax, Payment Modes & Summary */}
+                {checkoutStep === 3 && (
+                  <div className="max-w-2xl mx-auto space-y-4">
+                    <div
+                      className={`rounded-2xl border p-4 sm:p-5 space-y-4 ${
+                        isDark
+                          ? 'bg-slate-900/90 border-slate-800'
+                          : 'bg-white border-slate-200/90 shadow-xs'
+                      }`}
+                    >
+                      {/* Customer summary strip with quick Edit link back to Step 2 */}
                       <div
-                        key={item.id}
-                        className="py-3.5 first:pt-1 last:pb-1 flex items-center justify-between gap-2.5"
+                        className={`px-3.5 py-2.5 rounded-xl border flex items-center justify-between gap-2 ${
+                          isDark
+                            ? 'bg-slate-950/70 border-slate-800'
+                            : 'bg-slate-50 border-slate-200/80'
+                        }`}
                       >
-                        <div className="min-w-0 flex-1">
+                        <div className="min-w-0">
                           <p
-                            className={`text-[15px] sm:text-base font-bold truncate ${
+                            className={`text-sm font-bold truncate ${
                               isDark ? 'text-slate-100' : 'text-slate-900'
                             }`}
                           >
-                            {item.name}
+                            {customerName.trim() || 'Customer'}
                           </p>
-                          <p className="text-[13px] font-medium text-slate-500 dark:text-slate-400 tabular-nums mt-0.5">
-                            {item.sku} · {formatPosCurrency(item.unitPrice, currencySymbol)}/{item.unit}
-                            {item.taxRate > 0 ? ` · GST ${item.taxRate}%` : ''}
+                          <p className="text-xs font-medium text-slate-500 dark:text-slate-400 truncate tabular-nums">
+                            {customerPhone.trim()}
                           </p>
                         </div>
+                        <button
+                          type="button"
+                          onClick={() => setCheckoutStep(2)}
+                          className="text-xs font-bold text-blue-600 dark:text-blue-400 hover:underline shrink-0 cursor-pointer"
+                        >
+                          Edit
+                        </button>
+                      </div>
 
-                        <div className="flex items-center gap-1.5 shrink-0">
-                          <button
-                            type="button"
-                            aria-label={`Decrease quantity for ${item.name}`}
-                            onClick={() => updateCartItemQuantity(item.id, -1)}
-                            className={`w-9 h-9 rounded-xl flex items-center justify-center border transition-colors cursor-pointer ${
-                              isDark
-                                ? 'bg-slate-800 border-slate-700 text-slate-200 hover:bg-slate-700'
-                                : 'bg-slate-50 border-slate-200 text-slate-700 hover:bg-slate-100'
-                            }`}
-                          >
-                            <Minus className="w-4 h-4 stroke-[2.2]" />
-                          </button>
+                      {/* Discount & Extra Bill Tax */}
+                      <div className="grid grid-cols-2 gap-3">
+                        <div>
+                          <div className="flex items-center justify-between mb-1.5">
+                            <label className="text-[13px] font-bold text-slate-600 dark:text-slate-300">
+                              Discount
+                            </label>
+                            <div className="inline-flex rounded-lg overflow-hidden border border-slate-500/20 text-xs font-bold">
+                              <button
+                                type="button"
+                                onClick={() => setDiscountType('percent')}
+                                className={`px-2 py-0.5 cursor-pointer ${
+                                  discountType === 'percent'
+                                    ? 'bg-blue-600 text-white'
+                                    : isDark
+                                      ? 'bg-slate-800 text-slate-300'
+                                      : 'bg-slate-100 text-slate-600'
+                                }`}
+                              >
+                                %
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => setDiscountType('flat')}
+                                className={`px-2 py-0.5 cursor-pointer ${
+                                  discountType === 'flat'
+                                    ? 'bg-blue-600 text-white'
+                                    : isDark
+                                      ? 'bg-slate-800 text-slate-300'
+                                      : 'bg-slate-100 text-slate-600'
+                                }`}
+                              >
+                                {currencySymbol}
+                              </button>
+                            </div>
+                          </div>
                           <input
                             type="number"
+                            min="0"
                             step="any"
-                            min="0.01"
-                            value={item.quantity}
-                            onChange={(e) => setCartItemQuantityDirect(item.id, e.target.value)}
-                            className={`w-12 h-9 text-center text-sm font-bold rounded-xl border outline-none tabular-nums ${
+                            value={discountValue}
+                            onChange={(e) => setDiscountValue(e.target.value)}
+                            placeholder={discountType === 'percent' ? '0 %' : '0.00'}
+                            className={`w-full min-h-[44px] px-3.5 py-2.5 rounded-xl text-[15px] font-bold border outline-none tabular-nums ${
                               isDark
-                                ? 'bg-slate-950 border-slate-700 text-white focus:border-blue-500'
-                                : 'bg-white border-slate-200 text-slate-900 focus:border-blue-500'
+                                ? 'bg-slate-950/70 border-slate-800 text-white focus:border-blue-500'
+                                : 'bg-slate-50 border-slate-200 text-slate-900 focus:border-blue-500'
                             }`}
                           />
-                          <button
-                            type="button"
-                            aria-label={`Increase quantity for ${item.name}`}
-                            onClick={() => updateCartItemQuantity(item.id, 1)}
-                            className={`w-9 h-9 rounded-xl flex items-center justify-center border transition-colors cursor-pointer ${
+                        </div>
+
+                        <div>
+                          <label className="block text-[13px] font-bold text-slate-600 dark:text-slate-300 mb-1.5">
+                            Extra Bill Tax (%)
+                          </label>
+                          <input
+                            type="number"
+                            min="0"
+                            max="100"
+                            step="any"
+                            value={billTaxRate}
+                            onChange={(e) => setBillTaxRate(e.target.value)}
+                            placeholder={
+                              businessProfile.enableItemTax ? 'Per-item active' : 'e.g. 5 or 18'
+                            }
+                            className={`w-full min-h-[44px] px-3.5 py-2.5 rounded-xl text-[15px] font-bold border outline-none tabular-nums ${
                               isDark
-                                ? 'bg-slate-800 border-slate-700 text-slate-200 hover:bg-slate-700'
-                                : 'bg-slate-50 border-slate-200 text-slate-700 hover:bg-slate-100'
+                                ? 'bg-slate-950/70 border-slate-800 text-white focus:border-blue-500'
+                                : 'bg-slate-50 border-slate-200 text-slate-900 focus:border-blue-500'
                             }`}
-                          >
-                            <Plus className="w-4 h-4 stroke-[2.2]" />
-                          </button>
-                        </div>
-
-                        <div className="text-right shrink-0 min-w-[80px]">
-                          <p
-                            className={`text-[15px] sm:text-base font-extrabold tabular-nums ${
-                              isDark ? 'text-white' : 'text-slate-900'
-                            }`}
-                          >
-                            {formatPosCurrency(item.lineTotal, currencySymbol)}
-                          </p>
-                          <button
-                            type="button"
-                            onClick={() => removeCartItem(item.id)}
-                            className="text-[13px] font-semibold text-rose-600 dark:text-rose-400 hover:underline cursor-pointer"
-                          >
-                            Remove
-                          </button>
+                          />
                         </div>
                       </div>
-                    ))}
-                  </div>
-                </div>
 
-                {/* Customer Details & Notes */}
-                <div
-                  className={`rounded-2xl border p-4 sm:p-5 space-y-3 ${
-                    isDark
-                      ? 'bg-slate-900/90 border-slate-800'
-                      : 'bg-white border-slate-200/90 shadow-xs'
-                  }`}
-                >
-                  <div className="flex items-center justify-between gap-2">
-                    <h3 className="text-[13px] sm:text-sm font-extrabold uppercase tracking-wider text-slate-500 dark:text-slate-400">
-                      Customer &amp; Invoice Note
-                    </h3>
-                    <span className="text-xs font-semibold text-rose-500">
-                      * Required
-                    </span>
-                  </div>
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                    <div>
-                      <label
-                        htmlFor="checkout-customer-name"
-                        className="block text-[13.5px] font-bold text-slate-700 dark:text-slate-200 mb-1.5"
-                      >
-                        Customer Name <span className="text-rose-500">*</span>
-                      </label>
-                      <div className="relative">
-                        <User className="w-[18px] h-[18px] stroke-[2.1] text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
-                        <input
-                          ref={customerNameInputRef}
-                          id="checkout-customer-name"
-                          type="text"
-                          required
-                          value={customerName}
-                          onChange={(e) => setCustomerName(e.target.value)}
-                          placeholder="Enter customer name"
-                          className={`w-full min-h-[46px] pl-10 pr-3.5 py-2.5 rounded-xl text-[15px] font-medium border outline-none transition-colors ${
-                            checkoutValidationAttempted && !customerName.trim()
-                              ? 'border-rose-500 ring-2 ring-rose-500/20 bg-rose-50/40 dark:bg-rose-950/20 text-slate-900 dark:text-white'
-                              : isDark
-                                ? 'bg-slate-950/70 border-slate-800 text-white placeholder:text-slate-500 focus:border-blue-500'
-                                : 'bg-slate-50 border-slate-200 text-slate-900 placeholder:text-slate-500 focus:border-blue-500'
-                          }`}
-                        />
-                      </div>
-                      {checkoutValidationAttempted && !customerName.trim() && (
-                        <p className="text-xs font-semibold text-rose-500 mt-1">
-                          Customer name is required
-                        </p>
-                      )}
-                    </div>
-                    <div>
-                      <label
-                        htmlFor="checkout-customer-phone"
-                        className="block text-[13.5px] font-bold text-slate-700 dark:text-slate-200 mb-1.5"
-                      >
-                        Phone / Mobile <span className="text-rose-500">*</span>
-                      </label>
-                      <div className="relative">
-                        <Phone className="w-[18px] h-[18px] stroke-[2.1] text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
-                        <input
-                          ref={customerPhoneInputRef}
-                          id="checkout-customer-phone"
-                          type="tel"
-                          inputMode="tel"
-                          required
-                          value={customerPhone}
-                          onChange={(e) => setCustomerPhone(e.target.value)}
-                          placeholder="Enter phone / mobile number"
-                          className={`w-full min-h-[46px] pl-10 pr-3.5 py-2.5 rounded-xl text-[15px] font-medium border outline-none transition-colors ${
-                            checkoutValidationAttempted && !customerPhone.trim()
-                              ? 'border-rose-500 ring-2 ring-rose-500/20 bg-rose-50/40 dark:bg-rose-950/20 text-slate-900 dark:text-white'
-                              : isDark
-                                ? 'bg-slate-950/70 border-slate-800 text-white placeholder:text-slate-500 focus:border-blue-500'
-                                : 'bg-slate-50 border-slate-200 text-slate-900 placeholder:text-slate-500 focus:border-blue-500'
-                          }`}
-                        />
-                      </div>
-                      {checkoutValidationAttempted && !customerPhone.trim() && (
-                        <p className="text-xs font-semibold text-rose-500 mt-1">
-                          Phone / Mobile number is required
-                        </p>
-                      )}
-                    </div>
-                  </div>
-                  <input
-                    type="text"
-                    value={invoiceNotes}
-                    onChange={(e) => setInvoiceNotes(e.target.value)}
-                    placeholder="Add receipt note or delivery instructions (optional)..."
-                    className={`w-full min-h-[46px] px-3.5 py-2.5 rounded-xl text-[15px] font-medium border outline-none ${
-                      isDark
-                        ? 'bg-slate-950/70 border-slate-800 text-white placeholder:text-slate-500 focus:border-blue-500'
-                        : 'bg-slate-50 border-slate-200 text-slate-900 placeholder:text-slate-500 focus:border-blue-500'
-                    }`}
-                  />
-                </div>
-              </div>
-
-              {/* Right Column: Discount, Tax, Payment Mode & Summary */}
-              <div className="lg:col-span-5 space-y-4">
-                <div
-                  className={`rounded-2xl border p-4 sm:p-5 space-y-4 ${
-                    isDark
-                      ? 'bg-slate-900/90 border-slate-800'
-                      : 'bg-white border-slate-200/90 shadow-xs'
-                  }`}
-                >
-                  {/* Discount & Extra Bill Tax */}
-                  <div className="grid grid-cols-2 gap-3">
-                    <div>
-                      <div className="flex items-center justify-between mb-1.5">
-                        <label className="text-[13px] font-bold text-slate-600 dark:text-slate-300">
-                          Discount
-                        </label>
-                        <div className="inline-flex rounded-lg overflow-hidden border border-slate-500/20 text-xs font-bold">
-                          <button
-                            type="button"
-                            onClick={() => setDiscountType('percent')}
-                            className={`px-2 py-0.5 cursor-pointer ${
-                              discountType === 'percent'
-                                ? 'bg-blue-600 text-white'
-                                : isDark
-                                  ? 'bg-slate-800 text-slate-300'
-                                  : 'bg-slate-100 text-slate-600'
-                            }`}
-                          >
-                            %
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => setDiscountType('flat')}
-                            className={`px-2 py-0.5 cursor-pointer ${
-                              discountType === 'flat'
-                                ? 'bg-blue-600 text-white'
-                                : isDark
-                                  ? 'bg-slate-800 text-slate-300'
-                                  : 'bg-slate-100 text-slate-600'
-                            }`}
-                          >
-                            {currencySymbol}
-                          </button>
-                        </div>
-                      </div>
-                      <input
-                        type="number"
-                        min="0"
-                        step="any"
-                        value={discountValue}
-                        onChange={(e) => setDiscountValue(e.target.value)}
-                        placeholder={discountType === 'percent' ? '0 %' : '0.00'}
-                        className={`w-full min-h-[44px] px-3.5 py-2.5 rounded-xl text-[15px] font-bold border outline-none tabular-nums ${
-                          isDark
-                            ? 'bg-slate-950/70 border-slate-800 text-white focus:border-blue-500'
-                            : 'bg-slate-50 border-slate-200 text-slate-900 focus:border-blue-500'
-                        }`}
-                      />
-                    </div>
-
-                    <div>
-                      <label className="block text-[13px] font-bold text-slate-600 dark:text-slate-300 mb-1.5">
-                        Extra Bill Tax (%)
-                      </label>
-                      <input
-                        type="number"
-                        min="0"
-                        max="100"
-                        step="any"
-                        value={billTaxRate}
-                        onChange={(e) => setBillTaxRate(e.target.value)}
-                        placeholder={
-                          businessProfile.enableItemTax ? 'Per-item active' : 'e.g. 5 or 18'
-                        }
-                        className={`w-full min-h-[44px] px-3.5 py-2.5 rounded-xl text-[15px] font-bold border outline-none tabular-nums ${
-                          isDark
-                            ? 'bg-slate-950/70 border-slate-800 text-white focus:border-blue-500'
-                            : 'bg-slate-50 border-slate-200 text-slate-900 focus:border-blue-500'
-                        }`}
-                      />
-                    </div>
-                  </div>
-
-                  {/* Payment Mode Selector */}
-                  <div>
-                    <label className="block text-[13px] font-bold text-slate-600 dark:text-slate-300 mb-2">
-                      Payment Mode
-                    </label>
-                    <div className="grid grid-cols-5 gap-1.5">
-                      {PAYMENT_MODES.map(({ id, label, Icon }) => {
-                        const active = paymentMode === id;
-                        return (
-                          <button
-                            key={id}
-                            type="button"
-                            onClick={() => setPaymentMode(id)}
-                            className={`min-h-[54px] py-2 px-1 rounded-xl border text-xs font-bold flex flex-col items-center justify-center gap-1 transition-all cursor-pointer ${
-                              active
-                                ? 'bg-blue-600 border-blue-600 text-white shadow-xs'
-                                : isDark
-                                  ? 'bg-slate-950/60 border-slate-800 text-slate-300 hover:bg-slate-800'
-                                  : 'bg-slate-50 border-slate-200 text-slate-700 hover:bg-slate-100'
-                            }`}
-                          >
-                            <Icon className="w-4 h-4" />
-                            <span className="truncate max-w-full">{label}</span>
-                          </button>
-                        );
-                      })}
-                    </div>
-                  </div>
-
-                  {/* Cash Received & Change Calculator */}
-                  {paymentMode === 'cash' && (
-                    <div className="grid grid-cols-2 gap-2.5 items-center">
+                      {/* Payment Mode Selector */}
                       <div>
-                        <label className="block text-[13px] font-bold text-slate-600 dark:text-slate-300 mb-1">
-                          Cash Received ({currencySymbol})
+                        <label className="block text-[13px] font-bold text-slate-600 dark:text-slate-300 mb-2">
+                          Payment Mode
                         </label>
-                        <input
-                          type="number"
-                          min="0"
-                          step="any"
-                          value={cashTendered}
-                          onChange={(e) => setCashTendered(e.target.value)}
-                          placeholder={billSummary.grandTotal.toFixed(2)}
-                          className={`w-full min-h-[44px] px-3 py-2 rounded-xl text-[15px] font-bold border outline-none tabular-nums ${
-                            isDark
-                              ? 'bg-slate-950/70 border-slate-800 text-white focus:border-blue-500'
-                              : 'bg-slate-50 border-slate-200 text-slate-900 focus:border-blue-500'
-                          }`}
-                        />
-                      </div>
-                      <div
-                        className={`p-3 rounded-xl border ${
-                          isDark
-                            ? 'bg-emerald-500/10 border-emerald-500/30 text-emerald-300'
-                            : 'bg-emerald-50 border-emerald-200 text-emerald-800'
-                        }`}
-                      >
-                        <p className="text-xs font-bold">Change to Return</p>
-                        <p className="text-base font-extrabold tabular-nums">
-                          {formatPosCurrency(billSummary.changeDue, currencySymbol)}
-                        </p>
-                      </div>
-                    </div>
-                  )}
-
-                  {/* Split Payment Inputs */}
-                  {paymentMode === 'split' && (
-                    <div className="grid grid-cols-2 gap-2.5">
-                      <div>
-                        <label className="block text-[13px] font-bold text-slate-600 dark:text-slate-300 mb-1">
-                          Cash Portion ({currencySymbol})
-                        </label>
-                        <input
-                          type="number"
-                          min="0"
-                          step="any"
-                          value={splitCashAmount}
-                          onChange={(e) => {
-                            setSplitCashAmount(e.target.value);
-                            const cashVal = parseFloat(e.target.value) || 0;
-                            setSplitDigitalAmount(
-                              Math.max(0, billSummary.grandTotal - cashVal).toFixed(2)
+                        <div className="grid grid-cols-5 gap-1.5">
+                          {PAYMENT_MODES.map(({ id, label, Icon }) => {
+                            const active = paymentMode === id;
+                            return (
+                              <button
+                                key={id}
+                                type="button"
+                                onClick={() => setPaymentMode(id)}
+                                className={`min-h-[54px] py-2 px-1 rounded-xl border text-xs font-bold flex flex-col items-center justify-center gap-1 transition-all cursor-pointer ${
+                                  active
+                                    ? 'bg-blue-600 border-blue-600 text-white shadow-xs'
+                                    : isDark
+                                      ? 'bg-slate-950/60 border-slate-800 text-slate-300 hover:bg-slate-800'
+                                      : 'bg-slate-50 border-slate-200 text-slate-700 hover:bg-slate-100'
+                                }`}
+                              >
+                                <Icon className="w-4 h-4" />
+                                <span className="truncate max-w-full">{label}</span>
+                              </button>
                             );
-                          }}
-                          placeholder="0.00"
-                          className={`w-full min-h-[44px] px-3 py-2 rounded-xl text-[15px] font-bold border outline-none tabular-nums ${
-                            isDark
-                              ? 'bg-slate-950/70 border-slate-800 text-white focus:border-blue-500'
-                              : 'bg-slate-50 border-slate-200 text-slate-900 focus:border-blue-500'
-                          }`}
-                        />
+                          })}
+                        </div>
                       </div>
-                      <div>
-                        <label className="block text-[13px] font-bold text-slate-600 dark:text-slate-300 mb-1">
-                          UPI / Card Portion ({currencySymbol})
-                        </label>
-                        <input
-                          type="number"
-                          min="0"
-                          step="any"
-                          value={splitDigitalAmount}
-                          onChange={(e) => setSplitDigitalAmount(e.target.value)}
-                          placeholder={billSummary.grandTotal.toFixed(2)}
-                          className={`w-full min-h-[44px] px-3 py-2 rounded-xl text-[15px] font-bold border outline-none tabular-nums ${
-                            isDark
-                              ? 'bg-slate-950/70 border-slate-800 text-white focus:border-blue-500'
-                              : 'bg-slate-50 border-slate-200 text-slate-900 focus:border-blue-500'
-                          }`}
-                        />
-                      </div>
-                    </div>
-                  )}
 
-                  {/* Totals Breakdown */}
-                  <div
-                    className={`p-4 rounded-xl border space-y-2.5 ${
-                      isDark
-                        ? 'bg-slate-950/80 border-slate-800'
-                        : 'bg-slate-50/90 border-slate-200/80'
-                    }`}
-                  >
-                    <div className="flex justify-between text-sm text-slate-500 dark:text-slate-400">
-                      <span>Subtotal</span>
-                      <span
-                        className={`font-semibold tabular-nums ${
-                          isDark ? 'text-slate-200' : 'text-slate-800'
+                      {/* Cash Received & Change Calculator */}
+                      {paymentMode === 'cash' && (
+                        <div className="grid grid-cols-2 gap-2.5 items-center">
+                          <div>
+                            <label className="block text-[13px] font-bold text-slate-600 dark:text-slate-300 mb-1">
+                              Cash Received ({currencySymbol})
+                            </label>
+                            <input
+                              type="number"
+                              min="0"
+                              step="any"
+                              value={cashTendered}
+                              onChange={(e) => setCashTendered(e.target.value)}
+                              placeholder={billSummary.grandTotal.toFixed(2)}
+                              className={`w-full min-h-[44px] px-3 py-2 rounded-xl text-[15px] font-bold border outline-none tabular-nums ${
+                                isDark
+                                  ? 'bg-slate-950/70 border-slate-800 text-white focus:border-blue-500'
+                                  : 'bg-slate-50 border-slate-200 text-slate-900 focus:border-blue-500'
+                              }`}
+                            />
+                          </div>
+                          <div
+                            className={`p-3 rounded-xl border ${
+                              isDark
+                                ? 'bg-emerald-500/10 border-emerald-500/30 text-emerald-300'
+                                : 'bg-emerald-50 border-emerald-200 text-emerald-800'
+                            }`}
+                          >
+                            <p className="text-xs font-bold">Change to Return</p>
+                            <p className="text-base font-extrabold tabular-nums">
+                              {formatPosCurrency(billSummary.changeDue, currencySymbol)}
+                            </p>
+                          </div>
+                        </div>
+                      )}
+
+                      {/* Split Payment Inputs */}
+                      {paymentMode === 'split' && (
+                        <div className="grid grid-cols-2 gap-2.5">
+                          <div>
+                            <label className="block text-[13px] font-bold text-slate-600 dark:text-slate-300 mb-1">
+                              Cash Portion ({currencySymbol})
+                            </label>
+                            <input
+                              type="number"
+                              min="0"
+                              step="any"
+                              value={splitCashAmount}
+                              onChange={(e) => {
+                                setSplitCashAmount(e.target.value);
+                                const cashVal = parseFloat(e.target.value) || 0;
+                                setSplitDigitalAmount(
+                                  Math.max(0, billSummary.grandTotal - cashVal).toFixed(2)
+                                );
+                              }}
+                              placeholder="0.00"
+                              className={`w-full min-h-[44px] px-3 py-2 rounded-xl text-[15px] font-bold border outline-none tabular-nums ${
+                                isDark
+                                  ? 'bg-slate-950/70 border-slate-800 text-white focus:border-blue-500'
+                                  : 'bg-slate-50 border-slate-200 text-slate-900 focus:border-blue-500'
+                              }`}
+                            />
+                          </div>
+                          <div>
+                            <label className="block text-[13px] font-bold text-slate-600 dark:text-slate-300 mb-1">
+                              UPI / Card Portion ({currencySymbol})
+                            </label>
+                            <input
+                              type="number"
+                              min="0"
+                              step="any"
+                              value={splitDigitalAmount}
+                              onChange={(e) => setSplitDigitalAmount(e.target.value)}
+                              placeholder={billSummary.grandTotal.toFixed(2)}
+                              className={`w-full min-h-[44px] px-3 py-2 rounded-xl text-[15px] font-bold border outline-none tabular-nums ${
+                                isDark
+                                  ? 'bg-slate-950/70 border-slate-800 text-white focus:border-blue-500'
+                                  : 'bg-slate-50 border-slate-200 text-slate-900 focus:border-blue-500'
+                              }`}
+                            />
+                          </div>
+                        </div>
+                      )}
+
+                      {/* Totals Breakdown */}
+                      <div
+                        className={`p-4 rounded-xl border space-y-2.5 ${
+                          isDark
+                            ? 'bg-slate-950/80 border-slate-800'
+                            : 'bg-slate-50/90 border-slate-200/80'
                         }`}
                       >
-                        {formatPosCurrency(billSummary.subtotal, currencySymbol)}
-                      </span>
-                    </div>
-                    <div className="flex justify-between text-sm text-slate-500 dark:text-slate-400">
-                      <span>Discount</span>
-                      <span className="text-emerald-600 dark:text-emerald-400 font-semibold tabular-nums">
-                        -{formatPosCurrency(billSummary.discountAmount, currencySymbol)}
-                      </span>
-                    </div>
-                    <div className="flex justify-between text-sm text-slate-500 dark:text-slate-400">
-                      <span>Tax / GST</span>
-                      <span
-                        className={`font-semibold tabular-nums ${
-                          isDark ? 'text-slate-200' : 'text-slate-800'
-                        }`}
-                      >
-                        +{formatPosCurrency(billSummary.taxAmount, currencySymbol)}
-                      </span>
-                    </div>
-                    <div className="flex justify-between items-baseline pt-2.5 border-t border-slate-500/15">
-                      <span
-                        className={`text-sm font-extrabold uppercase tracking-wider ${
-                          isDark ? 'text-slate-200' : 'text-slate-800'
-                        }`}
-                      >
-                        Grand Total
-                      </span>
-                      <span className="text-2xl font-black text-blue-600 dark:text-blue-400 tabular-nums">
-                        {formatPosCurrency(billSummary.grandTotal, currencySymbol)}
-                      </span>
+                        <div className="flex justify-between text-sm text-slate-500 dark:text-slate-400">
+                          <span>Subtotal</span>
+                          <span
+                            className={`font-semibold tabular-nums ${
+                              isDark ? 'text-slate-200' : 'text-slate-800'
+                            }`}
+                          >
+                            {formatPosCurrency(billSummary.subtotal, currencySymbol)}
+                          </span>
+                        </div>
+                        <div className="flex justify-between text-sm text-slate-500 dark:text-slate-400">
+                          <span>Discount</span>
+                          <span className="text-emerald-600 dark:text-emerald-400 font-semibold tabular-nums">
+                            -{formatPosCurrency(billSummary.discountAmount, currencySymbol)}
+                          </span>
+                        </div>
+                        <div className="flex justify-between text-sm text-slate-500 dark:text-slate-400">
+                          <span>Tax / GST</span>
+                          <span
+                            className={`font-semibold tabular-nums ${
+                              isDark ? 'text-slate-200' : 'text-slate-800'
+                            }`}
+                          >
+                            +{formatPosCurrency(billSummary.taxAmount, currencySymbol)}
+                          </span>
+                        </div>
+                        <div className="flex justify-between items-baseline pt-2.5 border-t border-slate-500/15">
+                          <span
+                            className={`text-sm font-extrabold uppercase tracking-wider ${
+                              isDark ? 'text-slate-200' : 'text-slate-800'
+                            }`}
+                          >
+                            Grand Total
+                          </span>
+                          <span className="text-2xl font-black text-blue-600 dark:text-blue-400 tabular-nums">
+                            {formatPosCurrency(billSummary.grandTotal, currencySymbol)}
+                          </span>
+                        </div>
+                      </div>
                     </div>
                   </div>
-                </div>
+                )}
               </div>
-            </div>
 
-              {/* Sticky Anchored Bottom Checkout Actions inside Cart Panel */}
+              {/* Sticky Anchored Bottom Checkout Actions inside Cart Panel (3-Step Workflow) */}
               <div
                 className={`shrink-0 border-t backdrop-blur-md px-4 sm:px-5 pt-3 pb-[calc(0.95rem+env(safe-area-inset-bottom,0px))] space-y-2 ${
                   isDark
@@ -2484,35 +2638,84 @@ export default function PosBillingView({
                     : 'bg-white/95 border-slate-200/90'
                 }`}
               >
-                {!isCustomerInfoValid && (
-                  <p className="text-xs font-semibold text-amber-600 dark:text-amber-400 text-center">
-                    Enter Customer Name and Phone / Mobile to save or print bill
-                  </p>
+                {checkoutStep === 1 && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setCheckoutStep(2);
+                      cartScrollBodyRef.current?.scrollTo({ top: 0, behavior: 'smooth' });
+                    }}
+                    className="w-full min-h-[50px] py-3 px-5 rounded-2xl text-[15px] sm:text-base font-extrabold bg-blue-600 hover:bg-blue-700 text-white shadow-lg shadow-blue-600/25 flex items-center justify-center gap-2 transition-all active:scale-[0.98] cursor-pointer"
+                  >
+                    <span>Next</span>
+                    <ArrowRight className="w-4 h-4 stroke-[2.4]" />
+                  </button>
                 )}
-                <div className="grid grid-cols-2 gap-3">
-                  <button
-                    type="button"
-                    disabled={!isCustomerInfoValid}
-                    onClick={() => void handleCheckout(false)}
-                    className={`min-h-[48px] py-3 px-4 rounded-2xl text-sm font-extrabold border flex items-center justify-center gap-2 transition-all active:scale-[0.98] whitespace-nowrap cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed disabled:active:scale-100 ${
-                      isDark
-                        ? 'bg-slate-800 border-slate-700 text-white hover:bg-slate-700'
-                        : 'bg-slate-100 border-slate-200 text-slate-800 hover:bg-slate-200'
-                    }`}
-                  >
-                    <Check className="w-4 h-4 text-emerald-500" />
-                    <span>Save Bill</span>
-                  </button>
-                  <button
-                    type="button"
-                    disabled={!isCustomerInfoValid}
-                    onClick={() => void handleCheckout(true)}
-                    className="min-h-[48px] py-3 px-4 rounded-2xl text-sm font-extrabold bg-blue-600 hover:bg-blue-700 text-white shadow-lg shadow-blue-600/25 flex items-center justify-center gap-2 transition-all active:scale-[0.98] whitespace-nowrap cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed disabled:shadow-none disabled:active:scale-100"
-                  >
-                    <Printer className="w-4 h-4" />
-                    <span>Save &amp; Print</span>
-                  </button>
-                </div>
+
+                {checkoutStep === 2 && (
+                  <>
+                    {checkoutValidationAttempted && !isCustomerInfoValid && (
+                      <p className="text-xs font-semibold text-amber-600 dark:text-amber-400 text-center">
+                        Enter Customer Name and Phone / Mobile to continue
+                      </p>
+                    )}
+                    <button
+                      type="button"
+                      onClick={() => {
+                        if (!customerName.trim() || !customerPhone.trim()) {
+                          setCheckoutValidationAttempted(true);
+                          showToast('Customer Name and Phone/Mobile are required');
+                          const missingInput = !customerName.trim()
+                            ? customerNameInputRef.current
+                            : customerPhoneInputRef.current;
+                          missingInput?.focus();
+                          return;
+                        }
+                        setCheckoutValidationAttempted(false);
+                        setCheckoutStep(3);
+                        cartScrollBodyRef.current?.scrollTo({ top: 0, behavior: 'smooth' });
+                      }}
+                      className="w-full min-h-[50px] py-3 px-5 rounded-2xl text-[15px] sm:text-base font-extrabold bg-blue-600 hover:bg-blue-700 text-white shadow-lg shadow-blue-600/25 flex items-center justify-center gap-2 transition-all active:scale-[0.98] cursor-pointer"
+                    >
+                      <span>Next</span>
+                      <ArrowRight className="w-4 h-4 stroke-[2.4]" />
+                    </button>
+                  </>
+                )}
+
+                {checkoutStep === 3 && (
+                  <>
+                    {!isCustomerInfoValid && (
+                      <p className="text-xs font-semibold text-amber-600 dark:text-amber-400 text-center">
+                        Enter Customer Name and Phone / Mobile to save or print bill
+                      </p>
+                    )}
+                    <div className="grid grid-cols-2 gap-3">
+                      <button
+                        type="button"
+                        disabled={!isCustomerInfoValid}
+                        onClick={() => void handleCheckout(false)}
+                        className={`min-h-[48px] py-3 px-4 rounded-2xl text-sm font-extrabold border flex items-center justify-center gap-2 transition-all active:scale-[0.98] whitespace-nowrap cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed disabled:active:scale-100 ${
+                          isDark
+                            ? 'bg-slate-800 border-slate-700 text-white hover:bg-slate-700'
+                            : 'bg-slate-100 border-slate-200 text-slate-800 hover:bg-slate-200'
+                        }`}
+                      >
+                        <Check className="w-4 h-4 text-emerald-500" />
+                        <span>Save Bill</span>
+                      </button>
+                      <button
+                        type="button"
+                        disabled={!isCustomerInfoValid}
+                        onClick={() => void handleCheckout(true)}
+                        className="min-h-[48px] py-3 px-4 rounded-2xl text-sm font-extrabold bg-blue-600 hover:bg-blue-700 text-white shadow-lg shadow-blue-600/25 flex items-center justify-center gap-2 transition-all active:scale-[0.98] whitespace-nowrap cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed disabled:shadow-none disabled:active:scale-100"
+                      >
+                        <Printer className="w-4 h-4" />
+                        <span>Save &amp; Print</span>
+                      </button>
+                    </div>
+                  </>
+                )}
               </div>
             </motion.div>
           </motion.div>
@@ -2524,8 +2727,8 @@ export default function PosBillingView({
       {/* 2. PRODUCT CATALOG & SKU INVENTORY MANAGEMENT */}
       {subTab === 'inventory' && (
         <div className="space-y-4 pb-8">
-          <div className="flex flex-wrap items-center justify-between gap-2.5">
-            <div className="flex flex-wrap items-center gap-2">
+          <div className="flex items-center justify-between gap-2 overflow-x-auto scrollbar-none">
+            <div className="flex items-center gap-2 shrink-0">
               {(
                 [
                   { id: 'all', label: `All (${products.length})` },
@@ -2547,51 +2750,12 @@ export default function PosBillingView({
                   {f.label}
                 </button>
               ))}
-
-              {/* Daily System Push Stock Alerts Toggle — styled like History filter pills */}
-              <button
-                type="button"
-                role="switch"
-                aria-checked={stockAlertsEnabled}
-                aria-label="Daily Stock Alert Push Notifications"
-                title="Once-daily system push alert when items fall below stock limits"
-                data-glass={stockAlertsEnabled ? 'category-active' : 'category'}
-                onClick={() => void handleToggleStockAlerts()}
-                className={`px-3.5 py-2 min-h-[38px] rounded-full text-[13.5px] sm:text-sm font-semibold border transition-all whitespace-nowrap shrink-0 flex items-center gap-2 cursor-pointer ${
-                  stockAlertsEnabled
-                    ? 'bg-slate-900/85 text-white font-bold border-white/25'
-                    : 'bg-white/70 text-slate-700 border-white/80'
-                }`}
-              >
-                {stockAlertsEnabled ? (
-                  <Bell className="w-4 h-4 stroke-[2.15] text-amber-400 shrink-0" />
-                ) : (
-                  <BellOff className="w-4 h-4 stroke-[2.15] text-slate-500 dark:text-slate-400 shrink-0" />
-                )}
-                <span>Stock Alerts</span>
-                <span
-                  aria-hidden="true"
-                  className={`w-8 h-[18px] rounded-full p-0.5 transition-colors flex items-center shrink-0 ${
-                    stockAlertsEnabled
-                      ? 'bg-blue-500'
-                      : isDark
-                        ? 'bg-slate-600'
-                        : 'bg-slate-300'
-                  }`}
-                >
-                  <span
-                    className={`w-3.5 h-3.5 rounded-full bg-white shadow-xs transition-transform ${
-                      stockAlertsEnabled ? 'translate-x-3.5' : 'translate-x-0'
-                    }`}
-                  />
-                </span>
-              </button>
             </div>
 
             <button
               type="button"
               onClick={openAddProductModal}
-              className="min-h-[42px] px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-sm font-bold flex items-center gap-1.5 shadow-sm whitespace-nowrap transition-colors cursor-pointer"
+              className="min-h-[38px] px-4 py-2 rounded-full bg-blue-600 hover:bg-blue-700 text-white text-[13.5px] sm:text-sm font-bold flex items-center gap-1.5 shadow-sm whitespace-nowrap shrink-0 ml-auto transition-colors cursor-pointer"
             >
               <Plus className="w-4 h-4 stroke-[2.2]" />
               <span>Add SKU</span>

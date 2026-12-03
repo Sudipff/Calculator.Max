@@ -113,6 +113,11 @@ import {
 } from '../lib/motion';
 import { WORLD_CURRENCIES, type CurrencyOption } from '../lib/worldCurrencies';
 import { useViewport } from '../lib/useViewport';
+import {
+  consumePostUpdateSnapshot,
+  preloadResourcesInBackground,
+  refreshCachesAsync,
+} from '../lib/updateLifecycle';
 
 type ActiveTab = 'home' | 'age' | 'calculator' | 'emi' | 'wishlist' | 'discount' | 'weight' | 'unit' | 'currency' | 'quick' | 'bill' | 'notes' | 'tasks' | 'history' | 'profile';
 type TabTransitionMode = 'slide' | 'zoom' | 'zoom-out';
@@ -650,11 +655,25 @@ export default function RetailCalc() {
     }
   }, []);
 
-  // Initial App Launch Cloud Storage & Subscription Sync (runs once on launch, not on navigating to Subscription)
+  // Initial App Launch Cloud Storage & Subscription Sync (deferred to idle time so first paint is instant)
   useEffect(() => {
     if (!isClient) return;
     if (hasCompletedInitialCloudSync() && !currentUser?.id) return;
-    void fetchAndCacheStorageSnapshot(currentUser?.id);
+    const ric = (
+      window as unknown as {
+        requestIdleCallback?: (cb: () => void, opts?: { timeout: number }) => number;
+      }
+    ).requestIdleCallback;
+    if (typeof ric === 'function') {
+      ric(() => {
+        void fetchAndCacheStorageSnapshot(currentUser?.id);
+      }, { timeout: 1000 });
+    } else {
+      const t = window.setTimeout(() => {
+        void fetchAndCacheStorageSnapshot(currentUser?.id);
+      }, 150);
+      return () => window.clearTimeout(t);
+    }
   }, [isClient, currentUser?.id]);
 
   // Realtime subscription for calculation history changes across devices and sessions
@@ -776,7 +795,8 @@ export default function RetailCalc() {
     try {
       const shouldSkipSplash =
         document.documentElement.dataset.skipStartupSplash === 'true' ||
-        Boolean(sessionStorage.getItem('calcmax_app_update_applied'));
+        Boolean(sessionStorage.getItem('calcmax_app_update_applied')) ||
+        Boolean(sessionStorage.getItem('calcmax_post_update_restore_v1'));
       if (shouldSkipSplash) {
         setShowStartupSplash(false);
       }
@@ -790,21 +810,38 @@ export default function RetailCalc() {
     let splashTimer: ReturnType<typeof setTimeout> | null = null;
     let isPostUpdateReload = false;
 
+    const restoredSnapshot = consumePostUpdateSnapshot();
     try {
-      const appliedVer = sessionStorage.getItem('calcmax_app_update_applied');
-      const skipSplash = document.documentElement.dataset.skipStartupSplash === 'true';
-      if (appliedVer || skipSplash) {
+      const skipSplash =
+        Boolean(restoredSnapshot) ||
+        document.documentElement.dataset.skipStartupSplash === 'true';
+      if (skipSplash) {
         isPostUpdateReload = true;
         setShowStartupSplash(false);
-        sessionStorage.removeItem('calcmax_app_update_applied');
         delete document.documentElement.dataset.skipStartupSplash;
-        if (appliedVer) {
-          showNotification({
-            id: 'sw-manual-update',
-            message: `Update ${appliedVer} applied`,
-            type: 'success',
-            duration: 2400,
+
+        if (restoredSnapshot) {
+          React.startTransition(() => {
+            if (restoredSnapshot.currency) setCurrency(restoredSnapshot.currency);
+            if (restoredSnapshot.currencyCountryCode) {
+              setCurrencyCountryCode(restoredSnapshot.currencyCountryCode);
+            }
+            if (restoredSnapshot.posSubTab) setBillSubTab(restoredSnapshot.posSubTab);
+            if (restoredSnapshot.posReportRange) {
+              setBillReportRange(restoredSnapshot.posReportRange);
+            }
+            // Guarantee home screen renders instantly upon post-update launch without visual lag
+            setActiveTab('home');
           });
+
+          if (restoredSnapshot.version) {
+            showNotification({
+              id: 'sw-manual-update',
+              message: `Update ${restoredSnapshot.version} applied`,
+              type: 'success',
+              duration: 2400,
+            });
+          }
         }
       }
     } catch {
@@ -814,8 +851,9 @@ export default function RetailCalc() {
     if (!isPostUpdateReload) {
       splashTimer = setTimeout(() => {
         setShowStartupSplash(false);
-      }, 320);
+      }, 280);
     }
+
     const savedCurrency = localStorage.getItem('retail-calc-currency');
     if (savedCurrency) setCurrency(savedCurrency);
     const savedCountryCode = localStorage.getItem('retail-calc-currency-country');
@@ -849,22 +887,49 @@ export default function RetailCalc() {
       }
     }
 
-    // Initial check for local user or history
+    // Hydrate local calculation history immediately inside startTransition, and defer cloud sync + background cache refresh until after first paint
+    let parsedUser: any = null;
     if (typeof window !== 'undefined') {
       const local = localStorage.getItem('retail_calc_auth_user');
       if (local) {
         try {
-          const u = JSON.parse(local);
-          setCurrentUser(u);
-          loadUserHistory(u);
+          parsedUser = JSON.parse(local);
         } catch {
-          setHistory(getCalculationHistory());
+          parsedUser = null;
         }
+      }
+    }
+
+    React.startTransition(() => {
+      if (parsedUser) {
+        setCurrentUser(parsedUser);
+        setHistory(getCalculationHistory(parsedUser.id));
       } else {
         setHistory(getCalculationHistory());
       }
-    } else {
-      setHistory(getCalculationHistory());
+    });
+
+    const runDeferredLaunchTasks = () => {
+      if (parsedUser?.id) {
+        void loadUserHistory(parsedUser);
+      }
+      void refreshCachesAsync();
+      void preloadResourcesInBackground();
+    };
+
+    if (typeof window !== 'undefined') {
+      window.requestAnimationFrame(() => {
+        const ric = (
+          window as unknown as {
+            requestIdleCallback?: (cb: () => void, opts?: { timeout: number }) => number;
+          }
+        ).requestIdleCallback;
+        if (typeof ric === 'function') {
+          ric(runDeferredLaunchTasks, { timeout: 900 });
+        } else {
+          window.setTimeout(runDeferredLaunchTasks, 80);
+        }
+      });
     }
 
     const handleHapticSync = (e: Event) => {
@@ -971,9 +1036,18 @@ export default function RetailCalc() {
         return;
       }
       captureTabScroll(activeTab);
-      pendingTabScrollTargetRef.current = BOTTOM_NAV_TABS.has(newTab)
+      const nextScrollY = BOTTOM_NAV_TABS.has(newTab)
         ? tabScrollPositionsRef.current[newTab] ?? 0
         : 0;
+      pendingTabScrollTargetRef.current = nextScrollY;
+
+      if (typeof window !== 'undefined') {
+        window.dispatchEvent(
+          new CustomEvent('calcmax:navigation-start', {
+            detail: { tab: newTab, scrollY: nextScrollY },
+          })
+        );
+      }
 
       const currentIdx = TAB_ORDER[activeTab] ?? 0;
       const newIdx = TAB_ORDER[newTab] ?? 0;
@@ -1050,7 +1124,15 @@ export default function RetailCalc() {
       } else {
         navStackRef.current = ['home'];
       }
-      pendingTabScrollTargetRef.current = tabScrollPositionsRef.current[targetTab] ?? 0;
+      const nextScrollY = tabScrollPositionsRef.current[targetTab] ?? 0;
+      pendingTabScrollTargetRef.current = nextScrollY;
+      if (typeof window !== 'undefined') {
+        window.dispatchEvent(
+          new CustomEvent('calcmax:navigation-start', {
+            detail: { tab: targetTab, scrollY: nextScrollY },
+          })
+        );
+      }
       const isPoppingToolToHome =
         targetTab === 'home' && !BOTTOM_NAV_TABS.has(activeTab) && activeTab !== 'profile';
       setDirection(-1);
@@ -3017,17 +3099,17 @@ export default function RetailCalc() {
                 enter: ({ dir, mode }: { dir: number; mode: TabTransitionMode }) =>
                   mode === 'zoom'
                     ? {
-                        opacity: 0,
-                        y: 12,
+                        opacity: 1,
+                        y: 8,
                       }
                     : mode === 'zoom-out'
                     ? {
-                        opacity: 0,
-                        y: -8,
+                        opacity: 1,
+                        y: -6,
                       }
                     : {
-                        opacity: 0,
-                        x: dir > 0 ? 18 : -16,
+                        opacity: 1,
+                        x: dir > 0 ? 14 : -14,
                       },
                 center: {
                   opacity: 1,
@@ -3038,25 +3120,26 @@ export default function RetailCalc() {
                 exit: ({ dir, mode }: { dir: number; mode: TabTransitionMode }) =>
                   mode === 'zoom'
                     ? {
-                        opacity: 0,
-                        y: -6,
+                        opacity: 1,
+                        y: -4,
                         transition: SCREEN_EXIT_TRANSITION,
                       }
                     : mode === 'zoom-out'
                     ? {
-                        opacity: 0,
-                        y: 10,
+                        opacity: 1,
+                        y: 6,
                         transition: SCREEN_EXIT_TRANSITION,
                       }
                     : {
-                        opacity: 0,
-                        x: dir > 0 ? -12 : 16,
+                        opacity: 1,
+                        x: dir > 0 ? -10 : 12,
                         transition: SCREEN_EXIT_TRANSITION,
                       },
               }}
               initial="enter"
               animate="center"
               exit="exit"
+              data-tab-transition-surface="true"
               className={`w-full max-w-full min-w-0 flex-1 flex flex-col m-0 p-0 overflow-x-clip overflow-y-visible space-y-0 ${
                 activeTab === 'calculator'
                   ? 'min-h-0 h-[calc(100dvh-var(--safe-inset-top)-var(--safe-inset-bottom))] max-h-[calc(100dvh-var(--safe-inset-top)-var(--safe-inset-bottom))]'

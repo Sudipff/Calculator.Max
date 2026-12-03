@@ -71,10 +71,37 @@ export default function ScrollGlassController() {
     // Initial synchronous paint alignment
     syncScrollVars();
 
+    let navTransitionTimer: number | null = null;
+
+    const handleNavigationStart = (e: Event) => {
+      const targetScrollY = (e as CustomEvent<{ scrollY?: number }>)?.detail?.scrollY;
+      document.documentElement.dataset.navTransitioning = 'true';
+      if (navTransitionTimer !== null) {
+        window.clearTimeout(navTransitionTimer);
+      }
+
+      if (typeof targetScrollY === 'number') {
+        const clampedScrollY = Math.max(0, targetScrollY);
+        const topProgress = smoothstep(clampedScrollY / SCROLL_TRANSITION_DISTANCE_PX);
+        const roundedTop = Math.round(topProgress * 1000) / 1000;
+        lastTop = roundedTop;
+        rootStyle.setProperty('--scroll-progress', String(roundedTop));
+      } else {
+        syncScrollVars();
+      }
+
+      navTransitionTimer = window.setTimeout(() => {
+        navTransitionTimer = null;
+        delete document.documentElement.dataset.navTransitioning;
+        syncScrollVars();
+      }, 230);
+    };
+
     window.addEventListener('scroll', scheduleSync, { passive: true });
     window.addEventListener('resize', scheduleSync, { passive: true });
     window.addEventListener('orientationchange', scheduleSync, { passive: true });
     window.addEventListener('popstate', scheduleSync);
+    window.addEventListener('calcmax:navigation-start', handleNavigationStart);
 
     let resizeObserver: ResizeObserver | null = null;
     if (typeof ResizeObserver !== 'undefined' && document.body) {
@@ -86,10 +113,15 @@ export default function ScrollGlassController() {
       if (rafId !== null) {
         window.cancelAnimationFrame(rafId);
       }
+      if (navTransitionTimer !== null) {
+        window.clearTimeout(navTransitionTimer);
+      }
+      delete document.documentElement.dataset.navTransitioning;
       window.removeEventListener('scroll', scheduleSync);
       window.removeEventListener('resize', scheduleSync);
       window.removeEventListener('orientationchange', scheduleSync);
       window.removeEventListener('popstate', scheduleSync);
+      window.removeEventListener('calcmax:navigation-start', handleNavigationStart);
       resizeObserver?.disconnect();
     };
   }, []);

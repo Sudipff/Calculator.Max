@@ -59,6 +59,12 @@ import { useTheme } from './ThemeProvider';
 import { showNotification } from '@/lib/notifications';
 import { getAuthProviderInfo } from '@/lib/authProvider';
 import {
+  capturePreUpdateSnapshot,
+  preloadResourcesInBackground,
+  refreshCachesAsync,
+  triggerSingleFlightUpdateReload,
+} from '@/lib/updateLifecycle';
+import {
   WORLD_CURRENCIES,
   findCurrencyOption,
   type CurrencyOption,
@@ -1013,11 +1019,7 @@ export default function ProfileSettingsView({
         if (serverDeploymentVer) {
           localStorage.setItem('calcmax_sw_deployment_version', serverDeploymentVer);
         }
-        try {
-          sessionStorage.setItem('calcmax_app_update_applied', installedVer);
-        } catch {
-          // Ignore sessionStorage restrictions
-        }
+        capturePreUpdateSnapshot(installedVer, { activeTab: 'home', scrollY: 0 });
       }
 
       const swSyncPromise = new Promise<void>((resolve) => {
@@ -1081,34 +1083,23 @@ export default function ProfileSettingsView({
         })();
       });
 
-      const cachePurgePromise = (async () => {
-        if (typeof window === 'undefined' || !('caches' in window)) return;
-        try {
-          const keys = await window.caches.keys();
-          await Promise.allSettled(
-            keys.map((key) => {
-              if (
-                !key.startsWith('calculator-max-pwa-v12') ||
-                (serverDeploymentVer && !key.endsWith(serverDeploymentVer))
-              ) {
-                return window.caches.delete(key);
-              }
-              return Promise.resolve(false);
-            })
-          );
-        } catch {
-          // Ignore cache deletion error
-        }
-      })();
+      const asyncCacheAndPreloadPromise = Promise.allSettled([
+        refreshCachesAsync(serverDeploymentVer),
+        preloadResourcesInBackground(),
+      ]);
 
       const minSmoothDisplayPromise = new Promise<void>((resolve) => {
-        setTimeout(resolve, 420);
+        setTimeout(resolve, 380);
       });
 
-      await Promise.allSettled([swSyncPromise, cachePurgePromise, minSmoothDisplayPromise]);
+      await Promise.allSettled([
+        swSyncPromise,
+        asyncCacheAndPreloadPromise,
+        minSmoothDisplayPromise,
+      ]);
 
       if (typeof window !== 'undefined') {
-        window.location.reload();
+        triggerSingleFlightUpdateReload(installedVer);
       }
     } catch {
       if (typeof window !== 'undefined') {
