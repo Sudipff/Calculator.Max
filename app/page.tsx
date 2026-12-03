@@ -47,7 +47,7 @@ import TasksView from '../components/NotesManager/TasksView';
 import HistoryView from '../components/HistoryView';
 import HistoryPreviewModal from '../components/HistoryPreviewModal';
 import ProfileSettingsView, { type BackupPayload } from '../components/ProfileSettingsView';
-import PosBillingView from '../components/PosBillingView';
+import PosBillingView, { type PosSubTab, type PosReportRange } from '../components/PosBillingView';
 import { useTheme } from '../components/ThemeProvider';
 import AnimatedLogoutButton from '../components/AnimatedLogoutButton';
 import AnimatedDeleteButton from '../components/AnimatedDeleteButton';
@@ -414,6 +414,8 @@ export default function RetailCalc() {
   const [notesRefreshSignal, setNotesRefreshSignal] = useState(0);
   const [tasksRefreshSignal, setTasksRefreshSignal] = useState(0);
   const [billRefreshSignal, setBillRefreshSignal] = useState(0);
+  const [billSubTab, setBillSubTab] = useState<PosSubTab>('pos');
+  const [billReportRange, setBillReportRange] = useState<PosReportRange>('today');
   const [profileRefreshSignal, setProfileRefreshSignal] = useState(0);
   const [pullDistance, setPullDistance] = useState(0);
   const [isPullRefreshing, setIsPullRefreshing] = useState(false);
@@ -3532,6 +3534,10 @@ export default function RetailCalc() {
                     userId={currentUser?.id}
                     userEmail={currentUser?.email}
                     isDark={isDark}
+                    activeSubTab={billSubTab}
+                    onSubTabChange={setBillSubTab}
+                    activeReportRange={billReportRange}
+                    onReportRangeChange={setBillReportRange}
                     onBack={() => handleStepBackHierarchy()}
                     onOpenProfile={() => handleTabChange('profile')}
                     refreshSignal={billRefreshSignal}

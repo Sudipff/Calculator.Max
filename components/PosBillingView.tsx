@@ -63,14 +63,18 @@ import {
   exportCsvFile,
 } from '@/lib/posStorage';
 
-type PosSubTab = 'pos' | 'inventory' | 'invoices' | 'reports';
-type ReportRange = 'today' | '7days' | 'month' | 'all';
+export type PosSubTab = 'pos' | 'inventory' | 'invoices' | 'reports';
+export type PosReportRange = 'today' | '7days' | 'month' | 'all';
 
 interface PosBillingViewProps {
   currentUser?: any;
   userId?: string | null;
   userEmail?: string | null;
   isDark?: boolean;
+  activeSubTab?: PosSubTab;
+  onSubTabChange?: (tab: PosSubTab) => void;
+  activeReportRange?: PosReportRange;
+  onReportRangeChange?: (range: PosReportRange) => void;
   onBack: () => void;
   onOpenProfile?: () => void;
   refreshSignal?: number;
@@ -96,6 +100,10 @@ export default function PosBillingView({
   currentUser,
   userId,
   isDark: isDarkProp,
+  activeSubTab,
+  onSubTabChange,
+  activeReportRange,
+  onReportRangeChange,
   onBack,
   onOpenProfile,
   refreshSignal = 0,
@@ -105,7 +113,15 @@ export default function PosBillingView({
   const { isDark: themeContextIsDark } = useTheme();
   const isDark = isDarkProp !== undefined ? isDarkProp : themeContextIsDark;
 
-  const [subTab, setSubTab] = useState<PosSubTab>('pos');
+  const [internalSubTab, setInternalSubTab] = useState<PosSubTab>(activeSubTab ?? 'pos');
+  const subTab = activeSubTab ?? internalSubTab;
+  const setSubTab = useCallback(
+    (next: PosSubTab) => {
+      setInternalSubTab(next);
+      onSubTabChange?.(next);
+    },
+    [onSubTabChange]
+  );
   const [products, setProducts] = useState<PosProduct[]>(() => getLocalPosProducts(userId));
   const [invoices, setInvoices] = useState<PosInvoice[]>(() => getLocalPosInvoices(userId));
   const [businessProfile, setBusinessProfile] = useState<PosBusinessProfile>(() =>
@@ -197,7 +213,17 @@ export default function PosBillingView({
   const [profileForm, setProfileForm] = useState<PosBusinessProfile>(businessProfile);
 
   // Reports Filter
-  const [reportRange, setReportRange] = useState<ReportRange>('today');
+  const [internalReportRange, setInternalReportRange] = useState<PosReportRange>(
+    activeReportRange ?? 'today'
+  );
+  const reportRange = activeReportRange ?? internalReportRange;
+  const setReportRange = useCallback(
+    (next: PosReportRange) => {
+      setInternalReportRange(next);
+      onReportRangeChange?.(next);
+    },
+    [onReportRangeChange]
+  );
 
   const showToast = useCallback((msg: string) => {
     setToastMessage(msg);
@@ -218,6 +244,9 @@ export default function PosBillingView({
 
   useEffect(() => {
     onSubOverlayChange?.(hasAnyModalOpen);
+    return () => {
+      onSubOverlayChange?.(false);
+    };
   }, [hasAnyModalOpen, onSubOverlayChange]);
 
   useEffect(() => {
@@ -339,14 +368,17 @@ export default function PosBillingView({
     };
   }, [isCheckoutOpen, handleCartDragMove, finishCartDrag]);
 
+  const prevCloseSignalRef = useRef(closeSubViewSignal);
+
   useEffect(() => {
-    if (closeSubViewSignal > 0) {
-      if (activeInvoicePreview) setActiveInvoicePreview(null);
-      else if (isProductModalOpen) setIsProductModalOpen(false);
-      else if (isStoreSettingsOpen) setIsStoreSettingsOpen(false);
-      else if (showCustomItemModal) setShowCustomItemModal(false);
-      else if (isCheckoutOpen) setIsCheckoutOpen(false);
-    }
+    if (closeSubViewSignal === prevCloseSignalRef.current) return;
+    prevCloseSignalRef.current = closeSubViewSignal;
+
+    if (activeInvoicePreview) setActiveInvoicePreview(null);
+    else if (isProductModalOpen) setIsProductModalOpen(false);
+    else if (isStoreSettingsOpen) setIsStoreSettingsOpen(false);
+    else if (showCustomItemModal) setShowCustomItemModal(false);
+    else if (isCheckoutOpen) setIsCheckoutOpen(false);
   }, [
     closeSubViewSignal,
     activeInvoicePreview,
@@ -1225,6 +1257,34 @@ export default function PosBillingView({
 
                 <div className="my-1 border-t border-slate-100" />
 
+                {/* Reports CSV Exports — placed directly above Receipt & Thermal Setup */}
+                {subTab === 'reports' && (
+                  <>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setIsHeaderMenuOpen(false);
+                        handleExportSalesCsv();
+                      }}
+                      className="w-full px-4 py-3 text-left text-sm font-semibold text-slate-700 flex items-center gap-2.5 cursor-pointer"
+                    >
+                      <FileSpreadsheet className="w-[18px] h-[18px] stroke-[2.1] text-emerald-600 shrink-0" />
+                      <span>Sales CSV</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setIsHeaderMenuOpen(false);
+                        handleExportInventoryCsv();
+                      }}
+                      className="w-full px-4 py-3 text-left text-sm font-semibold text-slate-700 flex items-center gap-2.5 cursor-pointer"
+                    >
+                      <Download className="w-[18px] h-[18px] stroke-[2.1] text-blue-600 shrink-0" />
+                      <span>Inventory CSV</span>
+                    </button>
+                  </>
+                )}
+
                 {/* Receipt & Thermal Printer Setup */}
                 <button
                   type="button"
@@ -1270,6 +1330,46 @@ export default function PosBillingView({
                     }`}
                   >
                     {cat}
+                  </button>
+                );
+              })}
+            </HorizontalFadeBar>
+          )}
+
+          {subTab === 'reports' && (
+            <HorizontalFadeBar
+              role="tablist"
+              ariaLabel="Filter reports by date range"
+              showScrollButton
+              scrollStep={160}
+              watchKey={reportRange}
+              className="min-h-[38px]"
+              trackClassName="gap-2 min-h-[38px]"
+            >
+              {(
+                [
+                  { id: 'today', label: 'Today' },
+                  { id: '7days', label: 'Last 7 Days' },
+                  { id: 'month', label: 'This Month' },
+                  { id: 'all', label: 'All Time' },
+                ] as const
+              ).map((r) => {
+                const active = reportRange === r.id;
+                return (
+                  <button
+                    key={r.id}
+                    type="button"
+                    role="tab"
+                    aria-selected={active}
+                    data-glass={active ? 'category-active' : 'category'}
+                    onClick={() => setReportRange(r.id)}
+                    className={`px-4 py-2 min-h-[38px] rounded-full text-[13.5px] sm:text-sm font-semibold border transition-all whitespace-nowrap shrink-0 cursor-pointer ${
+                      active
+                        ? 'bg-slate-900/85 text-white font-bold border-white/25'
+                        : 'bg-white/70 text-slate-700 border-white/80'
+                    }`}
+                  >
+                    {r.label}
                   </button>
                 );
               })}
@@ -2485,63 +2585,6 @@ export default function PosBillingView({
       {/* 4. DAILY SALES & INVENTORY REPORTS */}
       {subTab === 'reports' && (
         <div className="space-y-4 pb-8">
-          <div className="flex flex-wrap items-center justify-between gap-2.5">
-            <div className="flex flex-wrap items-center gap-2">
-              {(
-                [
-                  { id: 'today', label: 'Today' },
-                  { id: '7days', label: 'Last 7 Days' },
-                  { id: 'month', label: 'This Month' },
-                  { id: 'all', label: 'All Time' },
-                ] as const
-              ).map((r) => {
-                const active = reportRange === r.id;
-                return (
-                  <button
-                    key={r.id}
-                    type="button"
-                    data-glass={active ? 'category-active' : 'category'}
-                    onClick={() => setReportRange(r.id)}
-                    className={`px-4 py-2 min-h-[38px] rounded-full text-[13.5px] sm:text-sm font-semibold border transition-all whitespace-nowrap shrink-0 cursor-pointer ${
-                      active
-                        ? 'bg-slate-900/85 text-white font-bold border-white/25'
-                        : 'bg-white/70 text-slate-700 border-white/80'
-                    }`}
-                  >
-                    {r.label}
-                  </button>
-                );
-              })}
-            </div>
-
-            <div className="flex items-center gap-2">
-              <button
-                type="button"
-                onClick={handleExportSalesCsv}
-                className={`min-h-[42px] px-4 py-2 rounded-xl text-sm font-bold border flex items-center gap-1.5 whitespace-nowrap transition-colors cursor-pointer ${
-                  isDark
-                    ? 'bg-slate-900 border-slate-800 text-slate-200 hover:bg-slate-800'
-                    : 'bg-white border-slate-200 text-slate-700 hover:bg-slate-50'
-                }`}
-              >
-                <FileSpreadsheet className="w-4 h-4 stroke-[2.2] text-emerald-500" />
-                <span>Sales CSV</span>
-              </button>
-              <button
-                type="button"
-                onClick={handleExportInventoryCsv}
-                className={`min-h-[42px] px-4 py-2 rounded-xl text-sm font-bold border flex items-center gap-1.5 whitespace-nowrap transition-colors cursor-pointer ${
-                  isDark
-                    ? 'bg-slate-900 border-slate-800 text-slate-200 hover:bg-slate-800'
-                    : 'bg-white border-slate-200 text-slate-700 hover:bg-slate-50'
-                }`}
-              >
-                <Download className="w-4 h-4 stroke-[2.2] text-blue-500" />
-                <span>Inventory CSV</span>
-              </button>
-            </div>
-          </div>
-
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
             {[
               {
