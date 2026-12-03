@@ -12,6 +12,7 @@ import {
 } from 'recharts';
 import { BarChart3, PieChart, TrendingUp } from 'lucide-react';
 import { HistoryItem } from '../lib/historyStorage';
+import { useTheme } from './ThemeProvider';
 
 interface HistoryChartProps {
   history: HistoryItem[];
@@ -28,6 +29,7 @@ const TYPE_COLORS: Record<string, string> = {
 };
 
 export default function HistoryChart({ history }: HistoryChartProps) {
+  const { isDark } = useTheme();
   const [isMounted, setIsMounted] = useState(false);
 
   useEffect(() => {
@@ -73,34 +75,34 @@ export default function HistoryChart({ history }: HistoryChartProps) {
 
   if (totalCalculations === 0) {
     return (
-      <div className="bg-slate-50 border border-slate-100 rounded-3xl p-6 text-center flex flex-col items-center justify-center my-4">
-        <BarChart3 className="w-10 h-10 text-slate-300 mb-2" />
-        <p className="text-sm font-bold text-slate-600">No Calculation Data Yet</p>
-        <p className="text-xs text-slate-400 mt-1">Perform calculations to visualize tool usage distribution.</p>
+      <div className="bg-slate-50 dark:bg-slate-900/75 border border-slate-100 dark:border-slate-800 rounded-3xl p-6 text-center flex flex-col items-center justify-center my-4">
+        <BarChart3 className="w-10 h-10 text-slate-300 dark:text-slate-600 mb-2" />
+        <p className="text-sm font-bold text-slate-600 dark:text-slate-200">No Calculation Data Yet</p>
+        <p className="text-xs text-slate-400 dark:text-slate-400 mt-1">Perform calculations to visualize tool usage distribution.</p>
       </div>
     );
   }
 
   return (
-    <div className="bg-white rounded-3xl p-5 md:p-6 shadow-[0_8px_30px_rgb(0,0,0,0.04)] border border-slate-100 my-4 space-y-4">
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-slate-100 pb-3">
+    <div className="bg-white dark:bg-slate-900/80 rounded-3xl p-5 md:p-6 shadow-[0_8px_30px_rgb(0,0,0,0.04)] border border-slate-100 dark:border-slate-800 my-4 space-y-4">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-slate-100 dark:border-slate-800 pb-3">
         <div className="flex items-center space-x-3">
           <div className="w-10 h-10 rounded-2xl bg-gradient-to-br from-indigo-500 to-violet-600 flex items-center justify-center text-white font-bold shadow-md shadow-indigo-500/30">
             <BarChart3 className="w-5 h-5" />
           </div>
           <div>
-            <h3 className="font-bold text-slate-800 text-base flex items-center gap-2">
+            <h3 className="font-bold text-slate-800 dark:text-slate-100 text-base flex items-center gap-2">
               Usage Distribution
             </h3>
-            <p className="text-xs text-slate-600 font-medium">
+            <p className="text-xs text-slate-600 dark:text-slate-400 font-medium">
               Breakdown of {totalCalculations} total calculation{totalCalculations === 1 ? '' : 's'} performed
             </p>
           </div>
         </div>
 
         {topTool && topTool.count > 0 && (
-          <div className="flex items-center gap-1.5 bg-indigo-100 border border-indigo-300 text-indigo-800 px-3 py-1.5 rounded-2xl text-xs font-bold self-start sm:self-center">
-            <span>Most Used: <strong className="font-black text-indigo-950">{topTool.name}</strong> ({topTool.count})</span>
+          <div className="flex items-center gap-1.5 bg-indigo-100 dark:bg-indigo-950/70 border border-indigo-300 dark:border-indigo-500/40 text-indigo-800 dark:text-indigo-200 px-3 py-1.5 rounded-2xl text-xs font-bold self-start sm:self-center">
+            <span>Most Used: <strong className="font-black text-indigo-950 dark:text-white">{topTool.name}</strong> ({topTool.count})</span>
           </div>
         )}
       </div>
@@ -111,13 +113,13 @@ export default function HistoryChart({ history }: HistoryChartProps) {
             <BarChart data={chartData} margin={{ top: 10, right: 10, left: -20, bottom: 0 }}>
               <XAxis
                 dataKey="name"
-                tick={{ fontSize: 11, fill: '#64748B', fontWeight: 700 }}
+                tick={{ fontSize: 11, fill: isDark ? '#cbd5e1' : '#64748B', fontWeight: 700 }}
                 axisLine={false}
                 tickLine={false}
               />
               <YAxis
                 allowDecimals={false}
-                tick={{ fontSize: 10, fill: '#94A3B8' }}
+                tick={{ fontSize: 10, fill: isDark ? '#94a3b8' : '#94A3B8' }}
                 axisLine={false}
                 tickLine={false}
               />
@@ -127,10 +129,10 @@ export default function HistoryChart({ history }: HistoryChartProps) {
                 contentStyle={{
                   backgroundColor: '#0F172A',
                   borderRadius: '12px',
-                  color: '#fff',
+                  color: '#F8FAFC',
                   fontSize: '12px',
-                  border: 'none',
-                  boxShadow: '0 10px 25px -5px rgba(0,0,0,0.2)',
+                  border: '1px solid rgba(148, 163, 184, 0.24)',
+                  boxShadow: '0 10px 25px -5px rgba(0,0,0,0.35)',
                 }}
               />
               <Bar dataKey="count" radius={[8, 8, 0, 0]} maxBarSize={45}>
@@ -148,21 +150,21 @@ export default function HistoryChart({ history }: HistoryChartProps) {
       </div>
 
       {/* Summary Chips */}
-      <div className="flex flex-wrap gap-2 pt-2 border-t border-slate-100">
+      <div className="flex flex-wrap gap-2 pt-2 border-t border-slate-100 dark:border-slate-800">
         {chartData.map((item) => {
           const pct = Math.round((item.count / totalCalculations) * 100) || 0;
           return (
             <div
               key={item.name}
-              className="flex items-center space-x-2 bg-slate-50 border border-slate-100 px-3 py-1.5 rounded-xl text-xs"
+              className="flex items-center space-x-2 bg-slate-50 dark:bg-slate-800/80 border border-slate-100 dark:border-slate-700/70 px-3 py-1.5 rounded-xl text-xs"
             >
               <span
                 className="w-2.5 h-2.5 rounded-full"
                 style={{ backgroundColor: item.color }}
               ></span>
-              <span className="font-bold text-slate-700">{item.name}:</span>
-              <span className="font-black text-slate-900">{item.count}</span>
-              <span className="text-[10px] text-slate-400 font-semibold">({pct}%)</span>
+              <span className="font-bold text-slate-700 dark:text-slate-200">{item.name}:</span>
+              <span className="font-black text-slate-900 dark:text-white">{item.count}</span>
+              <span className="text-[10px] text-slate-400 dark:text-slate-400 font-semibold">({pct}%)</span>
             </div>
           );
         })}

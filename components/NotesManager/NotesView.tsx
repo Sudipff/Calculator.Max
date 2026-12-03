@@ -1074,7 +1074,7 @@ export default function NotesView({
         data-sticky-secondary-header="notes"
         className="sticky top-0 z-40 w-full pt-2 pb-3 bg-transparent transition-colors"
       >
-        <div className="w-full max-w-none px-2.5 sm:px-4 space-y-2.5">
+        <div className="w-full max-w-6xl mx-auto px-3 sm:px-5 lg:px-8 space-y-2.5">
         <div className="flex items-center justify-between gap-2 min-w-0">
           <div className="flex items-center gap-2 min-w-0">
             {onBack && (
@@ -1353,38 +1353,38 @@ export default function NotesView({
         </div>
       </div>
 
-      <div className="w-full max-w-none px-2.5 sm:px-4 overflow-visible">
-      {/* Clean Vertical Notes List (Matching History Layout) */}
+      <div className="w-full max-w-6xl mx-auto px-3 sm:px-5 lg:px-8 overflow-visible">
+      {/* Responsive Notes Grid (1-col mobile, 2-col tablet, 3-col desktop) */}
       {loading ? (
         <div
           aria-busy="true"
           aria-label="Loading notes"
-          className="min-h-[420px] flex flex-col gap-3 w-full min-w-0"
+          className="min-h-[420px] grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3 sm:gap-4 w-full min-w-0 items-start"
         >
           {[0, 1, 2, 3].map((slot) => (
             <div
               key={slot}
               data-glass="surface"
-              className="rounded-2xl p-4 sm:p-5 border border-white/90 bg-white/80 backdrop-blur-[16px] animate-pulse flex flex-col gap-2.5"
+              className="rounded-2xl p-4 sm:p-5 border border-white/90 dark:border-slate-700/70 bg-white/80 dark:bg-slate-900/75 backdrop-blur-[16px] animate-pulse flex flex-col gap-2.5"
             >
               <div className="flex items-center justify-between gap-2">
-                <div className="h-5 w-24 rounded-md bg-slate-200/80" />
-                <div className="h-4 w-16 rounded-md bg-slate-200/60" />
+                <div className="h-5 w-24 rounded-md bg-slate-200/80 dark:bg-slate-700/70" />
+                <div className="h-4 w-16 rounded-md bg-slate-200/60 dark:bg-slate-800/70" />
               </div>
-              <div className="h-5 w-3/4 rounded-md bg-slate-200/80" />
-              <div className="h-3.5 w-full rounded-md bg-slate-100" />
+              <div className="h-5 w-3/4 rounded-md bg-slate-200/80 dark:bg-slate-700/70" />
+              <div className="h-3.5 w-full rounded-md bg-slate-100 dark:bg-slate-800/80" />
             </div>
           ))}
         </div>
       ) : filteredNotes.length === 0 ? (
-        <div data-glass="surface" className="min-h-[360px] flex flex-col items-center justify-center py-14 text-center max-w-sm mx-auto space-y-3 bg-white/80 backdrop-blur-[16px] rounded-2xl border border-white/90 p-6">
+        <div data-glass="surface" className="min-h-[360px] flex flex-col items-center justify-center py-14 text-center max-w-sm mx-auto space-y-3 bg-white/80 dark:bg-slate-900/75 backdrop-blur-[16px] rounded-2xl border border-white/90 dark:border-slate-700/70 p-6">
           <div className="w-15 h-15 rounded-2xl bg-gradient-to-br from-amber-500 to-orange-500 text-white flex items-center justify-center mx-auto shadow-md shadow-amber-500/25">
             <NotebookPen className="w-7 h-7 stroke-[2.1]" />
           </div>
-          <h3 className="text-lg font-bold text-slate-800">
+          <h3 className="text-lg font-bold text-slate-800 dark:text-slate-100">
             {searchQuery || selectedLabel || onlyPinned ? 'No matching notes found' : 'No notes yet'}
           </h3>
-          <p className="text-[15px] text-slate-500 leading-relaxed">
+          <p className="text-[15px] text-slate-500 dark:text-slate-400 leading-relaxed">
             {searchQuery || selectedLabel || onlyPinned
               ? 'Try clearing your search or filter selection.'
               : 'Tap the + button below to capture formulas, shopping lists, or quick notes.'}
@@ -1394,7 +1394,7 @@ export default function NotesView({
         <LayoutGroup id="notes-list">
           <motion.div
             layout
-            className="flex flex-col gap-3 w-full min-w-0"
+            className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3 sm:gap-4 w-full min-w-0 items-start"
           >
             <AnimatePresence mode="popLayout" initial={false}>
               {filteredNotes.map((note) => renderNoteCard(note))}
@@ -1417,7 +1417,7 @@ export default function NotesView({
                 onClick={openNewNoteEditor}
                 aria-label="Create new note"
                 title="New Note"
-                className="fixed bottom-24 right-4 sm:right-6 z-[90] w-14 h-14 sm:w-16 sm:h-16 min-w-[56px] min-h-[56px] rounded-full active:scale-95 flex items-center justify-center transition-all cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-500"
+                className="fixed bottom-24 lg:bottom-28 right-4 sm:right-6 lg:right-10 z-[90] w-14 h-14 sm:w-16 sm:h-16 min-w-[56px] min-h-[56px] rounded-full active:scale-95 flex items-center justify-center transition-all cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-500"
               >
                 <Plus className="w-7 h-7 stroke-[2.75]" />
               </button>
@@ -1450,8 +1450,9 @@ export default function NotesView({
           {/* Minimalist Top Bar: Frosted Back Button + Dynamic Date & 12h AM/PM Timestamp on Left, Frosted Three-Dot Menu Trigger on Right */}
           <header
             data-glass="header"
-            className="sticky top-0 z-40 px-3 sm:px-6 pt-3 pb-3 bg-transparent flex items-center justify-between gap-2 shrink-0"
+            className="sticky top-0 z-40 px-3 sm:px-6 pt-3 pb-3 bg-transparent shrink-0"
           >
+            <div className="w-full max-w-3xl mx-auto flex items-center justify-between gap-2">
             <div className="flex items-center gap-2.5 min-w-0">
               <button
                 type="button"
@@ -1740,10 +1741,12 @@ export default function NotesView({
                 </AnimatePresence>
               </FrostedMenuPortal>
             </div>
+            </div>
           </header>
 
           {/* Scrollable Note Content Workspace with Top Padding Matching Task View Layout */}
-          <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain w-full max-w-none px-4 sm:px-6 pt-6 sm:pt-8 pb-[42vh] sm:pb-28 flex flex-col gap-3">
+          <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain w-full max-w-none px-4 sm:px-6 pt-6 sm:pt-8 pb-[42vh] sm:pb-28">
+            <div className="w-full max-w-3xl mx-auto flex flex-col gap-3 min-h-full">
             {/* Tag Chips & Inline Tag Input Inside Top-Padded Note Workspace */}
             {(editingNote.labels.length > 0 || showFullPageTagInput) && (
               <div className="w-full pb-1 shrink-0 space-y-2">
@@ -2310,6 +2313,7 @@ export default function NotesView({
                 </div>
               )}
             </section>
+            </div>
           </div>
             </motion.div>
           )}

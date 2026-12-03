@@ -777,7 +777,7 @@ export default function HistoryView({
         data-sticky-secondary-header="history"
         className="sticky top-0 z-40 w-full pt-2 pb-3 bg-transparent transition-colors"
       >
-        <div className="w-full max-w-none px-2.5 sm:px-4 space-y-2.5">
+        <div className="w-full max-w-6xl mx-auto px-3 sm:px-5 lg:px-8 space-y-2.5">
         {/* Header Title + Top-Right Profile Avatar */}
         <div className="flex items-center justify-between gap-3 min-w-0">
           <div className="flex items-center gap-2 min-w-0">
@@ -1068,7 +1068,7 @@ export default function HistoryView({
         </div>
       </div>
 
-      <div className="w-full max-w-none px-2.5 sm:px-4 space-y-4 overflow-visible">
+      <div className="w-full max-w-6xl mx-auto px-3 sm:px-5 lg:px-8 space-y-4 overflow-visible">
       {/* Empty States or Chronological Date-Grouped Cards */}
       {history.length === 0 && !transferringState ? (
         <div data-glass="surface" className="min-h-[360px] flex flex-col items-center justify-center bg-white/80 backdrop-blur-[16px] border border-white/90 rounded-3xl p-8 sm:p-10 text-center shadow-xs">

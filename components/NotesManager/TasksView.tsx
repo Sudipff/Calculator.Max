@@ -1170,7 +1170,7 @@ export default function TasksView({
         data-sticky-secondary-header="tasks"
         className="sticky top-0 z-40 w-full pt-2 pb-3 bg-transparent transition-colors"
       >
-        <div className="w-full max-w-none px-2.5 sm:px-4 space-y-2.5">
+        <div className="w-full max-w-6xl mx-auto px-3 sm:px-5 lg:px-8 space-y-2.5">
         <div className="flex items-center justify-between gap-2 min-w-0">
           <div className="flex items-center gap-2 min-w-0">
             {onBack && (
@@ -1506,48 +1506,48 @@ export default function TasksView({
         </div>
       </div>
 
-      <div className="w-full max-w-none px-2.5 sm:px-4 overflow-visible">
-      {/* Clean Vertical Tasks List (Matching History Layout) */}
+      <div className="w-full max-w-6xl mx-auto px-3 sm:px-5 lg:px-8 overflow-visible">
+      {/* Responsive Tasks Grid (1-col mobile, 2-col tablet, 3-col desktop) */}
       {loading ? (
         <div
           aria-busy="true"
           aria-label="Loading tasks"
-          className="min-h-[420px] flex flex-col gap-3 w-full min-w-0"
+          className="min-h-[420px] grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3 sm:gap-4 w-full min-w-0 items-start"
         >
           {[0, 1, 2, 3].map((slot) => (
             <div
               key={slot}
               data-glass="surface"
-              className="rounded-2xl p-4 sm:p-5 border border-white/90 bg-white/80 backdrop-blur-[16px] animate-pulse flex flex-col gap-2.5"
+              className="rounded-2xl p-4 sm:p-5 border border-white/90 dark:border-slate-700/70 bg-white/80 dark:bg-slate-900/75 backdrop-blur-[16px] animate-pulse flex flex-col gap-2.5"
             >
               <div className="flex items-center justify-between gap-2">
-                <div className="h-5 w-20 rounded-md bg-slate-200/80" />
-                <div className="h-4 w-16 rounded-md bg-slate-200/60" />
+                <div className="h-5 w-20 rounded-md bg-slate-200/80 dark:bg-slate-700/70" />
+                <div className="h-4 w-16 rounded-md bg-slate-200/60 dark:bg-slate-800/70" />
               </div>
-              <div className="h-5 w-3/4 rounded-md bg-slate-200/80" />
-              <div className="h-3.5 w-full rounded-md bg-slate-100" />
+              <div className="h-5 w-3/4 rounded-md bg-slate-200/80 dark:bg-slate-700/70" />
+              <div className="h-3.5 w-full rounded-md bg-slate-100 dark:bg-slate-800/80" />
             </div>
           ))}
         </div>
       ) : filteredTasks.length === 0 ? (
         <div
           data-glass="surface"
-          className="min-h-[360px] flex flex-col items-center justify-center py-14 text-center max-w-sm mx-auto space-y-3 bg-white/80 backdrop-blur-[16px] rounded-2xl border border-white/90 p-6"
+          className="min-h-[360px] flex flex-col items-center justify-center py-14 text-center max-w-sm mx-auto space-y-3 bg-white/80 dark:bg-slate-900/75 backdrop-blur-[16px] rounded-2xl border border-white/90 dark:border-slate-700/70 p-6"
         >
           <div className="w-15 h-15 rounded-2xl bg-gradient-to-br from-blue-500 to-indigo-600 text-white flex items-center justify-center mx-auto shadow-md shadow-blue-500/25">
             <ListChecks className="w-7 h-7 stroke-[2.15]" />
           </div>
-          <h3 className="text-lg font-bold text-slate-800">
+          <h3 className="text-lg font-bold text-slate-800 dark:text-slate-100">
             {searchQuery || activeFilter !== 'all' ? 'No matching tasks' : 'No tasks in this list'}
           </h3>
-          <p className="text-[15px] text-slate-500 leading-relaxed">
+          <p className="text-[15px] text-slate-500 dark:text-slate-400 leading-relaxed">
             {searchQuery || activeFilter !== 'all'
               ? 'Try clearing your search or switching the active filter.'
               : 'Tap the + button below to create a task with priority and due date.'}
           </p>
         </div>
       ) : (
-        <div className="flex flex-col gap-3 w-full min-w-0">
+        <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3 sm:gap-4 w-full min-w-0 items-start">
           {filteredTasks.map((task) => renderTaskCard(task))}
         </div>
       )}
@@ -1573,7 +1573,7 @@ export default function TasksView({
                 }}
                 aria-label="Create new task"
                 title="New Task"
-                className="fixed bottom-24 right-4 sm:right-6 z-[90] w-14 h-14 sm:w-16 sm:h-16 min-w-[56px] min-h-[56px] rounded-full active:scale-95 flex items-center justify-center transition-all cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
+                className="fixed bottom-24 lg:bottom-28 right-4 sm:right-6 lg:right-10 z-[90] w-14 h-14 sm:w-16 sm:h-16 min-w-[56px] min-h-[56px] rounded-full active:scale-95 flex items-center justify-center transition-all cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
               >
                 <Plus className="w-7 h-7 stroke-[2.75]" />
               </button>
@@ -1601,8 +1601,9 @@ export default function TasksView({
               {/* Sticky Top Bar: Frosted Back Button + Title + Always-Reachable Add Task Action */}
               <div
                 data-glass="header"
-                className="shrink-0 flex items-center justify-between gap-3 px-4 sm:px-6 pb-3"
+                className="shrink-0 px-4 sm:px-6 pb-3"
               >
+                <div className="max-w-2xl mx-auto w-full flex items-center justify-between gap-3">
                 <div className="flex items-center gap-3 min-w-0">
                   <button
                     type="button"
@@ -1635,6 +1636,7 @@ export default function TasksView({
                   <Check className="w-[18px] h-[18px] stroke-[2.75]" />
                   <span>Add Task</span>
                 </button>
+                </div>
               </div>
 
               {/* Dedicated Full-Page Scrollable Entry Canvas with Generous Above-Keyboard Runway */}
@@ -2024,8 +2026,9 @@ export default function TasksView({
           {/* Compact Detail Top Bar: < Back + Dynamic Date & 12h AM/PM Timestamp on left, Three-Dot Menu on right */}
           <header
             data-glass="header"
-            className="sticky top-0 z-40 px-3 sm:px-6 pt-3 pb-2 bg-transparent backdrop-blur-lg flex items-center justify-between gap-2 shrink-0"
+            className="sticky top-0 z-40 px-3 sm:px-6 pt-3 pb-2 bg-transparent backdrop-blur-lg shrink-0"
           >
+            <div className="w-full max-w-3xl mx-auto flex items-center justify-between gap-2">
             <div className="flex items-center gap-1.5 sm:gap-2 min-w-0">
               <button
                 type="button"
@@ -2166,11 +2169,13 @@ export default function TasksView({
                   </button>
                 </FrostedMenuPortal>
               </div>
+              </div>
             </div>
           </header>
 
           {/* Compact Task Detail Workspace */}
-          <div className="flex-1 overflow-y-auto overscroll-contain w-full max-w-none px-4 sm:px-6 pt-3 sm:pt-4 pb-[42vh] sm:pb-24 space-y-4">
+          <div className="flex-1 overflow-y-auto overscroll-contain w-full max-w-none px-4 sm:px-6 pt-3 sm:pt-4 pb-[42vh] sm:pb-24">
+            <div className="w-full max-w-3xl mx-auto space-y-4">
             {/* Compact Title + High-Visibility Completion Checkbox */}
             <div className="space-y-1.5">
               <div className="flex items-start gap-3 min-w-0">
@@ -2804,6 +2809,7 @@ export default function TasksView({
                 </div>
               </div>
             )}
+            </div>
           </div>
             </motion.div>
           )}

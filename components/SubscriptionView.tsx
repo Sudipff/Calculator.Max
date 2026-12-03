@@ -14,7 +14,6 @@ import {
   HardDrive,
   Lock,
   RefreshCw,
-  Settings,
   ShieldCheck,
   Smartphone,
   Sparkles,
@@ -542,7 +541,7 @@ export default function SubscriptionView({
         data-glass="header"
         className="sticky top-0 z-40 w-full pt-2 pb-3 bg-transparent transition-colors"
       >
-        <div className="w-full max-w-none px-2.5 sm:px-4 flex items-center justify-between gap-3">
+        <div className="w-full max-w-5xl mx-auto px-3 sm:px-5 lg:px-8 flex items-center justify-between gap-3">
         <div className="flex items-center gap-2.5 min-w-0">
           <button
             type="button"
@@ -550,23 +549,23 @@ export default function SubscriptionView({
             onClick={onClose}
             aria-label="Back to Profile Settings"
             title="Back to Profile Settings"
-            className="min-w-[42px] min-h-[42px] rounded-2xl text-slate-800 flex items-center justify-center transition-colors cursor-pointer shrink-0 active:scale-95"
+            className="min-w-[44px] min-h-[44px] rounded-2xl text-slate-800 dark:text-slate-100 flex items-center justify-center transition-colors cursor-pointer shrink-0 active:scale-95"
           >
             <ArrowLeft className="w-5 h-5" />
           </button>
-          <h2 className="text-xl sm:text-2xl font-black text-slate-900 tracking-tight truncate">
+          <h2 className="text-[22px] sm:text-[26px] font-black text-slate-900 dark:text-slate-50 tracking-tight truncate">
             Subscription
           </h2>
         </div>
         </div>
       </div>
 
-      <div className="w-full max-w-none px-2.5 sm:px-4 space-y-4 sm:space-y-5 overflow-visible">
+      <div className="w-full max-w-5xl mx-auto px-3 sm:px-5 lg:px-8 space-y-5 overflow-visible">
       {/* User Identity Horizontal Card with Current Membership Badge */}
       <section
         aria-label="Subscriber Profile"
         data-glass="surface"
-        className="w-full bg-white/65 rounded-2xl sm:rounded-3xl border border-white/80 shadow-[0_4px_20px_rgba(15,23,42,0.05)] p-3.5 sm:p-5 flex items-center gap-3.5 sm:gap-5"
+        className="w-full bg-white/65 dark:bg-slate-900/75 rounded-2xl sm:rounded-3xl border border-white/80 dark:border-slate-700/70 shadow-[0_4px_20px_rgba(15,23,42,0.05)] p-4 sm:p-5 flex items-center gap-3.5 sm:gap-5"
       >
         <div className="relative shrink-0">
           {avatarUrl ? (
@@ -590,7 +589,7 @@ export default function SubscriptionView({
             </div>
           )}
           <span
-            className={`absolute -bottom-0.5 -right-0.5 w-6 h-6 rounded-full ring-2 ring-white flex items-center justify-center shadow-xs ${
+            className={`absolute -bottom-0.5 -right-0.5 w-6 h-6 rounded-full ring-2 ring-white dark:ring-slate-900 flex items-center justify-center shadow-xs ${
               currentUser ? 'bg-emerald-500 text-white' : 'bg-slate-400 text-white'
             }`}
             title={currentUser ? 'Cloud Account Connected' : 'Local Guest Mode'}
@@ -599,23 +598,23 @@ export default function SubscriptionView({
           </span>
         </div>
 
-        <div className="min-w-0 flex-1 space-y-0.5">
+        <div className="min-w-0 flex-1 space-y-1">
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <h3 className="text-base sm:text-xl font-black text-slate-900 tracking-tight uppercase truncate">
+            <h3 className="text-lg sm:text-[22px] font-black text-slate-900 dark:text-slate-50 tracking-tight uppercase truncate">
               {displayName}
             </h3>
             <span
-              className={`px-2.5 py-0.5 rounded-full text-[10px] sm:text-[11px] font-extrabold uppercase tracking-wide border shrink-0 ${
+              className={`px-3 py-1 rounded-full text-xs sm:text-[13px] font-extrabold uppercase tracking-wide border shrink-0 ${
                 activePlanId === 'starter'
-                  ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
-                  : 'bg-blue-50 text-blue-700 border-blue-200'
+                  ? 'bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 border-emerald-200 dark:border-emerald-500/35'
+                  : 'bg-blue-50 dark:bg-blue-950/60 text-blue-700 dark:text-blue-300 border-blue-200 dark:border-blue-500/35'
               }`}
             >
               {getPlanDisplayName(activePlanId)} Plan
             </span>
           </div>
-          <p className="text-xs sm:text-sm font-semibold text-slate-600 truncate">{userHandle}</p>
-          <p className="text-xs font-medium text-slate-500 truncate">{memberSinceLabel}</p>
+          <p className="text-sm sm:text-[15px] font-semibold text-slate-600 dark:text-slate-300 truncate">{userHandle}</p>
+          <p className="text-[13px] sm:text-sm font-medium text-slate-500 dark:text-slate-400 truncate">{memberSinceLabel}</p>
         </div>
       </section>
 
@@ -624,7 +623,7 @@ export default function SubscriptionView({
         <div className="flex items-center justify-between gap-2 px-0.5">
           <h4
             id="subscription-storage-heading"
-            className="text-xs sm:text-sm font-black uppercase tracking-wider text-slate-900"
+            className="text-sm sm:text-[15px] font-black uppercase tracking-wider text-slate-900 dark:text-slate-100"
           >
             Storage Status
           </h4>
@@ -633,10 +632,10 @@ export default function SubscriptionView({
             type="button"
             onClick={() => void syncStorageWithCloud(true)}
             disabled={isSyncingStorage}
-            className="inline-flex items-center gap-1.5 text-xs font-bold text-blue-600 hover:text-blue-700 cursor-pointer disabled:opacity-60 whitespace-nowrap shrink-0"
+            className="inline-flex items-center gap-1.5 text-[13.5px] sm:text-sm font-bold text-blue-600 dark:text-sky-400 hover:text-blue-700 cursor-pointer disabled:opacity-60 whitespace-nowrap shrink-0"
             title="Manually sync storage usage with Cloud"
           >
-            <RefreshCw className={`w-3.5 h-3.5 ${isSyncingStorage ? 'animate-spin' : ''}`} />
+            <RefreshCw className={`w-4 h-4 ${isSyncingStorage ? 'animate-spin' : ''}`} />
             <span>
               {isSyncingStorage
                 ? 'Syncing Cloud...'
@@ -649,23 +648,23 @@ export default function SubscriptionView({
 
         <div
           data-glass="surface"
-          className="w-full bg-white/65 rounded-2xl sm:rounded-3xl border border-white/80 shadow-[0_4px_20px_rgba(15,23,42,0.05)] p-3.5 sm:p-5 space-y-3.5"
+          className="w-full bg-white/65 dark:bg-slate-900/75 rounded-2xl sm:rounded-3xl border border-white/80 dark:border-slate-700/70 shadow-[0_4px_20px_rgba(15,23,42,0.05)] p-4 sm:p-5 space-y-4"
         >
           {/* Storage Usage Readout Row */}
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <div className="flex items-center gap-2 min-w-0">
-              <HardDrive className="w-4.5 h-4.5 text-blue-600 shrink-0" />
-              <div className="text-sm sm:text-base font-extrabold text-slate-900 tabular-nums leading-snug">
-                <span className="text-blue-600">{usedShortLabel}</span>
-                <span className="text-slate-600 font-bold"> / {limitShortLabel}</span>
-                <span className="ml-1.5 text-xs font-medium text-slate-500 whitespace-nowrap">
+            <div className="flex items-center gap-2.5 min-w-0">
+              <HardDrive className="w-5 h-5 text-blue-600 dark:text-sky-400 shrink-0" />
+              <div className="text-base sm:text-lg font-extrabold text-slate-900 dark:text-slate-100 tabular-nums leading-snug">
+                <span className="text-blue-600 dark:text-sky-400">{usedShortLabel}</span>
+                <span className="text-slate-600 dark:text-slate-300 font-bold"> / {limitShortLabel}</span>
+                <span className="ml-1.5 text-[13.5px] sm:text-sm font-medium text-slate-500 dark:text-slate-400 whitespace-nowrap">
                   ({usedKbNumber} KB used)
                 </span>
               </div>
             </div>
 
-            <span className="inline-flex items-center gap-1 text-xs font-bold text-slate-600 tabular-nums shrink-0">
-              <Cloud className="w-3.5 h-3.5 text-blue-500" />
+            <span className="inline-flex items-center gap-1.5 text-[13.5px] sm:text-sm font-bold text-slate-600 dark:text-slate-300 tabular-nums shrink-0">
+              <Cloud className="w-4 h-4 text-blue-500 dark:text-sky-400" />
               <span>
                 {rawPercent < 0.1 && usedBytes > 0 ? '< 0.1%' : `${rawPercent.toFixed(1)}%`}
               </span>
@@ -680,7 +679,7 @@ export default function SubscriptionView({
               aria-valuemin={0}
               aria-valuemax={Math.round(limitBytes / (1024 * 1024))}
               aria-valuenow={Number((usedBytes / (1024 * 1024)).toFixed(2))}
-              className="w-full h-3.5 rounded-full bg-slate-200/90 overflow-hidden p-0.5 shadow-inner"
+              className="w-full h-3.5 rounded-full bg-slate-200/90 dark:bg-slate-800 overflow-hidden p-0.5 shadow-inner"
             >
               <motion.div
                 initial={false}
@@ -694,68 +693,51 @@ export default function SubscriptionView({
               />
             </div>
 
-            <div className="flex items-center justify-between gap-2 text-[11px] sm:text-xs font-semibold text-slate-500">
+            <div className="flex items-center justify-between gap-2 text-[13px] sm:text-sm font-semibold text-slate-500 dark:text-slate-400">
               <span className="truncate">Active Plan Quota</span>
-              <span className="text-slate-600 text-right whitespace-nowrap shrink-0">
+              <span className="text-slate-600 dark:text-slate-300 text-right whitespace-nowrap shrink-0">
                 {limitShortLabel} Per-User Cloud Limit
               </span>
             </div>
           </div>
 
-          {/* Cloud Item & Byte Breakdown + Backup Management Trigger */}
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 pt-2.5 border-t border-slate-100">
-            <div className="grid grid-cols-3 gap-2 flex-1 min-w-0 tabular-nums">
-              <div data-glass="panel" data-component-panel="active" className="rounded-xl bg-slate-50/62 border border-white/80 px-2.5 py-2 min-w-0">
-                <span className="block text-[10px] font-bold uppercase tracking-wide text-slate-500 truncate">
+          {/* Cloud Item & Byte Breakdown */}
+          <div className="pt-3 border-t border-slate-100 dark:border-slate-800">
+            <div className="grid grid-cols-3 gap-2.5 w-full min-w-0 tabular-nums">
+              <div data-glass="panel" data-component-panel="active" className="rounded-xl bg-slate-50/62 dark:bg-slate-800/75 border border-white/80 dark:border-slate-700/70 px-3 py-2.5 min-w-0">
+                <span className="block text-xs sm:text-[13px] font-bold uppercase tracking-wide text-slate-500 dark:text-slate-400 truncate">
                   Calculations
                 </span>
-                <span className="block text-xs sm:text-sm font-extrabold text-slate-900 truncate mt-0.5">
+                <span className="block text-[15px] sm:text-base font-extrabold text-slate-900 dark:text-slate-100 truncate mt-0.5">
                   {counts.calculations}{' '}
-                  <span className="text-[11px] font-medium text-slate-500">
+                  <span className="text-xs sm:text-[13px] font-medium text-slate-500 dark:text-slate-400">
                     ({(breakdown.calculationsBytes / 1024).toFixed(1)} KB)
                   </span>
                 </span>
               </div>
-              <div data-glass="panel" data-component-panel="active" className="rounded-xl bg-slate-50/62 border border-white/80 px-2.5 py-2 min-w-0">
-                <span className="block text-[10px] font-bold uppercase tracking-wide text-slate-500 truncate">
+              <div data-glass="panel" data-component-panel="active" className="rounded-xl bg-slate-50/62 dark:bg-slate-800/75 border border-white/80 dark:border-slate-700/70 px-3 py-2.5 min-w-0">
+                <span className="block text-xs sm:text-[13px] font-bold uppercase tracking-wide text-slate-500 dark:text-slate-400 truncate">
                   Notes
                 </span>
-                <span className="block text-xs sm:text-sm font-extrabold text-slate-900 truncate mt-0.5">
+                <span className="block text-[15px] sm:text-base font-extrabold text-slate-900 dark:text-slate-100 truncate mt-0.5">
                   {counts.notes}{' '}
-                  <span className="text-[11px] font-medium text-slate-500">
+                  <span className="text-xs sm:text-[13px] font-medium text-slate-500 dark:text-slate-400">
                     ({(breakdown.notesBytes / 1024).toFixed(1)} KB)
                   </span>
                 </span>
               </div>
-              <div data-glass="panel" data-component-panel="active" className="rounded-xl bg-slate-50/62 border border-white/80 px-2.5 py-2 min-w-0">
-                <span className="block text-[10px] font-bold uppercase tracking-wide text-slate-500 truncate">
+              <div data-glass="panel" data-component-panel="active" className="rounded-xl bg-slate-50/62 dark:bg-slate-800/75 border border-white/80 dark:border-slate-700/70 px-3 py-2.5 min-w-0">
+                <span className="block text-xs sm:text-[13px] font-bold uppercase tracking-wide text-slate-500 dark:text-slate-400 truncate">
                   Tasks
                 </span>
-                <span className="block text-xs sm:text-sm font-extrabold text-slate-900 truncate mt-0.5">
+                <span className="block text-[15px] sm:text-base font-extrabold text-slate-900 dark:text-slate-100 truncate mt-0.5">
                   {counts.tasks}{' '}
-                  <span className="text-[11px] font-medium text-slate-500">
+                  <span className="text-xs sm:text-[13px] font-medium text-slate-500 dark:text-slate-400">
                     ({(breakdown.tasksBytes / 1024).toFixed(1)} KB)
                   </span>
                 </span>
               </div>
             </div>
-
-            <button
-              type="button"
-              data-glass="control"
-              onClick={() => {
-                setShowBackupSettings(true);
-                if (typeof window !== 'undefined') {
-                  window.scrollTo({ top: 0, behavior: 'auto' });
-                }
-              }}
-              aria-label="Open Backup Management settings"
-              title="Backup Management"
-              className="w-full sm:w-auto min-h-[42px] px-3.5 sm:px-4 rounded-xl bg-white/60 hover:bg-white border border-white/80 text-slate-700 hover:text-slate-900 flex items-center justify-center gap-2 text-xs font-bold transition-colors cursor-pointer shrink-0"
-            >
-              <Settings className="w-4 h-4 shrink-0" />
-              <span>Backup Settings</span>
-            </button>
           </div>
         </div>
       </section>
@@ -765,11 +747,11 @@ export default function SubscriptionView({
         <div className="flex items-center justify-between gap-2 px-0.5">
           <h4
             id="subscription-plans-heading"
-            className="text-xs sm:text-sm font-black uppercase tracking-wider text-slate-900"
+            className="text-sm sm:text-[15px] font-black uppercase tracking-wider text-slate-900 dark:text-slate-100"
           >
             Subscription Plans
           </h4>
-          <span className="text-[11px] font-medium text-slate-500 sm:hidden">
+          <span className="text-[13px] font-medium text-slate-500 dark:text-slate-400 sm:hidden">
             Swipe or tap arrow to compare
           </span>
         </div>
@@ -795,7 +777,7 @@ export default function SubscriptionView({
                     backgroundColor: isDark ? plan.bodyBgDark : plan.bodyBgLight,
                     borderColor: isDark ? plan.borderDark : plan.borderLight,
                   }}
-                  className={`snap-start shrink-0 w-[80%] min-w-[232px] max-w-[296px] sm:w-auto sm:min-w-0 sm:max-w-none rounded-2xl border overflow-hidden flex flex-col justify-between shadow-md transition-transform duration-150 hover:-translate-y-0.5 ${
+                  className={`snap-start shrink-0 w-[82%] min-w-[244px] max-w-[308px] sm:w-auto sm:min-w-0 sm:max-w-none rounded-2xl border overflow-hidden flex flex-col justify-between shadow-md transition-transform duration-150 hover:-translate-y-0.5 ${
                     isCurrentPlan ? 'ring-2 ring-blue-500 shadow-lg' : ''
                   }`}
                 >
@@ -807,22 +789,22 @@ export default function SubscriptionView({
                       }}
                       className={`px-4 py-3.5 ${plan.headerTextClass}`}
                     >
-                      <div className="text-xs sm:text-[13px] font-black uppercase tracking-wide">
+                      <div className="text-sm sm:text-[15px] font-black uppercase tracking-wide">
                         {plan.title}
                       </div>
-                      <div className="text-[11px] font-semibold opacity-90 min-h-[16px]">
+                      <div className="text-[13px] font-semibold opacity-90 min-h-[18px]">
                         {plan.subtitle || '\u00A0'}
                       </div>
                       <div className="mt-1 flex items-baseline gap-0.5 tabular-nums">
-                        <span className="text-xl sm:text-2xl font-black tracking-tight">
+                        <span className="text-2xl sm:text-[26px] font-black tracking-tight">
                           {plan.price}
                         </span>
-                        <span className="text-xs font-bold opacity-90">{plan.period}</span>
+                        <span className="text-sm font-bold opacity-90">{plan.period}</span>
                       </div>
                     </div>
 
                     {/* Plan Features List */}
-                    <ul className="px-4 py-3.5 space-y-1.5 text-xs font-semibold text-slate-800">
+                    <ul className="px-4 py-3.5 space-y-2 text-[13.5px] sm:text-sm font-semibold text-slate-800 dark:text-slate-100">
                       {plan.features.map((feat) => (
                         <li key={feat} className="leading-snug">
                           {feat}
@@ -834,14 +816,14 @@ export default function SubscriptionView({
                   {/* Plan Bottom Action / Status Control */}
                   <div className="px-4 pb-4 pt-2 mt-auto">
                     {isCurrentPlan ? (
-                      <div className="min-h-[40px] flex items-center text-xs font-extrabold text-slate-800">
+                      <div className="min-h-[42px] flex items-center text-[13.5px] sm:text-sm font-extrabold text-slate-800 dark:text-slate-100">
                         {isStarter ? '[Current]' : '[Active]'}
                       </div>
                     ) : isStarter ? (
                       <button
                         type="button"
                         onClick={() => void handleSelectPlan(plan)}
-                        className="w-full min-h-[40px] px-3 py-2 rounded-full bg-white/85 hover:bg-white border border-emerald-400/70 text-emerald-900 text-xs font-bold shadow-2xs transition-colors cursor-pointer whitespace-nowrap"
+                        className="w-full min-h-[42px] px-3.5 py-2 rounded-full bg-white/85 dark:bg-slate-900/80 hover:bg-white dark:hover:bg-slate-900 border border-emerald-400/70 text-emerald-900 dark:text-emerald-300 text-[13.5px] sm:text-sm font-bold shadow-2xs transition-colors cursor-pointer whitespace-nowrap"
                       >
                         Switch to Free
                       </button>
@@ -853,7 +835,7 @@ export default function SubscriptionView({
                           backgroundColor: isDark ? '#d97706' : '#b45309',
                           color: '#ffffff',
                         }}
-                        className="w-full min-h-[40px] px-3 py-2 rounded-lg text-xs font-bold shadow-xs hover:opacity-95 transition-opacity cursor-pointer whitespace-nowrap"
+                        className="w-full min-h-[42px] px-3.5 py-2 rounded-lg text-[13.5px] sm:text-sm font-bold shadow-xs hover:opacity-95 transition-opacity cursor-pointer whitespace-nowrap"
                       >
                         Upgrade ($49.99)
                       </button>
@@ -861,7 +843,7 @@ export default function SubscriptionView({
                       <button
                         type="button"
                         onClick={() => openPaymentGateway(plan)}
-                        className="w-full min-h-[40px] px-3 py-2 rounded-full bg-white/85 hover:bg-white border border-slate-300 text-slate-800 text-xs font-bold shadow-2xs transition-colors cursor-pointer whitespace-nowrap"
+                        className="w-full min-h-[42px] px-3.5 py-2 rounded-full bg-white/85 dark:bg-slate-900/80 hover:bg-white dark:hover:bg-slate-900 border border-slate-300 dark:border-slate-600 text-slate-800 dark:text-slate-100 text-[13.5px] sm:text-sm font-bold shadow-2xs transition-colors cursor-pointer whitespace-nowrap"
                       >
                         Switch Plan
                       </button>
@@ -869,7 +851,7 @@ export default function SubscriptionView({
                       <button
                         type="button"
                         onClick={() => void handleSelectPlan(plan)}
-                        className="w-full min-h-[40px] px-3 py-2 rounded-full bg-white/90 hover:bg-white border border-purple-400/70 text-slate-900 text-xs font-bold shadow-2xs transition-colors cursor-pointer whitespace-nowrap"
+                        className="w-full min-h-[42px] px-3.5 py-2 rounded-full bg-white/90 dark:bg-slate-900/85 hover:bg-white dark:hover:bg-slate-900 border border-purple-400/70 text-slate-900 dark:text-slate-100 text-[13.5px] sm:text-sm font-bold shadow-2xs transition-colors cursor-pointer whitespace-nowrap"
                       >
                         Upgrade
                       </button>
@@ -968,12 +950,12 @@ export default function SubscriptionView({
                       <div>
                         <h3
                           id="payment-gateway-title"
-                          className="text-base sm:text-lg font-black text-slate-900 tracking-tight"
+                          className="text-lg sm:text-xl font-black text-slate-900 dark:text-white tracking-tight"
                         >
                           {paymentReceipt ? 'Payment Confirmed' : 'Secure Payment Gateway'}
                         </h3>
-                        <p className="text-[11px] font-medium text-slate-500 flex items-center gap-1">
-                          <Lock className="w-3 h-3 text-emerald-600" />
+                        <p className="text-[12.5px] sm:text-[13px] font-medium text-slate-500 dark:text-slate-400 flex items-center gap-1">
+                          <Lock className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
                           <span>256-bit TLS Encrypted Checkout</span>
                         </p>
                       </div>
@@ -988,9 +970,9 @@ export default function SubscriptionView({
                           setPaymentError(null);
                         }}
                         aria-label="Close payment gateway"
-                        className="p-2 rounded-xl text-slate-400 hover:text-slate-700 hover:bg-slate-100 cursor-pointer"
+                        className="p-2 rounded-xl text-slate-400 hover:text-slate-700 dark:hover:text-slate-100 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
                       >
-                        <X className="w-4 h-4" />
+                        <X className="w-4.5 h-4.5" />
                       </button>
                     )}
                   </div>
@@ -998,13 +980,13 @@ export default function SubscriptionView({
                   {paymentReceipt ? (
                     /* PAYMENT RECEIPT CONFIRMATION VIEW */
                     <div className="space-y-4">
-                      <div className="p-4 rounded-2xl bg-emerald-50 border border-emerald-200 flex items-start gap-3">
-                        <CheckCircle2 className="w-6 h-6 text-emerald-600 shrink-0 mt-0.5" />
+                      <div className="p-4 rounded-2xl bg-emerald-50 dark:bg-emerald-950/60 border border-emerald-200 dark:border-emerald-500/40 flex items-start gap-3">
+                        <CheckCircle2 className="w-6 h-6 text-emerald-600 dark:text-emerald-400 shrink-0 mt-0.5" />
                         <div className="space-y-1">
-                          <div className="text-sm font-extrabold text-emerald-950">
+                          <div className="text-[15px] sm:text-base font-extrabold text-emerald-950 dark:text-emerald-100">
                             {paymentReceipt.planName} Plan Activated!
                           </div>
-                          <p className="text-xs text-emerald-800 leading-relaxed">
+                          <p className="text-[13.5px] sm:text-sm text-emerald-800 dark:text-emerald-200 leading-relaxed">
                             Your membership status has been updated to{' '}
                             <strong>{paymentReceipt.membershipStatus}</strong> and your cloud
                             storage quota is now{' '}
@@ -1013,34 +995,34 @@ export default function SubscriptionView({
                         </div>
                       </div>
 
-                      <div className="bg-slate-50 rounded-2xl border border-slate-200/80 divide-y divide-slate-200/70 text-xs">
+                      <div className="bg-slate-50 dark:bg-slate-800/75 rounded-2xl border border-slate-200/80 dark:border-slate-700/70 divide-y divide-slate-200/70 dark:divide-slate-700/70 text-[13.5px] sm:text-sm">
                         <div className="px-4 py-2.5 flex items-center justify-between">
-                          <span className="text-slate-500 font-medium">Receipt Number</span>
-                          <span className="font-bold text-slate-900 tabular-nums">
+                          <span className="text-slate-500 dark:text-slate-400 font-medium">Receipt Number</span>
+                          <span className="font-bold text-slate-900 dark:text-white tabular-nums">
                             {paymentReceipt.receiptNumber}
                           </span>
                         </div>
                         <div className="px-4 py-2.5 flex items-center justify-between">
-                          <span className="text-slate-500 font-medium">Transaction ID</span>
-                          <span className="font-mono text-[11px] font-bold text-slate-800">
+                          <span className="text-slate-500 dark:text-slate-400 font-medium">Transaction ID</span>
+                          <span className="font-mono text-[12.5px] sm:text-[13px] font-bold text-slate-800 dark:text-slate-200">
                             {paymentReceipt.transactionId}
                           </span>
                         </div>
                         <div className="px-4 py-2.5 flex items-center justify-between">
-                          <span className="text-slate-500 font-medium">Membership Status</span>
-                          <span className="font-bold text-blue-700">
+                          <span className="text-slate-500 dark:text-slate-400 font-medium">Membership Status</span>
+                          <span className="font-bold text-blue-700 dark:text-sky-400">
                             {paymentReceipt.membershipStatus}
                           </span>
                         </div>
                         <div className="px-4 py-2.5 flex items-center justify-between">
-                          <span className="text-slate-500 font-medium">Cloud Storage Limit</span>
-                          <span className="font-extrabold text-emerald-700">
+                          <span className="text-slate-500 dark:text-slate-400 font-medium">Cloud Storage Limit</span>
+                          <span className="font-extrabold text-emerald-700 dark:text-emerald-400">
                             {paymentReceipt.limitLabel}
                           </span>
                         </div>
                         <div className="px-4 py-2.5 flex items-center justify-between">
-                          <span className="text-slate-500 font-medium">Amount Charged</span>
-                          <span className="font-black text-slate-900 tabular-nums">
+                          <span className="text-slate-500 dark:text-slate-400 font-medium">Amount Charged</span>
+                          <span className="font-black text-slate-900 dark:text-white tabular-nums">
                             ${(paymentReceipt.amountCents / 100).toFixed(2)} USD
                           </span>
                         </div>
@@ -1052,7 +1034,7 @@ export default function SubscriptionView({
                           setCheckoutPlan(null);
                           setPaymentReceipt(null);
                         }}
-                        className="w-full py-3 bg-slate-900 hover:bg-slate-800 text-white font-extrabold text-xs rounded-xl shadow-xs cursor-pointer transition-colors"
+                        className="w-full py-3 bg-slate-900 dark:bg-blue-600 hover:bg-slate-800 dark:hover:bg-blue-500 text-white font-extrabold text-[13.5px] sm:text-sm rounded-xl shadow-xs cursor-pointer transition-colors"
                       >
                         Done
                       </button>
@@ -1061,36 +1043,36 @@ export default function SubscriptionView({
                     /* PAYMENT CHECKOUT FORM */
                     <form onSubmit={handleSubmitPaymentCheckout} className="space-y-4">
                       {/* Upgrade Summary Card */}
-                      <div className="p-3.5 rounded-2xl bg-slate-50 border border-slate-200/80 space-y-2">
+                      <div className="p-3.5 rounded-2xl bg-slate-50 dark:bg-slate-800/75 border border-slate-200/80 dark:border-slate-700/70 space-y-2">
                         <div className="flex items-center justify-between gap-2">
                           <div>
-                            <span className="text-[10px] font-extrabold uppercase tracking-wider text-blue-700">
+                            <span className="text-[11px] font-extrabold uppercase tracking-wider text-blue-700 dark:text-sky-400">
                               Upgrading To
                             </span>
-                            <div className="text-sm font-black text-slate-900">
+                            <div className="text-[15px] sm:text-base font-black text-slate-900 dark:text-white">
                               {checkoutPlan.title} Membership
                             </div>
                           </div>
                           <div className="text-right tabular-nums">
-                            <div className="text-lg font-black text-slate-900">
+                            <div className="text-lg sm:text-xl font-black text-slate-900 dark:text-white">
                               {checkoutPlan.price}
-                              <span className="text-xs font-semibold text-slate-500">
+                              <span className="text-[13px] font-semibold text-slate-500 dark:text-slate-400">
                                 {checkoutPlan.period}
                               </span>
                             </div>
                           </div>
                         </div>
 
-                        <div className="flex flex-wrap items-center gap-2 pt-1 border-t border-slate-200/70 text-[11px] font-semibold text-slate-700">
-                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-blue-50 text-blue-700 border border-blue-200">
-                            <Cloud className="w-3 h-3" />
+                        <div className="flex flex-wrap items-center gap-2 pt-1.5 border-t border-slate-200/70 dark:border-slate-700/70 text-[12px] sm:text-[12.5px] font-semibold text-slate-700 dark:text-slate-200">
+                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-blue-50 dark:bg-blue-950/70 text-blue-700 dark:text-sky-300 border border-blue-200 dark:border-blue-500/40">
+                            <Cloud className="w-3.5 h-3.5" />
                             <span>
                               Storage: {formatStorageLimitLabel(limitBytes)} →{' '}
                               {formatStorageLimitLabel(checkoutPlan.storageLimitBytes)}
                             </span>
                           </span>
-                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-emerald-50 text-emerald-700 border border-emerald-200">
-                            <Sparkles className="w-3 h-3" />
+                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-emerald-50 dark:bg-emerald-950/70 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-500/40">
+                            <Sparkles className="w-3.5 h-3.5" />
                             <span>{getPlanDisplayName(checkoutPlan.id)} Status</span>
                           </span>
                         </div>
@@ -1104,13 +1086,13 @@ export default function SubscriptionView({
                             setPaymentMethod('card');
                             setPaymentError(null);
                           }}
-                          className={`py-2 px-2.5 rounded-xl border text-xs font-bold flex items-center justify-center gap-1.5 cursor-pointer transition-colors ${
+                          className={`py-2.5 px-2.5 rounded-xl border text-[13px] sm:text-sm font-bold flex items-center justify-center gap-1.5 cursor-pointer transition-colors ${
                             paymentMethod === 'card'
-                              ? 'bg-slate-900 text-white border-slate-900'
-                              : 'bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100'
+                              ? 'bg-slate-900 dark:bg-blue-600 text-white border-slate-900 dark:border-blue-600'
+                              : 'bg-slate-50 dark:bg-slate-800/75 text-slate-700 dark:text-slate-200 border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800'
                           }`}
                         >
-                          <CreditCard className="w-3.5 h-3.5" />
+                          <CreditCard className="w-4 h-4" />
                           <span>Card</span>
                         </button>
                         <button
@@ -1119,13 +1101,13 @@ export default function SubscriptionView({
                             setPaymentMethod('upi');
                             setPaymentError(null);
                           }}
-                          className={`py-2 px-2.5 rounded-xl border text-xs font-bold flex items-center justify-center gap-1.5 cursor-pointer transition-colors ${
+                          className={`py-2.5 px-2.5 rounded-xl border text-[13px] sm:text-sm font-bold flex items-center justify-center gap-1.5 cursor-pointer transition-colors ${
                             paymentMethod === 'upi'
-                              ? 'bg-slate-900 text-white border-slate-900'
-                              : 'bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100'
+                              ? 'bg-slate-900 dark:bg-blue-600 text-white border-slate-900 dark:border-blue-600'
+                              : 'bg-slate-50 dark:bg-slate-800/75 text-slate-700 dark:text-slate-200 border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800'
                           }`}
                         >
-                          <Smartphone className="w-3.5 h-3.5" />
+                          <Smartphone className="w-4 h-4" />
                           <span>UPI</span>
                         </button>
                         <button
@@ -1134,13 +1116,13 @@ export default function SubscriptionView({
                             setPaymentMethod('netbanking');
                             setPaymentError(null);
                           }}
-                          className={`py-2 px-2.5 rounded-xl border text-xs font-bold flex items-center justify-center gap-1.5 cursor-pointer transition-colors ${
+                          className={`py-2.5 px-2.5 rounded-xl border text-[13px] sm:text-sm font-bold flex items-center justify-center gap-1.5 cursor-pointer transition-colors ${
                             paymentMethod === 'netbanking'
-                              ? 'bg-slate-900 text-white border-slate-900'
-                              : 'bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100'
+                              ? 'bg-slate-900 dark:bg-blue-600 text-white border-slate-900 dark:border-blue-600'
+                              : 'bg-slate-50 dark:bg-slate-800/75 text-slate-700 dark:text-slate-200 border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800'
                           }`}
                         >
-                          <Building2 className="w-3.5 h-3.5" />
+                          <Building2 className="w-4 h-4" />
                           <span>Bank</span>
                         </button>
                       </div>
@@ -1149,7 +1131,7 @@ export default function SubscriptionView({
                       {paymentMethod === 'card' && (
                         <div className="space-y-3">
                           <div className="flex items-center justify-between">
-                            <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500">
+                            <span className="text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
                               Card Details
                             </span>
                             <button
@@ -1163,7 +1145,7 @@ export default function SubscriptionView({
                                 setCardCvc('424');
                                 setPaymentError(null);
                               }}
-                              className="text-[11px] font-bold text-blue-600 hover:text-blue-700 hover:underline cursor-pointer"
+                              className="text-xs font-bold text-blue-600 dark:text-sky-400 hover:text-blue-700 dark:hover:text-sky-300 hover:underline cursor-pointer"
                             >
                               Fill Test Visa (4242)
                             </button>
@@ -1175,7 +1157,7 @@ export default function SubscriptionView({
                             onChange={(e) => setCardholderName(e.target.value)}
                             placeholder="Cardholder Name"
                             aria-label="Cardholder Name"
-                            className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3.5 py-2.5 text-xs sm:text-sm font-semibold text-slate-900 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-blue-100 focus:border-blue-400"
+                            className="w-full bg-slate-50 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 rounded-xl px-3.5 py-2.5 text-sm sm:text-[15px] font-semibold text-slate-900 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-blue-100 dark:focus:ring-blue-900/50 focus:border-blue-400"
                           />
 
                           <input
@@ -1185,7 +1167,7 @@ export default function SubscriptionView({
                             onChange={(e) => setCardNumber(formatCardNumberSpacing(e.target.value))}
                             placeholder="Card Number (e.g. 4242 4242 4242 4242)"
                             aria-label="Card Number"
-                            className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3.5 py-2.5 text-xs sm:text-sm font-mono font-semibold text-slate-900 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-blue-100 focus:border-blue-400"
+                            className="w-full bg-slate-50 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 rounded-xl px-3.5 py-2.5 text-sm sm:text-[15px] font-mono font-semibold text-slate-900 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-blue-100 dark:focus:ring-blue-900/50 focus:border-blue-400"
                           />
 
                           <div className="grid grid-cols-2 gap-2.5">
@@ -1196,7 +1178,7 @@ export default function SubscriptionView({
                               onChange={(e) => setCardExpiry(formatExpiryInput(e.target.value))}
                               placeholder="MM/YY"
                               aria-label="Card Expiry"
-                              className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3.5 py-2.5 text-xs sm:text-sm font-mono font-semibold text-slate-900 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-blue-100 focus:border-blue-400"
+                              className="w-full bg-slate-50 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 rounded-xl px-3.5 py-2.5 text-sm sm:text-[15px] font-mono font-semibold text-slate-900 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-blue-100 dark:focus:ring-blue-900/50 focus:border-blue-400"
                             />
                             <input
                               type="password"
@@ -1206,7 +1188,7 @@ export default function SubscriptionView({
                               onChange={(e) => setCardCvc(e.target.value.replace(/\D/g, '').slice(0, 4))}
                               placeholder="CVC"
                               aria-label="Card CVC"
-                              className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3.5 py-2.5 text-xs sm:text-sm font-mono font-semibold text-slate-900 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-blue-100 focus:border-blue-400"
+                              className="w-full bg-slate-50 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 rounded-xl px-3.5 py-2.5 text-sm sm:text-[15px] font-mono font-semibold text-slate-900 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-blue-100 dark:focus:ring-blue-900/50 focus:border-blue-400"
                             />
                           </div>
                         </div>
@@ -1214,7 +1196,7 @@ export default function SubscriptionView({
 
                       {paymentMethod === 'upi' && (
                         <div className="space-y-2">
-                          <label className="block text-[11px] font-bold uppercase tracking-wider text-slate-500">
+                          <label className="block text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
                             UPI ID / VPA
                           </label>
                           <input
@@ -1223,21 +1205,21 @@ export default function SubscriptionView({
                             onChange={(e) => setUpiId(e.target.value)}
                             placeholder="yourname@okaxis"
                             aria-label="UPI ID"
-                            className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3.5 py-2.5 text-xs sm:text-sm font-semibold text-slate-900 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-blue-100 focus:border-blue-400"
+                            className="w-full bg-slate-50 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 rounded-xl px-3.5 py-2.5 text-sm sm:text-[15px] font-semibold text-slate-900 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-blue-100 dark:focus:ring-blue-900/50 focus:border-blue-400"
                           />
                         </div>
                       )}
 
                       {paymentMethod === 'netbanking' && (
                         <div className="space-y-2">
-                          <label className="block text-[11px] font-bold uppercase tracking-wider text-slate-500">
+                          <label className="block text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
                             Select Bank
                           </label>
                           <select
                             value={bankName}
                             onChange={(e) => setBankName(e.target.value)}
                             aria-label="Select Bank"
-                            className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3.5 py-2.5 text-xs sm:text-sm font-semibold text-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-100 focus:border-blue-400"
+                            className="w-full bg-slate-50 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 rounded-xl px-3.5 py-2.5 text-sm sm:text-[15px] font-semibold text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-blue-100 dark:focus:ring-blue-900/50 focus:border-blue-400"
                           >
                             <option value="HDFC Bank">HDFC Bank</option>
                             <option value="ICICI Bank">ICICI Bank</option>
@@ -1252,14 +1234,14 @@ export default function SubscriptionView({
                       {paymentError && (
                         <div
                           role="alert"
-                          className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-xs font-semibold text-rose-700 flex items-start gap-2"
+                          className="p-3 rounded-xl bg-rose-50 dark:bg-rose-950/60 border border-rose-200 dark:border-rose-500/40 text-[13px] sm:text-sm font-semibold text-rose-700 dark:text-rose-300 flex items-start gap-2"
                         >
                           <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
                           <span>{paymentError}</span>
                         </div>
                       )}
 
-                      <div className="flex items-center justify-end gap-2 pt-2 border-t border-slate-100">
+                      <div className="flex items-center justify-end gap-2 pt-2 border-t border-slate-100 dark:border-slate-800">
                         <button
                           type="button"
                           disabled={isProcessingPayment}
@@ -1267,23 +1249,23 @@ export default function SubscriptionView({
                             setCheckoutPlan(null);
                             setPaymentError(null);
                           }}
-                          className="px-4 py-2.5 text-xs font-bold text-slate-600 hover:bg-slate-100 rounded-xl cursor-pointer disabled:opacity-50"
+                          className="px-4 py-2.5 text-[13px] sm:text-sm font-bold text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-xl cursor-pointer disabled:opacity-50"
                         >
                           Cancel
                         </button>
                         <button
                           type="submit"
                           disabled={isProcessingPayment}
-                          className="px-5 py-2.5 bg-slate-900 hover:bg-slate-800 disabled:opacity-60 text-white font-extrabold text-xs rounded-xl shadow-xs cursor-pointer transition-all flex items-center gap-2"
+                          className="px-5 py-2.5 bg-slate-900 dark:bg-blue-600 hover:bg-slate-800 dark:hover:bg-blue-500 disabled:opacity-60 text-white font-extrabold text-[13px] sm:text-sm rounded-xl shadow-xs cursor-pointer transition-all flex items-center gap-2"
                         >
                           {isProcessingPayment ? (
                             <>
-                              <RefreshCw className="w-3.5 h-3.5 animate-spin" />
+                              <RefreshCw className="w-4 h-4 animate-spin" />
                               <span>Processing Payment...</span>
                             </>
                           ) : (
                             <>
-                              <Lock className="w-3.5 h-3.5" />
+                              <Lock className="w-4 h-4" />
                               <span>
                                 Pay {checkoutPlan.price} &amp; Upgrade
                               </span>

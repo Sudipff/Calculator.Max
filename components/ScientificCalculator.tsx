@@ -627,14 +627,14 @@ export default function ScientificCalculator({
 
   // Adaptive color classes (Crisp rich indigo-tinted scientific keys & vivid tangerine operators/accents)
   const shellBg = isDark
-    ? 'bg-[#0F1219] text-zinc-100 sm:border sm:border-zinc-800/80'
-    : 'bg-white text-slate-900 sm:border sm:border-slate-200/80';
+    ? 'bg-[#0b1120] text-slate-100 md:border md:border-slate-800/90'
+    : 'bg-white text-slate-900 md:border md:border-slate-200/80';
 
   const keyBase =
     'min-h-0 h-full rounded-[18px] sm:rounded-[20px] flex items-center justify-center transition-all duration-150 active:scale-[0.94] cursor-pointer select-none touch-manipulation focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#F97316]';
 
   const sciKeyClass = isDark
-    ? `${keyBase} bg-[#22293D] hover:bg-[#2B344E] text-indigo-100 text-sm sm:text-[15px] font-medium border border-indigo-400/25`
+    ? `${keyBase} bg-[#162036] hover:bg-[#1e2c48] text-indigo-100 text-sm sm:text-[15px] font-medium border border-indigo-400/25`
     : `${keyBase} bg-[#E4EAFC] hover:bg-[#D4DFF9] text-indigo-950 text-sm sm:text-[15px] font-medium border border-indigo-200 shadow-[0_1px_2px_rgba(37,99,235,0.08)]`;
 
   const sciKeyActiveClass = isDark
@@ -642,7 +642,7 @@ export default function ScientificCalculator({
     : `${keyBase} bg-[#FFEDD5] text-[#C2410C] text-sm sm:text-[15px] font-semibold border border-[#FB923C]`;
 
   const numKeyClass = isDark
-    ? `${keyBase} bg-[#252A36] hover:bg-[#303747] text-white text-xl sm:text-[22px] font-normal tabular-nums border border-zinc-700/80`
+    ? `${keyBase} bg-[#1a2234] hover:bg-[#243047] text-white text-xl sm:text-[22px] font-normal tabular-nums border border-slate-700/80`
     : `${keyBase} bg-[#F8FAFC] hover:bg-[#EDF2F7] text-slate-950 text-xl sm:text-[22px] font-normal tabular-nums border border-slate-300/75 shadow-[0_1px_2px_rgba(15,23,42,0.06)]`;
 
   const operatorKeyClass = isDark
@@ -654,11 +654,11 @@ export default function ScientificCalculator({
     : `${keyBase} bg-gradient-to-br from-[#FF6B1A] to-[#EA430C] hover:from-[#FF7D36] hover:to-[#F24D12] text-white text-xl sm:text-[22px] font-semibold shadow-[0_4px_14px_rgba(249,115,22,0.38)]`;
 
   const modeSwitchKeyClass = isDark
-    ? `${keyBase} bg-[#22293D] hover:bg-[#2B344E] text-[#FB923C] border border-orange-400/30`
+    ? `${keyBase} bg-[#162036] hover:bg-[#1e2c48] text-[#FB923C] border border-orange-400/30`
     : `${keyBase} bg-[#E4EAFC] hover:bg-[#D4DFF9] text-[#EA580C] border border-indigo-200 shadow-[0_1px_2px_rgba(37,99,235,0.08)]`;
 
   return (
-    <div className="mobile-edge-calc relative w-full max-w-none h-[100dvh] max-h-[100dvh] min-h-0 flex-1 flex flex-col overflow-visible m-0 p-0">
+    <div className="mobile-edge-calc relative w-full max-w-none md:max-w-[540px] lg:max-w-[580px] md:mx-auto h-[100dvh] max-h-[100dvh] md:h-[min(calc(100dvh-2rem),820px)] md:max-h-[min(calc(100dvh-2rem),820px)] min-h-0 flex-1 flex flex-col overflow-visible md:overflow-hidden md:rounded-[28px] md:shadow-[0_24px_64px_rgba(2,6,23,0.45)] m-0 p-0">
       <AnimatePresence mode="wait" initial={false}>
         {showHistoryPage ? (
           <motion.div
@@ -667,7 +667,7 @@ export default function ScientificCalculator({
             animate={{ opacity: 1, x: 0, transition: SCREEN_ENTER_TRANSITION }}
             exit={{ opacity: 0, x: 14, transition: SCREEN_EXIT_TRANSITION }}
             style={GPU_STYLE}
-            className={`flex-1 min-h-0 h-full max-h-full overflow-visible flex flex-col rounded-none px-4 pt-2 pb-3.5 transition-colors ${shellBg}`}
+            className={`flex-1 min-h-0 h-full max-h-full overflow-visible flex flex-col rounded-none md:rounded-[28px] px-4 pt-2 pb-3.5 transition-colors ${shellBg}`}
           >
           {/* Dedicated Histories Top Bar: Back Arrow Left, Histories Title, Clear Action Right */}
           <div className="flex items-center justify-between h-12 shrink-0">
@@ -800,7 +800,7 @@ export default function ScientificCalculator({
                       data-glass="list-item"
                       className={`rounded-2xl px-3.5 py-3 transition-colors border ${
                         isDark
-                          ? 'bg-[#1C1F26]/70 hover:bg-[#242832]/80 border-zinc-800/70'
+                          ? 'bg-[#151e30]/80 hover:bg-[#1c2840]/90 border-slate-800/80'
                           : 'bg-white/60 hover:bg-white/75 border-white/75 shadow-[0_1px_2px_rgba(15,23,42,0.03)]'
                       }`}
                     >
@@ -905,7 +905,7 @@ export default function ScientificCalculator({
             animate={{ opacity: 1, x: 0, transition: SCREEN_ENTER_TRANSITION }}
             exit={{ opacity: 0, x: -12, transition: SCREEN_EXIT_TRANSITION }}
             style={GPU_STYLE}
-            className={`flex-1 min-h-0 h-full max-h-full overflow-visible flex flex-col justify-between rounded-none px-3.5 pt-2 pb-2.5 sm:px-5 sm:py-3.5 transition-colors ${shellBg}`}
+            className={`flex-1 min-h-0 h-full max-h-full overflow-visible flex flex-col justify-between rounded-none md:rounded-[28px] px-3.5 pt-2 pb-2.5 sm:px-5 sm:py-3.5 transition-colors ${shellBg}`}
           >
         {/* Minimalist Top Bar: Back Arrow Left (Home), No Title, Visible Three-Dot Menu Right */}
         <div className="flex items-center justify-between h-10 sm:h-11 shrink-0 relative z-30">
@@ -951,7 +951,7 @@ export default function ScientificCalculator({
                   style={GPU_STYLE}
                   className={`origin-top-right absolute right-0 top-12 z-[60] w-56 rounded-2xl p-1.5 shadow-2xl border ${
                     isDark
-                      ? 'bg-[#1C1F26]/95 border-zinc-700/85 text-zinc-100'
+                      ? 'bg-[#141c2e]/95 border-slate-700/85 text-slate-100'
                       : 'bg-white/96 border-slate-200/90 text-slate-800'
                   }`}
                 >
@@ -1153,7 +1153,7 @@ export default function ScientificCalculator({
         {/* Keypad Grid (locked responsive height across Scientific & Standard modes to fit single screen) */}
         <div className="shrink-0">
         {calculatorView === 'scientific' ? (
-          <div className="grid grid-cols-5 grid-rows-7 gap-2 sm:gap-2.5 h-[clamp(304px,48dvh,380px)] sm:h-[clamp(320px,50dvh,400px)] shrink-0">
+          <div className="grid grid-cols-5 grid-rows-7 gap-2 sm:gap-2.5 h-[clamp(290px,47dvh,380px)] sm:h-[clamp(320px,50dvh,410px)] shrink-0">
             {/* Row 1: 2nd, deg, sin, cos, tan */}
             <button
               type="button"
@@ -1408,7 +1408,7 @@ export default function ScientificCalculator({
           </div>
         ) : (
           /* Standard 4-Column Minimalist Keypad (identical height to Scientific grid) */
-          <div className="grid grid-cols-4 grid-rows-5 gap-2 sm:gap-2.5 h-[clamp(304px,48dvh,380px)] sm:h-[clamp(320px,50dvh,400px)] shrink-0">
+          <div className="grid grid-cols-4 grid-rows-5 gap-2 sm:gap-2.5 h-[clamp(290px,47dvh,380px)] sm:h-[clamp(320px,50dvh,410px)] shrink-0">
             {/* Row 1: C, Backspace, %, ÷ */}
             <button
               type="button"

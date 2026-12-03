@@ -18,6 +18,7 @@ import { GPU_STYLE, SPRING_SNAPPY } from '@/lib/motion';
 interface BackupSettingsViewProps {
   currentUser: any;
   onBack: () => void;
+  backLabel?: string;
 }
 
 interface BackupToggleSpec {
@@ -59,6 +60,7 @@ const BACKUP_ITEMS: BackupToggleSpec[] = [
 export default function BackupSettingsView({
   currentUser,
   onBack,
+  backLabel = 'Back',
 }: BackupSettingsViewProps) {
   const userId = currentUser?.id || null;
   const [permissions, setPermissions] = useState<BackupPermissions>(() =>
@@ -154,39 +156,39 @@ export default function BackupSettingsView({
         data-glass="header"
         className="sticky top-0 z-40 w-full pt-2 pb-3 bg-transparent transition-colors"
       >
-        <div className="w-full max-w-none px-2.5 sm:px-4 flex items-center justify-between gap-3">
+        <div className="w-full max-w-3xl mx-auto px-3 sm:px-5 lg:px-6 flex items-center justify-between gap-3">
         <div className="flex items-center gap-2.5 min-w-0">
           <button
             type="button"
             data-glass="back-btn"
             onClick={onBack}
-            aria-label="Back to Subscription"
-            title="Back to Subscription"
-            className="min-w-[42px] min-h-[42px] rounded-2xl text-slate-800 flex items-center justify-center transition-colors cursor-pointer shrink-0 active:scale-95"
+            aria-label={backLabel}
+            title={backLabel}
+            className="min-w-[44px] min-h-[44px] rounded-2xl text-slate-800 dark:text-slate-100 flex items-center justify-center transition-colors cursor-pointer shrink-0 active:scale-95"
           >
             <ArrowLeft className="w-5 h-5" />
           </button>
-          <h2 className="text-xl sm:text-2xl font-black text-slate-900 tracking-tight truncate">
+          <h2 className="text-[22px] sm:text-2xl font-black text-slate-900 dark:text-slate-50 tracking-tight truncate">
             Backup Settings
           </h2>
         </div>
 
-        <span className="px-2.5 py-1 rounded-full text-[11px] font-extrabold tracking-wide bg-emerald-50/80 text-emerald-700 border border-emerald-200 whitespace-nowrap shrink-0 tabular-nums">
+        <span className="px-3 py-1 rounded-full text-xs sm:text-[13px] font-extrabold tracking-wide bg-emerald-50/80 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-500/35 whitespace-nowrap shrink-0 tabular-nums">
           {activeBackupCount}/{BACKUP_ITEMS.length} Active
         </span>
         </div>
       </div>
 
       {/* Independent Backup Permission Toggle Cards */}
-      <section aria-labelledby="backup-permissions-heading" className="w-full max-w-none px-2.5 sm:px-4 space-y-2.5 overflow-visible">
+      <section aria-labelledby="backup-permissions-heading" className="w-full max-w-3xl mx-auto px-3 sm:px-5 lg:px-6 space-y-3 overflow-visible">
         <div className="flex items-center justify-between gap-2 px-0.5">
           <h4
             id="backup-permissions-heading"
-            className="text-xs sm:text-sm font-black uppercase tracking-wider text-slate-900"
+            className="text-[13px] sm:text-sm font-black uppercase tracking-wider text-slate-900 dark:text-slate-100"
           >
             Backup Permissions
           </h4>
-          <span className="text-[11px] font-medium text-slate-500 whitespace-nowrap">
+          <span className="text-[13px] sm:text-sm font-medium text-slate-500 dark:text-slate-400 whitespace-nowrap">
             Auto Cloud Sync
           </span>
         </div>
@@ -199,7 +201,7 @@ export default function BackupSettingsView({
               <div
                 key={item.key}
                 data-glass="list-item"
-                className="w-full bg-white/60 rounded-2xl border border-white/80 shadow-[0_2px_14px_rgba(15,23,42,0.04)] px-3.5 py-3.5 sm:px-5 sm:py-4 flex items-center justify-between gap-3 sm:gap-4"
+                className="w-full bg-white/60 dark:bg-slate-900/75 rounded-2xl border border-white/80 dark:border-slate-700/70 shadow-[0_2px_14px_rgba(15,23,42,0.04)] px-4 py-4 sm:px-5 sm:py-4.5 flex items-center justify-between gap-3 sm:gap-4"
               >
                 <div className="flex items-center gap-3 sm:gap-3.5 min-w-0 flex-1">
                   <span
@@ -208,10 +210,10 @@ export default function BackupSettingsView({
                     <Icon className="w-5 h-5" />
                   </span>
                   <div className="min-w-0 flex-1">
-                    <span className="block text-sm sm:text-[15px] font-bold text-slate-900 leading-snug">
+                    <span className="block text-base sm:text-[17px] font-bold text-slate-900 dark:text-slate-100 leading-snug">
                       {item.title}
                     </span>
-                    <span className="block text-xs text-slate-500 leading-relaxed mt-0.5">
+                    <span className="block text-[13.5px] sm:text-sm text-slate-500 dark:text-slate-400 leading-relaxed mt-0.5">
                       {item.description}
                     </span>
                   </div>
@@ -219,8 +221,8 @@ export default function BackupSettingsView({
 
                 <div className="flex items-center gap-2.5 sm:gap-3 shrink-0">
                   <span
-                    className={`text-[11px] font-extrabold uppercase tracking-wide ${
-                      isEnabled ? 'text-emerald-600' : 'text-slate-400'
+                    className={`text-xs sm:text-[13px] font-extrabold uppercase tracking-wide ${
+                      isEnabled ? 'text-emerald-600 dark:text-emerald-400' : 'text-slate-400 dark:text-slate-500'
                     }`}
                   >
                     {isEnabled ? 'On' : 'Off'}
@@ -237,7 +239,7 @@ export default function BackupSettingsView({
                     className={`relative w-12 h-7 rounded-full transition-colors shrink-0 ${
                       pendingKeys[item.key] ? 'opacity-60 cursor-wait' : 'cursor-pointer'
                     } ${
-                      isEnabled ? 'bg-emerald-500' : 'bg-slate-300'
+                      isEnabled ? 'bg-emerald-500' : 'bg-slate-300 dark:bg-slate-700'
                     }`}
                   >
                     <motion.span

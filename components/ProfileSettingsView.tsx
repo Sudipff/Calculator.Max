@@ -27,10 +27,14 @@ import {
   Lock,
   X,
   Mail,
+  Settings,
+  Code2,
+  Info,
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
 import { createClient } from '@/utils/supabase/client';
 import GlassmorphismLabSection from './GlassmorphismLabSection';
+import BackupSettingsView from './BackupSettingsView';
 import type { HistoryItem } from '../lib/historyStorage';
 import {
   playReminderChime,
@@ -125,6 +129,9 @@ export default function ProfileSettingsView({
   const [expandedAccount, setExpandedAccount] = useState<ExpandedAccountPanel>(null);
   const [showSubscriptionView, setShowSubscriptionView] = useState(false);
   const [showBackupSettingsView, setShowBackupSettingsView] = useState(false);
+  const [showAdvancedOptionsView, setShowAdvancedOptionsView] = useState(false);
+  const [isDeveloperMode, setIsDeveloperMode] = useState(false);
+  const [installedAppVersion, setInstalledAppVersion] = useState('v2.5.0');
   const [showCurrencyModal, setShowCurrencyModal] = useState(false);
   const [closeBackupSignal, setCloseBackupSignal] = useState(0);
   const [activePlanLabel, setActivePlanLabel] = useState<SubscriptionPlanId>('starter');
@@ -161,10 +168,14 @@ export default function ProfileSettingsView({
   const [notificationPermission, setNotificationPermission] = useState<NotificationPermission | 'unsupported'>('default');
   const [skipBlockedPushPopup, setSkipBlockedPushPopup] = useState(true);
   const prevCloseSignalRef = useRef<number>(closeSubViewSignal);
+  const versionTapCountRef = useRef<number>(0);
+  const versionTapResetTimerRef = useRef<number | null>(null);
   const authProvider = getAuthProviderInfo(currentUser);
 
   const hasSubOverlay = Boolean(
     showSubscriptionView ||
+      showBackupSettingsView ||
+      showAdvancedOptionsView ||
       expandedAccount !== null ||
       pendingUpdateModal !== null ||
       showCurrencyModal
@@ -191,8 +202,16 @@ export default function ProfileSettingsView({
       }
       return;
     }
+    if (showAdvancedOptionsView) {
+      setShowAdvancedOptionsView(false);
+      return;
+    }
     if (showSubscriptionView && showBackupSettingsView) {
       setCloseBackupSignal((n) => n + 1);
+      return;
+    }
+    if (showBackupSettingsView) {
+      setShowBackupSettingsView(false);
       return;
     }
     if (showSubscriptionView) {
@@ -207,9 +226,43 @@ export default function ProfileSettingsView({
     expandedAccount,
     isInstallingUpdate,
     pendingUpdateModal,
+    showAdvancedOptionsView,
     showBackupSettingsView,
     showCurrencyModal,
     showSubscriptionView,
+  ]);
+
+  // Allow Escape key to close active modals or developer sub-views cleanly on desktop
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    if (!showAdvancedOptionsView && !pendingUpdateModal && !(notificationPermission === 'denied' && !skipBlockedPushPopup)) {
+      return;
+    }
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return;
+      if (pendingUpdateModal && !isInstallingUpdate) {
+        e.preventDefault();
+        setPendingUpdateModal(null);
+        return;
+      }
+      if (notificationPermission === 'denied' && !skipBlockedPushPopup) {
+        e.preventDefault();
+        setSkipBlockedPushPopup(true);
+        return;
+      }
+      if (showAdvancedOptionsView) {
+        e.preventDefault();
+        setShowAdvancedOptionsView(false);
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [
+    isInstallingUpdate,
+    notificationPermission,
+    pendingUpdateModal,
+    showAdvancedOptionsView,
+    skipBlockedPushPopup,
   ]);
 
   useEffect(() => {
@@ -250,6 +303,12 @@ export default function ProfileSettingsView({
 
   useEffect(() => {
     if (typeof window === 'undefined') return;
+    const savedDevMode = localStorage.getItem('calcmax_developer_mode_enabled') === 'true';
+    setIsDeveloperMode(savedDevMode);
+    const savedInstalledVersion = localStorage.getItem('calcmax_installed_release_version');
+    if (savedInstalledVersion && savedInstalledVersion.trim()) {
+      setInstalledAppVersion(savedInstalledVersion.trim());
+    }
     const userSet = localStorage.getItem('calculator-max-user-theme-set') === 'true';
     const savedTheme = localStorage.getItem('calculator-max-theme');
     const resolvedTheme: 'light' | 'dark' =
@@ -324,6 +383,9 @@ export default function ProfileSettingsView({
       window.removeEventListener('focus', checkPerm);
       document.removeEventListener('visibilitychange', checkPerm);
       window.clearInterval(permInterval);
+      if (versionTapResetTimerRef.current !== null) {
+        window.clearTimeout(versionTapResetTimerRef.current);
+      }
       if (permStatus) {
         permStatus.onchange = null;
       }
@@ -334,8 +396,10 @@ export default function ProfileSettingsView({
     const next = themeMode === 'light' ? 'dark' : 'light';
     setThemeMode(next);
     if (typeof window !== 'undefined') {
+      localStorage.setItem('calculator-max-user-theme-set', 'true');
       localStorage.setItem('calculator-max-theme', next);
       document.documentElement.dataset.theme = next;
+      document.documentElement.classList.toggle('dark', next === 'dark');
       window.dispatchEvent(new CustomEvent('calcmax:theme-changed', { detail: { theme: next } }));
     }
     showNotification({
@@ -343,6 +407,85 @@ export default function ProfileSettingsView({
       message: `${next === 'dark' ? 'Dark' : 'Light'} theme enabled`,
       type: 'info',
       duration: 1800,
+    });
+  };
+
+  const DEV_MODE_TAPS_REQUIRED = 7;
+
+  const handleAppVersionTap = () => {
+    if (typeof window !== 'undefined' && versionTapResetTimerRef.current !== null) {
+      window.clearTimeout(versionTapResetTimerRef.current);
+    }
+
+    if (isDeveloperMode) {
+      showNotification({
+        id: 'dev-mode-progress',
+        message: 'Developer Mode is already active — open Advanced Options below.',
+        type: 'info',
+        duration: 2200,
+      });
+      return;
+    }
+
+    versionTapCountRef.current += 1;
+    const remaining = DEV_MODE_TAPS_REQUIRED - versionTapCountRef.current;
+
+    if (typeof window !== 'undefined') {
+      versionTapResetTimerRef.current = window.setTimeout(() => {
+        versionTapCountRef.current = 0;
+        versionTapResetTimerRef.current = null;
+      }, 2800);
+    }
+
+    if (remaining <= 0) {
+      versionTapCountRef.current = 0;
+      if (typeof window !== 'undefined' && versionTapResetTimerRef.current !== null) {
+        window.clearTimeout(versionTapResetTimerRef.current);
+        versionTapResetTimerRef.current = null;
+      }
+      setIsDeveloperMode(true);
+      if (typeof window !== 'undefined') {
+        try {
+          localStorage.setItem('calcmax_developer_mode_enabled', 'true');
+        } catch {
+          // Ignore storage error
+        }
+      }
+      showNotification({
+        id: 'dev-mode-progress',
+        message: 'Developer Mode unlocked! Advanced Options is now available.',
+        type: 'success',
+        duration: 3000,
+      });
+      return;
+    }
+
+    if (versionTapCountRef.current >= 3) {
+      showNotification({
+        id: 'dev-mode-progress',
+        message: `You are ${remaining} step${remaining === 1 ? '' : 's'} away from enabling Developer Mode.`,
+        type: 'info',
+        duration: 1800,
+      });
+    }
+  };
+
+  const handleDisableDeveloperMode = () => {
+    setIsDeveloperMode(false);
+    setShowAdvancedOptionsView(false);
+    versionTapCountRef.current = 0;
+    if (typeof window !== 'undefined') {
+      try {
+        localStorage.removeItem('calcmax_developer_mode_enabled');
+      } catch {
+        // Ignore storage error
+      }
+    }
+    showNotification({
+      id: 'dev-mode-progress',
+      message: 'Developer Mode disabled',
+      type: 'info',
+      duration: 2200,
     });
   };
 
@@ -956,6 +1099,90 @@ export default function ProfileSettingsView({
               refreshSignal={refreshSignal}
             />
           </motion.div>
+        ) : showBackupSettingsView ? (
+          <motion.div
+            key="profile-backup-subview"
+            initial={{ opacity: 0, x: 18 }}
+            animate={{ opacity: 1, x: 0, transition: SCREEN_ENTER_TRANSITION }}
+            exit={{ opacity: 0, x: 14, transition: SCREEN_EXIT_TRANSITION }}
+            className="w-full overflow-visible"
+          >
+            <BackupSettingsView
+              currentUser={currentUser}
+              backLabel="Back to Profile Settings"
+              onBack={() => setShowBackupSettingsView(false)}
+            />
+          </motion.div>
+        ) : showAdvancedOptionsView ? (
+          <motion.div
+            key="profile-advanced-options-subview"
+            initial={{ opacity: 0, x: 18 }}
+            animate={{ opacity: 1, x: 0, transition: SCREEN_ENTER_TRANSITION }}
+            exit={{ opacity: 0, x: 14, transition: SCREEN_EXIT_TRANSITION }}
+            className="w-full pb-10 space-y-5 overflow-visible"
+          >
+            {/* Top Sticky Header for Advanced Options */}
+            <div
+              data-sticky-secondary-header="advanced-options"
+              className="sticky top-0 z-40 w-full pt-2 pb-3 bg-transparent transition-colors"
+            >
+              <div className="w-full max-w-3xl mx-auto px-3 sm:px-5 lg:px-6 flex items-center justify-between gap-3">
+                <div className="flex items-center gap-2.5 min-w-0">
+                  <button
+                    type="button"
+                    data-glass="back-btn"
+                    onClick={() => setShowAdvancedOptionsView(false)}
+                    aria-label="Back to Profile Settings"
+                    title="Back to Profile Settings"
+                    className="min-w-[44px] min-h-[44px] rounded-2xl text-slate-800 dark:text-slate-100 flex items-center justify-center transition-colors cursor-pointer shrink-0 active:scale-95"
+                  >
+                    <ArrowLeft className="w-5 h-5" />
+                  </button>
+                  <h2 className="text-[22px] sm:text-2xl font-black text-slate-900 dark:text-slate-100 tracking-tight truncate">
+                    Advanced Options
+                  </h2>
+                </div>
+
+                <span className="px-3 py-1 rounded-full text-xs sm:text-[13px] font-extrabold uppercase tracking-wide bg-indigo-50/90 dark:bg-indigo-950/70 text-indigo-700 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-500/40 whitespace-nowrap shrink-0">
+                  Developer
+                </span>
+              </div>
+            </div>
+
+            <div className="w-full max-w-3xl mx-auto px-3 sm:px-5 lg:px-6 space-y-5 overflow-visible">
+              {/* Developer Mode Banner */}
+              <div
+                data-glass="surface"
+                className="bg-white/60 dark:bg-slate-900/75 rounded-2xl border border-white/80 dark:border-slate-700/70 shadow-[0_2px_12px_rgba(15,23,42,0.03)] px-4 py-3.5 sm:px-5 sm:py-4 flex flex-wrap items-center justify-between gap-3"
+              >
+                <div className="flex items-center gap-3 min-w-0">
+                  <span className="w-10 h-10 rounded-xl bg-gradient-to-br from-violet-500 to-indigo-600 text-white shadow-xs shadow-violet-500/25 flex items-center justify-center shrink-0">
+                    <Code2 className="w-5 h-5" />
+                  </span>
+                  <div className="min-w-0">
+                    <span className="block text-base sm:text-[17px] font-bold text-slate-900 dark:text-slate-100 truncate">
+                      Developer Mode Active
+                    </span>
+                    <span className="block text-[13px] sm:text-sm text-slate-500 dark:text-slate-400">
+                      Unlocked experimental glassmorphism &amp; UI controls
+                    </span>
+                  </div>
+                </div>
+
+                <button
+                  type="button"
+                  data-glass="control"
+                  onClick={handleDisableDeveloperMode}
+                  className="min-h-[42px] px-4 py-2 rounded-xl bg-white/75 dark:bg-slate-800/85 hover:bg-rose-50 dark:hover:bg-rose-950/60 border border-slate-200 dark:border-slate-700 text-rose-600 dark:text-rose-400 text-[13.5px] sm:text-sm font-bold transition-colors cursor-pointer shrink-0"
+                >
+                  Turn Off Developer Mode
+                </button>
+              </div>
+
+              {/* Relocated Glassmorphism Lab Settings */}
+              <GlassmorphismLabSection />
+            </div>
+          </motion.div>
         ) : (
           <motion.div
             key="profile-main-settings"
@@ -969,7 +1196,7 @@ export default function ProfileSettingsView({
         data-sticky-secondary-header="profile"
         className="sticky top-0 z-40 w-full pt-2 pb-3 bg-transparent transition-colors"
       >
-        <div className="w-full max-w-none px-2.5 sm:px-4 flex items-center justify-between gap-2">
+        <div className="w-full max-w-3xl mx-auto px-3 sm:px-5 lg:px-6 flex items-center justify-between gap-2">
         <div className="flex items-center gap-2.5 min-w-0">
           {onBack && (
             <button
@@ -978,12 +1205,12 @@ export default function ProfileSettingsView({
               onClick={onBack}
               aria-label="Back"
               title="Back"
-              className="min-w-[42px] min-h-[42px] rounded-2xl text-slate-800 flex items-center justify-center transition-colors cursor-pointer shrink-0 active:scale-95"
+              className="min-w-[44px] min-h-[44px] rounded-2xl text-slate-800 dark:text-slate-100 flex items-center justify-center transition-colors cursor-pointer shrink-0 active:scale-95"
             >
               <ArrowLeft className="w-5 h-5" />
             </button>
           )}
-          <span className="text-xs font-extrabold uppercase tracking-[0.14em] text-slate-700 truncate">
+          <span className="text-[15px] sm:text-base font-extrabold uppercase tracking-[0.12em] text-slate-800 dark:text-slate-100 truncate">
             Profile Settings
           </span>
         </div>
@@ -1011,7 +1238,7 @@ export default function ProfileSettingsView({
         </div>
       </div>
 
-      <div className="w-full max-w-none px-2.5 sm:px-4 space-y-5 overflow-visible">
+      <div className="w-full max-w-3xl mx-auto px-3 sm:px-5 lg:px-6 space-y-5 overflow-visible">
       {/* User Identity Card: Avatar, Name, Email, Member Status */}
       <section
         aria-label="User Identity"
@@ -1039,7 +1266,7 @@ export default function ProfileSettingsView({
             </div>
           )}
           <span
-            className={`absolute -bottom-0.5 -right-0.5 w-6 h-6 rounded-full ring-2 ring-white flex items-center justify-center shadow-xs ${
+            className={`absolute -bottom-0.5 -right-0.5 w-6 h-6 rounded-full ring-2 ring-white dark:ring-slate-900 flex items-center justify-center shadow-xs ${
               currentUser ? 'bg-emerald-500 text-white' : 'bg-slate-400 text-white'
             }`}
             title={currentUser ? 'Verified Cloud Account' : 'Guest Session'}
@@ -1048,20 +1275,22 @@ export default function ProfileSettingsView({
           </span>
         </div>
 
-        <div className="space-y-0.5 min-w-0 max-w-full px-2">
-          <h3 className="text-xl font-extrabold text-slate-900 tracking-tight truncate">
+        <div className="space-y-1 min-w-0 max-w-full px-2">
+          <h3 className="text-2xl sm:text-[26px] font-extrabold text-slate-900 dark:text-slate-50 tracking-tight truncate">
             {displayName}
           </h3>
-          <p className="text-xs font-medium text-slate-500 truncate">{displayEmail}</p>
+          <p className="text-sm sm:text-[15px] font-medium text-slate-500 dark:text-slate-400 truncate">
+            {displayEmail}
+          </p>
           <div className="pt-1 flex items-center justify-center gap-2">
             <span
-              className={`inline-flex items-center gap-1.5 text-[11px] font-bold px-2.5 py-0.5 rounded-full border ${
+              className={`inline-flex items-center gap-1.5 text-[13px] sm:text-sm font-bold px-3 py-1 rounded-full border ${
                 currentUser
-                  ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
-                  : 'bg-slate-100 text-slate-600 border-slate-200'
+                  ? 'bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 border-emerald-200 dark:border-emerald-500/35'
+                  : 'bg-slate-100 dark:bg-slate-800/80 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700'
               }`}
             >
-              <Crown className="w-3 h-3" />
+              <Crown className="w-3.5 h-3.5" />
               <span>{memberStatusLabel}</span>
             </span>
           </div>
@@ -1069,14 +1298,14 @@ export default function ProfileSettingsView({
       </section>
 
       {/* GROUP 1: ACCOUNT DETAILS */}
-      <section aria-labelledby="profile-account-details" className="space-y-2">
+      <section aria-labelledby="profile-account-details" className="space-y-2.5">
         <h4
           id="profile-account-details"
-          className="px-1 text-[11px] font-extrabold uppercase tracking-wider text-slate-700"
+          className="px-1 text-[13px] sm:text-sm font-extrabold uppercase tracking-wider text-slate-700 dark:text-slate-300"
         >
           Account Details
         </h4>
-        <div data-glass="surface" className="bg-white/60 rounded-2xl border border-white/80 shadow-[0_2px_12px_rgba(15,23,42,0.03)] divide-y divide-slate-200/50 overflow-hidden">
+        <div data-glass="surface" className="bg-white/60 dark:bg-slate-900/70 rounded-2xl border border-white/80 dark:border-slate-700/70 shadow-[0_2px_12px_rgba(15,23,42,0.03)] divide-y divide-slate-200/50 dark:divide-slate-800/80 overflow-hidden">
           {/* Profile Info */}
           <div>
             <button
@@ -1084,24 +1313,24 @@ export default function ProfileSettingsView({
               onClick={() => {
                 setExpandedAccount((prev) => (prev === 'profile_info' ? null : 'profile_info'));
               }}
-              className="w-full px-4 py-3.5 flex items-center justify-between gap-3 hover:bg-slate-50/80 transition-colors cursor-pointer text-left"
+              className="w-full px-4 py-4 flex items-center justify-between gap-3 hover:bg-slate-50/80 dark:hover:bg-slate-800/50 transition-colors cursor-pointer text-left"
             >
               <div className="flex items-center gap-3 min-w-0">
-                <span className="w-8 h-8 rounded-xl bg-gradient-to-br from-sky-500 to-blue-600 text-white shadow-xs shadow-sky-500/25 flex items-center justify-center shrink-0">
-                  <User className="w-4 h-4" />
+                <span className="w-9 h-9 rounded-xl bg-gradient-to-br from-sky-500 to-blue-600 text-white shadow-xs shadow-sky-500/25 flex items-center justify-center shrink-0">
+                  <User className="w-4.5 h-4.5" />
                 </span>
-                <span className="text-sm font-semibold text-slate-800 truncate">
+                <span className="text-base sm:text-[17px] font-semibold text-slate-800 dark:text-slate-100 truncate">
                   Profile Info
                 </span>
               </div>
-              <div className="flex items-center gap-1.5 text-xs font-medium text-slate-500 shrink-0">
+              <div className="flex items-center gap-1.5 text-[13.5px] sm:text-sm font-medium text-slate-500 dark:text-slate-400 shrink-0">
                 <span>{currentUser ? 'Edit' : 'Guest'}</span>
                 <motion.span
                   animate={{ rotate: expandedAccount === 'profile_info' ? 90 : 0 }}
                   transition={SPRING_SNAPPY}
                   className="inline-flex items-center justify-center"
                 >
-                  <ChevronRight className="w-4 h-4 text-slate-400" />
+                  <ChevronRight className="w-4.5 h-4.5 text-slate-400" />
                 </motion.span>
               </div>
             </button>
@@ -1116,11 +1345,11 @@ export default function ProfileSettingsView({
                   transition={{ duration: 0.2, ease: EASE_120HZ }}
                   className="overflow-hidden"
                 >
-                  <div className="px-4 pb-4 pt-1 bg-slate-50/60 border-t border-slate-100 space-y-3">
+                  <div className="px-4 pb-4 pt-2 bg-slate-50/60 dark:bg-slate-900/50 border-t border-slate-100 dark:border-slate-800 space-y-3">
                     {currentUser ? (
-                      <form onSubmit={handleSaveProfileInfo} className="space-y-2.5">
+                      <form onSubmit={handleSaveProfileInfo} className="space-y-3">
                         <div>
-                          <label className="block text-[11px] font-bold text-slate-600 mb-1">
+                          <label className="block text-[13px] sm:text-sm font-bold text-slate-600 dark:text-slate-300 mb-1.5">
                             Display Name
                           </label>
                           <input
@@ -1128,18 +1357,18 @@ export default function ProfileSettingsView({
                             value={editName}
                             onChange={(e) => setEditName(e.target.value)}
                             maxLength={80}
-                            className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs font-semibold text-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-100 focus:border-blue-400"
+                            className="w-full bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl px-3.5 py-2.5 text-sm sm:text-[15px] font-semibold text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-blue-100 focus:border-blue-400"
                             placeholder="Your display name"
                           />
                         </div>
                         <div className="flex items-center justify-between gap-2">
-                          <span className="text-[11px] text-slate-500 truncate">
+                          <span className="text-[13px] sm:text-sm text-slate-500 dark:text-slate-400 truncate">
                             Email: {displayEmail}
                           </span>
                           <button
                             type="submit"
                             disabled={savingProfile}
-                            className="px-3.5 py-1.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold transition-colors cursor-pointer disabled:opacity-50 shrink-0"
+                            className="px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-sm font-bold transition-colors cursor-pointer disabled:opacity-50 shrink-0"
                           >
                             {savingProfile ? 'Saving...' : 'Save'}
                           </button>
@@ -1147,7 +1376,7 @@ export default function ProfileSettingsView({
                       </form>
                     ) : (
                       <div className="flex items-center justify-between gap-3 py-1">
-                        <p className="text-xs text-slate-600">
+                        <p className="text-[13.5px] sm:text-sm text-slate-600 dark:text-slate-300">
                           Sign in to personalize your profile and sync calculations across devices.
                         </p>
                         <button
@@ -1174,24 +1403,24 @@ export default function ProfileSettingsView({
               onClick={() =>
                 setExpandedAccount((prev) => (prev === 'security' ? null : 'security'))
               }
-              className="w-full px-4 py-3.5 flex items-center justify-between gap-3 hover:bg-slate-50/80 transition-colors cursor-pointer text-left"
+              className="w-full px-4 py-4 flex items-center justify-between gap-3 hover:bg-slate-50/80 dark:hover:bg-slate-800/50 transition-colors cursor-pointer text-left"
             >
               <div className="flex items-center gap-3 min-w-0">
-                <span className="w-8 h-8 rounded-xl bg-gradient-to-br from-emerald-500 to-teal-600 text-white shadow-xs shadow-emerald-500/25 flex items-center justify-center shrink-0">
-                  <ShieldCheck className="w-4 h-4" />
+                <span className="w-9 h-9 rounded-xl bg-gradient-to-br from-emerald-500 to-teal-600 text-white shadow-xs shadow-emerald-500/25 flex items-center justify-center shrink-0">
+                  <ShieldCheck className="w-4.5 h-4.5" />
                 </span>
-                <span className="text-sm font-semibold text-slate-800 truncate">
+                <span className="text-base sm:text-[17px] font-semibold text-slate-800 dark:text-slate-100 truncate">
                   Security &amp; Password
                 </span>
               </div>
-              <div className="flex items-center gap-1.5 text-xs font-semibold text-emerald-700 shrink-0">
+              <div className="flex items-center gap-1.5 text-[13.5px] sm:text-sm font-semibold text-emerald-700 dark:text-emerald-400 shrink-0">
                 <span className="hidden sm:inline">Encrypted</span>
                 <motion.span
                   animate={{ rotate: expandedAccount === 'security' ? 90 : 0 }}
                   transition={SPRING_SNAPPY}
                   className="inline-flex items-center justify-center"
                 >
-                  <ChevronRight className="w-4 h-4 text-slate-400" />
+                  <ChevronRight className="w-4.5 h-4.5 text-slate-400" />
                 </motion.span>
               </div>
             </button>
@@ -1206,19 +1435,19 @@ export default function ProfileSettingsView({
                   transition={{ duration: 0.2, ease: EASE_120HZ }}
                   className="overflow-hidden"
                 >
-                  <div className="px-4 pb-4 pt-2 bg-slate-50/60 border-t border-slate-100 space-y-2.5">
+                  <div className="px-4 pb-4 pt-2 bg-slate-50/60 dark:bg-slate-900/50 border-t border-slate-100 dark:border-slate-800 space-y-2.5">
                     {currentUser ? (
                       authProvider.isEmailPassword ? (
                         <button
                           type="button"
                           onClick={() => onOpenAuthModal('update_password')}
-                          className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-white hover:bg-slate-100 border border-slate-200 text-xs font-bold text-slate-800 transition-colors cursor-pointer"
+                          className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-white dark:bg-slate-800 hover:bg-slate-100 dark:hover:bg-slate-700 border border-slate-200 dark:border-slate-700 text-[13.5px] sm:text-sm font-bold text-slate-800 dark:text-slate-100 transition-colors cursor-pointer"
                         >
-                          <KeyRound className="w-3.5 h-3.5 text-indigo-600" />
+                          <KeyRound className="w-4 h-4 text-indigo-600 dark:text-indigo-400" />
                           <span>Change Account Password</span>
                         </button>
                       ) : (
-                        <p className="text-[11px] font-medium text-slate-500">
+                        <p className="text-[13px] sm:text-sm font-medium text-slate-500 dark:text-slate-400">
                           {authProvider.isGoogle
                             ? 'Signed in with Google · Password management is handled by your Google Account.'
                             : 'Demo session · Sign in with email and password to manage an account password.'}
@@ -1241,65 +1470,64 @@ export default function ProfileSettingsView({
             </AnimatePresence>
           </div>
 
-          {/* Subscriptions (Opens dedicated Subscription & 10MB Storage Status View) */}
+          {/* Subscriptions (Opens dedicated Subscription & Storage Status View) */}
           <div>
             <button
               type="button"
               onClick={() => setShowSubscriptionView(true)}
-              className="w-full px-4 py-3.5 flex items-center justify-between gap-3 hover:bg-slate-50/80 transition-colors cursor-pointer text-left"
+              className="w-full px-4 py-4 flex items-center justify-between gap-3 hover:bg-slate-50/80 dark:hover:bg-slate-800/50 transition-colors cursor-pointer text-left"
             >
               <div className="flex items-center gap-3 min-w-0">
-                <span className="w-8 h-8 rounded-xl bg-gradient-to-br from-amber-500 to-orange-500 text-white shadow-xs shadow-amber-500/25 flex items-center justify-center shrink-0">
-                  <Crown className="w-4 h-4" />
+                <span className="w-9 h-9 rounded-xl bg-gradient-to-br from-amber-500 to-orange-500 text-white shadow-xs shadow-amber-500/25 flex items-center justify-center shrink-0">
+                  <Crown className="w-4.5 h-4.5" />
                 </span>
                 <div className="min-w-0">
-                  <span className="block text-sm font-semibold text-slate-800 truncate">
+                  <span className="block text-base sm:text-[17px] font-semibold text-slate-800 dark:text-slate-100 truncate">
                     Subscriptions
                   </span>
-                  <span className="block text-[11px] text-slate-500 truncate">
+                  <span className="block text-[13px] sm:text-sm text-slate-500 dark:text-slate-400 truncate">
                     {formatStorageLimitLabel(activeLimitBytes)} Cloud Storage Limit · Plans &amp; Usage
                   </span>
                 </div>
               </div>
-              <div className="flex items-center gap-1.5 text-xs font-semibold shrink-0">
-                <span className={activePlanLabel === 'starter' ? 'text-slate-600 uppercase' : 'text-emerald-600 uppercase'}>
+              <div className="flex items-center gap-1.5 text-[13.5px] sm:text-sm font-semibold shrink-0">
+                <span className={activePlanLabel === 'starter' ? 'text-slate-600 dark:text-slate-300 uppercase' : 'text-emerald-600 dark:text-emerald-400 uppercase'}>
                   {activePlanLabel === 'starter'
                     ? 'Starter · Free'
                     : `${planDisplayName} · Active`}
                 </span>
-                <ChevronRight className="w-4 h-4 text-slate-400" />
+                <ChevronRight className="w-4.5 h-4.5 text-slate-400" />
               </div>
             </button>
           </div>
         </div>
       </section>
 
-      {/* TEMPORARY MODULAR GLASSMORPHISM LAB (Safe to remove this single line when tuning is complete) */}
-      <GlassmorphismLabSection />
-
       {/* GROUP 2: PREFERENCES & NOTIFICATIONS */}
-      <section aria-labelledby="profile-preferences" className="space-y-2">
+      <section aria-labelledby="profile-preferences" className="space-y-2.5">
         <h4
           id="profile-preferences"
-          className="px-1 text-[11px] font-extrabold uppercase tracking-wider text-slate-700"
+          className="px-1 text-[13px] sm:text-sm font-extrabold uppercase tracking-wider text-slate-700 dark:text-slate-300"
         >
           Preferences &amp; Notifications
         </h4>
-        <div data-glass="surface" className="bg-white/60 rounded-2xl border border-white/80 shadow-[0_2px_12px_rgba(15,23,42,0.03)] divide-y divide-slate-200/50 overflow-hidden">
+        <div data-glass="surface" className="bg-white/60 dark:bg-slate-900/70 rounded-2xl border border-white/80 dark:border-slate-700/70 shadow-[0_2px_12px_rgba(15,23,42,0.03)] divide-y divide-slate-200/50 dark:divide-slate-800/80 overflow-hidden">
           {/* Theme Toggle */}
-          <div className="px-4 py-3.5 flex items-center justify-between gap-3">
+          <div className="px-4 py-4 flex items-center justify-between gap-3">
             <div className="flex items-center gap-3 min-w-0">
-              <span className="w-8 h-8 rounded-xl bg-gradient-to-br from-blue-500 to-indigo-600 text-white shadow-xs shadow-blue-500/25 flex items-center justify-center shrink-0">
+              <span className="w-9 h-9 rounded-xl bg-gradient-to-br from-blue-500 to-indigo-600 text-white shadow-xs shadow-blue-500/25 flex items-center justify-center shrink-0">
                 {themeMode === 'dark' ? (
-                  <Moon className="w-4 h-4" />
+                  <Moon className="w-4.5 h-4.5" />
                 ) : (
-                  <Sun className="w-4 h-4" />
+                  <Sun className="w-4.5 h-4.5" />
                 )}
               </span>
-              <span className="text-sm font-semibold text-slate-800 truncate">Theme</span>
+              <span className="text-base sm:text-[17px] font-semibold text-slate-800 dark:text-slate-100 truncate">
+                Theme
+              </span>
             </div>
             <div className="flex items-center gap-2.5 shrink-0">
-              <span className="text-xs font-medium text-slate-500">
+              <span className="text-[13.5px] sm:text-sm font-medium text-slate-500 dark:text-slate-400">
                 {themeMode === 'dark' ? 'Dark' : 'Light'}
               </span>
               <button
@@ -1309,86 +1537,88 @@ export default function ProfileSettingsView({
                 aria-checked={themeMode === 'dark'}
                 aria-label="Toggle Light or Dark theme"
                 onClick={toggleTheme}
-                className={`relative w-11 h-6 rounded-full transition-colors cursor-pointer ${
-                  themeMode === 'dark' ? 'bg-slate-900' : 'bg-slate-300'
+                className={`relative w-12 h-6.5 rounded-full transition-colors cursor-pointer ${
+                  themeMode === 'dark' ? 'bg-blue-600' : 'bg-slate-300'
                 }`}
               >
                 <motion.span
-                  animate={{ x: themeMode === 'dark' ? 20 : 0 }}
+                  animate={{ x: themeMode === 'dark' ? 22 : 0 }}
                   transition={SPRING_SNAPPY}
                   style={GPU_STYLE}
-                  className="absolute top-0.5 left-0.5 w-5 h-5 rounded-full bg-white shadow-xs"
+                  className="absolute top-0.5 left-0.5 w-5.5 h-5.5 rounded-full bg-white shadow-xs"
                 />
               </button>
             </div>
           </div>
-
-
 
           {/* Currency Selection (Opens searchable 196-country popup modal) */}
           <button
             type="button"
             onClick={() => setShowCurrencyModal(true)}
             aria-label="Open Currency Selection"
-            className="w-full px-4 py-3.5 min-h-[54px] flex items-center justify-between gap-3 hover:bg-slate-50/80 active:bg-slate-100/70 transition-colors cursor-pointer text-left"
+            className="w-full px-4 py-4 min-h-[56px] flex items-center justify-between gap-3 hover:bg-slate-50/80 dark:hover:bg-slate-800/50 active:bg-slate-100/70 transition-colors cursor-pointer text-left"
           >
             <div className="flex items-center gap-3 min-w-0">
-              <span className="w-8 h-8 rounded-xl bg-gradient-to-br from-amber-500 to-orange-500 text-white shadow-xs shadow-amber-500/25 flex items-center justify-center shrink-0">
-                <Coins className="w-4 h-4" />
+              <span className="w-9 h-9 rounded-xl bg-gradient-to-br from-amber-500 to-orange-500 text-white shadow-xs shadow-amber-500/25 flex items-center justify-center shrink-0">
+                <Coins className="w-4.5 h-4.5" />
               </span>
               <div className="min-w-0">
-                <span className="block text-sm font-semibold text-slate-800 truncate">
+                <span className="block text-base sm:text-[17px] font-semibold text-slate-800 dark:text-slate-100 truncate">
                   Currency Selection
                 </span>
-                <span className="block text-[11px] font-medium text-slate-500 truncate">
+                <span className="block text-[13px] sm:text-sm font-medium text-slate-500 dark:text-slate-400 truncate">
                   {activeCurrencyObj.country} · {activeCurrencyObj.name}
                 </span>
               </div>
             </div>
 
-            <div data-glass="control" className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-white/60 text-slate-800 shrink-0">
-              <span className="text-sm leading-none" aria-hidden="true">
+            <div data-glass="control" className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white/60 dark:bg-slate-800/80 text-slate-800 dark:text-slate-100 shrink-0">
+              <span className="text-base leading-none" aria-hidden="true">
                 {activeCurrencyObj.flag}
               </span>
-              <span className="font-mono tabular-nums text-xs font-bold">
+              <span className="font-mono tabular-nums text-[13.5px] sm:text-sm font-bold">
                 {activeCurrencyObj.symbol} {activeCurrencyObj.code}
               </span>
-              <ChevronRight className="w-3.5 h-3.5 text-slate-400" />
+              <ChevronRight className="w-4 h-4 text-slate-400" />
             </div>
           </button>
 
           {/* Unit System */}
-          <div className="px-4 py-3.5 flex items-center justify-between gap-3">
+          <div className="px-4 py-4 flex items-center justify-between gap-3">
             <div className="flex items-center gap-3 min-w-0">
-              <span className="w-8 h-8 rounded-xl bg-gradient-to-br from-emerald-500 to-green-600 text-white shadow-xs shadow-emerald-500/25 flex items-center justify-center shrink-0">
-                <Ruler className="w-4 h-4" />
+              <span className="w-9 h-9 rounded-xl bg-gradient-to-br from-emerald-500 to-green-600 text-white shadow-xs shadow-emerald-500/25 flex items-center justify-center shrink-0">
+                <Ruler className="w-4.5 h-4.5" />
               </span>
-              <span className="text-sm font-semibold text-slate-800 truncate">Unit System</span>
+              <span className="text-base sm:text-[17px] font-semibold text-slate-800 dark:text-slate-100 truncate">
+                Unit System
+              </span>
             </div>
             <button
               type="button"
               data-glass="control"
               onClick={toggleUnitSystem}
-              className="px-3 py-1.5 rounded-xl bg-white/60 text-xs font-bold text-slate-700 transition-colors cursor-pointer shrink-0"
+              className="px-3.5 py-2 rounded-xl bg-white/60 dark:bg-slate-800/80 text-[13.5px] sm:text-sm font-bold text-slate-700 dark:text-slate-200 transition-colors cursor-pointer shrink-0"
             >
               {unitSystem === 'metric' ? 'Metric (kg / m)' : 'Imperial (lb / ft)'}
             </button>
           </div>
 
           {/* Notification Settings Sub-header */}
-          <div className="px-4 py-2.5 bg-slate-50/70">
-            <span className="text-[11px] font-bold text-slate-500 uppercase tracking-wider">
+          <div className="px-4 py-2.5 bg-slate-50/70 dark:bg-slate-800/60">
+            <span className="text-[13px] sm:text-sm font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider">
               Notification Settings
             </span>
           </div>
 
           {/* App Updates Toggle */}
-          <div className="px-4 py-3.5 flex items-center justify-between gap-3">
+          <div className="px-4 py-4 flex items-center justify-between gap-3">
             <div className="flex items-center gap-3 min-w-0">
-              <span className="w-8 h-8 rounded-xl bg-gradient-to-br from-sky-500 to-cyan-600 text-white shadow-xs shadow-sky-500/25 flex items-center justify-center shrink-0">
-                <Sparkles className="w-4 h-4" />
+              <span className="w-9 h-9 rounded-xl bg-gradient-to-br from-sky-500 to-cyan-600 text-white shadow-xs shadow-sky-500/25 flex items-center justify-center shrink-0">
+                <Sparkles className="w-4.5 h-4.5" />
               </span>
-              <span className="text-sm font-semibold text-slate-800 truncate">App Updates</span>
+              <span className="text-base sm:text-[17px] font-semibold text-slate-800 dark:text-slate-100 truncate">
+                App Updates
+              </span>
             </div>
             <button
               type="button"
@@ -1397,26 +1627,28 @@ export default function ProfileSettingsView({
               aria-checked={notifyUpdates}
               aria-label="Toggle App Updates notifications"
               onClick={toggleNotifyUpdates}
-              className={`relative w-11 h-6 rounded-full transition-colors cursor-pointer shrink-0 ${
-                notifyUpdates ? 'bg-emerald-500' : 'bg-slate-300'
+              className={`relative w-12 h-6.5 rounded-full transition-colors cursor-pointer shrink-0 ${
+                notifyUpdates ? 'bg-emerald-500' : 'bg-slate-300 dark:bg-slate-700'
               }`}
             >
               <motion.span
-                animate={{ x: notifyUpdates ? 20 : 0 }}
+                animate={{ x: notifyUpdates ? 22 : 0 }}
                 transition={SPRING_SNAPPY}
                 style={GPU_STYLE}
-                className="absolute top-0.5 left-0.5 w-5 h-5 rounded-full bg-white shadow-xs"
+                className="absolute top-0.5 left-0.5 w-5.5 h-5.5 rounded-full bg-white shadow-xs"
               />
             </button>
           </div>
 
           {/* Goal Alerts Toggle */}
-          <div className="px-4 py-3.5 flex items-center justify-between gap-3">
+          <div className="px-4 py-4 flex items-center justify-between gap-3">
             <div className="flex items-center gap-3 min-w-0">
-              <span className="w-8 h-8 rounded-xl bg-gradient-to-br from-rose-500 to-pink-600 text-white shadow-xs shadow-rose-500/25 flex items-center justify-center shrink-0">
-                <Bell className="w-4 h-4" />
+              <span className="w-9 h-9 rounded-xl bg-gradient-to-br from-rose-500 to-pink-600 text-white shadow-xs shadow-rose-500/25 flex items-center justify-center shrink-0">
+                <Bell className="w-4.5 h-4.5" />
               </span>
-              <span className="text-sm font-semibold text-slate-800 truncate">Goal Alerts</span>
+              <span className="text-base sm:text-[17px] font-semibold text-slate-800 dark:text-slate-100 truncate">
+                Goal Alerts
+              </span>
             </div>
             <button
               type="button"
@@ -1425,25 +1657,25 @@ export default function ProfileSettingsView({
               aria-checked={notifyGoals}
               aria-label="Toggle Goal Alerts notifications"
               onClick={toggleNotifyGoals}
-              className={`relative w-11 h-6 rounded-full transition-colors cursor-pointer shrink-0 ${
-                notifyGoals ? 'bg-emerald-500' : 'bg-slate-300'
+              className={`relative w-12 h-6.5 rounded-full transition-colors cursor-pointer shrink-0 ${
+                notifyGoals ? 'bg-emerald-500' : 'bg-slate-300 dark:bg-slate-700'
               }`}
             >
               <motion.span
-                animate={{ x: notifyGoals ? 20 : 0 }}
+                animate={{ x: notifyGoals ? 22 : 0 }}
                 transition={SPRING_SNAPPY}
                 style={GPU_STYLE}
-                className="absolute top-0.5 left-0.5 w-5 h-5 rounded-full bg-white shadow-xs"
+                className="absolute top-0.5 left-0.5 w-5.5 h-5.5 rounded-full bg-white shadow-xs"
               />
             </button>
           </div>
 
           {/* Push Notifications Permission & Offline Reminder Delivery */}
-          <div className="px-4 py-3.5 space-y-2">
+          <div className="px-4 py-4 space-y-2">
             <div className="flex items-center justify-between gap-3">
               <div className="flex items-center gap-3 min-w-0">
                 <span
-                  className={`w-8 h-8 rounded-xl flex items-center justify-center shrink-0 text-white shadow-xs ${
+                  className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 text-white shadow-xs ${
                     notificationPermission === 'granted'
                       ? 'bg-gradient-to-br from-emerald-500 to-teal-600 shadow-emerald-500/25'
                       : notificationPermission === 'denied'
@@ -1451,13 +1683,13 @@ export default function ProfileSettingsView({
                       : 'bg-gradient-to-br from-indigo-500 to-violet-600 shadow-indigo-500/25'
                   }`}
                 >
-                  <Bell className="w-4 h-4" />
+                  <Bell className="w-4.5 h-4.5" />
                 </span>
                 <div className="min-w-0">
-                  <span className="block text-sm font-semibold text-slate-800 truncate">
+                  <span className="block text-base sm:text-[17px] font-semibold text-slate-800 dark:text-slate-100 truncate">
                     Offline Push Reminders
                   </span>
-                  <span className="block text-[11px] text-slate-500 truncate">
+                  <span className="block text-[13px] sm:text-sm text-slate-500 dark:text-slate-400 truncate">
                     {notificationPermission === 'granted'
                       ? 'Enabled — delivers alerts offline'
                       : notificationPermission === 'denied'
@@ -1474,7 +1706,7 @@ export default function ProfileSettingsView({
                   <button
                     type="button"
                     onClick={handleSendTestPush}
-                    className="px-3 py-1.5 rounded-xl bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 text-xs font-bold transition-colors cursor-pointer"
+                    className="px-3.5 py-2 rounded-xl bg-emerald-50 dark:bg-emerald-950/60 hover:bg-emerald-100 dark:hover:bg-emerald-900/70 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-500/35 text-[13.5px] sm:text-sm font-bold transition-colors cursor-pointer"
                   >
                     Test Alert
                   </button>
@@ -1482,7 +1714,7 @@ export default function ProfileSettingsView({
                   <button
                     type="button"
                     onClick={() => setSkipBlockedPushPopup(false)}
-                    className="px-3 py-1.5 rounded-xl bg-amber-100 hover:bg-amber-200/80 text-amber-800 border border-amber-200 text-xs font-extrabold transition-colors cursor-pointer"
+                    className="px-3.5 py-2 rounded-xl bg-amber-100 dark:bg-amber-950/60 hover:bg-amber-200/80 text-amber-800 dark:text-amber-300 border border-amber-200 dark:border-amber-500/35 text-[13.5px] sm:text-sm font-extrabold transition-colors cursor-pointer"
                   >
                     Unblock Guide
                   </button>
@@ -1490,7 +1722,7 @@ export default function ProfileSettingsView({
                   <button
                     type="button"
                     onClick={handleEnablePushNotifications}
-                    className="px-3 py-1.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold transition-colors cursor-pointer"
+                    className="px-3.5 py-2 rounded-xl bg-slate-900 dark:bg-blue-600 hover:bg-slate-800 dark:hover:bg-blue-500 text-white text-[13.5px] sm:text-sm font-bold transition-colors cursor-pointer"
                   >
                     Allow Push
                   </button>
@@ -1502,62 +1734,90 @@ export default function ProfileSettingsView({
       </section>
 
       {/* GROUP 3: DATA & BACKUP */}
-      <section aria-labelledby="profile-data-backup" className="space-y-2">
+      <section aria-labelledby="profile-data-backup" className="space-y-2.5">
         <h4
           id="profile-data-backup"
-          className="px-1 text-[11px] font-extrabold uppercase tracking-wider text-slate-700"
+          className="px-1 text-[13px] sm:text-sm font-extrabold uppercase tracking-wider text-slate-700 dark:text-slate-300"
         >
           Data &amp; Backup
         </h4>
-        <div data-glass="surface" className="bg-white/60 rounded-2xl border border-white/80 shadow-[0_2px_12px_rgba(15,23,42,0.03)] divide-y divide-slate-200/50 overflow-hidden">
+        <div data-glass="surface" className="bg-white/60 dark:bg-slate-900/70 rounded-2xl border border-white/80 dark:border-slate-700/70 shadow-[0_2px_12px_rgba(15,23,42,0.03)] divide-y divide-slate-200/50 dark:divide-slate-800/80 overflow-hidden">
+          {/* Backup Settings (Relocated directly above Sync with Cloud) */}
+          <button
+            type="button"
+            onClick={() => {
+              setShowBackupSettingsView(true);
+              if (typeof window !== 'undefined') {
+                window.scrollTo({ top: 0, behavior: 'auto' });
+              }
+            }}
+            aria-label="Open Backup Settings"
+            className="w-full px-4 py-4 flex items-center justify-between gap-3 hover:bg-slate-50/80 dark:hover:bg-slate-800/50 transition-colors cursor-pointer text-left"
+          >
+            <div className="flex items-center gap-3 min-w-0">
+              <span className="w-9 h-9 rounded-xl bg-gradient-to-br from-teal-500 to-emerald-600 text-white shadow-xs shadow-teal-500/25 flex items-center justify-center shrink-0">
+                <Settings className="w-4.5 h-4.5" />
+              </span>
+              <div className="min-w-0">
+                <span className="block text-base sm:text-[17px] font-semibold text-slate-800 dark:text-slate-100 truncate">
+                  Backup Settings
+                </span>
+                <span className="block text-[13px] sm:text-sm text-slate-500 dark:text-slate-400 truncate">
+                  Manage auto backup permissions
+                </span>
+              </div>
+            </div>
+            <ChevronRight className="w-4.5 h-4.5 text-slate-400 shrink-0" />
+          </button>
+
           {/* Sync with Cloud */}
           <button
             type="button"
             onClick={handleManualCloudSync}
             disabled={isSyncing}
-            className="w-full px-4 py-3.5 flex items-center justify-between gap-3 hover:bg-slate-50/80 transition-colors cursor-pointer text-left disabled:opacity-60"
+            className="w-full px-4 py-4 flex items-center justify-between gap-3 hover:bg-slate-50/80 dark:hover:bg-slate-800/50 transition-colors cursor-pointer text-left disabled:opacity-60"
           >
             <div className="flex items-center gap-3 min-w-0">
-              <span className="w-8 h-8 rounded-xl bg-gradient-to-br from-blue-500 to-indigo-600 text-white shadow-xs shadow-blue-500/25 flex items-center justify-center shrink-0">
+              <span className="w-9 h-9 rounded-xl bg-gradient-to-br from-blue-500 to-indigo-600 text-white shadow-xs shadow-blue-500/25 flex items-center justify-center shrink-0">
                 {isSyncing ? (
-                  <RefreshCw className="w-4 h-4 animate-spin" />
+                  <RefreshCw className="w-4.5 h-4.5 animate-spin" />
                 ) : (
-                  <Cloud className="w-4 h-4" />
+                  <Cloud className="w-4.5 h-4.5" />
                 )}
               </span>
               <div className="min-w-0">
-                <span className="block text-sm font-semibold text-slate-800 truncate">
+                <span className="block text-base sm:text-[17px] font-semibold text-slate-800 dark:text-slate-100 truncate">
                   Sync with Cloud
                 </span>
-                <span className="block text-[11px] text-slate-500 truncate">
+                <span className="block text-[13px] sm:text-sm text-slate-500 dark:text-slate-400 truncate">
                   {pendingSyncCount > 0
                     ? `${pendingSyncCount} offline change${pendingSyncCount === 1 ? '' : 's'} waiting to sync`
                     : 'PostgreSQL & Supabase Cloud'}
                 </span>
               </div>
             </div>
-            <span className="text-[11px] font-medium text-slate-500 text-right shrink-0">
+            <span className="text-[13px] sm:text-sm font-medium text-slate-500 dark:text-slate-400 text-right shrink-0">
               {isSyncing ? 'Syncing...' : lastSyncedText}
             </span>
           </button>
 
-          {/* Update App (No subtitle text; checks for new version and opens Release Notes popup) */}
+          {/* Update App (checks for new version and opens Release Notes popup) */}
           <button
             type="button"
             onClick={handleManualAppUpdate}
             disabled={isUpdatingApp || isInstallingUpdate}
             aria-busy={isUpdatingApp || isInstallingUpdate}
-            className="w-full px-4 py-3.5 flex items-center justify-between gap-3 hover:bg-slate-50/80 transition-colors cursor-pointer text-left disabled:opacity-60"
+            className="w-full px-4 py-4 flex items-center justify-between gap-3 hover:bg-slate-50/80 dark:hover:bg-slate-800/50 transition-colors cursor-pointer text-left disabled:opacity-60"
           >
             <div className="flex items-center gap-3 min-w-0">
-              <span className="w-8 h-8 rounded-xl bg-gradient-to-br from-indigo-500 to-violet-600 text-white shadow-xs shadow-indigo-500/25 flex items-center justify-center shrink-0">
-                <RefreshCw className={`w-4 h-4 ${isUpdatingApp || isInstallingUpdate ? 'animate-spin' : ''}`} />
+              <span className="w-9 h-9 rounded-xl bg-gradient-to-br from-indigo-500 to-violet-600 text-white shadow-xs shadow-indigo-500/25 flex items-center justify-center shrink-0">
+                <RefreshCw className={`w-4.5 h-4.5 ${isUpdatingApp || isInstallingUpdate ? 'animate-spin' : ''}`} />
               </span>
-              <span className="text-sm font-semibold text-slate-800 truncate">
+              <span className="text-base sm:text-[17px] font-semibold text-slate-800 dark:text-slate-100 truncate">
                 Update App
               </span>
             </div>
-            <span className="text-[11px] font-medium text-slate-500 text-right shrink-0">
+            <span className="text-[13px] sm:text-sm font-medium text-slate-500 dark:text-slate-400 text-right shrink-0">
               {isUpdatingApp
                 ? 'Checking...'
                 : isInstallingUpdate
@@ -1565,87 +1825,146 @@ export default function ProfileSettingsView({
                 : appUpdateStatusText}
             </span>
           </button>
+
+          {/* App Version (Tap 7 times to unlock Developer Mode & Advanced Options) */}
+          <button
+            type="button"
+            onClick={handleAppVersionTap}
+            aria-label={`App Version ${installedAppVersion}. Tap 7 times to unlock Developer Mode`}
+            className="w-full px-4 py-4 flex items-center justify-between gap-3 hover:bg-slate-50/80 dark:hover:bg-slate-800/50 transition-colors cursor-pointer text-left select-none active:bg-slate-100/70"
+          >
+            <div className="flex items-center gap-3 min-w-0">
+              <span className="w-9 h-9 rounded-xl bg-gradient-to-br from-slate-600 to-slate-800 text-white shadow-xs shadow-slate-500/25 flex items-center justify-center shrink-0">
+                <Info className="w-4.5 h-4.5" />
+              </span>
+              <div className="min-w-0">
+                <span className="block text-base sm:text-[17px] font-semibold text-slate-800 dark:text-slate-100 truncate">
+                  App Version
+                </span>
+                <span className="block text-[13px] sm:text-sm text-slate-500 dark:text-slate-400 truncate">
+                  {isDeveloperMode ? 'Developer Mode enabled' : 'Build & release information'}
+                </span>
+              </div>
+            </div>
+            <span className="font-mono tabular-nums text-[13.5px] sm:text-sm font-bold text-slate-600 dark:text-slate-300 shrink-0">
+              {installedAppVersion}
+            </span>
+          </button>
+
+          {/* Advanced Options Menu Entry (Unlocked when Developer Mode is active) */}
+          {isDeveloperMode && (
+            <motion.button
+              type="button"
+              initial={{ opacity: 0, height: 0 }}
+              animate={{ opacity: 1, height: 'auto' }}
+              exit={{ opacity: 0, height: 0 }}
+              transition={{ duration: 0.22, ease: EASE_120HZ }}
+              onClick={() => {
+                setShowAdvancedOptionsView(true);
+                if (typeof window !== 'undefined') {
+                  window.scrollTo({ top: 0, behavior: 'auto' });
+                }
+              }}
+              aria-label="Open Advanced Options developer menu"
+              className="w-full px-4 py-4 flex items-center justify-between gap-3 hover:bg-slate-50/80 dark:hover:bg-slate-800/50 transition-colors cursor-pointer text-left"
+            >
+              <div className="flex items-center gap-3 min-w-0">
+                <span className="w-9 h-9 rounded-xl bg-gradient-to-br from-violet-500 to-indigo-600 text-white shadow-xs shadow-violet-500/25 flex items-center justify-center shrink-0">
+                  <Code2 className="w-4.5 h-4.5" />
+                </span>
+                <div className="min-w-0">
+                  <span className="block text-base sm:text-[17px] font-semibold text-slate-800 dark:text-slate-100 truncate">
+                    Advanced Options
+                  </span>
+                  <span className="block text-[13px] sm:text-sm text-slate-500 dark:text-slate-400 truncate">
+                    Glassmorphism Lab &amp; developer controls
+                  </span>
+                </div>
+              </div>
+              <ChevronRight className="w-4.5 h-4.5 text-slate-400 shrink-0" />
+            </motion.button>
+          )}
         </div>
       </section>
 
       {/* GROUP 4: ABOUT / DEVELOPER BIO & SOCIAL LINKS */}
-      <section aria-labelledby="profile-about-section" className="space-y-2">
+      <section aria-labelledby="profile-about-section" className="space-y-2.5">
         <h4
           id="profile-about-section"
-          className="px-1 text-[11px] font-extrabold uppercase tracking-wider text-slate-700"
+          className="px-1 text-[13px] sm:text-sm font-extrabold uppercase tracking-wider text-slate-700 dark:text-slate-300"
         >
           About
         </h4>
-        <div data-glass="surface" className="bg-white/60 rounded-2xl border border-white/80 shadow-[0_2px_12px_rgba(15,23,42,0.03)] p-5 space-y-4">
-          <div className="text-center space-y-2.5">
-            <span className="block text-[11px] font-extrabold uppercase tracking-[0.12em] text-slate-800">
+        <div data-glass="surface" className="bg-white/60 dark:bg-slate-900/70 rounded-2xl border border-white/80 dark:border-slate-700/70 shadow-[0_2px_12px_rgba(15,23,42,0.03)] p-5 sm:p-6 space-y-4">
+          <div className="text-center space-y-3">
+            <span className="block text-[13px] sm:text-sm font-extrabold uppercase tracking-[0.12em] text-slate-800 dark:text-slate-100">
               About the Developer
             </span>
-            <div className="w-16 h-16 rounded-full mx-auto bg-gradient-to-br from-sky-500 via-blue-600 to-indigo-700 text-white ring-4 ring-slate-100 shadow-sm flex items-center justify-center text-lg font-black">
+            <div className="w-16 h-16 rounded-full mx-auto bg-gradient-to-br from-sky-500 via-blue-600 to-indigo-700 text-white ring-4 ring-slate-100 dark:ring-slate-800 shadow-sm flex items-center justify-center text-lg font-black">
               SD
             </div>
-            <p className="text-xs sm:text-[13px] text-slate-600 leading-relaxed max-w-md mx-auto">
-              Crafted with passion by <strong className="text-slate-800">Sudip Debnath</strong>,
+            <p className="text-[14.5px] sm:text-[15.5px] text-slate-600 dark:text-slate-300 leading-relaxed max-w-md mx-auto">
+              Crafted with passion by <strong className="text-slate-800 dark:text-white">Sudip Debnath</strong>,
               a software developer dedicated to making powerful everyday calculation tools simple
-              and fast. <strong className="text-slate-800">Calculator Max</strong> brings scientific
+              and fast. <strong className="text-slate-800 dark:text-white">Calculator Max</strong> brings scientific
               math, financial planners, notes, and tasks into one unified hub.
             </p>
           </div>
 
-          <div className="pt-2 border-t border-slate-100 space-y-2.5">
+          <div className="pt-3 border-t border-slate-100 dark:border-slate-800 space-y-2.5">
             <a
               href="https://www.instagram.com/sudipdebnath416?rpxt=MWUzbTA1ZW43a2w4Ng=="
               target="_blank"
               rel="noopener noreferrer"
-              className="relative z-10 flex items-center justify-between gap-3 px-3.5 py-2.5 min-h-[44px] rounded-xl bg-slate-50/90 hover:bg-pink-50/70 border border-slate-200/70 hover:border-pink-200 transition-colors cursor-pointer group"
+              className="relative z-10 flex items-center justify-between gap-3 px-4 py-3 min-h-[48px] rounded-xl bg-slate-50/90 dark:bg-slate-800/75 hover:bg-pink-50/70 dark:hover:bg-pink-950/40 border border-slate-200/70 dark:border-slate-700/70 hover:border-pink-200 transition-colors cursor-pointer group"
             >
               <span className="flex items-center gap-3 min-w-0">
-                <span className="w-8 h-8 rounded-lg bg-gradient-to-tr from-amber-500 via-pink-500 to-purple-600 text-white flex items-center justify-center shrink-0">
-                  <Instagram className="w-4 h-4" />
+                <span className="w-9 h-9 rounded-lg bg-gradient-to-tr from-amber-500 via-pink-500 to-purple-600 text-white flex items-center justify-center shrink-0">
+                  <Instagram className="w-4.5 h-4.5" />
                 </span>
-                <span className="text-xs sm:text-sm font-semibold text-blue-600 group-hover:text-pink-700 underline decoration-blue-300 underline-offset-2 truncate">
+                <span className="text-[15px] sm:text-base font-semibold text-blue-600 dark:text-sky-400 group-hover:text-pink-700 dark:group-hover:text-pink-300 underline decoration-blue-300 underline-offset-2 truncate">
                   Follow @sudipdebnath416 on Instagram
                 </span>
               </span>
-              <ExternalLink className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+              <ExternalLink className="w-4 h-4 text-slate-400 shrink-0" />
             </a>
 
             <a
               href="https://www.facebook.com/share/1CSqc7Rdfu/"
               target="_blank"
               rel="noopener noreferrer"
-              className="relative z-10 flex items-center justify-between gap-3 px-3.5 py-2.5 min-h-[44px] rounded-xl bg-slate-50/90 hover:bg-blue-50/80 border border-slate-200/70 hover:border-blue-200 transition-colors cursor-pointer group"
+              className="relative z-10 flex items-center justify-between gap-3 px-4 py-3 min-h-[48px] rounded-xl bg-slate-50/90 dark:bg-slate-800/75 hover:bg-blue-50/80 dark:hover:bg-blue-950/40 border border-slate-200/70 dark:border-slate-700/70 hover:border-blue-200 transition-colors cursor-pointer group"
             >
               <span className="flex items-center gap-3 min-w-0">
-                <span className="w-8 h-8 rounded-lg bg-[#1877F2] text-white flex items-center justify-center shrink-0">
-                  <Facebook className="w-4 h-4" />
+                <span className="w-9 h-9 rounded-lg bg-[#1877F2] text-white flex items-center justify-center shrink-0">
+                  <Facebook className="w-4.5 h-4.5" />
                 </span>
-                <span className="text-xs sm:text-sm font-semibold text-blue-600 group-hover:text-blue-700 underline decoration-blue-300 underline-offset-2 truncate">
+                <span className="text-[15px] sm:text-base font-semibold text-blue-600 dark:text-sky-400 group-hover:text-blue-700 dark:group-hover:text-blue-300 underline decoration-blue-300 underline-offset-2 truncate">
                   Connect on Facebook
                 </span>
               </span>
-              <ExternalLink className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+              <ExternalLink className="w-4 h-4 text-slate-400 shrink-0" />
             </a>
 
             <a
               href="mailto:sudipdebnathgff1@gmail.com?subject=Calculator%20Max%20Feedback"
               aria-label="Send Feedback to sudipdebnathgff1@gmail.com"
-              className="relative z-10 flex items-center justify-between gap-3 px-3.5 py-2.5 min-h-[44px] rounded-xl bg-slate-50/90 hover:bg-indigo-50/80 border border-slate-200/70 hover:border-indigo-200 transition-colors cursor-pointer group"
+              className="relative z-10 flex items-center justify-between gap-3 px-4 py-3 min-h-[48px] rounded-xl bg-slate-50/90 dark:bg-slate-800/75 hover:bg-indigo-50/80 dark:hover:bg-indigo-950/40 border border-slate-200/70 dark:border-slate-700/70 hover:border-indigo-200 transition-colors cursor-pointer group"
             >
               <span className="flex items-center gap-3 min-w-0">
-                <span className="w-8 h-8 rounded-lg bg-gradient-to-br from-indigo-600 to-blue-600 text-white flex items-center justify-center shrink-0">
-                  <Mail className="w-4 h-4" />
+                <span className="w-9 h-9 rounded-lg bg-gradient-to-br from-indigo-600 to-blue-600 text-white flex items-center justify-center shrink-0">
+                  <Mail className="w-4.5 h-4.5" />
                 </span>
                 <span className="flex flex-col min-w-0">
-                  <span className="text-xs sm:text-sm font-semibold text-slate-900 group-hover:text-indigo-700 truncate">
+                  <span className="text-[15px] sm:text-base font-semibold text-slate-900 dark:text-slate-100 group-hover:text-indigo-700 dark:group-hover:text-indigo-300 truncate">
                     Feedback
                   </span>
-                  <span className="text-[11px] text-slate-500 truncate">
+                  <span className="text-[13px] sm:text-sm text-slate-500 dark:text-slate-400 truncate">
                     sudipdebnathgff1@gmail.com
                   </span>
                 </span>
               </span>
-              <ChevronRight className="w-4 h-4 text-slate-400 group-hover:text-indigo-500 shrink-0" />
+              <ChevronRight className="w-4.5 h-4.5 text-slate-400 group-hover:text-indigo-500 shrink-0" />
             </a>
           </div>
         </div>
@@ -1678,21 +1997,21 @@ export default function ProfileSettingsView({
                   transition={SPRING_MODAL}
                   style={GPU_STYLE}
                   onClick={(e) => e.stopPropagation()}
-                  className="w-full max-w-md bg-white/75 rounded-3xl border border-white/85 shadow-2xl p-6 space-y-4 relative overflow-hidden"
+                  className="w-full max-w-md bg-white/80 dark:bg-slate-900/90 rounded-3xl border border-white/85 dark:border-slate-700/80 shadow-2xl p-6 space-y-4 relative overflow-hidden"
                 >
                   {/* Top Header with Cross (X) Button for Skip */}
                   <div className="flex items-start justify-between gap-3">
                     <div className="flex items-start gap-3 min-w-0">
-                      <span className="w-11 h-11 rounded-2xl bg-amber-100 text-amber-700 flex items-center justify-center shrink-0 border border-amber-200">
+                      <span className="w-11 h-11 rounded-2xl bg-amber-100 dark:bg-amber-950/70 text-amber-700 dark:text-amber-300 flex items-center justify-center shrink-0 border border-amber-200 dark:border-amber-500/35">
                         <Lock className="w-5 h-5" />
                       </span>
                       <div className="min-w-0">
-                        <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-amber-100 text-amber-800 text-[10px] font-extrabold uppercase tracking-wider mb-1">
+                        <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-amber-100 dark:bg-amber-950/70 text-amber-800 dark:text-amber-300 text-[11px] font-extrabold uppercase tracking-wider mb-1">
                           Permission Blocked
                         </span>
                         <h3
                           id="blocked-push-popup-title"
-                          className="text-base sm:text-lg font-extrabold text-slate-900 leading-snug"
+                          className="text-lg sm:text-xl font-extrabold text-slate-900 dark:text-slate-100 leading-snug"
                         >
                           Enable Browser Push Reminders
                         </h3>
@@ -1704,55 +2023,55 @@ export default function ProfileSettingsView({
                       onClick={() => setSkipBlockedPushPopup(true)}
                       aria-label="Skip and close popup"
                       title="Skip for now"
-                      className="w-9 h-9 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-500 hover:text-slate-800 flex items-center justify-center transition-colors cursor-pointer shrink-0"
+                      className="w-9 h-9 rounded-full bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-500 dark:text-slate-300 hover:text-slate-800 dark:hover:text-white flex items-center justify-center transition-colors cursor-pointer shrink-0"
                     >
                       <X className="w-4.5 h-4.5" />
                     </button>
                   </div>
 
-                  <p className="text-xs text-slate-600 leading-relaxed">
+                  <p className="text-[13.5px] sm:text-sm text-slate-600 dark:text-slate-300 leading-relaxed">
                     Offline Push Reminders are currently blocked in your browser settings. Follow these quick steps to allow notifications, or use the close button to skip for now:
                   </p>
 
-                  <div className="bg-slate-50 rounded-2xl p-4 border border-slate-200/80 space-y-2.5 text-xs text-slate-700 font-medium">
+                  <div className="bg-slate-50 dark:bg-slate-800/75 rounded-2xl p-4 border border-slate-200/80 dark:border-slate-700/70 space-y-2.5 text-[13px] sm:text-[13.5px] text-slate-700 dark:text-slate-300 font-medium">
                     <div className="flex items-start gap-2.5">
-                      <span className="w-5 h-5 rounded-full bg-amber-100 text-amber-800 border border-amber-200 flex items-center justify-center font-extrabold text-[11px] shrink-0 mt-0.5">
+                      <span className="w-5 h-5 rounded-full bg-amber-100 dark:bg-amber-950/80 text-amber-800 dark:text-amber-300 border border-amber-200 dark:border-amber-500/40 flex items-center justify-center font-extrabold text-[11px] shrink-0 mt-0.5">
                         1
                       </span>
                       <p>
-                        Click the <strong className="text-slate-900">Lock / Site Settings icon</strong> on the left side of your browser&apos;s address bar.
+                        Click the <strong className="text-slate-900 dark:text-white">Lock / Site Settings icon</strong> on the left side of your browser&apos;s address bar.
                       </p>
                     </div>
                     <div className="flex items-start gap-2.5">
-                      <span className="w-5 h-5 rounded-full bg-amber-100 text-amber-800 border border-amber-200 flex items-center justify-center font-extrabold text-[11px] shrink-0 mt-0.5">
+                      <span className="w-5 h-5 rounded-full bg-amber-100 dark:bg-amber-950/80 text-amber-800 dark:text-amber-300 border border-amber-200 dark:border-amber-500/40 flex items-center justify-center font-extrabold text-[11px] shrink-0 mt-0.5">
                         2
                       </span>
                       <p>
-                        Find <strong className="text-slate-900">Notifications</strong> in the permissions menu.
+                        Find <strong className="text-slate-900 dark:text-white">Notifications</strong> in the permissions menu.
                       </p>
                     </div>
                     <div className="flex items-start gap-2.5">
-                      <span className="w-5 h-5 rounded-full bg-amber-100 text-amber-800 border border-amber-200 flex items-center justify-center font-extrabold text-[11px] shrink-0 mt-0.5">
+                      <span className="w-5 h-5 rounded-full bg-amber-100 dark:bg-amber-950/80 text-amber-800 dark:text-amber-300 border border-amber-200 dark:border-amber-500/40 flex items-center justify-center font-extrabold text-[11px] shrink-0 mt-0.5">
                         3
                       </span>
                       <p>
                         Change the setting from{' '}
-                        <span className="px-1.5 py-0.5 rounded bg-rose-100 text-rose-700 font-bold">
+                        <span className="px-1.5 py-0.5 rounded bg-rose-100 dark:bg-rose-950/70 text-rose-700 dark:text-rose-300 font-bold">
                           Block
                         </span>{' '}
                         to{' '}
-                        <span className="px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-700 font-bold">
+                        <span className="px-1.5 py-0.5 rounded bg-emerald-100 dark:bg-emerald-950/70 text-emerald-700 dark:text-emerald-300 font-bold">
                           Allow
                         </span>
                         .
                       </p>
                     </div>
                     <div className="flex items-start gap-2.5">
-                      <span className="w-5 h-5 rounded-full bg-amber-100 text-amber-800 border border-amber-200 flex items-center justify-center font-extrabold text-[11px] shrink-0 mt-0.5">
+                      <span className="w-5 h-5 rounded-full bg-amber-100 dark:bg-amber-950/80 text-amber-800 dark:text-amber-300 border border-amber-200 dark:border-amber-500/40 flex items-center justify-center font-extrabold text-[11px] shrink-0 mt-0.5">
                         4
                       </span>
                       <p>
-                        Once switched to <strong className="text-slate-900">Allow</strong>, this popup automatically closes.
+                        Once switched to <strong className="text-slate-900 dark:text-white">Allow</strong>, this popup automatically closes.
                       </p>
                     </div>
                   </div>
@@ -1761,14 +2080,14 @@ export default function ProfileSettingsView({
                     <button
                       type="button"
                       onClick={() => setSkipBlockedPushPopup(true)}
-                      className="px-4 py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold transition-colors cursor-pointer"
+                      className="px-4 py-2.5 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-[13px] sm:text-sm font-bold transition-colors cursor-pointer"
                     >
                       Skip for Now
                     </button>
                     <button
                       type="button"
                       onClick={handleEnablePushNotifications}
-                      className="px-4 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-extrabold shadow-md transition-all cursor-pointer shrink-0"
+                      className="px-4 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-[13px] sm:text-sm font-extrabold shadow-md transition-all cursor-pointer shrink-0"
                     >
                       Verify Permission Now
                     </button>
@@ -1820,27 +2139,27 @@ export default function ProfileSettingsView({
                   }
                   style={GPU_STYLE}
                   onClick={(e) => e.stopPropagation()}
-                  className="w-full max-w-md bg-white/75 rounded-3xl border border-white/85 shadow-2xl p-6 space-y-4 relative overflow-hidden"
+                  className="w-full max-w-md bg-white/80 dark:bg-slate-900/90 rounded-3xl border border-white/85 dark:border-slate-700/80 shadow-2xl p-6 space-y-4 relative overflow-hidden"
                 >
                   {/* Top Header */}
                   <div className="flex items-start justify-between gap-3">
                     <div className="flex items-center gap-3 min-w-0">
-                      <span className="w-11 h-11 rounded-2xl bg-indigo-100 text-indigo-600 flex items-center justify-center shrink-0 border border-indigo-200/80">
+                      <span className="w-11 h-11 rounded-2xl bg-indigo-100 dark:bg-indigo-950/70 text-indigo-600 dark:text-indigo-300 flex items-center justify-center shrink-0 border border-indigo-200/80 dark:border-indigo-500/35">
                         <RefreshCw className={`w-5 h-5 ${isInstallingUpdate ? 'animate-spin' : ''}`} />
                       </span>
                       <div className="min-w-0">
                         <div className="flex items-baseline gap-2 flex-wrap">
                           <h3
                             id="app-update-release-notes-title"
-                            className="text-base sm:text-lg font-extrabold text-slate-900 leading-tight"
+                            className="text-base sm:text-lg font-extrabold text-slate-900 dark:text-white leading-tight"
                           >
                             Calculator Max
                           </h3>
-                          <span className="text-xs font-bold text-slate-500 tabular-nums">
+                          <span className="text-[13px] sm:text-sm font-bold text-slate-500 dark:text-slate-400 tabular-nums">
                             {pendingUpdateModal.currentVersion}
                           </span>
                         </div>
-                        <p className="mt-0.5 text-xs font-extrabold text-indigo-600 tracking-tight tabular-nums">
+                        <p className="mt-0.5 text-[13px] sm:text-sm font-extrabold text-indigo-600 dark:text-indigo-400 tracking-tight tabular-nums">
                           New Version Available {pendingUpdateModal.releaseVersion}
                         </p>
                       </div>
@@ -1851,25 +2170,25 @@ export default function ProfileSettingsView({
                       disabled={isInstallingUpdate}
                       onClick={() => setPendingUpdateModal(null)}
                       aria-label="Close update dialog"
-                      className="w-9 h-9 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-500 hover:text-slate-800 flex items-center justify-center transition-colors cursor-pointer shrink-0 disabled:opacity-50"
+                      className="w-9 h-9 rounded-full bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-500 dark:text-slate-300 hover:text-slate-800 dark:hover:text-white flex items-center justify-center transition-colors cursor-pointer shrink-0 disabled:opacity-50"
                     >
                       <X className="w-4.5 h-4.5" />
                     </button>
                   </div>
 
-                  <p className="text-xs text-slate-600 leading-relaxed">
-                    A new version of Calculator Max is ready to install. Review what&apos;s new below and tap <strong className="text-slate-900">Confirm Update</strong> to apply the update:
+                  <p className="text-[13.5px] sm:text-sm text-slate-600 dark:text-slate-300 leading-relaxed">
+                    A new version of Calculator Max is ready to install. Review what&apos;s new below and tap <strong className="text-slate-900 dark:text-white">Confirm Update</strong> to apply the update:
                   </p>
 
                   {/* Release Notes List */}
-                  <div className="bg-slate-50 rounded-2xl p-4 border border-slate-200/80 space-y-2.5 max-h-56 overflow-y-auto">
-                    <p className="text-[11px] font-extrabold uppercase tracking-wider text-slate-500">
+                  <div className="bg-slate-50 dark:bg-slate-800/75 rounded-2xl p-4 border border-slate-200/80 dark:border-slate-700/70 space-y-2.5 max-h-56 overflow-y-auto">
+                    <p className="text-xs font-extrabold uppercase tracking-wider text-slate-500 dark:text-slate-400">
                       What&apos;s New
                     </p>
-                    <ul className="space-y-2 text-xs text-slate-700 font-medium">
+                    <ul className="space-y-2 text-[13px] sm:text-[13.5px] text-slate-700 dark:text-slate-200 font-medium">
                       {pendingUpdateModal.notes.map((note, idx) => (
                         <li key={idx} className="flex items-start gap-2.5">
-                          <span className="w-4 h-4 rounded-full bg-emerald-100 text-emerald-700 flex items-center justify-center shrink-0 mt-0.5">
+                          <span className="w-4 h-4 rounded-full bg-emerald-100 dark:bg-emerald-950/75 text-emerald-700 dark:text-emerald-300 flex items-center justify-center shrink-0 mt-0.5">
                             <Check className="w-2.5 h-2.5 stroke-[3]" />
                           </span>
                           <span className="leading-relaxed">{note}</span>
@@ -1884,7 +2203,7 @@ export default function ProfileSettingsView({
                       type="button"
                       disabled={isInstallingUpdate}
                       onClick={() => setPendingUpdateModal(null)}
-                      className="px-4 py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold transition-colors cursor-pointer disabled:opacity-50"
+                      className="px-4 py-2.5 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-[13px] sm:text-sm font-bold transition-colors cursor-pointer disabled:opacity-50"
                     >
                       Later
                     </button>
@@ -1892,7 +2211,7 @@ export default function ProfileSettingsView({
                       type="button"
                       disabled={isInstallingUpdate}
                       onClick={handleConfirmAppUpdate}
-                      className="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-extrabold shadow-md transition-all cursor-pointer shrink-0 disabled:opacity-60"
+                      className="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-[13px] sm:text-sm font-extrabold shadow-md transition-all cursor-pointer shrink-0 disabled:opacity-60"
                     >
                       {isInstallingUpdate ? (
                         <>

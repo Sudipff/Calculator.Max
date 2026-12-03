@@ -159,35 +159,35 @@ export default function GlassmorphismLabSection() {
     <section
       aria-labelledby="profile-glassmorphism-lab"
       data-temporary-glass-lab="true"
-      className="space-y-2"
+      className="space-y-2.5"
     >
       <div className="px-1 flex items-center justify-between gap-2">
         <h4
           id="profile-glassmorphism-lab"
-          className="text-[11px] font-extrabold uppercase tracking-wider text-slate-700"
+          className="text-[13px] sm:text-sm font-extrabold uppercase tracking-wider text-slate-700 dark:text-slate-300"
         >
-          Glassmorphism Lab · Temporary
+          Glassmorphism Lab
         </h4>
-        <span className="text-[10px] font-bold uppercase tracking-wide text-blue-700 bg-blue-100/85 border border-blue-200/80 px-2 py-0.5 rounded-md">
+        <span className="text-xs font-bold uppercase tracking-wide text-blue-700 dark:text-sky-300 bg-blue-100/85 dark:bg-sky-950/70 border border-blue-200/80 dark:border-sky-500/40 px-2.5 py-0.5 rounded-md">
           Live Preview
         </span>
       </div>
 
       <div
         data-glass="surface"
-        className="bg-white/60 rounded-2xl border border-white/80 shadow-[0_2px_12px_rgba(15,23,42,0.03)] p-4 space-y-4"
+        className="bg-white/60 dark:bg-slate-900/75 rounded-2xl border border-white/80 dark:border-slate-700/70 shadow-[0_2px_12px_rgba(15,23,42,0.03)] p-4 sm:p-5 space-y-4"
       >
         {/* Header Row + One-Tap Reset */}
         <div className="flex items-center justify-between gap-3">
           <div className="flex items-center gap-3 min-w-0">
-            <span className="w-8 h-8 rounded-xl bg-gradient-to-br from-cyan-500 to-blue-600 text-white shadow-xs shadow-cyan-500/25 flex items-center justify-center shrink-0">
-              <SlidersHorizontal className="w-4 h-4" />
+            <span className="w-9 h-9 rounded-xl bg-gradient-to-br from-cyan-500 to-blue-600 text-white shadow-xs shadow-cyan-500/25 flex items-center justify-center shrink-0">
+              <SlidersHorizontal className="w-4.5 h-4.5" />
             </span>
             <div className="min-w-0">
-              <p className="text-sm font-semibold text-slate-900 truncate">
+              <p className="text-base sm:text-[17px] font-semibold text-slate-900 dark:text-slate-100 truncate">
                 Header, Nav &amp; Search Glass
               </p>
-              <p className="text-[11px] text-slate-600 leading-snug">
+              <p className="text-[13px] sm:text-sm text-slate-600 dark:text-slate-400 leading-snug">
                 Sets scrolled peak opacity &amp; blur (0–120px scroll transition)
               </p>
             </div>
@@ -202,9 +202,9 @@ export default function GlassmorphismLabSection() {
             onClick={handleReset}
             disabled={isDefault}
             aria-label="Reset glassmorphism opacity and blur to defaults"
-            className="min-h-[44px] px-3 rounded-xl bg-slate-100 hover:bg-slate-200/90 disabled:opacity-45 disabled:cursor-not-allowed text-slate-800 text-xs font-bold inline-flex items-center gap-1.5 transition-colors cursor-pointer shrink-0"
+            className="min-h-[44px] px-3.5 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200/90 dark:hover:bg-slate-700 disabled:opacity-45 disabled:cursor-not-allowed text-slate-800 dark:text-slate-100 text-[13.5px] sm:text-sm font-bold inline-flex items-center gap-1.5 transition-colors cursor-pointer shrink-0"
           >
-            <RotateCcw className="w-3.5 h-3.5" />
+            <RotateCcw className="w-4 h-4" />
             <span>Reset</span>
           </motion.button>
         </div>
@@ -271,11 +271,11 @@ export default function GlassmorphismLabSection() {
           <div className="flex items-center justify-between gap-2">
             <label
               htmlFor="glass-lab-opacity-slider"
-              className="text-xs font-bold text-slate-800"
+              className="text-sm sm:text-[15px] font-bold text-slate-800 dark:text-slate-100"
             >
               Scrolled Peak Opacity
             </label>
-            <span className="font-mono tabular-nums text-xs font-extrabold text-blue-700">
+            <span className="font-mono tabular-nums text-[13.5px] sm:text-sm font-extrabold text-blue-700 dark:text-sky-400">
               {opacityPercent}% · {opacity.toFixed(2)}
             </span>
           </div>
@@ -292,7 +292,7 @@ export default function GlassmorphismLabSection() {
               className="w-full h-2 rounded-full cursor-pointer accent-blue-600"
             />
           </div>
-          <div className="flex justify-between text-[10px] font-medium text-slate-500 tabular-nums">
+          <div className="flex justify-between text-xs font-medium text-slate-500 dark:text-slate-400 tabular-nums">
             <span>0% Clear</span>
             <span>Default 70%</span>
             <span>100% Solid</span>
@@ -304,11 +304,11 @@ export default function GlassmorphismLabSection() {
           <div className="flex items-center justify-between gap-2">
             <label
               htmlFor="glass-lab-blur-slider"
-              className="text-xs font-bold text-slate-800"
+              className="text-sm sm:text-[15px] font-bold text-slate-800 dark:text-slate-100"
             >
               Scrolled Peak Blur
             </label>
-            <span className="font-mono tabular-nums text-xs font-extrabold text-blue-700">
+            <span className="font-mono tabular-nums text-[13.5px] sm:text-sm font-extrabold text-blue-700 dark:text-sky-400">
               {blur}px
             </span>
           </div>
@@ -325,7 +325,7 @@ export default function GlassmorphismLabSection() {
               className="w-full h-2 rounded-full cursor-pointer accent-blue-600"
             />
           </div>
-          <div className="flex justify-between text-[10px] font-medium text-slate-500 tabular-nums">
+          <div className="flex justify-between text-xs font-medium text-slate-500 dark:text-slate-400 tabular-nums">
             <span>0px Sharp</span>
             <span>Default 10px</span>
             <span>32px Deep</span>
@@ -333,9 +333,9 @@ export default function GlassmorphismLabSection() {
         </div>
 
         {/* Live Token Summary for easy copy when finalizing */}
-        <div className="rounded-xl bg-slate-100/80 border border-slate-200/70 px-3 py-2 flex items-center justify-between gap-2 text-[11px]">
-          <span className="font-semibold text-slate-600">Active CSS Tokens</span>
-          <code className="font-mono tabular-nums font-bold text-slate-900">
+        <div className="rounded-xl bg-slate-100/80 dark:bg-slate-800/80 border border-slate-200/70 dark:border-slate-700/70 px-3.5 py-2.5 flex items-center justify-between gap-2 text-[13px] sm:text-sm">
+          <span className="font-semibold text-slate-600 dark:text-slate-300">Active CSS Tokens</span>
+          <code className="font-mono tabular-nums font-bold text-slate-900 dark:text-white">
             opacity: {opacity.toFixed(2)} · blur: {blur}px
           </code>
         </div>

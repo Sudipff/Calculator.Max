@@ -1114,7 +1114,7 @@ export default function AuthHeader({
                 exit={{ opacity: 0, y: 14, transition: SIGNIN_EXIT_TRANSITION }}
                 style={GPU_STYLE}
                 onClick={(e) => e.stopPropagation()}
-                className="relative bg-white w-full h-[100dvh] min-h-[100dvh] overflow-hidden flex flex-col flex-1"
+                className="relative bg-white dark:bg-slate-950 w-full h-[100dvh] min-h-[100dvh] overflow-hidden flex flex-col flex-1"
               >
                 {/* Prominent Bottom-Right Back to Calculator Button (pinned cleanly inside shell so zero jump on animation settle) */}
                 <motion.button
@@ -1147,8 +1147,8 @@ export default function AuthHeader({
                     <div className="w-8 h-8 bg-blue-600 rounded-xl flex items-center justify-center text-white shadow-xs">
                       <Calculator className="w-4 h-4" />
                     </div>
-                    <span className="font-extrabold text-base text-slate-800">
-                      Calculator <span className="text-blue-600">Max</span>
+                    <span className="font-extrabold text-base text-slate-800 dark:text-slate-100">
+                      Calculator <span className="text-blue-600 dark:text-sky-400">Max</span>
                     </span>
                   </div>
                 </div>
@@ -1195,17 +1195,17 @@ export default function AuthHeader({
             </div>
 
             {/* Right Form Container */}
-            <div className="w-full md:w-7/12 lg:w-1/2 min-h-[calc(100dvh-57px)] md:min-h-[100dvh] p-6 pb-24 sm:p-10 sm:pb-24 md:p-14 md:pb-24 flex flex-col justify-center overflow-y-auto">
+            <div className="w-full md:w-7/12 lg:w-1/2 min-h-[calc(100dvh-57px)] md:min-h-[100dvh] p-6 pb-24 sm:p-10 sm:pb-24 md:p-14 md:pb-24 flex flex-col justify-center overflow-y-auto bg-white dark:bg-slate-950">
               {user && activeTab !== 'update_password' ? (
                 <div className="flex-1 flex flex-col items-center justify-center text-center space-y-4">
-                  <div className="w-20 h-20 bg-emerald-100 rounded-full flex items-center justify-center text-emerald-600 mb-2 border border-emerald-200">
+                  <div className="w-20 h-20 bg-emerald-100 dark:bg-emerald-950/70 rounded-full flex items-center justify-center text-emerald-600 dark:text-emerald-400 mb-2 border border-emerald-200 dark:border-emerald-500/40">
                     <CheckCircle2 className="w-10 h-10" />
                   </div>
                   <div>
-                    <h3 className="text-2xl font-extrabold text-slate-800">
+                    <h3 className="text-2xl font-extrabold text-slate-800 dark:text-slate-100">
                       Welcome back, {user.user_metadata?.full_name || 'User'}!
                     </h3>
-                    <p className="text-sm text-slate-500 mt-2 max-w-sm mx-auto">
+                    <p className="text-sm text-slate-500 dark:text-slate-400 mt-2 max-w-sm mx-auto">
                       Your session is authenticated and securely connected.
                     </p>
                   </div>
@@ -1228,7 +1228,7 @@ export default function AuthHeader({
                           setError(null);
                           setSuccessMsg(null);
                         }}
-                        className="px-5 py-2.5 bg-indigo-50 hover:bg-indigo-100 text-indigo-700 font-bold rounded-xl border border-indigo-200 transition-all flex items-center justify-center gap-2 cursor-pointer"
+                        className="px-5 py-2.5 bg-indigo-50 dark:bg-indigo-950/60 hover:bg-indigo-100 dark:hover:bg-indigo-900/70 text-indigo-700 dark:text-indigo-300 font-bold rounded-xl border border-indigo-200 dark:border-indigo-500/40 transition-all flex items-center justify-center gap-2 cursor-pointer"
                       >
                         <KeyRound className="w-4 h-4" />
                         <span>Change Password</span>
@@ -1245,20 +1245,20 @@ export default function AuthHeader({
                   {/* Privacy, Encryption & Compliance Controls */}
                   <div
                     data-delete-modal="true"
-                    className="relative w-full max-w-md bg-slate-50 border border-slate-200/80 rounded-2xl p-4 text-left space-y-3 mt-2 overflow-hidden isolate"
+                    className="relative w-full max-w-md bg-slate-50 dark:bg-slate-900 border border-slate-200/80 dark:border-slate-700/80 rounded-2xl p-4 text-left space-y-3 mt-2 overflow-hidden isolate"
                   >
                     <div className="flex items-center justify-between gap-2">
-                      <div className="flex items-center gap-2 text-xs font-bold text-slate-800">
-                        <ShieldCheck className="w-4 h-4 text-emerald-600 shrink-0" />
+                      <div className="flex items-center gap-2 text-xs font-bold text-slate-800 dark:text-slate-100">
+                        <ShieldCheck className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0" />
                         <span>Security & Data Privacy</span>
                       </div>
-                      <span className="text-[10px] font-bold text-emerald-700 bg-emerald-50 border border-emerald-200 px-2 py-0.5 rounded-md">
+                      <span className="text-[10px] font-bold text-emerald-700 dark:text-emerald-300 bg-emerald-50 dark:bg-emerald-950/70 border border-emerald-200 dark:border-emerald-500/40 px-2 py-0.5 rounded-md">
                         AES-256-GCM + TLS
                       </span>
                     </div>
 
                     {privacyNotice && (
-                      <p className="text-[11px] font-medium text-blue-700 bg-blue-50 border border-blue-100 rounded-xl px-3 py-2">
+                      <p className="text-[11px] font-medium text-blue-700 dark:text-sky-300 bg-blue-50 dark:bg-blue-950/60 border border-blue-100 dark:border-blue-500/40 rounded-xl px-3 py-2">
                         {privacyNotice}
                       </p>
                     )}
@@ -1268,7 +1268,7 @@ export default function AuthHeader({
                         type="button"
                         onClick={handleExportMyData}
                         disabled={actionLoading}
-                        className="flex-1 min-w-[140px] py-2 px-3 bg-white hover:bg-slate-100 text-slate-700 border border-slate-200 rounded-xl text-xs font-bold flex items-center justify-center gap-1.5 transition-colors cursor-pointer disabled:opacity-50"
+                        className="flex-1 min-w-[140px] py-2 px-3 bg-white dark:bg-slate-800 hover:bg-slate-100 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 border border-slate-200 dark:border-slate-700 rounded-xl text-xs font-bold flex items-center justify-center gap-1.5 transition-colors cursor-pointer disabled:opacity-50"
                       >
                         <Download className="w-3.5 h-3.5" />
                         <span>Export My Data</span>
@@ -1279,7 +1279,7 @@ export default function AuthHeader({
                           type="button"
                           onClick={() => setConfirmEraseData(true)}
                           disabled={actionLoading}
-                          className="flex-1 min-w-[140px] py-2 px-3 bg-white hover:bg-rose-50 text-rose-600 border border-rose-200 rounded-xl text-xs font-bold flex items-center justify-center gap-1.5 transition-colors cursor-pointer disabled:opacity-50"
+                          className="flex-1 min-w-[140px] py-2 px-3 bg-white dark:bg-slate-800 hover:bg-rose-50 dark:hover:bg-rose-950/60 text-rose-600 dark:text-rose-400 border border-rose-200 dark:border-rose-500/40 rounded-xl text-xs font-bold flex items-center justify-center gap-1.5 transition-colors cursor-pointer disabled:opacity-50"
                         >
                           <Trash2 className="w-3.5 h-3.5" />
                           <span>Erase Cloud Data</span>
@@ -1290,7 +1290,7 @@ export default function AuthHeader({
                             type="button"
                             onClick={() => setConfirmEraseData(false)}
                             disabled={actionLoading}
-                            className="py-2.5 px-3.5 bg-slate-200 hover:bg-slate-300 text-slate-700 rounded-xl text-xs font-bold cursor-pointer"
+                            className="py-2.5 px-3.5 bg-slate-200 dark:bg-slate-700 hover:bg-slate-300 dark:hover:bg-slate-600 text-slate-700 dark:text-slate-100 rounded-xl text-xs font-bold cursor-pointer"
                           >
                             Cancel
                           </button>
@@ -1305,7 +1305,7 @@ export default function AuthHeader({
                   </div>
 
                   {syncing && (
-                    <div className="flex items-center justify-center gap-2 text-xs font-semibold text-blue-600 bg-blue-50 px-4 py-2 rounded-full animate-pulse mt-4">
+                    <div className="flex items-center justify-center gap-2 text-xs font-semibold text-blue-600 dark:text-sky-400 bg-blue-50 dark:bg-blue-950/60 px-4 py-2 rounded-full animate-pulse mt-4">
                       <RefreshCw className="w-3.5 h-3.5 animate-spin" />
                       <span>Syncing your data...</span>
                     </div>
@@ -1314,7 +1314,7 @@ export default function AuthHeader({
               ) : (
                 <div className="flex-1 max-w-md w-full mx-auto flex flex-col justify-center relative">
                   <div className="mb-6 text-center md:text-left">
-                    <h3 className="text-2xl sm:text-3xl font-extrabold text-slate-900 tracking-tight">
+                    <h3 className="text-2xl sm:text-3xl font-extrabold text-slate-900 dark:text-white tracking-tight">
                       {activeTab === 'forgot_password'
                         ? 'Reset Password'
                         : activeTab === 'update_password'
@@ -1323,7 +1323,7 @@ export default function AuthHeader({
                         ? 'Create Account'
                         : 'Sign In'}
                     </h3>
-                    <p className="text-sm text-slate-500 mt-2">
+                    <p className="text-sm text-slate-500 dark:text-slate-400 mt-2">
                       {activeTab === 'forgot_password'
                         ? 'Enter your account email to receive a password reset link.'
                         : activeTab === 'update_password'
@@ -1370,7 +1370,7 @@ export default function AuthHeader({
 
                   {activeTab !== 'forgot_password' && activeTab !== 'update_password' && (
                     <LayoutGroup id="auth-modal-segmented-tabs">
-                      <div className="relative flex gap-1 mb-7 bg-slate-100 p-1 rounded-2xl">
+                      <div className="relative flex gap-1 mb-7 bg-slate-100 dark:bg-slate-900 p-1 rounded-2xl border border-transparent dark:border-slate-800">
                         <button
                           type="button"
                           data-motion-control="true"
@@ -1381,7 +1381,7 @@ export default function AuthHeader({
                             setResetSent(false);
                           }}
                           className={`relative flex-1 py-2.5 text-xs font-bold rounded-xl transition-colors cursor-pointer ${
-                            activeTab === 'google' ? 'text-slate-900' : 'text-slate-500 hover:text-slate-700'
+                            activeTab === 'google' ? 'text-slate-900 dark:text-white' : 'text-slate-500 dark:text-slate-400 hover:text-slate-700 dark:hover:text-slate-200'
                           }`}
                         >
                           {activeTab === 'google' && (
@@ -1389,7 +1389,7 @@ export default function AuthHeader({
                               layoutId="auth-modal-tab-pill"
                               transition={SPRING_PILL}
                               style={GPU_STYLE}
-                              className="absolute inset-0 rounded-xl bg-white shadow-sm"
+                              className="absolute inset-0 rounded-xl bg-white dark:bg-slate-800 shadow-sm"
                               aria-hidden="true"
                             />
                           )}
@@ -1406,8 +1406,8 @@ export default function AuthHeader({
                           }}
                           className={`relative flex-1 py-2.5 text-xs font-bold rounded-xl transition-colors cursor-pointer ${
                             activeTab === 'email_login' || activeTab === 'email_signup'
-                              ? 'text-slate-900'
-                              : 'text-slate-500 hover:text-slate-700'
+                              ? 'text-slate-900 dark:text-white'
+                              : 'text-slate-500 dark:text-slate-400 hover:text-slate-700 dark:hover:text-slate-200'
                           }`}
                         >
                           {(activeTab === 'email_login' || activeTab === 'email_signup') && (
@@ -1415,7 +1415,7 @@ export default function AuthHeader({
                               layoutId="auth-modal-tab-pill"
                               transition={SPRING_PILL}
                               style={GPU_STYLE}
-                              className="absolute inset-0 rounded-xl bg-white shadow-sm"
+                              className="absolute inset-0 rounded-xl bg-white dark:bg-slate-800 shadow-sm"
                               aria-hidden="true"
                             />
                           )}
@@ -1446,7 +1446,7 @@ export default function AuthHeader({
                         style={GPU_STYLE}
                         onClick={handleGoogleSignIn}
                         disabled={actionLoading}
-                        className="relative overflow-hidden w-full min-h-[52px] py-3.5 px-4 bg-white border-2 border-slate-200 hover:border-slate-300 hover:bg-slate-50 text-slate-800 font-bold text-sm rounded-2xl shadow-sm transition-colors flex items-center justify-center gap-3 cursor-pointer disabled:opacity-80 disabled:cursor-wait"
+                        className="relative overflow-hidden w-full min-h-[52px] py-3.5 px-4 bg-white dark:bg-slate-900 border-2 border-slate-200 dark:border-slate-700 hover:border-slate-300 dark:hover:border-slate-600 hover:bg-slate-50 dark:hover:bg-slate-800 text-slate-800 dark:text-slate-100 font-bold text-sm rounded-2xl shadow-sm transition-colors flex items-center justify-center gap-3 cursor-pointer disabled:opacity-80 disabled:cursor-wait"
                       >
                         <AnimatePresence mode="wait" initial={false}>
                           {actionLoading ? (
@@ -1456,9 +1456,9 @@ export default function AuthHeader({
                               animate={{ opacity: 1, y: 0 }}
                               exit={{ opacity: 0, y: -4 }}
                               transition={FAST_FADE_TRANSITION}
-                              className="inline-flex items-center justify-center gap-2.5 text-slate-700"
+                              className="inline-flex items-center justify-center gap-2.5 text-slate-700 dark:text-slate-200"
                             >
-                              <RefreshCw className="w-4.5 h-4.5 animate-spin text-blue-600 shrink-0" />
+                              <RefreshCw className="w-4.5 h-4.5 animate-spin text-blue-600 dark:text-sky-400 shrink-0" />
                               <span>Connecting to Google...</span>
                             </motion.span>
                           ) : (
@@ -1481,7 +1481,7 @@ export default function AuthHeader({
                           )}
                         </AnimatePresence>
                       </motion.button>
-                      <p className="text-center text-xs text-slate-500 font-medium pt-2">
+                      <p className="text-center text-xs text-slate-500 dark:text-slate-400 font-medium pt-2">
                         Fastest method. No password required.
                       </p>
                     </motion.div>
@@ -1501,7 +1501,7 @@ export default function AuthHeader({
                     >
                       {activeTab === 'email_signup' && (
                         <div>
-                          <label className="block text-xs font-semibold text-slate-700 mb-1">
+                          <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
                             Full Name <span className="text-slate-400 font-normal">(Optional)</span>
                           </label>
                           <div className="relative">
@@ -1511,13 +1511,13 @@ export default function AuthHeader({
                               value={displayName}
                               onChange={(e) => setDisplayName(e.target.value)}
                               placeholder="Enter full name"
-                              className="w-full bg-white text-slate-900 font-medium placeholder:text-slate-400 border border-slate-300 rounded-xl py-2.5 pl-10 pr-4 text-sm focus:outline-none focus:border-blue-600 focus:ring-2 focus:ring-blue-100 transition-all shadow-xs"
+                              className="w-full bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 font-medium placeholder:text-slate-400 dark:placeholder:text-slate-500 border border-slate-300 dark:border-slate-700 rounded-xl py-2.5 pl-10 pr-4 text-sm focus:outline-none focus:border-blue-600 focus:ring-2 focus:ring-blue-100 dark:focus:ring-blue-900/50 transition-all shadow-xs"
                             />
                           </div>
                         </div>
                       )}
                       <div>
-                        <label className="block text-xs font-semibold text-slate-700 mb-1">
+                        <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
                           Email Address
                         </label>
                         <div className="relative">
@@ -1528,12 +1528,12 @@ export default function AuthHeader({
                             value={email}
                             onChange={(e) => setEmail(e.target.value)}
                             placeholder="name@example.com"
-                            className="w-full bg-white text-slate-900 font-medium placeholder:text-slate-400 border border-slate-300 rounded-xl py-2.5 pl-10 pr-4 text-sm focus:outline-none focus:border-blue-600 focus:ring-2 focus:ring-blue-100 transition-all shadow-xs"
+                            className="w-full bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 font-medium placeholder:text-slate-400 dark:placeholder:text-slate-500 border border-slate-300 dark:border-slate-700 rounded-xl py-2.5 pl-10 pr-4 text-sm focus:outline-none focus:border-blue-600 focus:ring-2 focus:ring-blue-100 dark:focus:ring-blue-900/50 transition-all shadow-xs"
                           />
                         </div>
                       </div>
                       <div>
-                        <label className="block text-xs font-semibold text-slate-700 mb-1">
+                        <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
                           Password
                         </label>
                         <div className="relative">
@@ -1544,13 +1544,13 @@ export default function AuthHeader({
                             value={password}
                             onChange={(e) => setPassword(e.target.value)}
                             placeholder="••••••••"
-                            className="w-full bg-white text-slate-900 font-medium placeholder:text-slate-400 border border-slate-300 rounded-xl py-2.5 pl-10 pr-10 text-sm focus:outline-none focus:border-blue-600 focus:ring-2 focus:ring-blue-100 transition-all shadow-xs"
+                            className="w-full bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 font-medium placeholder:text-slate-400 dark:placeholder:text-slate-500 border border-slate-300 dark:border-slate-700 rounded-xl py-2.5 pl-10 pr-10 text-sm focus:outline-none focus:border-blue-600 focus:ring-2 focus:ring-blue-100 dark:focus:ring-blue-900/50 transition-all shadow-xs"
                           />
                           <div className="absolute inset-y-0 right-2 flex items-center">
                             <button
                               type="button"
                               onClick={() => setShowPassword(!showPassword)}
-                              className="text-slate-400 hover:text-slate-600 cursor-pointer p-1.5 rounded-lg"
+                              className="text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 cursor-pointer p-1.5 rounded-lg"
                               aria-label={showPassword ? 'Hide password' : 'Show password'}
                             >
                               {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
@@ -1566,7 +1566,7 @@ export default function AuthHeader({
                                 setError(null);
                                 setResetSent(false);
                               }}
-                              className="text-xs font-semibold text-blue-600 hover:text-blue-700 hover:underline cursor-pointer transition-colors"
+                              className="text-xs font-semibold text-blue-600 dark:text-sky-400 hover:text-blue-700 dark:hover:text-sky-300 hover:underline cursor-pointer transition-colors"
                             >
                               Forgot Password?
                             </button>
@@ -1594,7 +1594,7 @@ export default function AuthHeader({
                       </button>
                       <div className="text-center pt-2">
                         {activeTab === 'email_login' ? (
-                          <p className="text-xs text-slate-500">
+                          <p className="text-xs text-slate-500 dark:text-slate-400">
                             Don&apos;t have an account?{' '}
                             <button
                               type="button"
@@ -1604,13 +1604,13 @@ export default function AuthHeader({
                                 setSuccessMsg(null);
                                 setResetSent(false);
                               }}
-                              className="font-bold text-blue-600 hover:underline cursor-pointer"
+                              className="font-bold text-blue-600 dark:text-sky-400 hover:underline cursor-pointer"
                             >
                               Register here
                             </button>
                           </p>
                         ) : (
-                          <p className="text-xs text-slate-500">
+                          <p className="text-xs text-slate-500 dark:text-slate-400">
                             Already have an account?{' '}
                             <button
                               type="button"
@@ -1620,7 +1620,7 @@ export default function AuthHeader({
                                 setSuccessMsg(null);
                                 setResetSent(false);
                               }}
-                              className="font-bold text-blue-600 hover:underline cursor-pointer"
+                              className="font-bold text-blue-600 dark:text-sky-400 hover:underline cursor-pointer"
                             >
                               Sign in here
                             </button>
@@ -1687,15 +1687,15 @@ export default function AuthHeader({
                         </div>
                       ) : (
                         <form onSubmit={handlePasswordReset} className="space-y-4">
-                          <div className="bg-blue-50/80 border border-blue-100 rounded-2xl p-4 flex items-start gap-3 text-xs text-blue-800">
-                            <KeyRound className="w-4 h-4 text-blue-600 mt-0.5 shrink-0" />
+                          <div className="bg-blue-50/80 dark:bg-blue-950/60 border border-blue-100 dark:border-blue-500/40 rounded-2xl p-4 flex items-start gap-3 text-xs text-blue-800 dark:text-blue-200">
+                            <KeyRound className="w-4 h-4 text-blue-600 dark:text-sky-400 mt-0.5 shrink-0" />
                             <p className="leading-relaxed">
                               Enter the email address registered with your account. We will send you a secure link to reset your password.
                             </p>
                           </div>
 
                           <div>
-                            <label className="block text-xs font-semibold text-slate-700 mb-1">
+                            <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
                               Account Email Address
                             </label>
                             <div className="relative">
@@ -1706,7 +1706,7 @@ export default function AuthHeader({
                                 value={email}
                                 onChange={(e) => setEmail(e.target.value)}
                                 placeholder="name@example.com"
-                                className="w-full bg-white text-slate-900 font-medium placeholder:text-slate-400 border border-slate-300 rounded-xl py-2.5 pl-10 pr-4 text-sm focus:outline-none focus:border-blue-600 focus:ring-2 focus:ring-blue-100 transition-all shadow-xs"
+                                className="w-full bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 font-medium placeholder:text-slate-400 dark:placeholder:text-slate-500 border border-slate-300 dark:border-slate-700 rounded-xl py-2.5 pl-10 pr-4 text-sm focus:outline-none focus:border-blue-600 focus:ring-2 focus:ring-blue-100 dark:focus:ring-blue-900/50 transition-all shadow-xs"
                               />
                             </div>
                           </div>
@@ -1733,7 +1733,7 @@ export default function AuthHeader({
                                 setActiveTab('email_login');
                                 setError(null);
                               }}
-                              className="text-xs font-semibold text-slate-500 hover:text-slate-800 hover:underline cursor-pointer"
+                              className="text-xs font-semibold text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200 hover:underline cursor-pointer"
                             >
                               Remember your password? Back to Sign In
                             </button>
@@ -1755,15 +1755,15 @@ export default function AuthHeader({
                       onSubmit={handleUpdatePassword}
                       className="space-y-4"
                     >
-                      <div className="bg-emerald-50 border border-emerald-200 rounded-2xl p-4 flex items-start gap-3 text-xs text-emerald-800">
-                        <KeyRound className="w-4 h-4 text-emerald-600 mt-0.5 shrink-0" />
+                      <div className="bg-emerald-50 dark:bg-emerald-950/60 border border-emerald-200 dark:border-emerald-500/40 rounded-2xl p-4 flex items-start gap-3 text-xs text-emerald-800 dark:text-emerald-200">
+                        <KeyRound className="w-4 h-4 text-emerald-600 dark:text-emerald-400 mt-0.5 shrink-0" />
                         <p className="leading-relaxed">
                           Code verified! Please enter your new password below.
                         </p>
                       </div>
 
                       <div>
-                        <label className="block text-xs font-semibold text-slate-700 mb-1">
+                        <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
                           New Password (minimum 6 characters)
                         </label>
                         <div className="relative">
@@ -1775,13 +1775,13 @@ export default function AuthHeader({
                             value={newPassword}
                             onChange={(e) => setNewPassword(e.target.value)}
                             placeholder="••••••••"
-                            className="w-full bg-white text-slate-900 font-medium placeholder:text-slate-400 border border-slate-300 rounded-xl py-2.5 pl-10 pr-10 text-sm focus:outline-none focus:border-blue-600 focus:ring-2 focus:ring-blue-100 transition-all shadow-xs"
+                            className="w-full bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 font-medium placeholder:text-slate-400 dark:placeholder:text-slate-500 border border-slate-300 dark:border-slate-700 rounded-xl py-2.5 pl-10 pr-10 text-sm focus:outline-none focus:border-blue-600 focus:ring-2 focus:ring-blue-100 dark:focus:ring-blue-900/50 transition-all shadow-xs"
                           />
                           <div className="absolute inset-y-0 right-2 flex items-center">
                             <button
                               type="button"
                               onClick={() => setShowPassword(!showPassword)}
-                              className="text-slate-400 hover:text-slate-600 cursor-pointer p-1.5 rounded-lg"
+                              className="text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 cursor-pointer p-1.5 rounded-lg"
                               aria-label={showPassword ? 'Hide password' : 'Show password'}
                             >
                               {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
@@ -1791,7 +1791,7 @@ export default function AuthHeader({
                       </div>
 
                       <div>
-                        <label className="block text-xs font-semibold text-slate-700 mb-1">
+                        <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
                           Confirm New Password
                         </label>
                         <div className="relative">
@@ -1803,7 +1803,7 @@ export default function AuthHeader({
                             value={confirmPassword}
                             onChange={(e) => setConfirmPassword(e.target.value)}
                             placeholder="••••••••"
-                            className="w-full bg-white text-slate-900 font-medium placeholder:text-slate-400 border border-slate-300 rounded-xl py-2.5 pl-10 pr-4 text-sm focus:outline-none focus:border-blue-600 focus:ring-2 focus:ring-blue-100 transition-all shadow-xs"
+                            className="w-full bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 font-medium placeholder:text-slate-400 dark:placeholder:text-slate-500 border border-slate-300 dark:border-slate-700 rounded-xl py-2.5 pl-10 pr-4 text-sm focus:outline-none focus:border-blue-600 focus:ring-2 focus:ring-blue-100 dark:focus:ring-blue-900/50 transition-all shadow-xs"
                           />
                         </div>
                       </div>
@@ -1831,7 +1831,7 @@ export default function AuthHeader({
                               setActiveTab('email_login');
                               setError(null);
                             }}
-                            className="text-xs font-semibold text-slate-500 hover:text-slate-800 hover:underline cursor-pointer"
+                            className="text-xs font-semibold text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200 hover:underline cursor-pointer"
                           >
                             Cancel and back to Sign In
                           </button>
@@ -1841,9 +1841,9 @@ export default function AuthHeader({
                   )}
                   </AnimatePresence>
 
-                  <div className="bg-slate-50 rounded-2xl p-3 border border-slate-200/80 text-left text-[11px] text-slate-500 space-y-1 mt-4">
-                    <div className="flex items-center gap-1.5 font-bold text-slate-700">
-                      <Database className="w-3.5 h-3.5 text-blue-600" />
+                  <div className="bg-slate-50 dark:bg-slate-900 rounded-2xl p-3 border border-slate-200/80 dark:border-slate-700/80 text-left text-[11px] text-slate-500 dark:text-slate-400 space-y-1 mt-4">
+                    <div className="flex items-center gap-1.5 font-bold text-slate-700 dark:text-slate-200">
+                      <Database className="w-3.5 h-3.5 text-blue-600 dark:text-sky-400" />
                       <span>Cloud Sync Features:</span>
                     </div>
                     <p>• Saves loan EMI calculations & history</p>
@@ -1889,23 +1889,23 @@ export default function AuthHeader({
                 className="w-full max-w-sm rounded-3xl p-6 shadow-2xl space-y-4"
               >
                 <div className="flex items-start gap-3">
-                  <div className="w-11 h-11 rounded-2xl bg-rose-500/12 text-rose-600 flex items-center justify-center shrink-0 border border-rose-500/20">
+                  <div className="w-11 h-11 rounded-2xl bg-rose-500/12 text-rose-600 dark:text-rose-400 flex items-center justify-center shrink-0 border border-rose-500/20">
                     <LogOut className="w-5 h-5" />
                   </div>
                   <div>
-                    <h3 className="text-base font-extrabold text-slate-900">Sign Out of Calculator Max?</h3>
-                    <p className="text-xs text-slate-600 mt-1 leading-relaxed">
+                    <h3 className="text-base font-extrabold text-slate-900 dark:text-white">Sign Out of Calculator Max?</h3>
+                    <p className="text-xs text-slate-600 dark:text-slate-300 mt-1 leading-relaxed">
                       Your local data remains on this device. Cloud synchronization will pause until you sign in again.
                     </p>
                   </div>
                 </div>
-                <div className="flex items-center justify-end gap-2.5 pt-2 border-t border-slate-300/40">
+                <div className="flex items-center justify-end gap-2.5 pt-2 border-t border-slate-300/40 dark:border-slate-700/60">
                   <button
                     type="button"
                     data-glass="control"
                     disabled={isConfirmingSignOut}
                     onClick={() => setShowSignOutConfirm(false)}
-                    className="px-4 py-2.5 rounded-xl border border-white/85 bg-white/60 hover:bg-white/80 text-xs font-bold text-slate-800 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+                    className="px-4 py-2.5 rounded-xl border border-white/85 dark:border-slate-700 bg-white/60 dark:bg-slate-800/80 hover:bg-white/80 dark:hover:bg-slate-800 text-xs font-bold text-slate-800 dark:text-slate-100 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
                   >
                     Cancel
                   </button>
