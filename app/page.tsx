@@ -29,6 +29,7 @@ import {
   ArrowLeft,
   LogOut,
   ArrowDown,
+  ReceiptText,
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
 import EmiCalculator from '../components/EmiCalculator';
@@ -46,6 +47,7 @@ import TasksView from '../components/NotesManager/TasksView';
 import HistoryView from '../components/HistoryView';
 import HistoryPreviewModal from '../components/HistoryPreviewModal';
 import ProfileSettingsView, { type BackupPayload } from '../components/ProfileSettingsView';
+import PosBillingView from '../components/PosBillingView';
 import AnimatedLogoutButton from '../components/AnimatedLogoutButton';
 import AnimatedDeleteButton from '../components/AnimatedDeleteButton';
 import FloatingBottomNav, { type BottomNavKey } from '../components/FloatingBottomNav';
@@ -111,28 +113,29 @@ import {
 import { WORLD_CURRENCIES, type CurrencyOption } from '../lib/worldCurrencies';
 import { useViewport } from '../lib/useViewport';
 
-type ActiveTab = 'home' | 'age' | 'calculator' | 'emi' | 'wishlist' | 'discount' | 'weight' | 'unit' | 'currency' | 'quick' | 'notes' | 'tasks' | 'history' | 'profile';
+type ActiveTab = 'home' | 'age' | 'calculator' | 'emi' | 'wishlist' | 'discount' | 'weight' | 'unit' | 'currency' | 'quick' | 'bill' | 'notes' | 'tasks' | 'history' | 'profile';
 type TabTransitionMode = 'slide' | 'zoom' | 'zoom-out';
 export type { VibrationType };
 
 const TAB_ORDER: Record<ActiveTab, number> = {
   home: 0,
   history: 1,
-  notes: 2,
-  tasks: 3,
-  calculator: 4,
-  age: 5,
-  emi: 6,
-  wishlist: 7,
-  discount: 8,
-  weight: 9,
-  unit: 10,
-  currency: 11,
-  quick: 12,
-  profile: 13,
+  bill: 2,
+  notes: 3,
+  tasks: 4,
+  calculator: 5,
+  age: 6,
+  emi: 7,
+  wishlist: 8,
+  discount: 9,
+  weight: 10,
+  unit: 11,
+  currency: 12,
+  quick: 13,
+  profile: 14,
 };
 
-const BOTTOM_NAV_TABS = new Set<ActiveTab>(['home', 'history', 'notes', 'tasks']);
+const BOTTOM_NAV_TABS = new Set<ActiveTab>(['home', 'history', 'bill', 'notes', 'tasks']);
 
 const RIGHT_SWIPE_HOME_TABS = new Set<ActiveTab>([
   'age',
@@ -165,6 +168,20 @@ interface ToolInfoItem {
 }
 
 const CALCULATOR_TOOLS_INFO: ToolInfoItem[] = [
+  {
+    id: 'bill',
+    title: 'POS Billing & Inventory',
+    subtitle: 'SKUs, thermal receipts & reports',
+    icon: ReceiptText,
+    colorBg: 'bg-blue-600',
+    colorText: 'text-blue-600',
+    colorActiveBg: 'bg-blue-50 border-blue-200/80',
+    colorActiveText: 'text-blue-700',
+    colorActiveDot: 'bg-blue-600',
+    summary: 'Cloud-first Point of Sale (POS) and SKU inventory management system with automatic tax and discount calculation, multi-mode payments, thermal printer (58mm/80mm) receipts, and daily sales reports.',
+    features: ['Product catalog with SKU tracking & low-stock alerts', 'Dynamic billing with GST/tax, discounts & 5 payment modes', '58mm & 80mm thermal printer receipts + A4 PDF invoices', 'Real-time cloud sync & daily sales/inventory reports'],
+    example: 'e.g. Scan SKU-1001 -> Auto Tax & Stock Deduction -> Print 80mm Receipt',
+  },
   {
     id: 'age',
     title: 'Age Calculator',
@@ -394,6 +411,7 @@ export default function RetailCalc() {
   const [isConfirmingSignOut, setIsConfirmingSignOut] = useState(false);
   const [notesRefreshSignal, setNotesRefreshSignal] = useState(0);
   const [tasksRefreshSignal, setTasksRefreshSignal] = useState(0);
+  const [billRefreshSignal, setBillRefreshSignal] = useState(0);
   const [profileRefreshSignal, setProfileRefreshSignal] = useState(0);
   const [pullDistance, setPullDistance] = useState(0);
   const [isPullRefreshing, setIsPullRefreshing] = useState(false);
@@ -966,7 +984,7 @@ export default function RetailCalc() {
       );
       triggerVibration('click');
 
-      if (newTab !== 'notes' && newTab !== 'tasks' && newTab !== 'profile') {
+      if (newTab !== 'notes' && newTab !== 'tasks' && newTab !== 'profile' && newTab !== 'bill') {
         setIsNoteFullScreen(false);
         setIsManagerSubOverlayOpen(false);
       }
@@ -1224,6 +1242,9 @@ export default function RetailCalc() {
       } else if (targetTab === 'tasks') {
         setTasksRefreshSignal((n) => n + 1);
         showNotification({ id: 'view-refresh', message: 'Tasks refreshed', type: 'success', duration: 2200 });
+      } else if (targetTab === 'bill') {
+        setBillRefreshSignal((n) => n + 1);
+        showNotification({ id: 'view-refresh', message: 'POS & Inventory synced', type: 'success', duration: 2200 });
       } else if (targetTab === 'history') {
         await handleManualRefreshHistory();
         showNotification({ id: 'view-refresh', message: 'History refreshed', type: 'success', duration: 2200 });
@@ -2935,7 +2956,7 @@ export default function RetailCalc() {
         </AnimatePresence>
 
         {/* Translucent Feathered Status Bar Shield for views without a sticky header */}
-        {!['home', 'history', 'notes', 'tasks', 'profile', 'age', 'emi', 'wishlist', 'discount', 'weight', 'unit', 'currency', 'quick'].includes(activeTab) &&
+        {!['home', 'history', 'bill', 'notes', 'tasks', 'profile', 'age', 'emi', 'wishlist', 'discount', 'weight', 'unit', 'currency', 'quick'].includes(activeTab) &&
           !isNoteFullScreen &&
           !isCalcFullScreen && (
             <div
@@ -3500,6 +3521,21 @@ export default function RetailCalc() {
                   />
                 </section>
               )}
+
+              {/* 14. POS BILLING & INVENTORY TAB */}
+              {activeTab === 'bill' && (
+                <section aria-label="POS Billing and Inventory System" className="w-full">
+                  <PosBillingView
+                    userId={currentUser?.id}
+                    userEmail={currentUser?.email}
+                    isDark={isDark}
+                    onBack={() => handleStepBackHierarchy()}
+                    refreshSignal={billRefreshSignal}
+                    onSubOverlayChange={(hasOverlay) => setIsManagerSubOverlayOpen(hasOverlay)}
+                    closeSubViewSignal={noteEditorCloseSignal}
+                  />
+                </section>
+              )}
             </motion.div>
           </AnimatePresence>
         </main>
@@ -3508,15 +3544,17 @@ export default function RetailCalc() {
         {showFloatingBottomNav && (
           <FloatingBottomNav
             activeKey={
-              (isBottomSearchSelected
-                ? 'search'
-                : activeTab === 'home' || activeTab === 'history' || activeTab === 'notes' || activeTab === 'tasks'
-                  ? activeTab
-                  : null) as BottomNavKey | null
+              (activeTab === 'home' ||
+              activeTab === 'history' ||
+              activeTab === 'bill' ||
+              activeTab === 'notes' ||
+              activeTab === 'tasks'
+                ? activeTab
+                : null) as BottomNavKey | null
             }
             onSelectHome={() => handleTabChange('home')}
             onSelectHistory={() => handleTabChange('history')}
-            onSelectSearch={handleFocusDashboardSearch}
+            onSelectBill={() => handleTabChange('bill')}
             onSelectNotes={() => handleTabChange('notes')}
             onSelectTasks={() => handleTabChange('tasks')}
           />

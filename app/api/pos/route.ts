@@ -1,0 +1,313 @@
+import { NextRequest, NextResponse } from 'next/server';
+import { getSupabaseConfig } from '@/utils/supabase/config';
+import { createClient } from '@supabase/supabase-js';
+import { checkRateLimit, requireAuth } from '@/lib/security';
+import { sanitizePlainText, validateResourceId } from '@/lib/validation';
+
+export const dynamic = 'force-dynamic';
+
+function clampNumber(value: unknown, min: number, max: number, fallback = 0): number {
+  const num = Number(value);
+  if (!Number.isFinite(num)) return fallback;
+  return Math.min(max, Math.max(min, num));
+}
+
+function sanitizeProductRow(raw: any, userId: string) {
+  if (!raw || typeof raw !== 'object') return null;
+  const id = validateResourceId(raw.id, 100);
+  const sku = sanitizePlainText(raw.sku, 64).toUpperCase();
+  const name = sanitizePlainText(raw.name, 160);
+  if (!id || !sku || !name) return null;
+
+  return {
+    id,
+    user_id: userId,
+    sku,
+    name,
+    category: sanitizePlainText(raw.category || 'General', 80) || 'General',
+    price: clampNumber(raw.price, 0, 100_000_000, 0),
+    cost_price: clampNumber(raw.costPrice ?? raw.cost_price, 0, 100_000_000, 0),
+    tax_rate: clampNumber(raw.taxRate ?? raw.tax_rate, 0, 100, 0),
+    unit: sanitizePlainText(raw.unit || 'pcs', 24) || 'pcs',
+    stock_qty: clampNumber(raw.stockQty ?? raw.stock_qty, -1_000_000, 100_000_000, 0),
+    low_stock_threshold: clampNumber(
+      raw.lowStockThreshold ?? raw.low_stock_threshold,
+      0,
+      1_000_000,
+      5
+    ),
+    barcode: sanitizePlainText(raw.barcode || '', 80),
+    is_active: raw.isActive !== undefined ? Boolean(raw.isActive) : true,
+    updated_at: new Date().toISOString(),
+  };
+}
+
+function sanitizeInvoiceRow(raw: any, userId: string) {
+  if (!raw || typeof raw !== 'object') return null;
+  const id = validateResourceId(raw.id, 100);
+  const invoiceNumber = sanitizePlainText(raw.invoiceNumber ?? raw.invoice_number, 64);
+  if (!id || !invoiceNumber) return null;
+
+  const rawItems = Array.isArray(raw.items) ? raw.items.slice(0, 250) : [];
+  const items = rawItems.map((item: any, idx: number) => ({
+    id: validateResourceId(item?.id, 100) || `line_${idx}`,
+    productId: item?.productId ? validateResourceId(item.productId, 100) : null,
+    sku: sanitizePlainText(item?.sku || 'CUSTOM', 64) || 'CUSTOM',
+    name: sanitizePlainText(item?.name || 'Item', 160) || 'Item',
+    unit: sanitizePlainText(item?.unit || 'pcs', 24) || 'pcs',
+    quantity: clampNumber(item?.quantity, 0.001, 1_000_000, 1),
+    unitPrice: clampNumber(item?.unitPrice, 0, 100_000_000, 0),
+    taxRate: clampNumber(item?.taxRate, 0, 100, 0),
+    discountPercent: clampNumber(item?.discountPercent, 0, 100, 0),
+    lineSubtotal: clampNumber(item?.lineSubtotal, 0, 1_000_000_000, 0),
+    lineDiscount: clampNumber(item?.lineDiscount, 0, 1_000_000_000, 0),
+    lineTax: clampNumber(item?.lineTax, 0, 1_000_000_000, 0),
+    lineTotal: clampNumber(item?.lineTotal, 0, 1_000_000_000, 0),
+  }));
+
+  const paymentModeRaw = String(raw.paymentMode ?? raw.payment_mode ?? 'cash').toLowerCase();
+  const paymentMode = ['cash', 'upi', 'card', 'bank', 'split'].includes(paymentModeRaw)
+    ? paymentModeRaw
+    : 'cash';
+
+  const statusRaw = String(raw.status || 'paid').toLowerCase();
+  const status = ['paid', 'partial', 'refunded', 'void'].includes(statusRaw)
+    ? statusRaw
+    : 'paid';
+
+  return {
+    id,
+    user_id: userId,
+    invoice_number: invoiceNumber,
+    customer_name: sanitizePlainText(raw.customerName ?? raw.customer_name ?? '', 120),
+    customer_phone: sanitizePlainText(raw.customerPhone ?? raw.customer_phone ?? '', 40),
+    items,
+    subtotal: clampNumber(raw.subtotal, 0, 1_000_000_000, 0),
+    discount_type:
+      raw.discountType === 'flat' || raw.discount_type === 'flat' ? 'flat' : 'percent',
+    discount_value: clampNumber(raw.discountValue ?? raw.discount_value, 0, 1_000_000_000, 0),
+    discount_amount: clampNumber(raw.discountAmount ?? raw.discount_amount, 0, 1_000_000_000, 0),
+    tax_rate: clampNumber(raw.taxRate ?? raw.tax_rate, 0, 100, 0),
+    tax_amount: clampNumber(raw.taxAmount ?? raw.tax_amount, 0, 1_000_000_000, 0),
+    grand_total: clampNumber(raw.grandTotal ?? raw.grand_total, 0, 1_000_000_000, 0),
+    payment_mode: paymentMode,
+    payment_splits: Array.isArray(raw.paymentSplits ?? raw.payment_splits)
+      ? (raw.paymentSplits ?? raw.payment_splits).slice(0, 10)
+      : [],
+    amount_paid: clampNumber(raw.amountPaid ?? raw.amount_paid, 0, 1_000_000_000, 0),
+    change_due: clampNumber(raw.changeDue ?? raw.change_due, 0, 1_000_000_000, 0),
+    notes: sanitizePlainText(raw.notes || '', 500),
+    store_snapshot:
+      typeof (raw.storeSnapshot ?? raw.store_snapshot) === 'object' &&
+      (raw.storeSnapshot ?? raw.store_snapshot) !== null
+        ? raw.storeSnapshot ?? raw.store_snapshot
+        : {},
+    status,
+    created_at: raw.createdAt || raw.created_at || new Date().toISOString(),
+    updated_at: new Date().toISOString(),
+  };
+}
+
+export async function GET(req: NextRequest) {
+  try {
+    const auth = await requireAuth(req, 'api/pos');
+    if (!auth.ok) return auth.response;
+
+    const rate = checkRateLimit(`pos:get:${auth.actor.uid}`, 120, 60_000);
+    if (!rate.allowed) {
+      return NextResponse.json({ error: 'Rate limit exceeded.' }, { status: 429 });
+    }
+
+    const { url, key } = getSupabaseConfig();
+    const supabase = createClient(url, key, {
+      global: auth.actor.token
+        ? { headers: { Authorization: `Bearer ${auth.actor.token}` } }
+        : undefined,
+    });
+
+    const [productsRes, invoicesRes] = await Promise.all([
+      supabase
+        .from('pos_products')
+        .select('*')
+        .eq('user_id', auth.actor.uid)
+        .order('name', { ascending: true }),
+      supabase
+        .from('pos_invoices')
+        .select('*')
+        .eq('user_id', auth.actor.uid)
+        .order('created_at', { ascending: false })
+        .limit(500),
+    ]);
+
+    const tableMissing =
+      productsRes.error?.code === '42P01' ||
+      invoicesRes.error?.code === '42P01' ||
+      String(productsRes.error?.message || '').includes('does not exist') ||
+      String(invoicesRes.error?.message || '').includes('does not exist');
+
+    return NextResponse.json({
+      products: productsRes.data || [],
+      invoices: invoicesRes.data || [],
+      tableMissing,
+      warning: productsRes.error?.message || invoicesRes.error?.message || undefined,
+    });
+  } catch (err: any) {
+    return NextResponse.json(
+      { products: [], invoices: [], error: err?.message },
+      { status: 500 }
+    );
+  }
+}
+
+export async function POST(req: NextRequest) {
+  try {
+    const auth = await requireAuth(req, 'api/pos');
+    if (!auth.ok) return auth.response;
+
+    const rate = checkRateLimit(`pos:post:${auth.actor.uid}`, 120, 60_000);
+    if (!rate.allowed) {
+      return NextResponse.json({ error: 'Rate limit exceeded.' }, { status: 429 });
+    }
+
+    const body = await req.json().catch(() => null);
+    if (!body || typeof body !== 'object') {
+      return NextResponse.json({ error: 'Invalid JSON request body.' }, { status: 400 });
+    }
+
+    const action = String(body.action || '');
+    const { url, key } = getSupabaseConfig();
+    const supabase = createClient(url, key, {
+      global: auth.actor.token
+        ? { headers: { Authorization: `Bearer ${auth.actor.token}` } }
+        : undefined,
+    });
+
+    if (action === 'upsert_product') {
+      const row = sanitizeProductRow(body.product, auth.actor.uid);
+      if (!row) {
+        return NextResponse.json({ error: 'Invalid product payload.' }, { status: 400 });
+      }
+      const { data, error } = await supabase
+        .from('pos_products')
+        .upsert(row)
+        .select()
+        .single();
+
+      if (error) {
+        return NextResponse.json({ success: false, error: error.message }, { status: 400 });
+      }
+      return NextResponse.json({ success: true, product: data });
+    }
+
+    if (action === 'batch_upsert_products') {
+      const list = Array.isArray(body.products) ? body.products.slice(0, 100) : [];
+      const rows = list
+        .map((p: any) => sanitizeProductRow(p, auth.actor.uid))
+        .filter((r: any): r is NonNullable<typeof r> => r !== null);
+
+      if (rows.length === 0) {
+        return NextResponse.json({ success: true, count: 0 });
+      }
+
+      const { error } = await supabase.from('pos_products').upsert(rows);
+      if (error) {
+        return NextResponse.json({ success: false, error: error.message }, { status: 400 });
+      }
+      return NextResponse.json({ success: true, count: rows.length });
+    }
+
+    if (action === 'delete_product') {
+      const id = validateResourceId(body.id, 100);
+      if (!id) {
+        return NextResponse.json({ error: 'Invalid product ID.' }, { status: 400 });
+      }
+      const { error } = await supabase
+        .from('pos_products')
+        .delete()
+        .eq('id', id)
+        .eq('user_id', auth.actor.uid);
+
+      if (error) {
+        return NextResponse.json({ success: false, error: error.message }, { status: 400 });
+      }
+      return NextResponse.json({ success: true });
+    }
+
+    if (action === 'create_invoice') {
+      const invoiceRow = sanitizeInvoiceRow(body.invoice, auth.actor.uid);
+      if (!invoiceRow) {
+        return NextResponse.json({ error: 'Invalid invoice payload.' }, { status: 400 });
+      }
+
+      // First try atomic RPC function if provisioned
+      const rpcRes = await supabase.rpc('process_pos_checkout', {
+        p_invoice: invoiceRow,
+      });
+
+      if (!rpcRes.error) {
+        return NextResponse.json({
+          success: true,
+          rpc: true,
+          result: rpcRes.data,
+        });
+      }
+
+      // Fallback: insert invoice directly and deduct stock per item
+      const { data: savedInvoice, error: invError } = await supabase
+        .from('pos_invoices')
+        .upsert(invoiceRow)
+        .select()
+        .single();
+
+      if (invError) {
+        return NextResponse.json({ success: false, error: invError.message }, { status: 400 });
+      }
+
+      for (const item of invoiceRow.items) {
+        if (item.productId && item.quantity > 0) {
+          const { data: prodData } = await supabase
+            .from('pos_products')
+            .select('stock_qty')
+            .eq('id', item.productId)
+            .eq('user_id', auth.actor.uid)
+            .single();
+
+          if (prodData && typeof prodData.stock_qty === 'number') {
+            const nextQty = Math.max(0, Number((prodData.stock_qty - item.quantity).toFixed(3)));
+            await supabase
+              .from('pos_products')
+              .update({
+                stock_qty: nextQty,
+                updated_at: new Date().toISOString(),
+              })
+              .eq('id', item.productId)
+              .eq('user_id', auth.actor.uid);
+          }
+        }
+      }
+
+      return NextResponse.json({ success: true, invoice: savedInvoice });
+    }
+
+    if (action === 'delete_invoice') {
+      const id = validateResourceId(body.id, 100);
+      if (!id) {
+        return NextResponse.json({ error: 'Invalid invoice ID.' }, { status: 400 });
+      }
+      const { error } = await supabase
+        .from('pos_invoices')
+        .delete()
+        .eq('id', id)
+        .eq('user_id', auth.actor.uid);
+
+      if (error) {
+        return NextResponse.json({ success: false, error: error.message }, { status: 400 });
+      }
+      return NextResponse.json({ success: true });
+    }
+
+    return NextResponse.json({ error: 'Unsupported POS action.' }, { status: 400 });
+  } catch (err: any) {
+    return NextResponse.json({ error: err?.message }, { status: 500 });
+  }
+}

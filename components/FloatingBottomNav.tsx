@@ -1,17 +1,17 @@
 'use client';
 
 import React from 'react';
-import { Home, Clock, Search, StickyNote, ListTodo } from 'lucide-react';
+import { Home, Clock, ReceiptText, StickyNote, ListTodo } from 'lucide-react';
 import { motion } from 'motion/react';
 import { GPU_STYLE, SPRING_PILL, SPRING_SNAPPY } from '@/lib/motion';
 
-export type BottomNavKey = 'home' | 'history' | 'search' | 'notes' | 'tasks';
+export type BottomNavKey = 'home' | 'history' | 'bill' | 'notes' | 'tasks';
 
 export interface FloatingBottomNavProps {
   activeKey: BottomNavKey | null;
   onSelectHome: () => void;
   onSelectHistory: () => void;
-  onSelectSearch: () => void;
+  onSelectBill: () => void;
   onSelectNotes: () => void;
   onSelectTasks: () => void;
 }
@@ -28,7 +28,7 @@ export default function FloatingBottomNav({
   activeKey,
   onSelectHome,
   onSelectHistory,
-  onSelectSearch,
+  onSelectBill,
   onSelectNotes,
   onSelectTasks,
 }: FloatingBottomNavProps) {
@@ -48,11 +48,11 @@ export default function FloatingBottomNav({
       onSelect: onSelectHistory,
     },
     {
-      key: 'search',
-      label: 'Search',
-      ariaLabel: 'Search Tools',
-      Icon: Search,
-      onSelect: onSelectSearch,
+      key: 'bill',
+      label: 'Bill',
+      ariaLabel: 'POS Billing & Inventory',
+      Icon: ReceiptText,
+      onSelect: onSelectBill,
     },
     {
       key: 'notes',

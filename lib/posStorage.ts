@@ -1,0 +1,1370 @@
+import { createClient } from '@/utils/supabase/client';
+import { jsPDF } from 'jspdf';
+
+export type PaymentMode = 'cash' | 'upi' | 'card' | 'bank' | 'split';
+export type ThermalPaperWidth = '58mm' | '80mm' | 'a4';
+
+export interface PosProduct {
+  id: string;
+  sku: string;
+  name: string;
+  category: string;
+  price: number;
+  costPrice: number;
+  taxRate: number;
+  unit: string;
+  stockQty: number;
+  lowStockThreshold: number;
+  barcode?: string;
+  isActive: boolean;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface PosInvoiceItem {
+  id: string;
+  productId: string | null;
+  sku: string;
+  name: string;
+  unit: string;
+  quantity: number;
+  unitPrice: number;
+  taxRate: number;
+  discountPercent: number;
+  lineSubtotal: number;
+  lineDiscount: number;
+  lineTax: number;
+  lineTotal: number;
+}
+
+export interface PaymentSplitEntry {
+  mode: Exclude<PaymentMode, 'split'>;
+  amount: number;
+}
+
+export interface PosBusinessProfile {
+  storeName: string;
+  tagline: string;
+  address: string;
+  phone: string;
+  taxId: string;
+  currencySymbol: string;
+  defaultTaxRate: number;
+  enableItemTax: boolean;
+  receiptFooter: string;
+  preferredPrintWidth: ThermalPaperWidth;
+}
+
+export interface PosInvoice {
+  id: string;
+  invoiceNumber: string;
+  customerName: string;
+  customerPhone: string;
+  items: PosInvoiceItem[];
+  subtotal: number;
+  discountType: 'percent' | 'flat';
+  discountValue: number;
+  discountAmount: number;
+  taxRate: number;
+  taxAmount: number;
+  grandTotal: number;
+  paymentMode: PaymentMode;
+  paymentSplits?: PaymentSplitEntry[];
+  amountPaid: number;
+  changeDue: number;
+  notes: string;
+  storeSnapshot?: Partial<PosBusinessProfile>;
+  status: 'paid' | 'partial' | 'refunded' | 'void';
+  createdAt: string;
+  updatedAt: string;
+  syncedToCloud?: boolean;
+}
+
+const PRODUCTS_STORAGE_PREFIX = 'calc_pos_products_v1';
+const INVOICES_STORAGE_PREFIX = 'calc_pos_invoices_v1';
+const PROFILE_STORAGE_PREFIX = 'calc_pos_store_profile_v1';
+const SEEDED_FLAG_PREFIX = 'calc_pos_seeded_v1';
+const OFFLINE_QUEUE_PREFIX = 'calc_pos_offline_queue_v1';
+
+export const DEFAULT_BUSINESS_PROFILE: PosBusinessProfile = {
+  storeName: 'Calculator Max Retail POS',
+  tagline: 'Cloud-Synchronized Billing & Inventory',
+  address: '100 Commerce Plaza, Main Street',
+  phone: '+1 (555) 234-5678',
+  taxId: 'GSTIN: 27AABCC1234D1Z5',
+  currencySymbol: '₹',
+  defaultTaxRate: 5,
+  enableItemTax: true,
+  receiptFooter: 'Thank you for shopping with us! Visit again.',
+  preferredPrintWidth: '80mm',
+};
+
+export const SAMPLE_POS_PRODUCTS: Omit<PosProduct, 'createdAt' | 'updatedAt'>[] = [
+  {
+    id: 'prod_sku_1001',
+    sku: 'SKU-1001',
+    name: 'Premium Arabica Coffee Beans (500g)',
+    category: 'Beverages',
+    price: 450,
+    costPrice: 310,
+    taxRate: 5,
+    unit: 'pack',
+    stockQty: 28,
+    lowStockThreshold: 8,
+    barcode: '8901001001',
+    isActive: true,
+  },
+  {
+    id: 'prod_sku_1002',
+    sku: 'SKU-1002',
+    name: 'Organic Whole Wheat Flour (5kg)',
+    category: 'Grocery',
+    price: 295,
+    costPrice: 220,
+    taxRate: 0,
+    unit: 'bag',
+    stockQty: 18,
+    lowStockThreshold: 5,
+    barcode: '8901001002',
+    isActive: true,
+  },
+  {
+    id: 'prod_sku_1003',
+    sku: 'SKU-1003',
+    name: 'Cold-Pressed Extra Virgin Olive Oil (1L)',
+    category: 'Grocery',
+    price: 780,
+    costPrice: 590,
+    taxRate: 12,
+    unit: 'btl',
+    stockQty: 4,
+    lowStockThreshold: 6,
+    barcode: '8901001003',
+    isActive: true,
+  },
+  {
+    id: 'prod_sku_1004',
+    sku: 'SKU-1004',
+    name: 'Artisan Dark Chocolate 70% (100g)',
+    category: 'Snacks',
+    price: 160,
+    costPrice: 105,
+    taxRate: 18,
+    unit: 'pcs',
+    stockQty: 42,
+    lowStockThreshold: 10,
+    barcode: '8901001004',
+    isActive: true,
+  },
+  {
+    id: 'prod_sku_1005',
+    sku: 'SKU-1005',
+    name: 'Almond Milk Unsweetened (1L)',
+    category: 'Dairy & Alt',
+    price: 240,
+    costPrice: 175,
+    taxRate: 12,
+    unit: 'tetrapack',
+    stockQty: 3,
+    lowStockThreshold: 5,
+    barcode: '8901001005',
+    isActive: true,
+  },
+  {
+    id: 'prod_sku_1006',
+    sku: 'SKU-1006',
+    name: 'Himalayan Pink Salt Fine (1kg)',
+    category: 'Spices',
+    price: 110,
+    costPrice: 68,
+    taxRate: 0,
+    unit: 'pack',
+    stockQty: 35,
+    lowStockThreshold: 8,
+    barcode: '8901001006',
+    isActive: true,
+  },
+  {
+    id: 'prod_sku_1007',
+    sku: 'SKU-1007',
+    name: 'Wireless Barcode Scanner Stand',
+    category: 'Electronics',
+    price: 1250,
+    costPrice: 840,
+    taxRate: 18,
+    unit: 'pcs',
+    stockQty: 0,
+    lowStockThreshold: 3,
+    barcode: '8901001007',
+    isActive: true,
+  },
+  {
+    id: 'prod_sku_1008',
+    sku: 'SKU-1008',
+    name: 'Thermal Paper Roll 80mm x 50m (Pack of 5)',
+    category: 'Stationery',
+    price: 320,
+    costPrice: 210,
+    taxRate: 18,
+    unit: 'box',
+    stockQty: 14,
+    lowStockThreshold: 5,
+    barcode: '8901001008',
+    isActive: true,
+  },
+];
+
+function getScopedKey(prefix: string, userId?: string | null): string {
+  const scope = userId && userId.trim() ? userId.trim() : 'guest';
+  return `${prefix}:${scope}`;
+}
+
+export function broadcastPosUpdate() {
+  if (typeof window !== 'undefined') {
+    window.dispatchEvent(new CustomEvent('calcmax:pos-updated'));
+  }
+}
+
+export function getPosBusinessProfile(userId?: string | null): PosBusinessProfile {
+  if (typeof window === 'undefined') return DEFAULT_BUSINESS_PROFILE;
+  try {
+    const raw = localStorage.getItem(getScopedKey(PROFILE_STORAGE_PREFIX, userId));
+    if (!raw) return DEFAULT_BUSINESS_PROFILE;
+    const parsed = JSON.parse(raw);
+    return {
+      ...DEFAULT_BUSINESS_PROFILE,
+      ...parsed,
+    };
+  } catch {
+    return DEFAULT_BUSINESS_PROFILE;
+  }
+}
+
+export function savePosBusinessProfile(profile: PosBusinessProfile, userId?: string | null): void {
+  if (typeof window === 'undefined') return;
+  try {
+    localStorage.setItem(getScopedKey(PROFILE_STORAGE_PREFIX, userId), JSON.stringify(profile));
+    broadcastPosUpdate();
+  } catch {
+    // ignore storage errors
+  }
+}
+
+export function mapDbRowToProduct(row: any): PosProduct {
+  const now = new Date().toISOString();
+  return {
+    id: String(row.id || ''),
+    sku: String(row.sku || '').toUpperCase(),
+    name: String(row.name || 'Unnamed Product'),
+    category: String(row.category || 'General'),
+    price: Number(row.price ?? 0) || 0,
+    costPrice: Number(row.cost_price ?? row.costPrice ?? 0) || 0,
+    taxRate: Number(row.tax_rate ?? row.taxRate ?? 0) || 0,
+    unit: String(row.unit || 'pcs'),
+    stockQty: Number(row.stock_qty ?? row.stockQty ?? 0) || 0,
+    lowStockThreshold: Number(row.low_stock_threshold ?? row.lowStockThreshold ?? 5) || 0,
+    barcode: String(row.barcode || ''),
+    isActive: row.is_active !== undefined ? Boolean(row.is_active) : row.isActive !== false,
+    createdAt: String(row.created_at || row.createdAt || now),
+    updatedAt: String(row.updated_at || row.updatedAt || now),
+  };
+}
+
+export function mapDbRowToInvoice(row: any): PosInvoice {
+  const now = new Date().toISOString();
+  const rawItems = Array.isArray(row.items)
+    ? row.items
+    : typeof row.items === 'string'
+      ? (() => {
+          try {
+            return JSON.parse(row.items);
+          } catch {
+            return [];
+          }
+        })()
+      : [];
+
+  return {
+    id: String(row.id || ''),
+    invoiceNumber: String(row.invoice_number ?? row.invoiceNumber ?? 'INV-0001'),
+    customerName: String(row.customer_name ?? row.customerName ?? ''),
+    customerPhone: String(row.customer_phone ?? row.customerPhone ?? ''),
+    items: rawItems.map((item: any, idx: number) => ({
+      id: String(item.id || `line_${idx}`),
+      productId: item.productId ?? null,
+      sku: String(item.sku || 'CUSTOM'),
+      name: String(item.name || 'Item'),
+      unit: String(item.unit || 'pcs'),
+      quantity: Number(item.quantity ?? 1) || 1,
+      unitPrice: Number(item.unitPrice ?? 0) || 0,
+      taxRate: Number(item.taxRate ?? 0) || 0,
+      discountPercent: Number(item.discountPercent ?? 0) || 0,
+      lineSubtotal: Number(item.lineSubtotal ?? 0) || 0,
+      lineDiscount: Number(item.lineDiscount ?? 0) || 0,
+      lineTax: Number(item.lineTax ?? 0) || 0,
+      lineTotal: Number(item.lineTotal ?? 0) || 0,
+    })),
+    subtotal: Number(row.subtotal ?? 0) || 0,
+    discountType: row.discount_type === 'flat' || row.discountType === 'flat' ? 'flat' : 'percent',
+    discountValue: Number(row.discount_value ?? row.discountValue ?? 0) || 0,
+    discountAmount: Number(row.discount_amount ?? row.discountAmount ?? 0) || 0,
+    taxRate: Number(row.tax_rate ?? row.taxRate ?? 0) || 0,
+    taxAmount: Number(row.tax_amount ?? row.taxAmount ?? 0) || 0,
+    grandTotal: Number(row.grand_total ?? row.grandTotal ?? 0) || 0,
+    paymentMode: (['cash', 'upi', 'card', 'bank', 'split'].includes(
+      String(row.payment_mode ?? row.paymentMode ?? 'cash')
+    )
+      ? String(row.payment_mode ?? row.paymentMode)
+      : 'cash') as PaymentMode,
+    paymentSplits: Array.isArray(row.payment_splits ?? row.paymentSplits)
+      ? row.payment_splits ?? row.paymentSplits
+      : [],
+    amountPaid: Number(row.amount_paid ?? row.amountPaid ?? 0) || 0,
+    changeDue: Number(row.change_due ?? row.changeDue ?? 0) || 0,
+    notes: String(row.notes || ''),
+    storeSnapshot:
+      typeof (row.store_snapshot ?? row.storeSnapshot) === 'object' &&
+      (row.store_snapshot ?? row.storeSnapshot) !== null
+        ? row.store_snapshot ?? row.storeSnapshot
+        : undefined,
+    status: (['paid', 'partial', 'refunded', 'void'].includes(String(row.status || 'paid'))
+      ? String(row.status)
+      : 'paid') as PosInvoice['status'],
+    createdAt: String(row.created_at || row.createdAt || now),
+    updatedAt: String(row.updated_at || row.updatedAt || now),
+    syncedToCloud: row.syncedToCloud !== false,
+  };
+}
+
+export function getLocalPosProducts(userId?: string | null): PosProduct[] {
+  if (typeof window === 'undefined') return [];
+  try {
+    const key = getScopedKey(PRODUCTS_STORAGE_PREFIX, userId);
+    const seededKey = getScopedKey(SEEDED_FLAG_PREFIX, userId);
+    const raw = localStorage.getItem(key);
+    if (!raw) {
+      if (!localStorage.getItem(seededKey)) {
+        const now = new Date().toISOString();
+        const seeded: PosProduct[] = SAMPLE_POS_PRODUCTS.map((p) => ({
+          ...p,
+          createdAt: now,
+          updatedAt: now,
+        }));
+        localStorage.setItem(key, JSON.stringify(seeded));
+        localStorage.setItem(seededKey, 'true');
+        return seeded;
+      }
+      return [];
+    }
+    const parsed = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return [];
+    return parsed.map(mapDbRowToProduct);
+  } catch {
+    return [];
+  }
+}
+
+export function saveLocalPosProducts(products: PosProduct[], userId?: string | null): void {
+  if (typeof window === 'undefined') return;
+  try {
+    localStorage.setItem(
+      getScopedKey(PRODUCTS_STORAGE_PREFIX, userId),
+      JSON.stringify(products)
+    );
+    localStorage.setItem(getScopedKey(SEEDED_FLAG_PREFIX, userId), 'true');
+    broadcastPosUpdate();
+  } catch {
+    // ignore
+  }
+}
+
+export function getLocalPosInvoices(userId?: string | null): PosInvoice[] {
+  if (typeof window === 'undefined') return [];
+  try {
+    const raw = localStorage.getItem(getScopedKey(INVOICES_STORAGE_PREFIX, userId));
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return [];
+    return parsed.map(mapDbRowToInvoice);
+  } catch {
+    return [];
+  }
+}
+
+export function saveLocalPosInvoices(invoices: PosInvoice[], userId?: string | null): void {
+  if (typeof window === 'undefined') return;
+  try {
+    localStorage.setItem(
+      getScopedKey(INVOICES_STORAGE_PREFIX, userId),
+      JSON.stringify(invoices)
+    );
+    broadcastPosUpdate();
+  } catch {
+    // ignore
+  }
+}
+
+interface OfflinePosAction {
+  id: string;
+  action: 'upsert_product' | 'delete_product' | 'create_invoice' | 'delete_invoice';
+  payload: any;
+  timestamp: number;
+}
+
+function enqueueOfflinePosAction(
+  action: OfflinePosAction['action'],
+  payload: any,
+  userId?: string | null
+) {
+  if (typeof window === 'undefined' || !userId) return;
+  try {
+    const key = getScopedKey(OFFLINE_QUEUE_PREFIX, userId);
+    const existing: OfflinePosAction[] = JSON.parse(localStorage.getItem(key) || '[]');
+    existing.push({
+      id: `q_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
+      action,
+      payload,
+      timestamp: Date.now(),
+    });
+    localStorage.setItem(key, JSON.stringify(existing.slice(-200)));
+  } catch {
+    // ignore
+  }
+}
+
+async function getAuthHeaders(): Promise<Record<string, string>> {
+  const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+  try {
+    const supabase = createClient();
+    const {
+      data: { session },
+    } = await supabase.auth.getSession();
+    if (session?.access_token) {
+      headers.Authorization = `Bearer ${session.access_token}`;
+    }
+  } catch {
+    // ignore
+  }
+  return headers;
+}
+
+export async function flushPosOfflineQueue(userId?: string | null): Promise<void> {
+  if (typeof window === 'undefined' || !userId) return;
+  const key = getScopedKey(OFFLINE_QUEUE_PREFIX, userId);
+  try {
+    const raw = localStorage.getItem(key);
+    if (!raw) return;
+    const queue: OfflinePosAction[] = JSON.parse(raw);
+    if (!Array.isArray(queue) || queue.length === 0) return;
+
+    const headers = await getAuthHeaders();
+    if (!headers.Authorization) return;
+
+    const remaining: OfflinePosAction[] = [];
+    for (const item of queue) {
+      try {
+        const res = await fetch('/api/pos', {
+          method: 'POST',
+          headers,
+          body: JSON.stringify({
+            action: item.action,
+            ...item.payload,
+          }),
+        });
+        if (!res.ok) {
+          remaining.push(item);
+        }
+      } catch {
+        remaining.push(item);
+      }
+    }
+
+    if (remaining.length === 0) {
+      localStorage.removeItem(key);
+    } else {
+      localStorage.setItem(key, JSON.stringify(remaining));
+    }
+  } catch {
+    // ignore
+  }
+}
+
+/**
+ * Fetches live products & invoices from Supabase cloud and reconciles with local cache.
+ * If the user's cloud catalog is empty on first sign-in, automatically pushes local starter
+ * products to cloud so multi-device access works immediately.
+ */
+export async function syncPosDataWithCloud(userId?: string | null): Promise<{
+  products: PosProduct[];
+  invoices: PosInvoice[];
+  cloudConnected: boolean;
+  cloudWarning?: string;
+}> {
+  const localProducts = getLocalPosProducts(userId);
+  const localInvoices = getLocalPosInvoices(userId);
+
+  if (!userId) {
+    return {
+      products: localProducts,
+      invoices: localInvoices,
+      cloudConnected: false,
+    };
+  }
+
+  try {
+    await flushPosOfflineQueue(userId);
+    const headers = await getAuthHeaders();
+    if (!headers.Authorization) {
+      return {
+        products: localProducts,
+        invoices: localInvoices,
+        cloudConnected: false,
+      };
+    }
+
+    const res = await fetch('/api/pos', {
+      method: 'GET',
+      headers,
+      cache: 'no-store',
+    });
+
+    if (!res.ok) {
+      return {
+        products: localProducts,
+        invoices: localInvoices,
+        cloudConnected: false,
+      };
+    }
+
+    const data = await res.json();
+    const cloudProducts: PosProduct[] = Array.isArray(data.products)
+      ? data.products.map(mapDbRowToProduct)
+      : [];
+    const cloudInvoices: PosInvoice[] = Array.isArray(data.invoices)
+      ? data.invoices.map(mapDbRowToInvoice)
+      : [];
+
+    // If cloud tables exist and are empty while local has starter catalog, seed cloud once
+    if (cloudProducts.length === 0 && localProducts.length > 0 && !data.tableMissing) {
+      try {
+        await fetch('/api/pos', {
+          method: 'POST',
+          headers,
+          body: JSON.stringify({
+            action: 'batch_upsert_products',
+            products: localProducts,
+          }),
+        });
+      } catch {
+        // ignore seed failure
+      }
+    }
+
+    // Merge cloud + local by ID keeping latest updatedAt
+    const productMap = new Map<string, PosProduct>();
+    for (const p of localProducts) {
+      productMap.set(p.id, p);
+    }
+    for (const cp of cloudProducts) {
+      const existing = productMap.get(cp.id);
+      if (
+        !existing ||
+        new Date(cp.updatedAt).getTime() >= new Date(existing.updatedAt).getTime()
+      ) {
+        productMap.set(cp.id, cp);
+      }
+    }
+    const mergedProducts = Array.from(productMap.values()).sort((a, b) =>
+      a.name.localeCompare(b.name)
+    );
+
+    const invoiceMap = new Map<string, PosInvoice>();
+    for (const inv of localInvoices) {
+      invoiceMap.set(inv.id, inv);
+    }
+    for (const cinv of cloudInvoices) {
+      invoiceMap.set(cinv.id, { ...cinv, syncedToCloud: true });
+    }
+    const mergedInvoices = Array.from(invoiceMap.values()).sort(
+      (a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()
+    );
+
+    saveLocalPosProducts(mergedProducts, userId);
+    saveLocalPosInvoices(mergedInvoices, userId);
+
+    return {
+      products: mergedProducts,
+      invoices: mergedInvoices,
+      cloudConnected: !data.tableMissing,
+      cloudWarning: data.warning,
+    };
+  } catch (err: any) {
+    return {
+      products: localProducts,
+      invoices: localInvoices,
+      cloudConnected: false,
+      cloudWarning: err?.message,
+    };
+  }
+}
+
+export async function upsertPosProductCloudFirst(
+  product: PosProduct,
+  userId?: string | null
+): Promise<{ products: PosProduct[]; synced: boolean }> {
+  const existing = getLocalPosProducts(userId);
+  const now = new Date().toISOString();
+  const normalized: PosProduct = {
+    ...product,
+    sku: product.sku.trim().toUpperCase(),
+    name: product.name.trim(),
+    category: (product.category || 'General').trim(),
+    price: Math.max(0, Number(product.price) || 0),
+    costPrice: Math.max(0, Number(product.costPrice) || 0),
+    taxRate: Math.min(100, Math.max(0, Number(product.taxRate) || 0)),
+    stockQty: Number(product.stockQty) || 0,
+    lowStockThreshold: Math.max(0, Number(product.lowStockThreshold) || 0),
+    updatedAt: now,
+  };
+
+  const idx = existing.findIndex((p) => p.id === normalized.id);
+  const next =
+    idx >= 0
+      ? existing.map((p, i) => (i === idx ? normalized : p))
+      : [normalized, ...existing];
+  saveLocalPosProducts(next, userId);
+
+  if (!userId) {
+    return { products: next, synced: false };
+  }
+
+  try {
+    const headers = await getAuthHeaders();
+    if (!headers.Authorization) {
+      enqueueOfflinePosAction('upsert_product', { product: normalized }, userId);
+      return { products: next, synced: false };
+    }
+    const res = await fetch('/api/pos', {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({
+        action: 'upsert_product',
+        product: normalized,
+      }),
+    });
+    if (!res.ok) {
+      enqueueOfflinePosAction('upsert_product', { product: normalized }, userId);
+      return { products: next, synced: false };
+    }
+    return { products: next, synced: true };
+  } catch {
+    enqueueOfflinePosAction('upsert_product', { product: normalized }, userId);
+    return { products: next, synced: false };
+  }
+}
+
+export async function deletePosProductCloudFirst(
+  productId: string,
+  userId?: string | null
+): Promise<{ products: PosProduct[]; synced: boolean }> {
+  const existing = getLocalPosProducts(userId);
+  const next = existing.filter((p) => p.id !== productId);
+  saveLocalPosProducts(next, userId);
+
+  if (!userId) {
+    return { products: next, synced: false };
+  }
+
+  try {
+    const headers = await getAuthHeaders();
+    if (!headers.Authorization) {
+      enqueueOfflinePosAction('delete_product', { id: productId }, userId);
+      return { products: next, synced: false };
+    }
+    const res = await fetch('/api/pos', {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({
+        action: 'delete_product',
+        id: productId,
+      }),
+    });
+    if (!res.ok) {
+      enqueueOfflinePosAction('delete_product', { id: productId }, userId);
+      return { products: next, synced: false };
+    }
+    return { products: next, synced: true };
+  } catch {
+    enqueueOfflinePosAction('delete_product', { id: productId }, userId);
+    return { products: next, synced: false };
+  }
+}
+
+export async function createPosInvoiceCloudFirst(
+  invoice: PosInvoice,
+  userId?: string | null
+): Promise<{
+  invoice: PosInvoice;
+  products: PosProduct[];
+  invoices: PosInvoice[];
+  synced: boolean;
+}> {
+  // 1. Deduct stock locally immediately for 0ms UI responsiveness
+  const currentProducts = getLocalPosProducts(userId);
+  const now = new Date().toISOString();
+  const updatedProducts = currentProducts.map((prod) => {
+    const matchingLines = invoice.items.filter((item) => item.productId === prod.id);
+    if (matchingLines.length === 0) return prod;
+    const totalSold = matchingLines.reduce((sum, item) => sum + (Number(item.quantity) || 0), 0);
+    return {
+      ...prod,
+      stockQty: Math.max(0, Number((prod.stockQty - totalSold).toFixed(3))),
+      updatedAt: now,
+    };
+  });
+  saveLocalPosProducts(updatedProducts, userId);
+
+  // 2. Save invoice locally
+  const currentInvoices = getLocalPosInvoices(userId);
+  const finalizedInvoice: PosInvoice = {
+    ...invoice,
+    createdAt: invoice.createdAt || now,
+    updatedAt: now,
+    syncedToCloud: false,
+  };
+  const nextInvoices = [
+    finalizedInvoice,
+    ...currentInvoices.filter((inv) => inv.id !== finalizedInvoice.id),
+  ];
+  saveLocalPosInvoices(nextInvoices, userId);
+
+  if (!userId) {
+    return {
+      invoice: finalizedInvoice,
+      products: updatedProducts,
+      invoices: nextInvoices,
+      synced: false,
+    };
+  }
+
+  // 3. Synchronize with Supabase cloud (atomic invoice creation + stock deduction)
+  try {
+    const headers = await getAuthHeaders();
+    if (!headers.Authorization) {
+      enqueueOfflinePosAction('create_invoice', { invoice: finalizedInvoice }, userId);
+      return {
+        invoice: finalizedInvoice,
+        products: updatedProducts,
+        invoices: nextInvoices,
+        synced: false,
+      };
+    }
+
+    const res = await fetch('/api/pos', {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({
+        action: 'create_invoice',
+        invoice: finalizedInvoice,
+      }),
+    });
+
+    if (!res.ok) {
+      enqueueOfflinePosAction('create_invoice', { invoice: finalizedInvoice }, userId);
+      return {
+        invoice: finalizedInvoice,
+        products: updatedProducts,
+        invoices: nextInvoices,
+        synced: false,
+      };
+    }
+
+    const syncedInvoice: PosInvoice = { ...finalizedInvoice, syncedToCloud: true };
+    const updatedInvoices = nextInvoices.map((inv) =>
+      inv.id === syncedInvoice.id ? syncedInvoice : inv
+    );
+    saveLocalPosInvoices(updatedInvoices, userId);
+
+    return {
+      invoice: syncedInvoice,
+      products: updatedProducts,
+      invoices: updatedInvoices,
+      synced: true,
+    };
+  } catch {
+    enqueueOfflinePosAction('create_invoice', { invoice: finalizedInvoice }, userId);
+    return {
+      invoice: finalizedInvoice,
+      products: updatedProducts,
+      invoices: nextInvoices,
+      synced: false,
+    };
+  }
+}
+
+export async function deletePosInvoiceCloudFirst(
+  invoiceId: string,
+  userId?: string | null
+): Promise<{ invoices: PosInvoice[]; synced: boolean }> {
+  const existing = getLocalPosInvoices(userId);
+  const next = existing.filter((inv) => inv.id !== invoiceId);
+  saveLocalPosInvoices(next, userId);
+
+  if (!userId) {
+    return { invoices: next, synced: false };
+  }
+
+  try {
+    const headers = await getAuthHeaders();
+    if (!headers.Authorization) {
+      enqueueOfflinePosAction('delete_invoice', { id: invoiceId }, userId);
+      return { invoices: next, synced: false };
+    }
+    const res = await fetch('/api/pos', {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({
+        action: 'delete_invoice',
+        id: invoiceId,
+      }),
+    });
+    if (!res.ok) {
+      enqueueOfflinePosAction('delete_invoice', { id: invoiceId }, userId);
+      return { invoices: next, synced: false };
+    }
+    return { invoices: next, synced: true };
+  } catch {
+    enqueueOfflinePosAction('delete_invoice', { id: invoiceId }, userId);
+    return { invoices: next, synced: false };
+  }
+}
+
+export function generateNextInvoiceNumber(existingInvoices: PosInvoice[]): string {
+  const today = new Date();
+  const datePart = `${today.getFullYear().toString().slice(-2)}${String(
+    today.getMonth() + 1
+  ).padStart(2, '0')}${String(today.getDate()).padStart(2, '0')}`;
+  const prefix = `INV-${datePart}-`;
+  let maxSeq = 0;
+  for (const inv of existingInvoices) {
+    if (inv.invoiceNumber.startsWith(prefix)) {
+      const tail = parseInt(inv.invoiceNumber.slice(prefix.length), 10);
+      if (!Number.isNaN(tail) && tail > maxSeq) {
+        maxSeq = tail;
+      }
+    }
+  }
+  return `${prefix}${String(maxSeq + 1).padStart(3, '0')}`;
+}
+
+export function generateNextSku(existingProducts: PosProduct[]): string {
+  let maxNum = 1000;
+  for (const p of existingProducts) {
+    const match = p.sku.match(/(\d+)/);
+    if (match) {
+      const val = parseInt(match[1], 10);
+      if (!Number.isNaN(val) && val > maxNum) {
+        maxNum = val;
+      }
+    }
+  }
+  return `SKU-${maxNum + 1}`;
+}
+
+export function formatPosCurrency(amount: number, symbol = '₹'): string {
+  const safe = Number.isFinite(amount) ? amount : 0;
+  return `${symbol}${safe.toLocaleString('en-IN', {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+  })}`;
+}
+
+export function formatInvoiceTextForShare(
+  invoice: PosInvoice,
+  profile: PosBusinessProfile
+): string {
+  const sym = profile.currencySymbol || '₹';
+  const lines: string[] = [
+    `================================`,
+    `${profile.storeName.toUpperCase()}`,
+    profile.address ? `${profile.address}` : '',
+    profile.phone ? `Tel: ${profile.phone}` : '',
+    profile.taxId ? `${profile.taxId}` : '',
+    `================================`,
+    `INVOICE: ${invoice.invoiceNumber}`,
+    `Date: ${new Date(invoice.createdAt).toLocaleString()}`,
+    invoice.customerName ? `Customer: ${invoice.customerName}` : '',
+    invoice.customerPhone ? `Phone: ${invoice.customerPhone}` : '',
+    `Payment: ${invoice.paymentMode.toUpperCase()}`,
+    `--------------------------------`,
+  ].filter(Boolean);
+
+  for (const item of invoice.items) {
+    lines.push(
+      `${item.name} (${item.sku})`,
+      `  ${item.quantity} ${item.unit} x ${formatPosCurrency(item.unitPrice, sym)} = ${formatPosCurrency(
+        item.lineTotal,
+        sym
+      )}`
+    );
+  }
+
+  lines.push(
+    `--------------------------------`,
+    `Subtotal: ${formatPosCurrency(invoice.subtotal, sym)}`
+  );
+  if (invoice.discountAmount > 0) {
+    lines.push(`Discount: -${formatPosCurrency(invoice.discountAmount, sym)}`);
+  }
+  if (invoice.taxAmount > 0) {
+    lines.push(`Tax: +${formatPosCurrency(invoice.taxAmount, sym)}`);
+  }
+  lines.push(
+    `GRAND TOTAL: ${formatPosCurrency(invoice.grandTotal, sym)}`,
+    `Paid: ${formatPosCurrency(invoice.amountPaid, sym)}`
+  );
+  if (invoice.changeDue > 0) {
+    lines.push(`Change Due: ${formatPosCurrency(invoice.changeDue, sym)}`);
+  }
+  if (invoice.notes) {
+    lines.push(`Note: ${invoice.notes}`);
+  }
+  lines.push(`================================`, profile.receiptFooter || 'Thank you!');
+  return lines.join('\n');
+}
+
+function escapeHtml(value: string): string {
+  return String(value || '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
+/**
+ * Prints an invoice in Thermal Roll (58mm or 80mm) or Standard A4 format
+ * using an isolated hidden iframe (no window.open / popup required).
+ */
+export function printPosInvoice(
+  invoice: PosInvoice,
+  profile: PosBusinessProfile,
+  paperWidth: ThermalPaperWidth = '80mm'
+): void {
+  if (typeof document === 'undefined') return;
+  const sym = profile.currencySymbol || '₹';
+  const isThermal = paperWidth === '58mm' || paperWidth === '80mm';
+  const widthCss = paperWidth === '58mm' ? '58mm' : paperWidth === '80mm' ? '80mm' : '210mm';
+
+  const itemRowsHtml = invoice.items
+    .map(
+      (item) => `
+      <tr>
+        <td class="item-name">
+          <div><strong>${escapeHtml(item.name)}</strong></div>
+          <div class="sku-sub">${escapeHtml(item.sku)}${
+            item.taxRate > 0 ? ` • GST ${item.taxRate}%` : ''
+          }</div>
+        </td>
+        <td class="num">${item.quantity} ${escapeHtml(item.unit)}</td>
+        <td class="num">${escapeHtml(formatPosCurrency(item.unitPrice, sym))}</td>
+        <td class="num"><strong>${escapeHtml(formatPosCurrency(item.lineTotal, sym))}</strong></td>
+      </tr>`
+    )
+    .join('');
+
+  const html = `<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="utf-8" />
+  <title>Invoice ${escapeHtml(invoice.invoiceNumber)}</title>
+  <style>
+    @page {
+      size: ${isThermal ? `${widthCss} auto` : 'A4'};
+      margin: ${isThermal ? '2mm' : '12mm'};
+    }
+    * {
+      box-sizing: border-box;
+      -webkit-print-color-adjust: exact;
+      print-color-adjust: exact;
+    }
+    body {
+      margin: 0;
+      padding: ${isThermal ? '2mm' : '16px'};
+      width: ${isThermal ? widthCss : '100%'};
+      max-width: ${isThermal ? widthCss : '780px'};
+      font-family: ${
+        isThermal
+          ? "'Courier New', Courier, monospace"
+          : "-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif"
+      };
+      font-size: ${paperWidth === '58mm' ? '10px' : isThermal ? '11.5px' : '13px'};
+      color: #000;
+      background: #fff;
+      line-height: 1.38;
+    }
+    .header {
+      text-align: center;
+      border-bottom: 1px dashed #000;
+      padding-bottom: 8px;
+      margin-bottom: 8px;
+    }
+    .store-name {
+      font-size: ${paperWidth === '58mm' ? '13px' : isThermal ? '15px' : '22px'};
+      font-weight: 800;
+      letter-spacing: 0.02em;
+      margin: 0 0 2px 0;
+    }
+    .meta {
+      font-size: ${paperWidth === '58mm' ? '9.5px' : '11px'};
+      margin-bottom: 8px;
+      border-bottom: 1px dashed #000;
+      padding-bottom: 8px;
+    }
+    .meta-row {
+      display: flex;
+      justify-content: space-between;
+      gap: 6px;
+      margin: 2px 0;
+    }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      margin-bottom: 8px;
+    }
+    th {
+      text-align: left;
+      border-bottom: 1px solid #000;
+      padding: 4px 2px;
+      font-size: ${paperWidth === '58mm' ? '9px' : '10.5px'};
+      text-transform: uppercase;
+    }
+    td {
+      padding: 4px 2px;
+      vertical-align: top;
+      border-bottom: 1px dotted #ccc;
+    }
+    .num {
+      text-align: right;
+      white-space: nowrap;
+    }
+    .sku-sub {
+      font-size: 9px;
+      color: #333;
+    }
+    .totals {
+      border-top: 1px dashed #000;
+      padding-top: 6px;
+      margin-top: 4px;
+    }
+    .tot-row {
+      display: flex;
+      justify-content: space-between;
+      margin: 3px 0;
+    }
+    .grand-total {
+      font-size: ${paperWidth === '58mm' ? '12.5px' : isThermal ? '14px' : '18px'};
+      font-weight: 800;
+      border-top: 1px solid #000;
+      border-bottom: 1px solid #000;
+      padding: 5px 0;
+      margin: 6px 0;
+    }
+    .footer {
+      text-align: center;
+      margin-top: 10px;
+      font-size: 10px;
+      border-top: 1px dashed #000;
+      padding-top: 8px;
+    }
+  </style>
+</head>
+<body>
+  <div class="header">
+    <div class="store-name">${escapeHtml(profile.storeName)}</div>
+    ${profile.tagline ? `<div>${escapeHtml(profile.tagline)}</div>` : ''}
+    ${profile.address ? `<div>${escapeHtml(profile.address)}</div>` : ''}
+    ${profile.phone ? `<div>Tel: ${escapeHtml(profile.phone)}</div>` : ''}
+    ${profile.taxId ? `<div><strong>${escapeHtml(profile.taxId)}</strong></div>` : ''}
+  </div>
+
+  <div class="meta">
+    <div class="meta-row"><span><strong>Invoice:</strong></span><span><strong>${escapeHtml(
+      invoice.invoiceNumber
+    )}</strong></span></div>
+    <div class="meta-row"><span>Date:</span><span>${escapeHtml(
+      new Date(invoice.createdAt).toLocaleString()
+    )}</span></div>
+    ${
+      invoice.customerName
+        ? `<div class="meta-row"><span>Customer:</span><span>${escapeHtml(
+            invoice.customerName
+          )}</span></div>`
+        : ''
+    }
+    ${
+      invoice.customerPhone
+        ? `<div class="meta-row"><span>Phone:</span><span>${escapeHtml(
+            invoice.customerPhone
+          )}</span></div>`
+        : ''
+    }
+    <div class="meta-row"><span>Payment Mode:</span><span><strong>${escapeHtml(
+      invoice.paymentMode.toUpperCase()
+    )}</strong></span></div>
+  </div>
+
+  <table>
+    <thead>
+      <tr>
+        <th>Item</th>
+        <th class="num">Qty</th>
+        <th class="num">Rate</th>
+        <th class="num">Total</th>
+      </tr>
+    </thead>
+    <tbody>
+      ${itemRowsHtml}
+    </tbody>
+  </table>
+
+  <div class="totals">
+    <div class="tot-row"><span>Subtotal (${invoice.items.length} items)</span><span>${escapeHtml(
+      formatPosCurrency(invoice.subtotal, sym)
+    )}</span></div>
+    ${
+      invoice.discountAmount > 0
+        ? `<div class="tot-row"><span>Discount</span><span>-${escapeHtml(
+            formatPosCurrency(invoice.discountAmount, sym)
+          )}</span></div>`
+        : ''
+    }
+    ${
+      invoice.taxAmount > 0
+        ? `<div class="tot-row"><span>Tax / GST</span><span>+${escapeHtml(
+            formatPosCurrency(invoice.taxAmount, sym)
+          )}</span></div>`
+        : ''
+    }
+    <div class="tot-row grand-total"><span>GRAND TOTAL</span><span>${escapeHtml(
+      formatPosCurrency(invoice.grandTotal, sym)
+    )}</span></div>
+    <div class="tot-row"><span>Amount Paid</span><span>${escapeHtml(
+      formatPosCurrency(invoice.amountPaid, sym)
+    )}</span></div>
+    ${
+      invoice.changeDue > 0
+        ? `<div class="tot-row"><span>Change Returned</span><span>${escapeHtml(
+            formatPosCurrency(invoice.changeDue, sym)
+          )}</span></div>`
+        : ''
+    }
+  </div>
+
+  ${
+    invoice.notes
+      ? `<div style="margin-top:6px;font-size:10px;"><strong>Note:</strong> ${escapeHtml(
+          invoice.notes
+        )}</div>`
+      : ''
+  }
+
+  <div class="footer">
+    <div>${escapeHtml(profile.receiptFooter || 'Thank you for your business!')}</div>
+    <div style="margin-top:3px;font-size:8.5px;">Powered by Calculator Max Cloud POS</div>
+  </div>
+</body>
+</html>`;
+
+  const existingFrame = document.getElementById('calcmax-pos-print-frame');
+  if (existingFrame) {
+    existingFrame.remove();
+  }
+
+  const iframe = document.createElement('iframe');
+  iframe.id = 'calcmax-pos-print-frame';
+  iframe.style.position = 'fixed';
+  iframe.style.right = '0';
+  iframe.style.bottom = '0';
+  iframe.style.width = '0';
+  iframe.style.height = '0';
+  iframe.style.border = '0';
+  iframe.setAttribute('aria-hidden', 'true');
+  document.body.appendChild(iframe);
+
+  const doc = iframe.contentWindow?.document;
+  if (!doc) return;
+  doc.open();
+  doc.write(html);
+  doc.close();
+
+  setTimeout(() => {
+    try {
+      iframe.contentWindow?.focus();
+      iframe.contentWindow?.print();
+    } catch {
+      // ignore print errors in headless environments
+    }
+  }, 180);
+}
+
+/**
+ * Generates and downloads a PDF receipt for either Thermal Roll (80mm) or Standard A4.
+ */
+export function downloadPosInvoicePdf(
+  invoice: PosInvoice,
+  profile: PosBusinessProfile,
+  paperWidth: ThermalPaperWidth = '80mm'
+): void {
+  const sym = profile.currencySymbol === '₹' ? 'Rs. ' : profile.currencySymbol || '$';
+  const isThermal = paperWidth === '58mm' || paperWidth === '80mm';
+  const pageWidthMm = paperWidth === '58mm' ? 58 : paperWidth === '80mm' ? 80 : 210;
+  const estimatedHeight = Math.max(150, 95 + invoice.items.length * 14);
+
+  const doc = new jsPDF({
+    orientation: 'portrait',
+    unit: 'mm',
+    format: isThermal ? [pageWidthMm, estimatedHeight] : 'a4',
+  });
+
+  const margin = isThermal ? 4 : 15;
+  let y = isThermal ? 8 : 18;
+  const centerX = pageWidthMm / 2;
+
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(isThermal ? 11 : 18);
+  doc.text(profile.storeName || 'Calculator Max POS', centerX, y, { align: 'center' });
+  y += isThermal ? 4.5 : 6;
+
+  doc.setFont('helvetica', 'normal');
+  doc.setFontSize(isThermal ? 7.5 : 10);
+  if (profile.address) {
+    doc.text(profile.address, centerX, y, { align: 'center' });
+    y += isThermal ? 3.8 : 5;
+  }
+  if (profile.phone || profile.taxId) {
+    doc.text(
+      [profile.phone ? `Tel: ${profile.phone}` : '', profile.taxId || '']
+        .filter(Boolean)
+        .join(' | '),
+      centerX,
+      y,
+      { align: 'center' }
+    );
+    y += isThermal ? 4.5 : 6;
+  }
+
+  doc.setDrawColor(120);
+  doc.line(margin, y, pageWidthMm - margin, y);
+  y += isThermal ? 4 : 6;
+
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(isThermal ? 8 : 11);
+  doc.text(`Invoice: ${invoice.invoiceNumber}`, margin, y);
+  y += isThermal ? 3.8 : 5;
+
+  doc.setFont('helvetica', 'normal');
+  doc.setFontSize(isThermal ? 7.5 : 10);
+  doc.text(`Date: ${new Date(invoice.createdAt).toLocaleString()}`, margin, y);
+  y += isThermal ? 3.8 : 5;
+
+  if (invoice.customerName || invoice.customerPhone) {
+    doc.text(
+      `Customer: ${[invoice.customerName, invoice.customerPhone].filter(Boolean).join(' ')}`,
+      margin,
+      y
+    );
+    y += isThermal ? 3.8 : 5;
+  }
+  doc.text(`Payment Mode: ${invoice.paymentMode.toUpperCase()}`, margin, y);
+  y += isThermal ? 4 : 6;
+
+  doc.line(margin, y, pageWidthMm - margin, y);
+  y += isThermal ? 4 : 6;
+
+  doc.setFont('helvetica', 'bold');
+  doc.text('Item', margin, y);
+  doc.text('Total', pageWidthMm - margin, y, { align: 'right' });
+  y += isThermal ? 3.5 : 5;
+  doc.line(margin, y, pageWidthMm - margin, y);
+  y += isThermal ? 4 : 6;
+
+  doc.setFont('helvetica', 'normal');
+  for (const item of invoice.items) {
+    const label = `${item.name} (${item.sku})`;
+    const truncated = isThermal && label.length > 26 ? `${label.slice(0, 25)}…` : label;
+    doc.setFont('helvetica', 'bold');
+    doc.text(truncated, margin, y);
+    doc.text(`${sym}${item.lineTotal.toFixed(2)}`, pageWidthMm - margin, y, { align: 'right' });
+    y += isThermal ? 3.6 : 4.8;
+
+    doc.setFont('helvetica', 'normal');
+    doc.setFontSize(isThermal ? 6.8 : 9);
+    doc.text(
+      `${item.quantity} ${item.unit} x ${sym}${item.unitPrice.toFixed(2)}${
+        item.taxRate > 0 ? ` (+${item.taxRate}% tax)` : ''
+      }`,
+      margin,
+      y
+    );
+    doc.setFontSize(isThermal ? 7.5 : 10);
+    y += isThermal ? 4.2 : 5.8;
+  }
+
+  doc.line(margin, y, pageWidthMm - margin, y);
+  y += isThermal ? 4 : 6;
+
+  const drawRightRow = (label: string, val: string, bold = false) => {
+    doc.setFont('helvetica', bold ? 'bold' : 'normal');
+    doc.setFontSize(bold ? (isThermal ? 9.5 : 13) : isThermal ? 7.5 : 10);
+    doc.text(label, margin, y);
+    doc.text(val, pageWidthMm - margin, y, { align: 'right' });
+    y += bold ? (isThermal ? 5 : 7) : isThermal ? 3.8 : 5;
+  };
+
+  drawRightRow('Subtotal:', `${sym}${invoice.subtotal.toFixed(2)}`);
+  if (invoice.discountAmount > 0) {
+    drawRightRow('Discount:', `-${sym}${invoice.discountAmount.toFixed(2)}`);
+  }
+  if (invoice.taxAmount > 0) {
+    drawRightRow('Tax / GST:', `+${sym}${invoice.taxAmount.toFixed(2)}`);
+  }
+  drawRightRow('GRAND TOTAL:', `${sym}${invoice.grandTotal.toFixed(2)}`, true);
+  drawRightRow('Amount Paid:', `${sym}${invoice.amountPaid.toFixed(2)}`);
+  if (invoice.changeDue > 0) {
+    drawRightRow('Change Due:', `${sym}${invoice.changeDue.toFixed(2)}`);
+  }
+
+  y += isThermal ? 3 : 6;
+  doc.setFont('helvetica', 'normal');
+  doc.setFontSize(isThermal ? 7 : 9.5);
+  doc.text(profile.receiptFooter || 'Thank you for your business!', centerX, y, {
+    align: 'center',
+  });
+
+  doc.save(`${invoice.invoiceNumber}.pdf`);
+}
+
+export function exportCsvFile(filename: string, rows: string[][]): void {
+  if (typeof document === 'undefined') return;
+  const csvContent = rows
+    .map((row) =>
+      row
+        .map((cell) => {
+          const str = String(cell ?? '');
+          return /[",\n]/.test(str) ? `"${str.replace(/"/g, '""')}"` : str;
+        })
+        .join(',')
+    )
+    .join('\n');
+
+  const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = filename;
+  document.body.appendChild(link);
+  link.click();
+  document.body.removeChild(link);
+  URL.revokeObjectURL(url);
+}
