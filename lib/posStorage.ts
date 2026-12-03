@@ -86,133 +86,29 @@ const PROFILE_STORAGE_PREFIX = 'calc_pos_store_profile_v1';
 const SEEDED_FLAG_PREFIX = 'calc_pos_seeded_v1';
 const OFFLINE_QUEUE_PREFIX = 'calc_pos_offline_queue_v1';
 
+const LEGACY_SAMPLE_PRODUCT_IDS = new Set([
+  'prod_sku_1001',
+  'prod_sku_1002',
+  'prod_sku_1003',
+  'prod_sku_1004',
+  'prod_sku_1005',
+  'prod_sku_1006',
+  'prod_sku_1007',
+  'prod_sku_1008',
+]);
+
 export const DEFAULT_BUSINESS_PROFILE: PosBusinessProfile = {
-  storeName: 'Calculator Max Retail POS',
-  tagline: 'Cloud-Synchronized Billing & Inventory',
-  address: '100 Commerce Plaza, Main Street',
-  phone: '+1 (555) 234-5678',
-  taxId: 'GSTIN: 27AABCC1234D1Z5',
+  storeName: '',
+  tagline: '',
+  address: '',
+  phone: '',
+  taxId: '',
   currencySymbol: '₹',
-  defaultTaxRate: 5,
+  defaultTaxRate: 0,
   enableItemTax: true,
-  receiptFooter: 'Thank you for shopping with us! Visit again.',
+  receiptFooter: '',
   preferredPrintWidth: '80mm',
 };
-
-export const SAMPLE_POS_PRODUCTS: Omit<PosProduct, 'createdAt' | 'updatedAt'>[] = [
-  {
-    id: 'prod_sku_1001',
-    sku: 'SKU-1001',
-    name: 'Premium Arabica Coffee Beans (500g)',
-    category: 'Beverages',
-    price: 450,
-    costPrice: 310,
-    taxRate: 5,
-    unit: 'pack',
-    stockQty: 28,
-    lowStockThreshold: 8,
-    barcode: '8901001001',
-    isActive: true,
-  },
-  {
-    id: 'prod_sku_1002',
-    sku: 'SKU-1002',
-    name: 'Organic Whole Wheat Flour (5kg)',
-    category: 'Grocery',
-    price: 295,
-    costPrice: 220,
-    taxRate: 0,
-    unit: 'bag',
-    stockQty: 18,
-    lowStockThreshold: 5,
-    barcode: '8901001002',
-    isActive: true,
-  },
-  {
-    id: 'prod_sku_1003',
-    sku: 'SKU-1003',
-    name: 'Cold-Pressed Extra Virgin Olive Oil (1L)',
-    category: 'Grocery',
-    price: 780,
-    costPrice: 590,
-    taxRate: 12,
-    unit: 'btl',
-    stockQty: 4,
-    lowStockThreshold: 6,
-    barcode: '8901001003',
-    isActive: true,
-  },
-  {
-    id: 'prod_sku_1004',
-    sku: 'SKU-1004',
-    name: 'Artisan Dark Chocolate 70% (100g)',
-    category: 'Snacks',
-    price: 160,
-    costPrice: 105,
-    taxRate: 18,
-    unit: 'pcs',
-    stockQty: 42,
-    lowStockThreshold: 10,
-    barcode: '8901001004',
-    isActive: true,
-  },
-  {
-    id: 'prod_sku_1005',
-    sku: 'SKU-1005',
-    name: 'Almond Milk Unsweetened (1L)',
-    category: 'Dairy & Alt',
-    price: 240,
-    costPrice: 175,
-    taxRate: 12,
-    unit: 'tetrapack',
-    stockQty: 3,
-    lowStockThreshold: 5,
-    barcode: '8901001005',
-    isActive: true,
-  },
-  {
-    id: 'prod_sku_1006',
-    sku: 'SKU-1006',
-    name: 'Himalayan Pink Salt Fine (1kg)',
-    category: 'Spices',
-    price: 110,
-    costPrice: 68,
-    taxRate: 0,
-    unit: 'pack',
-    stockQty: 35,
-    lowStockThreshold: 8,
-    barcode: '8901001006',
-    isActive: true,
-  },
-  {
-    id: 'prod_sku_1007',
-    sku: 'SKU-1007',
-    name: 'Wireless Barcode Scanner Stand',
-    category: 'Electronics',
-    price: 1250,
-    costPrice: 840,
-    taxRate: 18,
-    unit: 'pcs',
-    stockQty: 0,
-    lowStockThreshold: 3,
-    barcode: '8901001007',
-    isActive: true,
-  },
-  {
-    id: 'prod_sku_1008',
-    sku: 'SKU-1008',
-    name: 'Thermal Paper Roll 80mm x 50m (Pack of 5)',
-    category: 'Stationery',
-    price: 320,
-    costPrice: 210,
-    taxRate: 18,
-    unit: 'box',
-    stockQty: 14,
-    lowStockThreshold: 5,
-    barcode: '8901001008',
-    isActive: true,
-  },
-];
 
 function getScopedKey(prefix: string, userId?: string | null): string {
   const scope = userId && userId.trim() ? userId.trim() : 'guest';
@@ -231,10 +127,17 @@ export function getPosBusinessProfile(userId?: string | null): PosBusinessProfil
     const raw = localStorage.getItem(getScopedKey(PROFILE_STORAGE_PREFIX, userId));
     if (!raw) return DEFAULT_BUSINESS_PROFILE;
     const parsed = JSON.parse(raw);
-    return {
+    const merged: PosBusinessProfile = {
       ...DEFAULT_BUSINESS_PROFILE,
       ...parsed,
     };
+    // Clear legacy mock profile values if they were previously saved untouched
+    if (merged.storeName === 'Calculator Max Retail POS') merged.storeName = '';
+    if (merged.tagline === 'Cloud-Synchronized Billing & Inventory') merged.tagline = '';
+    if (merged.address === '100 Commerce Plaza, Main Street') merged.address = '';
+    if (merged.phone === '+1 (555) 234-5678') merged.phone = '';
+    if (merged.taxId === 'GSTIN: 27AABCC1234D1Z5') merged.taxId = '';
+    return merged;
   } catch {
     return DEFAULT_BUSINESS_PROFILE;
   }
@@ -340,25 +243,18 @@ export function getLocalPosProducts(userId?: string | null): PosProduct[] {
   if (typeof window === 'undefined') return [];
   try {
     const key = getScopedKey(PRODUCTS_STORAGE_PREFIX, userId);
-    const seededKey = getScopedKey(SEEDED_FLAG_PREFIX, userId);
     const raw = localStorage.getItem(key);
     if (!raw) {
-      if (!localStorage.getItem(seededKey)) {
-        const now = new Date().toISOString();
-        const seeded: PosProduct[] = SAMPLE_POS_PRODUCTS.map((p) => ({
-          ...p,
-          createdAt: now,
-          updatedAt: now,
-        }));
-        localStorage.setItem(key, JSON.stringify(seeded));
-        localStorage.setItem(seededKey, 'true');
-        return seeded;
-      }
       return [];
     }
     const parsed = JSON.parse(raw);
     if (!Array.isArray(parsed)) return [];
-    return parsed.map(mapDbRowToProduct);
+    const mapped = parsed.map(mapDbRowToProduct);
+    const cleaned = mapped.filter((p) => !LEGACY_SAMPLE_PRODUCT_IDS.has(p.id));
+    if (cleaned.length !== mapped.length) {
+      localStorage.setItem(key, JSON.stringify(cleaned));
+    }
+    return cleaned;
   } catch {
     return [];
   }
@@ -532,9 +428,20 @@ export async function syncPosDataWithCloud(userId?: string | null): Promise<{
     }
 
     const data = await res.json();
-    const cloudProducts: PosProduct[] = Array.isArray(data.products)
+    const rawCloudProducts: PosProduct[] = Array.isArray(data.products)
       ? data.products.map(mapDbRowToProduct)
       : [];
+    const cloudProducts = rawCloudProducts.filter((p) => !LEGACY_SAMPLE_PRODUCT_IDS.has(p.id));
+    const legacyInCloud = rawCloudProducts.filter((p) => LEGACY_SAMPLE_PRODUCT_IDS.has(p.id));
+    if (legacyInCloud.length > 0 && !data.tableMissing) {
+      for (const sampleProd of legacyInCloud) {
+        void fetch('/api/pos', {
+          method: 'POST',
+          headers,
+          body: JSON.stringify({ action: 'delete_product', id: sampleProd.id }),
+        }).catch(() => {});
+      }
+    }
     const cloudInvoices: PosInvoice[] = Array.isArray(data.invoices)
       ? data.invoices.map(mapDbRowToInvoice)
       : [];

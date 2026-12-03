@@ -3528,10 +3528,12 @@ export default function RetailCalc() {
               {activeTab === 'bill' && (
                 <section aria-label="POS Billing and Inventory System" className="w-full m-0 p-0 overflow-visible">
                   <PosBillingView
+                    currentUser={currentUser}
                     userId={currentUser?.id}
                     userEmail={currentUser?.email}
                     isDark={isDark}
                     onBack={() => handleStepBackHierarchy()}
+                    onOpenProfile={() => handleTabChange('profile')}
                     refreshSignal={billRefreshSignal}
                     onSubOverlayChange={(hasOverlay) => setIsManagerSubOverlayOpen(hasOverlay)}
                     closeSubViewSignal={noteEditorCloseSignal}
