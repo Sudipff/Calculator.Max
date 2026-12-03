@@ -489,11 +489,6 @@ export async function flushPosOfflineQueue(userId?: string | null): Promise<void
   }
 }
 
-/**
- * Fetches live products & invoices from Supabase cloud and reconciles with local cache.
- * If the user's cloud catalog is empty on first sign-in, automatically pushes local starter
- * products to cloud so multi-device access works immediately.
- */
 export async function syncPosDataWithCloud(userId?: string | null): Promise<{
   products: PosProduct[];
   invoices: PosInvoice[];
@@ -544,7 +539,6 @@ export async function syncPosDataWithCloud(userId?: string | null): Promise<{
       ? data.invoices.map(mapDbRowToInvoice)
       : [];
 
-    // If cloud tables exist and are empty while local has starter catalog, seed cloud once
     if (cloudProducts.length === 0 && localProducts.length > 0 && !data.tableMissing) {
       try {
         await fetch('/api/pos', {
@@ -560,7 +554,6 @@ export async function syncPosDataWithCloud(userId?: string | null): Promise<{
       }
     }
 
-    // Merge cloud + local by ID keeping latest updatedAt
     const productMap = new Map<string, PosProduct>();
     for (const p of localProducts) {
       productMap.set(p.id, p);
@@ -709,7 +702,6 @@ export async function createPosInvoiceCloudFirst(
   invoices: PosInvoice[];
   synced: boolean;
 }> {
-  // 1. Deduct stock locally immediately for 0ms UI responsiveness
   const currentProducts = getLocalPosProducts(userId);
   const now = new Date().toISOString();
   const updatedProducts = currentProducts.map((prod) => {
@@ -724,7 +716,6 @@ export async function createPosInvoiceCloudFirst(
   });
   saveLocalPosProducts(updatedProducts, userId);
 
-  // 2. Save invoice locally
   const currentInvoices = getLocalPosInvoices(userId);
   const finalizedInvoice: PosInvoice = {
     ...invoice,
@@ -747,7 +738,6 @@ export async function createPosInvoiceCloudFirst(
     };
   }
 
-  // 3. Synchronize with Supabase cloud (atomic invoice creation + stock deduction)
   try {
     const headers = await getAuthHeaders();
     if (!headers.Authorization) {
@@ -942,10 +932,6 @@ function escapeHtml(value: string): string {
     .replace(/'/g, '&#39;');
 }
 
-/**
- * Prints an invoice in Thermal Roll (58mm or 80mm) or Standard A4 format
- * using an isolated hidden iframe (no window.open / popup required).
- */
 export function printPosInvoice(
   invoice: PosInvoice,
   profile: PosBusinessProfile,
@@ -1208,9 +1194,6 @@ export function printPosInvoice(
   }, 180);
 }
 
-/**
- * Generates and downloads a PDF receipt for either Thermal Roll (80mm) or Standard A4.
- */
 export function downloadPosInvoicePdf(
   invoice: PosInvoice,
   profile: PosBusinessProfile,

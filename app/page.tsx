@@ -48,6 +48,7 @@ import HistoryView from '../components/HistoryView';
 import HistoryPreviewModal from '../components/HistoryPreviewModal';
 import ProfileSettingsView, { type BackupPayload } from '../components/ProfileSettingsView';
 import PosBillingView from '../components/PosBillingView';
+import { useTheme } from '../components/ThemeProvider';
 import AnimatedLogoutButton from '../components/AnimatedLogoutButton';
 import AnimatedDeleteButton from '../components/AnimatedDeleteButton';
 import FloatingBottomNav, { type BottomNavKey } from '../components/FloatingBottomNav';
@@ -389,6 +390,7 @@ function TabScrollRestore({
 
 export default function RetailCalc() {
   const viewport = useViewport();
+  const { isDark } = useTheme();
   const [currency, setCurrency] = useState('₹');
   const [currencyCountryCode, setCurrencyCountryCode] = useState<string>('IN');
   const [unitSystem, setUnitSystem] = useState<'metric' | 'imperial'>('metric');

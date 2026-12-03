@@ -19,7 +19,6 @@ import {
   RefreshCw,
   MoreVertical,
   Edit3,
-  Tag,
   User,
   Phone,
   CreditCard,
@@ -39,6 +38,7 @@ import {
 } from 'lucide-react';
 import { createClient } from '@/utils/supabase/client';
 import FrostedMenuPortal from '@/components/FrostedMenuPortal';
+import { useTheme } from '@/components/ThemeProvider';
 import {
   PosProduct,
   PosInvoice,
@@ -95,12 +95,15 @@ const UNIT_OPTIONS = ['pcs', 'pack', 'kg', 'g', 'L', 'ml', 'box', 'bag', 'btl', 
 
 export default function PosBillingView({
   userId,
-  isDark = false,
+  isDark: isDarkProp,
   onBack,
   refreshSignal = 0,
   onSubOverlayChange,
   closeSubViewSignal = 0,
 }: PosBillingViewProps) {
+  const { isDark: themeContextIsDark } = useTheme();
+  const isDark = isDarkProp !== undefined ? isDarkProp : themeContextIsDark;
+
   const [subTab, setSubTab] = useState<PosSubTab>('pos');
   const [products, setProducts] = useState<PosProduct[]>(() => getLocalPosProducts(userId));
   const [invoices, setInvoices] = useState<PosInvoice[]>(() => getLocalPosInvoices(userId));
@@ -183,7 +186,6 @@ export default function PosBillingView({
     return () => clearTimeout(timer);
   }, [toastMessage]);
 
-  // Notify parent when any modal/overlay is open for hardware back navigation
   const hasAnyModalOpen =
     isProductModalOpen ||
     Boolean(activeInvoicePreview) ||
@@ -239,7 +241,6 @@ export default function PosBillingView({
     [userId, showToast]
   );
 
-  // Initial load + pull-to-refresh signal
   useEffect(() => {
     setProducts(getLocalPosProducts(userId));
     setInvoices(getLocalPosInvoices(userId));
@@ -250,7 +251,6 @@ export default function PosBillingView({
     void handleCloudSync(true);
   }, [userId, refreshSignal, handleCloudSync]);
 
-  // Real-time Supabase Postgres Changes subscription for multi-device live updates
   useEffect(() => {
     if (!userId) return;
     let channel: any = null;
@@ -301,7 +301,6 @@ export default function PosBillingView({
 
   const currencySymbol = businessProfile.currencySymbol || '₹';
 
-  // Low-stock & out-of-stock metrics
   const lowStockProducts = useMemo(
     () =>
       products.filter(
@@ -338,7 +337,6 @@ export default function PosBillingView({
     });
   }, [products, posSearchQuery, selectedCategory]);
 
-  // Recalculate a line item
   const computeLineItem = useCallback(
     (
       base: Omit<PosInvoiceItem, 'lineSubtotal' | 'lineDiscount' | 'lineTax' | 'lineTotal'>
@@ -453,7 +451,6 @@ export default function PosBillingView({
     setShowCustomItemModal(false);
   };
 
-  // Dynamic Cart Totals calculation
   const billSummary = useMemo(() => {
     const rawSubtotal = cartItems.reduce((acc, item) => acc + item.lineSubtotal, 0);
     const itemLevelDiscounts = cartItems.reduce((acc, item) => acc + item.lineDiscount, 0);
@@ -539,7 +536,6 @@ export default function PosBillingView({
     setProducts(result.products);
     setInvoices(result.invoices);
 
-    // Clear active cart
     setCartItems([]);
     setCustomerName('');
     setCustomerPhone('');
@@ -566,7 +562,6 @@ export default function PosBillingView({
     }
   };
 
-  // Inventory Product CRUD handlers
   const openAddProductModal = () => {
     setEditingProduct(null);
     setFormSku(generateNextSku(products));
@@ -737,7 +732,6 @@ export default function PosBillingView({
     });
   }, [invoices, invoiceSearch, invoiceModeFilter]);
 
-  // Daily Sales & Inventory Analytics
   const reportsData = useMemo(() => {
     const now = new Date();
     const startOfToday = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
@@ -797,7 +791,6 @@ export default function PosBillingView({
       .sort((a, b) => b.revenue - a.revenue)
       .slice(0, 8);
 
-    // Inventory valuation
     let totalStockUnits = 0;
     let totalRetailValue = 0;
     let totalCostValue = 0;
@@ -1181,21 +1174,14 @@ export default function PosBillingView({
         </div>
       </FrostedMenuPortal>
 
-      {/* ===================================================================== */}
-      {/* 1. POS BILLING SCREEN                                                 */}
-      {/* ===================================================================== */}
+      {/* 1. POS BILLING SCREEN */}
       {subTab === 'pos' && (
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
           {/* Left Column: Product Catalog & Quick SKU Search */}
           <div className="lg:col-span-7 space-y-3">
-            {/* Search & Quick Add Custom Item Bar */}
             <div className="flex items-center gap-2">
               <div className="relative flex-1">
-                <Search
-                  className={`w-4 h-4 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none ${
-                    isDark ? 'text-slate-400' : 'text-slate-400'
-                  }`}
-                />
+                <Search className="w-4 h-4 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none text-slate-400" />
                 <input
                   type="text"
                   value={posSearchQuery}
@@ -1231,7 +1217,6 @@ export default function PosBillingView({
               </button>
             </div>
 
-            {/* Category Filter Bar */}
             <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-1">
               {categories.map((cat) => {
                 const active = selectedCategory === cat;
@@ -1254,7 +1239,6 @@ export default function PosBillingView({
               })}
             </div>
 
-            {/* Product Grid */}
             {filteredPosProducts.length === 0 ? (
               <div
                 className={`p-8 rounded-3xl border text-center ${
@@ -1388,7 +1372,7 @@ export default function PosBillingView({
             )}
           </div>
 
-          {/* Right Column: Live Billing Cart, Taxes, Discounts & Payment Modes */}
+          {/* Right Column: Live Billing Cart */}
           <div
             className={`lg:col-span-5 rounded-3xl border p-4 space-y-3.5 ${
               isDark
@@ -1426,7 +1410,6 @@ export default function PosBillingView({
               )}
             </div>
 
-            {/* Customer Details */}
             <div className="grid grid-cols-2 gap-2">
               <div className="relative">
                 <User className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
@@ -1458,7 +1441,6 @@ export default function PosBillingView({
               </div>
             </div>
 
-            {/* Cart Items List */}
             {cartItems.length === 0 ? (
               <div
                 className={`py-8 px-4 rounded-2xl border border-dashed text-center ${
@@ -1556,7 +1538,6 @@ export default function PosBillingView({
               </div>
             )}
 
-            {/* Discount & Additional Bill Tax Controls */}
             <div className="grid grid-cols-2 gap-2 pt-1">
               <div>
                 <div className="flex items-center justify-between mb-1">
@@ -1628,7 +1609,6 @@ export default function PosBillingView({
               </div>
             </div>
 
-            {/* Payment Mode Selector */}
             <div>
               <label className="block text-[11px] font-bold text-slate-400 mb-1.5">
                 Payment Mode
@@ -1657,7 +1637,6 @@ export default function PosBillingView({
               </div>
             </div>
 
-            {/* Conditional Cash Tendered / Change Due Calculator */}
             {paymentMode === 'cash' && cartItems.length > 0 && (
               <div className="grid grid-cols-2 gap-2 items-center">
                 <div>
@@ -1693,7 +1672,6 @@ export default function PosBillingView({
               </div>
             )}
 
-            {/* Conditional Split Payment Inputs */}
             {paymentMode === 'split' && cartItems.length > 0 && (
               <div className="grid grid-cols-2 gap-2">
                 <div>
@@ -1741,7 +1719,6 @@ export default function PosBillingView({
               </div>
             )}
 
-            {/* Totals Breakdown Box */}
             <div
               className={`p-3.5 rounded-2xl border space-y-1.5 ${
                 isDark
@@ -1781,7 +1758,6 @@ export default function PosBillingView({
               </div>
             </div>
 
-            {/* Checkout Action Buttons */}
             <div className="grid grid-cols-2 gap-2">
               <button
                 type="button"
@@ -1810,12 +1786,9 @@ export default function PosBillingView({
         </div>
       )}
 
-      {/* ===================================================================== */}
-      {/* 2. PRODUCT CATALOG & SKU INVENTORY MANAGEMENT                         */}
-      {/* ===================================================================== */}
+      {/* 2. PRODUCT CATALOG & SKU INVENTORY MANAGEMENT */}
       {subTab === 'inventory' && (
         <div className="space-y-3.5">
-          {/* Low Stock Alert Banner */}
           {(lowStockProducts.length > 0 || outOfStockProducts.length > 0) && (
             <div
               className={`p-3.5 rounded-2xl border flex flex-wrap items-center justify-between gap-2 ${
@@ -1857,7 +1830,6 @@ export default function PosBillingView({
             </div>
           )}
 
-          {/* Inventory Search, Filter & Add SKU Controls */}
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="relative flex-1 min-w-[210px]">
               <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
@@ -1909,7 +1881,6 @@ export default function PosBillingView({
             </div>
           </div>
 
-          {/* SKU Product List */}
           <div className="space-y-2">
             {filteredInventoryProducts.map((prod) => {
               const isOut = prod.stockQty <= 0;
@@ -1983,7 +1954,6 @@ export default function PosBillingView({
                     </p>
                   </div>
 
-                  {/* Quick Stock Stepper & Actions */}
                   <div className="flex items-center gap-2 shrink-0">
                     <div
                       className={`flex items-center gap-1 p-1 rounded-xl border ${
@@ -2066,9 +2036,7 @@ export default function PosBillingView({
         </div>
       )}
 
-      {/* ===================================================================== */}
-      {/* 3. SAVED INVOICES & THERMAL PRINTER RECEIPTS                          */}
-      {/* ===================================================================== */}
+      {/* 3. SAVED INVOICES & THERMAL PRINTER RECEIPTS */}
       {subTab === 'invoices' && (
         <div className="space-y-3.5">
           <div className="flex flex-wrap items-center justify-between gap-2">
@@ -2244,12 +2212,9 @@ export default function PosBillingView({
         </div>
       )}
 
-      {/* ===================================================================== */}
-      {/* 4. DAILY SALES & INVENTORY REPORTS                                    */}
-      {/* ===================================================================== */}
+      {/* 4. DAILY SALES & INVENTORY REPORTS */}
       {subTab === 'reports' && (
         <div className="space-y-4">
-          {/* Date Period Filter & Export Buttons */}
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="inline-flex p-1 rounded-2xl border bg-slate-500/10 border-slate-500/15">
               {(
@@ -2305,7 +2270,6 @@ export default function PosBillingView({
             </div>
           </div>
 
-          {/* KPI Metric Cards */}
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
             {[
               {
@@ -2351,7 +2315,6 @@ export default function PosBillingView({
           </div>
 
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-            {/* Payment Mode Breakdown */}
             <div
               className={`p-4 rounded-3xl border space-y-3 ${
                 isDark
@@ -2408,7 +2371,6 @@ export default function PosBillingView({
               </div>
             </div>
 
-            {/* Top Selling SKUs */}
             <div
               className={`p-4 rounded-3xl border space-y-3 ${
                 isDark
@@ -2460,7 +2422,6 @@ export default function PosBillingView({
             </div>
           </div>
 
-          {/* Inventory Health & Valuation Summary */}
           <div
             className={`p-4 rounded-3xl border space-y-3 ${
               isDark
@@ -2524,9 +2485,7 @@ export default function PosBillingView({
         </div>
       )}
 
-      {/* ===================================================================== */}
-      {/* MODAL 1: ADD / EDIT PRODUCT SKU                                       */}
-      {/* ===================================================================== */}
+      {/* MODAL 1: ADD / EDIT PRODUCT SKU */}
       {isProductModalOpen && (
         <div
           className="fixed inset-0 z-[100] flex items-center justify-center p-4 bg-slate-950/60 backdrop-blur-md"
@@ -2743,9 +2702,7 @@ export default function PosBillingView({
         </div>
       )}
 
-      {/* ===================================================================== */}
-      {/* MODAL 2: QUICK CUSTOM LINE ITEM                                       */}
-      {/* ===================================================================== */}
+      {/* MODAL 2: QUICK CUSTOM LINE ITEM */}
       {showCustomItemModal && (
         <div
           className="fixed inset-0 z-[100] flex items-center justify-center p-4 bg-slate-950/60 backdrop-blur-md"
@@ -2854,9 +2811,7 @@ export default function PosBillingView({
         </div>
       )}
 
-      {/* ===================================================================== */}
-      {/* MODAL 3: INVOICE PREVIEW & THERMAL PRINTER (58mm / 80mm / A4)         */}
-      {/* ===================================================================== */}
+      {/* MODAL 3: INVOICE PREVIEW & THERMAL PRINTER (58mm / 80mm / A4) */}
       {activeInvoicePreview && (
         <div
           className="fixed inset-0 z-[110] flex items-center justify-center p-3 sm:p-4 bg-slate-950/65 backdrop-blur-md"
@@ -2880,7 +2835,6 @@ export default function PosBillingView({
                 </p>
               </div>
 
-              {/* Paper Width Switcher */}
               <div className="flex items-center gap-1">
                 {(['58mm', '80mm', 'a4'] as ThermalPaperWidth[]).map((w) => (
                   <button
@@ -2908,7 +2862,6 @@ export default function PosBillingView({
               </div>
             </div>
 
-            {/* Live Thermal / A4 Receipt Paper Simulation */}
             <div className="flex justify-center bg-slate-950/30 p-3 rounded-2xl overflow-x-auto">
               <div
                 className={`bg-white text-black rounded-lg shadow-md p-4 font-mono text-xs transition-all ${
@@ -3031,7 +2984,6 @@ export default function PosBillingView({
               </div>
             </div>
 
-            {/* Print, Download PDF, Share & Delete Buttons */}
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
               <button
                 type="button"
@@ -3090,9 +3042,7 @@ export default function PosBillingView({
         </div>
       )}
 
-      {/* ===================================================================== */}
-      {/* MODAL 4: STORE & THERMAL PRINTER SETTINGS                             */}
-      {/* ===================================================================== */}
+      {/* MODAL 4: STORE & THERMAL PRINTER SETTINGS */}
       {isStoreSettingsOpen && (
         <div
           className="fixed inset-0 z-[110] flex items-center justify-center p-4 bg-slate-950/60 backdrop-blur-md"

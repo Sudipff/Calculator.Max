@@ -239,7 +239,6 @@ export async function POST(req: NextRequest) {
         return NextResponse.json({ error: 'Invalid invoice payload.' }, { status: 400 });
       }
 
-      // First try atomic RPC function if provisioned
       const rpcRes = await supabase.rpc('process_pos_checkout', {
         p_invoice: invoiceRow,
       });
@@ -252,7 +251,6 @@ export async function POST(req: NextRequest) {
         });
       }
 
-      // Fallback: insert invoice directly and deduct stock per item
       const { data: savedInvoice, error: invError } = await supabase
         .from('pos_invoices')
         .upsert(invoiceRow)

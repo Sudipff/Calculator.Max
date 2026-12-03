@@ -6,7 +6,6 @@
 -- replication for multi-device POS billing and inventory management.
 -- ============================================================================
 
--- 1. POS Product Catalog & Inventory Table (with SKU & Low-Stock Thresholds)
 CREATE TABLE IF NOT EXISTS public.pos_products (
   id TEXT PRIMARY KEY,
   user_id UUID NOT NULL REFERENCES auth.users(id) ON DELETE CASCADE,
@@ -29,7 +28,6 @@ CREATE INDEX IF NOT EXISTS idx_pos_products_user_id ON public.pos_products(user_
 CREATE INDEX IF NOT EXISTS idx_pos_products_user_sku ON public.pos_products(user_id, sku);
 CREATE INDEX IF NOT EXISTS idx_pos_products_user_updated ON public.pos_products(user_id, updated_at DESC);
 
--- 2. POS Invoices & Billing Transactions Table
 CREATE TABLE IF NOT EXISTS public.pos_invoices (
   id TEXT PRIMARY KEY,
   user_id UUID NOT NULL REFERENCES auth.users(id) ON DELETE CASCADE,
@@ -59,7 +57,6 @@ CREATE INDEX IF NOT EXISTS idx_pos_invoices_user_id ON public.pos_invoices(user_
 CREATE INDEX IF NOT EXISTS idx_pos_invoices_user_created ON public.pos_invoices(user_id, created_at DESC);
 CREATE INDEX IF NOT EXISTS idx_pos_invoices_number ON public.pos_invoices(user_id, invoice_number);
 
--- 3. Automatic updated_at Trigger
 CREATE OR REPLACE FUNCTION public.set_pos_updated_at()
 RETURNS TRIGGER
 LANGUAGE plpgsql
@@ -82,7 +79,6 @@ CREATE TRIGGER trg_pos_invoices_updated_at
   FOR EACH ROW
   EXECUTE FUNCTION public.set_pos_updated_at();
 
--- 4. Enable Row Level Security (RLS) & Strict Owner-Only Policies
 ALTER TABLE public.pos_products ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.pos_invoices ENABLE ROW LEVEL SECURITY;
 
@@ -128,7 +124,6 @@ CREATE POLICY "Users can delete own pos_invoices"
   ON public.pos_invoices FOR DELETE
   USING (auth.uid() = user_id);
 
--- 5. Atomic POS Checkout & Inventory Deduction RPC Function
 CREATE OR REPLACE FUNCTION public.process_pos_checkout(
   p_invoice JSONB
 )
@@ -182,7 +177,6 @@ BEGIN
   ON CONFLICT (id) DO UPDATE SET
     updated_at = NOW();
 
-  -- Automatically deduct stock for catalog items
   FOR v_item IN SELECT * FROM jsonb_array_elements(COALESCE(p_invoice->'items', '[]'::jsonb))
   LOOP
     v_product_id := v_item->>'productId';
@@ -201,7 +195,6 @@ BEGIN
 END;
 $$;
 
--- 6. Enable Supabase Realtime Replication for Multi-Device Live Sync
 DO $$
 BEGIN
   IF EXISTS (SELECT 1 FROM pg_publication WHERE pubname = 'supabase_realtime') THEN
