@@ -1164,7 +1164,7 @@ export default function TasksView({
   }, [tasks, activeListId, activeFilter, searchQuery]);
 
   return (
-    <div data-manager-view="tasks" className="w-full max-w-none min-w-0 space-y-3 pb-4 overflow-visible">
+    <div data-manager-view="tasks" className="w-full max-w-full min-w-0 space-y-3 pb-4 overflow-x-clip overflow-y-visible">
       {/* Sticky Header: Back + Title + Profile Avatar, Search Bar + Three-Dot Menu (with Alert Toggle), Filter Chips, and List Tabs */}
       <div
         data-sticky-secondary-header="tasks"
@@ -1594,7 +1594,7 @@ export default function TasksView({
               exit={{ opacity: 0, x: '100%' }}
               transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
               onSubmit={handleCreateTask}
-              className={`fixed inset-0 z-[99999] w-screen h-[100dvh] flex flex-col overflow-hidden overscroll-none touch-manipulation ${
+              className={`fixed inset-0 z-[99999] w-full h-[100dvh] flex flex-col overflow-hidden overscroll-none touch-manipulation ${
                 isDark ? 'text-slate-100' : 'text-slate-900'
               }`}
             >
@@ -1874,7 +1874,7 @@ export default function TasksView({
                       <Flag className="w-4 h-4 stroke-[2.15]" />
                       <span>Priority</span>
                     </span>
-                    <div className="grid grid-cols-3 gap-2.5">
+                    <div className="grid grid-cols-1 min-[360px]:grid-cols-3 gap-2.5">
                       {(['high', 'medium', 'low'] as TaskPriority[]).map((pri) => {
                         const badge = getPriorityBadgeConfig(pri);
                         const active = newTaskPriority === pri;
@@ -2021,7 +2021,7 @@ export default function TasksView({
                   : getTaskCardSurface(resolvePriority(detailTask), detailTask.completed, false, false).bg,
                 willChange: 'transform, opacity',
               }}
-              className="fixed inset-0 z-[99999] w-screen h-[100dvh] flex flex-col overscroll-none touch-manipulation"
+              className="fixed inset-0 z-[99999] w-full h-[100dvh] flex flex-col overscroll-none touch-manipulation"
             >
           {/* Compact Detail Top Bar: < Back + Dynamic Date & 12h AM/PM Timestamp on left, Three-Dot Menu on right */}
           <header
@@ -2174,7 +2174,7 @@ export default function TasksView({
           </header>
 
           {/* Compact Task Detail Workspace */}
-          <div className="flex-1 overflow-y-auto overscroll-contain w-full max-w-none px-4 sm:px-6 pt-3 sm:pt-4 pb-[42vh] sm:pb-24">
+          <div className="flex-1 overflow-y-auto overscroll-contain w-full max-w-full px-4 sm:px-6 pt-3 sm:pt-4 pb-[42vh] sm:pb-24">
             <div className="w-full max-w-3xl mx-auto space-y-4">
             {/* Compact Title + High-Visibility Completion Checkbox */}
             <div className="space-y-1.5">

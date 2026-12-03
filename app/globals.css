@@ -119,13 +119,14 @@ html {
   width: 100%;
   min-height: 100%;
   min-height: 100dvh;
-  max-width: none;
-  overflow: visible;
+  max-width: 100%;
+  overflow-x: clip;
+  overflow-y: visible;
   clip-path: none;
   overscroll-behavior-x: none;
   overscroll-behavior-y: contain;
-  touch-action: pan-x pan-y;
-  -ms-touch-action: pan-x pan-y;
+  touch-action: pan-y pinch-zoom;
+  -ms-touch-action: pan-y pinch-zoom;
   border: none !important;
   outline: none !important;
   box-shadow: none !important;
@@ -139,26 +140,29 @@ body {
   width: 100%;
   min-height: 100%;
   min-height: 100dvh;
-  max-width: none;
-  overflow: visible;
+  max-width: 100%;
+  overflow-x: clip;
+  overflow-y: visible;
   clip-path: none;
   overscroll-behavior-x: none;
   overscroll-behavior-y: contain;
-  touch-action: pan-x pan-y;
-  -ms-touch-action: pan-x pan-y;
+  touch-action: pan-y pinch-zoom;
+  -ms-touch-action: pan-y pinch-zoom;
   border: none !important;
   outline: none !important;
   box-shadow: none !important;
 }
 
-/* Edge-to-edge full-bleed outer shell: disable clipping so content extends behind system bars */
+/* Edge-to-edge full-bleed outer shell: clip horizontal overflow only so sticky headers work and mobile viewports never expand */
 .mobile-edge-shell,
 [data-edge-view="true"] {
   width: 100% !important;
-  max-width: none !important;
+  max-width: 100% !important;
+  min-width: 0 !important;
   margin: 0 !important;
   padding: 0 !important;
-  overflow: visible !important;
+  overflow-x: clip !important;
+  overflow-y: visible !important;
   clip-path: none !important;
   contain: none !important;
   border-radius: 0 !important;
@@ -166,16 +170,18 @@ body {
   box-shadow: none !important;
 }
 
-/* Main container: apply safe-area insets directly while keeping overflow visible so content scrolls smoothly behind status & navigation bars without shifting layout or clipping */
+/* Main container: apply safe-area insets directly while keeping overflow-y visible for sticky headers and clipping horizontal overflow */
 [data-main-layout="true"] {
   width: 100% !important;
-  max-width: none !important;
+  max-width: 100% !important;
+  min-width: 0 !important;
   margin: 0 !important;
   padding-top: var(--safe-inset-top) !important;
   padding-bottom: var(--safe-inset-bottom) !important;
   padding-left: var(--safe-inset-left) !important;
   padding-right: var(--safe-inset-right) !important;
-  overflow: visible !important;
+  overflow-x: clip !important;
+  overflow-y: visible !important;
   clip-path: none !important;
   contain: none !important;
   border-radius: 0 !important;
@@ -190,21 +196,25 @@ body {
 
 .mobile-edge-header {
   width: 100% !important;
-  max-width: none !important;
+  max-width: 100% !important;
   margin: 0 !important;
-  overflow: visible !important;
+  overflow-x: clip !important;
+  overflow-y: visible !important;
   border-radius: 0 !important;
 }
 
-.mobile-edge-calc {
-  width: 100% !important;
-  max-width: none !important;
-  margin: 0 !important;
-  padding: 0 !important;
-  overflow: visible !important;
-  border-radius: 0 !important;
-  border: none !important;
-  box-shadow: none !important;
+@media (max-width: 767.98px) {
+  .mobile-edge-calc {
+    width: 100% !important;
+    max-width: 100% !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    overflow-x: clip !important;
+    overflow-y: visible !important;
+    border-radius: 0 !important;
+    border: none !important;
+    box-shadow: none !important;
+  }
 }
 
 /* Ensure form inputs always have high contrast dark text against their backgrounds */

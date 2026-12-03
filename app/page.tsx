@@ -109,6 +109,7 @@ import {
   SPRING_MODAL,
 } from '../lib/motion';
 import { WORLD_CURRENCIES, type CurrencyOption } from '../lib/worldCurrencies';
+import { useViewport } from '../lib/useViewport';
 
 type ActiveTab = 'home' | 'age' | 'calculator' | 'emi' | 'wishlist' | 'discount' | 'weight' | 'unit' | 'currency' | 'quick' | 'notes' | 'tasks' | 'history' | 'profile';
 type TabTransitionMode = 'slide' | 'zoom' | 'zoom-out';
@@ -349,6 +350,7 @@ const CALCULATOR_TOOLS_INFO: ToolInfoItem[] = [
 ];
 
 export default function RetailCalc() {
+  const viewport = useViewport();
   const [currency, setCurrency] = useState('₹');
   const [currencyCountryCode, setCurrencyCountryCode] = useState<string>('IN');
   const [unitSystem, setUnitSystem] = useState<'metric' | 'imperial'>('metric');
@@ -2211,7 +2213,7 @@ export default function RetailCalc() {
   };
 
   const renderDiscountCard = (isGrid = false) => (
-    <div data-glass="surface" className={`bg-white/60 rounded-3xl p-6 shadow-[0_8px_30px_rgb(0,0,0,0.04)] border border-white/80 relative overflow-hidden flex flex-col justify-between ${isGrid ? 'h-full' : 'max-w-xl mx-auto'}`}>
+    <div data-glass="surface" className={`w-full min-w-0 bg-white/60 rounded-3xl p-5 sm:p-6 shadow-[0_8px_30px_rgb(0,0,0,0.04)] border border-white/80 relative overflow-hidden flex flex-col justify-between ${isGrid ? 'h-full' : 'max-w-xl mx-auto'}`}>
       <div className="absolute top-0 right-0 w-36 h-36 bg-sky-500/18 rounded-bl-full -mr-10 -mt-10 z-0 pointer-events-none"></div>
       <div className="relative z-10 flex items-center justify-between mb-4">
         <div className="flex items-center space-x-3">
@@ -2226,8 +2228,8 @@ export default function RetailCalc() {
       </div>
 
       <div className="space-y-4">
-        <div className="flex gap-4">
-          <div className="flex-1">
+        <div className="grid grid-cols-1 min-[360px]:grid-cols-2 gap-3 sm:gap-4">
+          <div className="min-w-0">
             <label className="block text-xs font-semibold text-slate-500 uppercase tracking-wider mb-2 flex justify-between items-center">
               <span>Original Price</span>
               {discPriceErr && (
@@ -2264,7 +2266,7 @@ export default function RetailCalc() {
               <p className="text-[10px] text-red-500 font-medium mt-1">Enter a price &gt; 0</p>
             )}
           </div>
-          <div className="flex-1">
+          <div className="min-w-0">
             <label className="block text-xs font-semibold text-slate-500 uppercase tracking-wider mb-2 flex justify-between items-center">
               <span>Discount %</span>
               {discErr && (
@@ -2387,7 +2389,7 @@ export default function RetailCalc() {
   );
 
   const renderWeightCard = (isGrid = false) => (
-    <div data-glass="surface" className={`bg-white/60 rounded-3xl p-6 shadow-[0_8px_30px_rgb(0,0,0,0.04)] border border-white/80 relative overflow-hidden flex flex-col justify-between ${isGrid ? 'h-full' : 'max-w-xl mx-auto'}`}>
+    <div data-glass="surface" className={`w-full min-w-0 bg-white/60 rounded-3xl p-5 sm:p-6 shadow-[0_8px_30px_rgb(0,0,0,0.04)] border border-white/80 relative overflow-hidden flex flex-col justify-between ${isGrid ? 'h-full' : 'max-w-xl mx-auto'}`}>
       <div className="absolute top-0 right-0 w-36 h-36 bg-orange-500/16 rounded-bl-full -mr-10 -mt-10 z-0 pointer-events-none"></div>
       <div className="relative z-10 flex items-center justify-between mb-4">
         <div className="flex items-center space-x-3">
@@ -2444,7 +2446,7 @@ export default function RetailCalc() {
           )}
         </div>
 
-        <div className="flex gap-3 items-start">
+        <div className="flex flex-col min-[380px]:flex-row gap-3 items-stretch min-[380px]:items-start">
           <div className="flex-1 min-w-0">
             {weightMode === 'quantity' ? (
               <>
@@ -2536,7 +2538,7 @@ export default function RetailCalc() {
             )}
           </div>
 
-          <div className="w-[44%] sm:w-44 shrink-0">
+          <div className="w-full min-[380px]:w-[44%] sm:w-44 shrink-0 min-w-0">
             <label
               htmlFor={isGrid ? 'weight-mode-grid' : 'weight-mode-single'}
               className="block text-xs font-semibold text-slate-500 uppercase tracking-wider mb-2 truncate"
@@ -2653,7 +2655,7 @@ export default function RetailCalc() {
   );
 
   const renderUnitCard = (isGrid = false) => (
-    <div data-glass="surface" className={`bg-white/60 rounded-3xl p-6 shadow-[0_8px_30px_rgb(0,0,0,0.04)] border border-white/80 relative overflow-hidden flex flex-col justify-between ${isGrid ? 'h-full' : 'max-w-xl mx-auto'}`}>
+    <div data-glass="surface" className={`w-full min-w-0 bg-white/60 rounded-3xl p-5 sm:p-6 shadow-[0_8px_30px_rgb(0,0,0,0.04)] border border-white/80 relative overflow-hidden flex flex-col justify-between ${isGrid ? 'h-full' : 'max-w-xl mx-auto'}`}>
       <div className="absolute top-0 right-0 w-36 h-36 bg-purple-500/16 rounded-bl-full -mr-10 -mt-10 z-0 pointer-events-none"></div>
       <div className="relative z-10 flex items-center justify-between mb-4">
         <div className="flex items-center space-x-3">
@@ -2668,8 +2670,8 @@ export default function RetailCalc() {
       </div>
 
       <div className="space-y-4">
-        <div className="flex gap-4 items-end">
-          <div className="flex-1">
+        <div className="flex flex-col min-[380px]:flex-row gap-3 sm:gap-4 items-stretch min-[380px]:items-end">
+          <div className="flex-1 min-w-0">
             <label className="block text-xs font-semibold text-slate-500 uppercase tracking-wider mb-2 flex justify-between items-center">
               <span>Value</span>
               {unitInputErr && (
@@ -2702,7 +2704,7 @@ export default function RetailCalc() {
               <p className="text-[10px] text-red-500 font-medium mt-1">Enter a valid number</p>
             )}
           </div>
-          <div className="flex-1">
+          <div className="flex-1 min-w-0">
             <label className="block text-xs font-semibold text-slate-500 uppercase tracking-wider mb-2">
               Conversion Type
             </label>
@@ -2772,11 +2774,12 @@ export default function RetailCalc() {
   return (
     <div
       data-edge-view="true"
-      className="min-h-[100dvh] w-full max-w-none bg-transparent text-slate-800 flex flex-col font-sans antialiased m-0 p-0 overflow-visible"
+      data-viewport={viewport.breakpoint}
+      className="min-h-[100dvh] w-full max-w-full min-w-0 bg-transparent text-slate-800 flex flex-col font-sans antialiased m-0 p-0 overflow-x-clip overflow-y-visible"
     >
       <div
         data-edge-view="true"
-        className="mobile-edge-shell w-full max-w-none relative flex-1 flex flex-col min-h-[100dvh] m-0 p-0 overflow-visible"
+        className="mobile-edge-shell w-full max-w-full min-w-0 relative flex-1 flex flex-col min-h-[100dvh] m-0 p-0 overflow-x-clip overflow-y-visible"
       >
         {/* Global Auth & Session Modal Manager (stays mounted across Home and all secondary screens) */}
         <AuthHeader
@@ -2868,7 +2871,7 @@ export default function RetailCalc() {
         <main
           data-main-layout="true"
           data-has-bottom-nav={showFloatingBottomNav ? 'true' : 'false'}
-          className="w-full max-w-none flex-1 flex flex-col relative m-0 overflow-visible"
+          className="w-full max-w-full min-w-0 flex-1 flex flex-col relative m-0 overflow-x-clip overflow-y-visible"
         >
           {/* Pull-to-Refresh Physical Gesture Indicator (Scoped strictly to active pull/refreshing gesture) */}
           {(pullDistance > 8 || isPullRefreshing) && !isNoteFullScreen && (
@@ -2956,7 +2959,7 @@ export default function RetailCalc() {
               initial="enter"
               animate="center"
               exit="exit"
-              className={`w-full max-w-none flex-1 flex flex-col m-0 p-0 overflow-visible space-y-0 ${
+              className={`w-full max-w-full min-w-0 flex-1 flex flex-col m-0 p-0 overflow-x-clip overflow-y-visible space-y-0 ${
                 activeTab === 'calculator'
                   ? 'min-h-0 h-[calc(100dvh-var(--safe-inset-top)-var(--safe-inset-bottom))] max-h-[calc(100dvh-var(--safe-inset-top)-var(--safe-inset-bottom))]'
                   : showFloatingBottomNav
@@ -2972,7 +2975,7 @@ export default function RetailCalc() {
                     data-sticky-home-header="true"
                     className="mobile-edge-header w-full shrink-0 bg-white/70 backdrop-blur-[10px] pt-1 sticky top-0 z-[60] transition-colors"
                   >
-                    <div className="w-full max-w-none h-14 px-3 sm:px-4 lg:px-5 flex justify-between items-center gap-3">
+                    <div className="w-full max-w-6xl mx-auto h-14 px-3 sm:px-5 lg:px-8 flex justify-between items-center gap-3 min-w-0">
                       {/* Left: App Icon + Calculator Max Title */}
                       <h1 className="m-0 flex items-center min-w-0">
                         <button
@@ -3034,7 +3037,7 @@ export default function RetailCalc() {
                     </div>
 
                     {/* Sticky Full-Width Search Bar pinned inside the Main Header on Home Dashboard */}
-                    <div className="w-full max-w-none px-3 sm:px-4 lg:px-5 pb-3 pt-0.5">
+                    <div className="w-full max-w-6xl mx-auto px-3 sm:px-5 lg:px-8 pb-3 pt-0.5 min-w-0">
                       <div className="relative w-full">
                         <Search className="w-5 h-5 stroke-[2.2] text-slate-600 absolute left-4 top-1/2 -translate-y-1/2 pointer-events-none" />
                         <input
@@ -3086,7 +3089,7 @@ export default function RetailCalc() {
                   data-sticky-secondary-header="tool"
                   className="sticky top-0 z-[60] w-full pt-2 pb-3 bg-white/70 backdrop-blur-[10px] transition-colors"
                 >
-                  <div className="w-full max-w-none px-2.5 sm:px-4 flex items-center justify-between gap-2.5">
+                  <div className="w-full max-w-5xl mx-auto px-3 sm:px-5 lg:px-8 flex items-center justify-between gap-2.5 min-w-0">
                     <div className="flex items-center gap-2.5 min-w-0">
                       <button
                         type="button"
@@ -3155,7 +3158,7 @@ export default function RetailCalc() {
 
               {/* TAB: AGE CALCULATOR */}
               {activeTab === 'age' && (
-                <section className="w-full px-3 sm:px-4 lg:px-5 pt-2 pb-4 overflow-visible">
+                <section className="w-full max-w-5xl mx-auto px-3 sm:px-5 lg:px-8 pt-2 pb-4 overflow-visible min-w-0">
                   <AgeCalculator
                     triggerVibration={triggerVibration}
                     onSaveHistory={(type, details, result) => saveHistoryItem(type, details, result)}
@@ -3165,7 +3168,7 @@ export default function RetailCalc() {
 
               {/* TAB: SCIENTIFIC CALCULATOR */}
               {activeTab === 'calculator' && (
-                <section className="w-full h-full max-h-full min-h-0 flex-1 flex flex-col overflow-visible m-0 p-0">
+                <section className="w-full h-full max-h-full min-h-0 flex-1 flex flex-col md:items-center md:justify-center md:py-4 md:px-6 overflow-visible m-0 p-0">
                   <CalculatorErrorBoundary>
                     <ScientificCalculator
                       triggerVibration={triggerCalcVibration}
@@ -3181,7 +3184,7 @@ export default function RetailCalc() {
 
               {/* TAB 1: EMI CALCULATOR */}
               {activeTab === 'emi' && (
-                <section className="w-full px-3 sm:px-4 lg:px-5 pt-2 pb-4 overflow-visible">
+                <section className="w-full max-w-5xl mx-auto px-3 sm:px-5 lg:px-8 pt-2 pb-4 overflow-visible min-w-0">
                   <EmiCalculator
                     currency={currency}
                     triggerVibration={triggerVibration}
@@ -3192,7 +3195,7 @@ export default function RetailCalc() {
 
               {/* TAB 2: WISHLIST SAVINGS PLANNER */}
               {activeTab === 'wishlist' && (
-                <section className="w-full px-3 sm:px-4 lg:px-5 pt-2 pb-4 overflow-visible">
+                <section className="w-full max-w-5xl mx-auto px-3 sm:px-5 lg:px-8 pt-2 pb-4 overflow-visible min-w-0">
                   <WishlistPlanner
                     currency={currency}
                     triggerVibration={triggerVibration}
@@ -3205,28 +3208,28 @@ export default function RetailCalc() {
 
               {/* TAB: DISCOUNT CALCULATOR */}
               {activeTab === 'discount' && (
-                <section className="w-full px-3 sm:px-4 lg:px-5 pt-2 pb-4 overflow-visible">
+                <section className="w-full max-w-5xl mx-auto px-3 sm:px-5 lg:px-8 pt-2 pb-4 overflow-visible min-w-0">
                   {renderDiscountCard(false)}
                 </section>
               )}
 
               {/* TAB: PRICE BY WEIGHT */}
               {activeTab === 'weight' && (
-                <section className="w-full px-3 sm:px-4 lg:px-5 pt-2 pb-4 overflow-visible">
+                <section className="w-full max-w-5xl mx-auto px-3 sm:px-5 lg:px-8 pt-2 pb-4 overflow-visible min-w-0">
                   {renderWeightCard(false)}
                 </section>
               )}
 
               {/* TAB: UNIT CONVERTER */}
               {activeTab === 'unit' && (
-                <section className="w-full px-3 sm:px-4 lg:px-5 pt-2 pb-4 overflow-visible">
+                <section className="w-full max-w-5xl mx-auto px-3 sm:px-5 lg:px-8 pt-2 pb-4 overflow-visible min-w-0">
                   {renderUnitCard(false)}
                 </section>
               )}
 
               {/* TAB: CURRENCY EXCHANGE */}
               {activeTab === 'currency' && (
-                <section className="w-full px-3 sm:px-4 lg:px-5 pt-2 pb-4 overflow-visible">
+                <section className="w-full max-w-5xl mx-auto px-3 sm:px-5 lg:px-8 pt-2 pb-4 overflow-visible min-w-0">
                   <CurrencyExchange
                     appCurrency={currency}
                     triggerVibration={triggerVibration}
@@ -3237,7 +3240,7 @@ export default function RetailCalc() {
 
               {/* TAB 3: QUICK TOOLS (Combined Overview) */}
               {activeTab === 'quick' && (
-                <section className="w-full px-3 sm:px-4 lg:px-5 pt-2 pb-4 overflow-visible grid grid-cols-1 md:grid-cols-2 xl:grid-cols-2 gap-6 items-start">
+                <section className="w-full max-w-6xl mx-auto px-3 sm:px-5 lg:px-8 pt-2 pb-4 overflow-visible grid grid-cols-1 md:grid-cols-2 gap-6 items-start min-w-0">
                   {renderDiscountCard(true)}
                   {renderWeightCard(true)}
                   {renderUnitCard(true)}

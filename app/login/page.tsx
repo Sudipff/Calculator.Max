@@ -21,6 +21,7 @@ import {
 } from 'lucide-react';
 import { createClient } from '@/utils/supabase/client';
 import { getAuthProviderInfo } from '@/lib/authProvider';
+import { isMobileViewportNow } from '@/lib/useViewport';
 import AnimatedLogoutButton from '@/components/AnimatedLogoutButton';
 import { AnimatePresence, LayoutGroup, motion } from 'motion/react';
 import {
@@ -203,9 +204,7 @@ export default function LoginPage() {
       setLoading(true);
       setError(null);
       const isInIframe = typeof window !== 'undefined' && window.self !== window.top;
-      const isMobile = typeof window !== 'undefined' && (
-        /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent) || window.innerWidth < 768
-      );
+      const isMobile = isMobileViewportNow();
 
       if (isInIframe) {
         const { data, error } = await supabase.auth.signInWithOAuth({

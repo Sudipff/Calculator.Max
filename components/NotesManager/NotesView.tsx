@@ -1068,7 +1068,7 @@ export default function NotesView({
     : NOTE_COLORS[0];
 
   return (
-    <div data-manager-view="notes" className="w-full max-w-none min-w-0 space-y-3 pb-4 overflow-visible">
+    <div data-manager-view="notes" className="w-full max-w-full min-w-0 space-y-3 pb-4 overflow-x-clip overflow-y-visible">
       {/* Sticky Header: Back + Title + Profile Avatar, Search Bar + Three-Dot Menu, and Filter Chips */}
       <div
         data-sticky-secondary-header="notes"
@@ -1445,7 +1445,7 @@ export default function NotesView({
                   : {}),
                 willChange: 'transform, opacity',
               }}
-              className="fixed inset-0 z-[99999] w-screen h-[100dvh] flex flex-col overflow-hidden overscroll-none select-text touch-manipulation transition-colors duration-200"
+              className="fixed inset-0 z-[99999] w-full h-[100dvh] flex flex-col overflow-hidden overscroll-none select-text touch-manipulation transition-colors duration-200"
             >
           {/* Minimalist Top Bar: Frosted Back Button + Dynamic Date & 12h AM/PM Timestamp on Left, Frosted Three-Dot Menu Trigger on Right */}
           <header
@@ -1745,7 +1745,7 @@ export default function NotesView({
           </header>
 
           {/* Scrollable Note Content Workspace with Top Padding Matching Task View Layout */}
-          <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain w-full max-w-none px-4 sm:px-6 pt-6 sm:pt-8 pb-[42vh] sm:pb-28">
+          <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain w-full max-w-full px-4 sm:px-6 pt-6 sm:pt-8 pb-[42vh] sm:pb-28">
             <div className="w-full max-w-3xl mx-auto flex flex-col gap-3 min-h-full">
             {/* Tag Chips & Inline Tag Input Inside Top-Padded Note Workspace */}
             {(editingNote.labels.length > 0 || showFullPageTagInput) && (

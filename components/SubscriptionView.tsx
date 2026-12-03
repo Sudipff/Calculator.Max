@@ -534,7 +534,7 @@ export default function SubscriptionView({
             initial={{ opacity: 0, x: -16 }}
             animate={{ opacity: 1, x: 0, transition: SCREEN_ENTER_TRANSITION }}
             exit={{ opacity: 0, x: -12, transition: SCREEN_EXIT_TRANSITION }}
-            className="w-full pb-8 space-y-4 sm:space-y-5 overflow-visible"
+            className="w-full min-w-0 pb-8 space-y-4 sm:space-y-5 overflow-x-clip overflow-y-visible"
           >
       {/* Top Header Bar: Back Button + "Subscription" Title */}
       <div
@@ -703,7 +703,7 @@ export default function SubscriptionView({
 
           {/* Cloud Item & Byte Breakdown */}
           <div className="pt-3 border-t border-slate-100 dark:border-slate-800">
-            <div className="grid grid-cols-3 gap-2.5 w-full min-w-0 tabular-nums">
+            <div className="grid grid-cols-1 min-[420px]:grid-cols-3 gap-2.5 w-full min-w-0 tabular-nums">
               <div data-glass="panel" data-component-panel="active" className="rounded-xl bg-slate-50/62 dark:bg-slate-800/75 border border-white/80 dark:border-slate-700/70 px-3 py-2.5 min-w-0">
                 <span className="block text-xs sm:text-[13px] font-bold uppercase tracking-wide text-slate-500 dark:text-slate-400 truncate">
                   Calculations
@@ -756,7 +756,7 @@ export default function SubscriptionView({
           </span>
         </div>
 
-        <div className="relative group">
+        <div className="relative group min-w-0 max-w-full">
           {/* Responsive Full-Width Plan Cards (Wide Carousel on Mobile, 2-Col Tablet, 4-Col Desktop) */}
           <div
             ref={scrollContainerRef}

@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { createClient } from '@/utils/supabase/client';
 import { type User as SupabaseUser } from '@supabase/supabase-js';
 import { getAuthProviderInfo } from '@/lib/authProvider';
+import { isMobileViewportNow } from '@/lib/useViewport';
 import AnimatedLogoutButton from './AnimatedLogoutButton';
 import AnimatedDeleteButton from './AnimatedDeleteButton';
 import { AnimatePresence, LayoutGroup, motion } from 'motion/react';
@@ -373,9 +374,7 @@ export default function AuthHeader({
       setActionLoading(true);
       setError(null);
       const isEmbedded = typeof window !== 'undefined' && window.self !== window.top;
-      const isMobile = typeof window !== 'undefined' && (
-        /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent) || window.innerWidth < 768
-      );
+      const isMobile = isMobileViewportNow();
 
       if (isEmbedded) {
         const { data, error } = await supabase.auth.signInWithOAuth({

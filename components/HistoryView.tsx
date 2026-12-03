@@ -771,7 +771,7 @@ export default function HistoryView({
   };
 
   return (
-    <div data-manager-view="history" className="w-full max-w-none min-w-0 space-y-3.5 sm:space-y-4 pb-6 overflow-visible">
+    <div data-manager-view="history" className="w-full max-w-full min-w-0 space-y-3.5 sm:space-y-4 pb-6 overflow-x-clip overflow-y-visible">
       {/* Sticky Top Header: Title + Profile Avatar, Shortened Search Bar + 3-Dot Menu, and Category Filter Chips */}
       <div
         data-sticky-secondary-header="history"
@@ -1114,7 +1114,7 @@ export default function HistoryView({
                   {group.label}
                 </h3>
 
-                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
+                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3 min-w-0">
                   <AnimatePresence mode="popLayout" initial={false}>
                     {group.items.map(({ item, displayTime }) => {
                       const visual = getCategoryVisual(item.type);

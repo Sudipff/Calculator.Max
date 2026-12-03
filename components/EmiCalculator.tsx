@@ -163,16 +163,16 @@ export default function EmiCalculator({ currency, triggerVibration, onSaveHistor
       </div>
 
       {/* Main Grid */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 lg:gap-8 items-start">
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 lg:gap-8 items-start min-w-0">
         {/* Input Form Column */}
-        <div className="space-y-4 lg:col-span-6">
+        <div className="space-y-4 lg:col-span-6 min-w-0">
           {/* Interest Method Selector (Flat vs Reducing) */}
-          <div className="bg-slate-50 p-3.5 rounded-2xl border border-slate-200/80">
+          <div className="bg-slate-50 p-3.5 rounded-2xl border border-slate-200/80 min-w-0">
             <label className="block text-xs font-bold text-slate-600 uppercase tracking-wider mb-2 flex items-center justify-between">
               <span>Interest Calculation Method</span>
             </label>
 
-            <div className="grid grid-cols-2 gap-2">
+            <div className="grid grid-cols-1 min-[360px]:grid-cols-2 gap-2 min-w-0">
               <button
                 type="button"
                 data-glass={interestMethod === 'reducing' ? undefined : 'category'}
@@ -220,8 +220,8 @@ export default function EmiCalculator({ currency, triggerVibration, onSaveHistor
           </div>
 
           {/* Total Price & Down Payment */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-            <div>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 min-w-0">
+            <div className="min-w-0">
               <label className="block text-xs font-bold text-slate-500 uppercase tracking-wider mb-1.5 flex justify-between items-center">
                 <span>Total Item Price</span>
                 {isPriceError && (
@@ -475,7 +475,7 @@ export default function EmiCalculator({ currency, triggerVibration, onSaveHistor
         </div>
 
         {/* EMI Results Dashboard Column (lg:col-span-6) */}
-        <div className="lg:col-span-6">
+        <div className="lg:col-span-6 min-w-0">
           <AnimatePresence>
             {calculations && errors.length === 0 ? (
               <motion.div
@@ -555,11 +555,11 @@ export default function EmiCalculator({ currency, triggerVibration, onSaveHistor
                 )}
 
                 {/* Detailed Breakdown Cards */}
-                <div className="grid grid-cols-2 gap-3">
+                <div className="grid grid-cols-2 gap-3 min-w-0">
                   <div
                     data-glass="panel"
                     data-component-panel="active"
-                    className="bg-slate-50/62 border border-white/80 rounded-2xl p-3.5"
+                    className="bg-slate-50/62 border border-white/80 rounded-2xl p-3.5 min-w-0"
                   >
                     <p className="text-slate-400 text-[11px] font-bold uppercase tracking-wider mb-1">
                       Net Loan Amount
@@ -578,7 +578,7 @@ export default function EmiCalculator({ currency, triggerVibration, onSaveHistor
                     data-glass="panel"
                     data-component-panel="active"
                     data-panel-tone="orange"
-                    className="bg-orange-100/85 border border-orange-300 rounded-2xl p-3.5 shadow-2xs"
+                    className="bg-orange-100/85 border border-orange-300 rounded-2xl p-3.5 shadow-2xs min-w-0"
                   >
                     <p className="text-orange-800 text-[11px] font-bold uppercase tracking-wider mb-1">
                       Total Interest

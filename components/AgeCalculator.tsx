@@ -117,9 +117,9 @@ export default function AgeCalculator({ triggerVibration, onSaveHistory }: AgeCa
         data-glass="surface"
         className="bg-white/65 rounded-3xl p-6 md:p-7 shadow-[0_8px_30px_rgb(0,0,0,0.04)] border border-white/80 space-y-6"
       >
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-5 min-w-0">
           {/* Date of Birth Input */}
-          <div>
+          <div className="min-w-0">
             <label className="block text-xs font-bold text-slate-600 uppercase tracking-wider mb-2 flex items-center gap-1.5">
               <Cake className="w-4 h-4 text-rose-500" />
               <span>Date of Birth (DOB)</span>
@@ -149,7 +149,7 @@ export default function AgeCalculator({ triggerVibration, onSaveHistory }: AgeCa
           </div>
 
           {/* Age at the Date of (Target Date) */}
-          <div>
+          <div className="min-w-0">
             <label className="block text-xs font-bold text-slate-600 uppercase tracking-wider mb-2 flex items-center justify-between">
               <span className="flex items-center gap-1.5">
                 <Calendar className="w-4 h-4 text-blue-500" />
@@ -396,7 +396,7 @@ export default function AgeCalculator({ triggerVibration, onSaveHistory }: AgeCa
             data-glass="surface"
             className="bg-white/65 rounded-3xl p-6 md:p-7 shadow-[0_8px_30px_rgb(0,0,0,0.04)] border border-white/80"
           >
-            <div className="flex items-center justify-between mb-5">
+            <div className="flex flex-wrap items-center justify-between gap-2 mb-5">
               <h3 className="text-base font-bold text-slate-800 flex items-center gap-2">
                 <Hourglass className="w-5 h-5 text-rose-500" />
                 <span>Life Summary in Other Units</span>

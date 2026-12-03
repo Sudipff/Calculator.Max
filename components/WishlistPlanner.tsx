@@ -298,7 +298,7 @@ export default function WishlistPlanner({ currency, triggerVibration, onSaveHist
         {/* Responsive Grid for Planner Form & Results */}
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 lg:gap-8 items-start">
           {/* Form Inputs Column */}
-          <div className="space-y-4 lg:col-span-6">
+          <div className="space-y-4 lg:col-span-6 min-w-0">
             {/* Target Item Name */}
             <div>
               <label className="block text-xs font-bold text-slate-500 uppercase tracking-wider mb-1.5">
@@ -537,7 +537,7 @@ export default function WishlistPlanner({ currency, triggerVibration, onSaveHist
 
                   {/* Required Savings Breakdown Cards */}
                   {!plan.isCompleted && (
-                    <div className="grid grid-cols-3 gap-2.5">
+                    <div className="grid grid-cols-1 min-[360px]:grid-cols-3 gap-2.5 min-w-0">
                       <div
                         data-glass="panel"
                         data-component-panel="active"
@@ -645,7 +645,7 @@ export default function WishlistPlanner({ currency, triggerVibration, onSaveHist
                       </div>
 
                       {/* Scenarios Legend */}
-                      <div className="grid grid-cols-3 gap-2 pt-2 border-t border-slate-200/60 text-center">
+                      <div className="grid grid-cols-1 min-[360px]:grid-cols-3 gap-2 pt-2 border-t border-slate-200/60 text-center min-w-0">
                         {scenarioData.map((sc, idx) => (
                           <div
                             key={idx}

@@ -203,7 +203,7 @@ export default function DashboardHome({
     showTasksCard;
 
   return (
-    <div className="w-full max-w-none m-0 px-2.5 sm:px-4 pt-2 pb-4 space-y-5 sm:space-y-6 overflow-visible">
+    <div className="w-full max-w-6xl mx-auto px-3 sm:px-5 lg:px-8 pt-2 pb-4 space-y-5 sm:space-y-6 overflow-visible min-w-0">
       {!hasAnyMatches ? (
         <motion.div
           data-glass="surface"
@@ -236,7 +236,7 @@ export default function DashboardHome({
               >
                 All Calculators
               </h2>
-              <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
+              <div className="grid grid-cols-1 min-[340px]:grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4 min-w-0">
                 {filteredCalculators.map((card) => {
                   const Icon = card.icon;
                   return (
@@ -284,7 +284,7 @@ export default function DashboardHome({
               >
                 Quick Tools
               </h2>
-              <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
+              <div className="grid grid-cols-1 min-[340px]:grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4 min-w-0">
                 {filteredQuickTools.map((card) => {
                   const Icon = card.icon;
                   const SecondaryIcon = card.secondaryIcon;
@@ -357,7 +357,7 @@ export default function DashboardHome({
                 </motion.button>
               </div>
 
-              <div className="grid grid-cols-2 gap-3 sm:gap-4 w-full min-w-0 overflow-visible">
+              <div className="grid grid-cols-1 min-[340px]:grid-cols-2 gap-3 sm:gap-4 w-full min-w-0 overflow-visible">
                 {showMyNotesCard && (
                   <motion.button
                     type="button"

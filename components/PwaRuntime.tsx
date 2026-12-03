@@ -24,6 +24,7 @@ import {
   clearAllBrowserCachesAndDevWorkers,
   isDevOrPreviewHost,
 } from '@/lib/chunkRecovery';
+import { getViewportSnapshot } from '@/lib/useViewport';
 
 export function useOnlineStatus(): boolean {
   const [isOnline, setIsOnline] = useState<boolean>(true);
@@ -467,6 +468,29 @@ export default function PwaRuntime() {
     } catch {
       // Ignore when running in standard web browser context
     }
+    // Keep document root data-viewport aligned with real CSS breakpoints & visual viewport
+    const syncRootViewportAttr = () => {
+      const snap = getViewportSnapshot();
+      document.documentElement.dataset.viewport = snap.breakpoint;
+      document.documentElement.dataset.mobileViewport = snap.isMobile ? 'true' : 'false';
+    };
+    syncRootViewportAttr();
+
+    const mqMobile = window.matchMedia('(max-width: 767.98px)');
+    const mqDesktop = window.matchMedia('(min-width: 1024px)');
+    mqMobile.addEventListener?.('change', syncRootViewportAttr);
+    mqDesktop.addEventListener?.('change', syncRootViewportAttr);
+    window.addEventListener('resize', syncRootViewportAttr, { passive: true });
+    window.addEventListener('orientationchange', syncRootViewportAttr, { passive: true });
+    window.visualViewport?.addEventListener('resize', syncRootViewportAttr);
+
+    return () => {
+      mqMobile.removeEventListener?.('change', syncRootViewportAttr);
+      mqDesktop.removeEventListener?.('change', syncRootViewportAttr);
+      window.removeEventListener('resize', syncRootViewportAttr);
+      window.removeEventListener('orientationchange', syncRootViewportAttr);
+      window.visualViewport?.removeEventListener('resize', syncRootViewportAttr);
+    };
   }, []);
 
   return null;

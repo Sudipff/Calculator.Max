@@ -264,14 +264,14 @@ export default function RootLayout({
       data-edge-to-edge="true"
       data-display-cutout-mode="ShortEdges"
       suppressHydrationWarning
-      className="h-full w-full max-w-none m-0 p-0 overflow-visible bg-[#eaf0f8]"
+      className="h-full w-full max-w-full m-0 p-0 overflow-x-clip overflow-y-visible bg-[#eaf0f8]"
     >
       <head>
         <meta name="google-site-verification" content="sBlRqa8QMWy3a5OWfUJ5TIzNLT2KncwoxVcztjcKKEM" />
         <link rel="icon" type="image/svg+xml" href="/icon.svg" />
         <script dangerouslySetInnerHTML={{ __html: themeInitScript }} />
       </head>
-      <body className="min-h-full w-full max-w-none m-0 p-0 overflow-visible bg-transparent antialiased transition-colors duration-200">
+      <body className="min-h-full w-full max-w-full m-0 p-0 overflow-x-clip overflow-y-visible bg-transparent antialiased transition-colors duration-200">
         <ThemeProvider>
           <MotionProvider>
             {children}
