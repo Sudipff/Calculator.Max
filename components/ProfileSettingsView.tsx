@@ -55,6 +55,7 @@ import { OfflineWifiIndicator } from './PwaRuntime';
 import SubscriptionView, { type SubscriptionPlanId } from './SubscriptionView';
 import AnimatedLogoutButton from './AnimatedLogoutButton';
 import CurrencySelectionModal from './CurrencySelectionModal';
+import { useTheme } from './ThemeProvider';
 import { showNotification } from '@/lib/notifications';
 import { getAuthProviderInfo } from '@/lib/authProvider';
 import {
@@ -162,11 +163,15 @@ export default function ProfileSettingsView({
   const [editName, setEditName] = useState('');
   const [savingProfile, setSavingProfile] = useState(false);
 
-  // Preferences persisted to localStorage
-  const [themeMode, setThemeMode] = useState<'light' | 'dark'>('light');
+  // Preferences persisted to localStorage (Theme synced directly with global ThemeProvider)
+  const { theme: themeMode, setTheme: setGlobalTheme } = useTheme();
   const [localUnitSystem, setLocalUnitSystem] = useState<'metric' | 'imperial'>('metric');
   const [notifyUpdates, setNotifyUpdates] = useState(true);
   const [notifyGoals, setNotifyGoals] = useState(true);
+  const notifyUpdatesRef = useRef(notifyUpdates);
+  notifyUpdatesRef.current = notifyUpdates;
+  const notifyGoalsRef = useRef(notifyGoals);
+  notifyGoalsRef.current = notifyGoals;
   const unitSystem = controlledUnitSystem ?? localUnitSystem;
 
   // Sync & backup status
@@ -351,32 +356,21 @@ export default function ProfileSettingsView({
     if (savedInstalledVersion && savedInstalledVersion.trim()) {
       setInstalledAppVersion(savedInstalledVersion.trim());
     }
-    const userSet = localStorage.getItem('calculator-max-user-theme-set') === 'true';
-    const savedTheme = localStorage.getItem('calculator-max-theme');
-    const resolvedTheme: 'light' | 'dark' =
-      userSet && (savedTheme === 'dark' || savedTheme === 'light') ? savedTheme : 'light';
-    setThemeMode(resolvedTheme);
-    document.documentElement.dataset.theme = resolvedTheme;
-    document.documentElement.classList.toggle('dark', resolvedTheme === 'dark');
-
-    const handleThemeChanged = (e: Event) => {
-      const next = (e as CustomEvent)?.detail?.theme;
-      if (next === 'dark' || next === 'light') {
-        setThemeMode(next);
-      }
-    };
-    window.addEventListener('calcmax:theme-changed', handleThemeChanged);
     const savedUnits = localStorage.getItem('calculator-max-unit-system');
     if (savedUnits === 'metric' || savedUnits === 'imperial') {
       setLocalUnitSystem(savedUnits);
     }
     const savedAppUpdates = localStorage.getItem('calculator-max-notify-updates');
     if (savedAppUpdates !== null) {
-      setNotifyUpdates(savedAppUpdates === 'true');
+      const enabled = savedAppUpdates === 'true';
+      notifyUpdatesRef.current = enabled;
+      setNotifyUpdates(enabled);
     }
     const savedGoalAlerts = localStorage.getItem('calculator-max-notify-goals');
     if (savedGoalAlerts !== null) {
-      setNotifyGoals(savedGoalAlerts === 'true');
+      const enabled = savedGoalAlerts === 'true';
+      notifyGoalsRef.current = enabled;
+      setNotifyGoals(enabled);
     }
     if ('Notification' in window) {
       setNotificationPermission(Notification.permission);
@@ -407,6 +401,21 @@ export default function ProfileSettingsView({
 
     const permInterval = window.setInterval(checkPerm, 1500);
 
+    return () => {
+      window.removeEventListener('focus', checkPerm);
+      document.removeEventListener('visibilitychange', checkPerm);
+      window.clearInterval(permInterval);
+      if (versionTapResetTimerRef.current !== null) {
+        window.clearTimeout(versionTapResetTimerRef.current);
+      }
+      if (permStatus) {
+        permStatus.onchange = null;
+      }
+    };
+  }, []);
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
     const handleSyncUpdated = () => {
       const pending = getPendingSyncCount(currentUser?.id);
       setPendingSyncCount(pending);
@@ -421,29 +430,12 @@ export default function ProfileSettingsView({
     window.addEventListener('calcmax:sync-updated', handleSyncUpdated);
     return () => {
       window.removeEventListener('calcmax:sync-updated', handleSyncUpdated);
-      window.removeEventListener('calcmax:theme-changed', handleThemeChanged);
-      window.removeEventListener('focus', checkPerm);
-      document.removeEventListener('visibilitychange', checkPerm);
-      window.clearInterval(permInterval);
-      if (versionTapResetTimerRef.current !== null) {
-        window.clearTimeout(versionTapResetTimerRef.current);
-      }
-      if (permStatus) {
-        permStatus.onchange = null;
-      }
     };
   }, [currentUser]);
 
   const toggleTheme = () => {
-    const next = themeMode === 'light' ? 'dark' : 'light';
-    setThemeMode(next);
-    if (typeof window !== 'undefined') {
-      localStorage.setItem('calculator-max-user-theme-set', 'true');
-      localStorage.setItem('calculator-max-theme', next);
-      document.documentElement.dataset.theme = next;
-      document.documentElement.classList.toggle('dark', next === 'dark');
-      window.dispatchEvent(new CustomEvent('calcmax:theme-changed', { detail: { theme: next } }));
-    }
+    const next: 'light' | 'dark' = themeMode === 'dark' ? 'light' : 'dark';
+    setGlobalTheme(next);
     showNotification({
       id: 'pref-theme',
       message: `${next === 'dark' ? 'Dark' : 'Light'} theme enabled`,
@@ -547,23 +539,68 @@ export default function ProfileSettingsView({
   };
 
   const toggleNotifyUpdates = () => {
-    const next = !notifyUpdates;
+    const next = !notifyUpdatesRef.current;
+    notifyUpdatesRef.current = next;
     setNotifyUpdates(next);
     if (typeof window !== 'undefined') {
-      localStorage.setItem('calculator-max-notify-updates', String(next));
-    }
-  };
-
-  const toggleNotifyGoals = async () => {
-    const next = !notifyGoals;
-    setNotifyGoals(next);
-    if (typeof window !== 'undefined') {
-      localStorage.setItem('calculator-max-notify-goals', String(next));
-      if (next && 'Notification' in window) {
-        const perm = await requestNotificationPermission(currentUser?.id);
-        setNotificationPermission(perm);
+      try {
+        localStorage.setItem('calculator-max-notify-updates', String(next));
+      } catch {
+        // Ignore storage restrictions
       }
     }
+    showNotification({
+      id: 'pref-notify-updates',
+      message: `App Updates alerts ${next ? 'enabled' : 'disabled'}`,
+      type: 'info',
+      duration: 1800,
+    });
+  };
+
+  const toggleNotifyGoals = () => {
+    const next = !notifyGoalsRef.current;
+    notifyGoalsRef.current = next;
+    setNotifyGoals(next);
+    if (typeof window !== 'undefined') {
+      try {
+        localStorage.setItem('calculator-max-notify-goals', String(next));
+        window.dispatchEvent(
+          new CustomEvent('calcmax:notify-goals-changed', { detail: { enabled: next } })
+        );
+      } catch {
+        // Ignore storage restrictions
+      }
+      if (next && 'Notification' in window) {
+        void requestNotificationPermission(currentUser?.id)
+          .then((perm) => {
+            setNotificationPermission(perm);
+            showNotification({
+              id: 'pref-notify-goals',
+              message:
+                perm === 'denied'
+                  ? 'Goal Alerts enabled (browser push blocked in settings)'
+                  : 'Goal Alerts enabled',
+              type: perm === 'denied' ? 'warning' : 'info',
+              duration: perm === 'denied' ? 2500 : 1800,
+            });
+          })
+          .catch(() => {
+            showNotification({
+              id: 'pref-notify-goals',
+              message: 'Goal Alerts enabled',
+              type: 'info',
+              duration: 1800,
+            });
+          });
+        return;
+      }
+    }
+    showNotification({
+      id: 'pref-notify-goals',
+      message: `Goal Alerts ${next ? 'enabled' : 'disabled'}`,
+      type: 'info',
+      duration: 1800,
+    });
   };
 
   const handleEnablePushNotifications = async () => {
@@ -1564,7 +1601,13 @@ export default function ProfileSettingsView({
         </h4>
         <div data-glass="surface" className="bg-white/60 dark:bg-slate-900/70 rounded-2xl border border-white/80 dark:border-slate-700/70 shadow-[0_2px_12px_rgba(15,23,42,0.03)] divide-y divide-slate-200/70 dark:divide-slate-700/60 overflow-hidden">
           {/* Theme Toggle */}
-          <div className="px-4 py-4 flex items-center justify-between gap-3">
+          <div
+            onClick={(e) => {
+              if ((e.target as HTMLElement).closest('button')) return;
+              toggleTheme();
+            }}
+            className="px-4 py-4 flex items-center justify-between gap-3 cursor-pointer hover:bg-slate-50/70 dark:hover:bg-slate-800/40 transition-colors select-none"
+          >
             <div className="flex items-center gap-3 min-w-0 flex-1">
               <span className="w-9 h-9 rounded-xl bg-gradient-to-br from-blue-500 to-indigo-600 text-white shadow-sm shadow-blue-500/25 flex items-center justify-center shrink-0">
                 {themeMode === 'dark' ? (
@@ -1578,7 +1621,7 @@ export default function ProfileSettingsView({
               </span>
             </div>
             <div className="flex items-center gap-2.5 shrink-0">
-              <span className="text-[13.5px] sm:text-sm font-medium text-slate-500 dark:text-slate-400">
+              <span className="text-[13.5px] sm:text-sm font-semibold text-slate-500 dark:text-slate-300">
                 {themeMode === 'dark' ? 'Dark' : 'Light'}
               </span>
               <button
@@ -1594,10 +1637,11 @@ export default function ProfileSettingsView({
               >
                 <motion.span
                   data-switch-thumb="true"
+                  initial={false}
                   animate={{ x: themeMode === 'dark' ? 20 : 0 }}
                   transition={SPRING_SNAPPY}
                   style={GPU_STYLE}
-                  className="absolute top-0.5 left-0.5 w-6 h-6 rounded-full bg-white shadow-sm pointer-events-none"
+                  className="block absolute top-0.5 left-0.5 w-6 h-6 rounded-full bg-white shadow-sm pointer-events-none"
                 />
               </button>
             </div>
@@ -1663,7 +1707,13 @@ export default function ProfileSettingsView({
           </div>
 
           {/* App Updates Toggle */}
-          <div className="px-4 py-4 flex items-center justify-between gap-3">
+          <div
+            onClick={(e) => {
+              if ((e.target as HTMLElement).closest('button')) return;
+              toggleNotifyUpdates();
+            }}
+            className="px-4 py-4 flex items-center justify-between gap-3 cursor-pointer hover:bg-slate-50/70 dark:hover:bg-slate-800/40 transition-colors select-none"
+          >
             <div className="flex items-center gap-3 min-w-0 flex-1">
               <span className="w-9 h-9 rounded-xl bg-gradient-to-br from-sky-500 to-cyan-600 text-white shadow-sm shadow-sky-500/25 flex items-center justify-center shrink-0">
                 <Sparkles className="w-[18px] h-[18px]" />
@@ -1672,29 +1722,45 @@ export default function ProfileSettingsView({
                 App Updates
               </span>
             </div>
-            <button
-              type="button"
-              data-motion-control="true"
-              role="switch"
-              aria-checked={notifyUpdates}
-              aria-label="Toggle App Updates notifications"
-              onClick={toggleNotifyUpdates}
-              className={`relative w-12 h-7 rounded-full transition-colors cursor-pointer shrink-0 ${
-                notifyUpdates ? 'bg-emerald-500' : 'bg-slate-300 dark:bg-slate-700'
-              }`}
-            >
-              <motion.span
-                data-switch-thumb="true"
-                animate={{ x: notifyUpdates ? 20 : 0 }}
-                transition={SPRING_SNAPPY}
-                style={GPU_STYLE}
-                className="absolute top-0.5 left-0.5 w-6 h-6 rounded-full bg-white shadow-sm pointer-events-none"
-              />
-            </button>
+            <div className="flex items-center gap-2.5 shrink-0">
+              <span
+                className={`text-xs sm:text-[13px] font-extrabold uppercase tracking-wide ${
+                  notifyUpdates ? 'text-emerald-600 dark:text-emerald-400' : 'text-slate-400 dark:text-slate-400'
+                }`}
+              >
+                {notifyUpdates ? 'On' : 'Off'}
+              </span>
+              <button
+                type="button"
+                data-motion-control="true"
+                role="switch"
+                aria-checked={notifyUpdates}
+                aria-label="Toggle App Updates notifications"
+                onClick={toggleNotifyUpdates}
+                className={`relative w-12 h-7 rounded-full transition-colors cursor-pointer shrink-0 ${
+                  notifyUpdates ? 'bg-emerald-500' : 'bg-slate-300 dark:bg-slate-700'
+                }`}
+              >
+                <motion.span
+                  data-switch-thumb="true"
+                  initial={false}
+                  animate={{ x: notifyUpdates ? 20 : 0 }}
+                  transition={SPRING_SNAPPY}
+                  style={GPU_STYLE}
+                  className="block absolute top-0.5 left-0.5 w-6 h-6 rounded-full bg-white shadow-sm pointer-events-none"
+                />
+              </button>
+            </div>
           </div>
 
           {/* Goal Alerts Toggle */}
-          <div className="px-4 py-4 flex items-center justify-between gap-3">
+          <div
+            onClick={(e) => {
+              if ((e.target as HTMLElement).closest('button')) return;
+              toggleNotifyGoals();
+            }}
+            className="px-4 py-4 flex items-center justify-between gap-3 cursor-pointer hover:bg-slate-50/70 dark:hover:bg-slate-800/40 transition-colors select-none"
+          >
             <div className="flex items-center gap-3 min-w-0 flex-1">
               <span className="w-9 h-9 rounded-xl bg-gradient-to-br from-rose-500 to-pink-600 text-white shadow-sm shadow-rose-500/25 flex items-center justify-center shrink-0">
                 <Bell className="w-[18px] h-[18px]" />
@@ -1703,25 +1769,35 @@ export default function ProfileSettingsView({
                 Goal Alerts
               </span>
             </div>
-            <button
-              type="button"
-              data-motion-control="true"
-              role="switch"
-              aria-checked={notifyGoals}
-              aria-label="Toggle Goal Alerts notifications"
-              onClick={toggleNotifyGoals}
-              className={`relative w-12 h-7 rounded-full transition-colors cursor-pointer shrink-0 ${
-                notifyGoals ? 'bg-emerald-500' : 'bg-slate-300 dark:bg-slate-700'
-              }`}
-            >
-              <motion.span
-                data-switch-thumb="true"
-                animate={{ x: notifyGoals ? 20 : 0 }}
-                transition={SPRING_SNAPPY}
-                style={GPU_STYLE}
-                className="absolute top-0.5 left-0.5 w-6 h-6 rounded-full bg-white shadow-sm pointer-events-none"
-              />
-            </button>
+            <div className="flex items-center gap-2.5 shrink-0">
+              <span
+                className={`text-xs sm:text-[13px] font-extrabold uppercase tracking-wide ${
+                  notifyGoals ? 'text-emerald-600 dark:text-emerald-400' : 'text-slate-400 dark:text-slate-400'
+                }`}
+              >
+                {notifyGoals ? 'On' : 'Off'}
+              </span>
+              <button
+                type="button"
+                data-motion-control="true"
+                role="switch"
+                aria-checked={notifyGoals}
+                aria-label="Toggle Goal Alerts notifications"
+                onClick={toggleNotifyGoals}
+                className={`relative w-12 h-7 rounded-full transition-colors cursor-pointer shrink-0 ${
+                  notifyGoals ? 'bg-emerald-500' : 'bg-slate-300 dark:bg-slate-700'
+                }`}
+              >
+                <motion.span
+                  data-switch-thumb="true"
+                  initial={false}
+                  animate={{ x: notifyGoals ? 20 : 0 }}
+                  transition={SPRING_SNAPPY}
+                  style={GPU_STYLE}
+                  className="block absolute top-0.5 left-0.5 w-6 h-6 rounded-full bg-white shadow-sm pointer-events-none"
+                />
+              </button>
+            </div>
           </div>
 
           {/* Push Notifications Permission & Offline Reminder Delivery */}

@@ -868,6 +868,16 @@ html[data-theme='dark'] button.bg-slate-900:not([role="switch"]):not([data-glass
   background-color: #1d4ed8 !important;
 }
 
+/* Settings & Backup Toggle Switches: guarantee crisp track & thumb contrast across Light and Dark modes */
+[role="switch"] [data-switch-thumb="true"] {
+  background-color: #ffffff !important;
+  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.28) !important;
+}
+
+html[data-theme='dark'] [role="switch"][aria-checked="false"] {
+  background-color: #334155 !important;
+}
+
 html[data-theme='dark'] input:not([type="range"]),
 html[data-theme='dark'] textarea,
 html[data-theme='dark'] select {
@@ -2141,26 +2151,26 @@ html[data-theme='dark'] [role="listbox"] [role="option"][aria-selected="true"] {
   box-shadow: inset 0 0 0 1px rgba(96, 165, 250, 0.42);
 }
 
-/* Uniform Frosted Glass Dropdown Menus & Floating Pop-up Lists (Light & Dark Mode — unified with --glass-chrome-* tokens) */
+/* Uniform Frosted Glass Dropdown Menus & Floating Pop-up Lists (Light & Dark Mode — crisp readable frosting even when chrome scroll opacity is 0) */
 [data-frosted-glass="true"],
 [data-glass="dropdown"],
 [role="menu"] {
   background: rgba(
     var(--glass-chrome-rgb, 255, 255, 255),
-    min(0.92, calc(var(--glass-chrome-opacity, 0) + 0.04))
+    min(0.96, max(0.86, var(--glass-chrome-opacity, 0.86)))
   ) !important;
   background-color: rgba(
     var(--glass-chrome-rgb, 255, 255, 255),
-    min(0.92, calc(var(--glass-chrome-opacity, 0) + 0.04))
+    min(0.96, max(0.86, var(--glass-chrome-opacity, 0.86)))
   ) !important;
   background-image: none !important;
-  backdrop-filter: blur(var(--glass-chrome-blur, 19px)) saturate(185%) !important;
-  -webkit-backdrop-filter: blur(var(--glass-chrome-blur, 19px)) saturate(185%) !important;
-  border: 1px solid rgba(255, 255, 255, 0.78) !important;
+  backdrop-filter: blur(max(20px, var(--glass-chrome-blur, 19px))) saturate(185%) !important;
+  -webkit-backdrop-filter: blur(max(20px, var(--glass-chrome-blur, 19px))) saturate(185%) !important;
+  border: 1px solid rgba(255, 255, 255, 0.86) !important;
   box-shadow:
     var(--glass-shadow-popup),
-    0 0 0 1px rgba(148, 163, 184, 0.28),
-    inset 0 1px 0 rgba(255, 255, 255, 0.94) !important;
+    0 0 0 1px rgba(148, 163, 184, 0.30),
+    inset 0 1px 0 rgba(255, 255, 255, 0.96) !important;
   color: #020617 !important;
 }
 
@@ -2193,20 +2203,20 @@ html[data-theme='dark'] [data-glass="dropdown"],
 html[data-theme='dark'] [role="menu"] {
   background: rgba(
     var(--glass-chrome-rgb, 15, 23, 42),
-    min(0.92, calc(var(--glass-chrome-opacity, 0) + 0.06))
+    min(0.96, max(0.88, var(--glass-chrome-opacity, 0.88)))
   ) !important;
   background-color: rgba(
     var(--glass-chrome-rgb, 15, 23, 42),
-    min(0.92, calc(var(--glass-chrome-opacity, 0) + 0.06))
+    min(0.96, max(0.88, var(--glass-chrome-opacity, 0.88)))
   ) !important;
   background-image: none !important;
-  backdrop-filter: blur(var(--glass-chrome-blur, 19px)) saturate(185%) !important;
-  -webkit-backdrop-filter: blur(var(--glass-chrome-blur, 19px)) saturate(185%) !important;
-  border: 1px solid rgba(148, 163, 184, 0.32) !important;
+  backdrop-filter: blur(max(22px, var(--glass-chrome-blur, 19px))) saturate(190%) !important;
+  -webkit-backdrop-filter: blur(max(22px, var(--glass-chrome-blur, 19px))) saturate(190%) !important;
+  border: 1px solid rgba(148, 163, 184, 0.36) !important;
   box-shadow:
     var(--glass-shadow-popup),
-    0 0 0 1px rgba(2, 6, 23, 0.45),
-    inset 0 1px 0 rgba(255, 255, 255, 0.16) !important;
+    0 0 0 1px rgba(2, 6, 23, 0.55),
+    inset 0 1px 0 rgba(255, 255, 255, 0.18) !important;
   color: #f8fafc !important;
 }
 

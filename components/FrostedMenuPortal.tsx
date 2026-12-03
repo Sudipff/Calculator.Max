@@ -28,9 +28,10 @@ interface MenuCoords {
   left: number;
   maxHeight: number;
   placement: 'bottom' | 'top';
+  needsScroll: boolean;
 }
 
-const VIEWPORT_PADDING = 10;
+const VIEWPORT_PADDING = 12;
 
 export default function FrostedMenuPortal({
   open,
@@ -39,7 +40,7 @@ export default function FrostedMenuPortal({
   widthClassName = 'w-52',
   align = 'right',
   offsetY = 8,
-  zIndexClassName = 'z-[100020]',
+  zIndexClassName = 'z-[100030]',
   ariaLabel,
   composite = false,
   className = '',
@@ -53,7 +54,7 @@ export default function FrostedMenuPortal({
     setMounted(true);
   }, []);
 
-  // Measure anchor button and compute viewport-safe fixed coordinates
+  // Measure anchor button + dynamic menu content and compute viewport-safe fixed coordinates
   useLayoutEffect(() => {
     if (!open || typeof window === 'undefined') {
       setCoords(null);
@@ -62,43 +63,90 @@ export default function FrostedMenuPortal({
 
     const updatePosition = () => {
       const anchor = anchorRef.current;
+      const menuEl = menuRef.current;
       if (!anchor) return;
 
       const rect = anchor.getBoundingClientRect();
-      const vw = window.innerWidth;
-      const vh = window.innerHeight;
-      const menuWidth = menuRef.current?.offsetWidth || 216;
-      const measuredHeight = menuRef.current?.offsetHeight || 280;
+      const vv = window.visualViewport;
+      const vLeft = vv?.offsetLeft ?? 0;
+      const vTop = vv?.offsetTop ?? 0;
+      const vw = vv?.width ?? window.innerWidth;
+      const vh = vv?.height ?? window.innerHeight;
 
-      const spaceBelow = vh - rect.bottom - offsetY - VIEWPORT_PADDING;
-      const spaceAbove = rect.top - offsetY - VIEWPORT_PADDING;
+      const menuWidth = menuEl?.offsetWidth || 224;
+      const naturalHeight = menuEl?.scrollHeight || menuEl?.offsetHeight || 280;
 
-      const shouldFlipUp = spaceBelow < Math.min(measuredHeight, 220) && spaceAbove > spaceBelow;
+      const spaceBelow = Math.max(0, vTop + vh - rect.bottom - offsetY - VIEWPORT_PADDING);
+      const spaceAbove = Math.max(0, rect.top - vTop - offsetY - VIEWPORT_PADDING);
+
+      const shouldFlipUp = spaceBelow < Math.min(naturalHeight, 240) && spaceAbove > spaceBelow;
       const placement: 'bottom' | 'top' = shouldFlipUp ? 'top' : 'bottom';
 
-      let left = align === 'right' ? rect.right - menuWidth : rect.left;
-      left = Math.max(VIEWPORT_PADDING, Math.min(left, vw - menuWidth - VIEWPORT_PADDING));
+      const rawLeft = align === 'right' ? rect.right - menuWidth : rect.left;
+      const left = Math.max(
+        vLeft + VIEWPORT_PADDING,
+        Math.min(rawLeft, vLeft + vw - menuWidth - VIEWPORT_PADDING)
+      );
 
-      const maxHeight = Math.max(160, Math.min(vh * 0.72, shouldFlipUp ? spaceAbove : spaceBelow));
+      const availableSpace = shouldFlipUp ? spaceAbove : spaceBelow;
+      const maxHeight = Math.max(150, Math.min(vh * 0.78, availableSpace));
+      const needsScroll = naturalHeight > maxHeight + 2;
+
       const top = shouldFlipUp
-        ? Math.max(VIEWPORT_PADDING, rect.top - offsetY - Math.min(measuredHeight, maxHeight))
-        : Math.min(vh - VIEWPORT_PADDING - 120, rect.bottom + offsetY);
+        ? Math.max(
+            vTop + VIEWPORT_PADDING,
+            rect.top - offsetY - Math.min(naturalHeight, maxHeight)
+          )
+        : Math.max(
+            vTop + VIEWPORT_PADDING,
+            Math.min(rect.bottom + offsetY, vTop + vh - VIEWPORT_PADDING - Math.min(naturalHeight, maxHeight))
+          );
 
-      setCoords({ top, left, maxHeight, placement });
+      setCoords((prev) => {
+        if (
+          prev &&
+          Math.abs(prev.top - top) < 0.5 &&
+          Math.abs(prev.left - left) < 0.5 &&
+          Math.abs(prev.maxHeight - maxHeight) < 0.5 &&
+          prev.placement === placement &&
+          prev.needsScroll === needsScroll
+        ) {
+          return prev;
+        }
+        return { top, left, maxHeight, placement, needsScroll };
+      });
     };
 
     updatePosition();
-    // Re-measure on the next frame once menu DOM has painted with true offsetWidth/Height
     const rafId = window.requestAnimationFrame(updatePosition);
+    // Track short parent slide-in transitions (e.g. Note Editor sliding in) so anchor rect stays locked
+    const settleTimer = window.setTimeout(updatePosition, 300);
 
+    let resizeObserver: ResizeObserver | null = null;
+    if (typeof ResizeObserver !== 'undefined') {
+      resizeObserver = new ResizeObserver(() => {
+        updatePosition();
+      });
+      if (menuRef.current) resizeObserver.observe(menuRef.current);
+      if (anchorRef.current) resizeObserver.observe(anchorRef.current);
+    }
+
+    const vv = window.visualViewport;
     window.addEventListener('resize', updatePosition, { passive: true });
     window.addEventListener('scroll', updatePosition, { passive: true, capture: true });
+    vv?.addEventListener('resize', updatePosition, { passive: true });
+    vv?.addEventListener('scroll', updatePosition, { passive: true });
+
     return () => {
       window.cancelAnimationFrame(rafId);
+      window.clearTimeout(settleTimer);
+      resizeObserver?.disconnect();
       window.removeEventListener('resize', updatePosition);
       window.removeEventListener('scroll', updatePosition, true);
+      vv?.removeEventListener('resize', updatePosition);
+      vv?.removeEventListener('scroll', updatePosition);
     };
-  }, [open, anchorRef, align, offsetY]);
+  }, [open, anchorRef, align, offsetY, children]);
 
   // Dismiss on outside pointerdown or Escape key
   useEffect(() => {
@@ -130,6 +178,15 @@ export default function FrostedMenuPortal({
     return null;
   }
 
+  const originClass =
+    align === 'left'
+      ? coords?.placement === 'top'
+        ? 'origin-bottom-left'
+        : 'origin-top-left'
+      : coords?.placement === 'top'
+      ? 'origin-bottom-right'
+      : 'origin-top-right';
+
   return createPortal(
     <AnimatePresence>
       {open && (
@@ -149,14 +206,14 @@ export default function FrostedMenuPortal({
             position: 'fixed',
             top: coords ? `${coords.top}px` : '-9999px',
             left: coords ? `${coords.left}px` : '-9999px',
-            maxHeight: coords ? `${coords.maxHeight}px` : '75dvh',
+            maxHeight: coords ? `${coords.maxHeight}px` : '78dvh',
             visibility: coords ? 'visible' : 'hidden',
           }}
-          className={`${widthClassName} ${zIndexClassName} overflow-y-auto overscroll-contain ${
-            coords?.placement === 'top' ? 'origin-bottom-right' : 'origin-top-right'
-          } ${
+          className={`${widthClassName} ${zIndexClassName} ${
+            coords?.needsScroll ? 'overflow-y-auto overscroll-contain' : 'overflow-visible'
+          } ${originClass} ${
             composite
-              ? 'space-y-2'
+              ? 'flex flex-col gap-2'
               : 'rounded-2xl py-1.5'
           } ${className}`}
         >

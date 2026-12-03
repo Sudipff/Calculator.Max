@@ -1170,7 +1170,7 @@ export default function NotesView({
             >
               <EllipsisVertical className="w-5 h-5 stroke-[2.2]" />
               {selectedNoteIds.length > 0 && (
-                <span className="absolute -top-1.5 -right-1.5 min-w-[20px] h-[20px] px-1 rounded-full bg-amber-500 text-white text-[11px] font-extrabold flex items-center justify-center shadow-xs">
+                <span className="absolute -top-1.5 -right-1.5 min-w-[20px] h-[20px] px-1 rounded-full bg-amber-500 text-white text-[11px] font-extrabold flex items-center justify-center shadow-sm">
                   {selectedNoteIds.length}
                 </span>
               )}
@@ -1180,7 +1180,9 @@ export default function NotesView({
               open={showManagerMenu}
               anchorRef={managerMenuBtnRef}
               onClose={() => setShowManagerMenu(false)}
-              widthClassName="w-60"
+              widthClassName="w-[min(15.5rem,calc(100vw-1.25rem))] sm:w-64"
+              offsetY={8}
+              zIndexClassName="z-[100030]"
               ariaLabel="Notes actions"
             >
               {/* 1. Select All */}
@@ -1445,12 +1447,12 @@ export default function NotesView({
                   : {}),
                 willChange: 'transform, opacity',
               }}
-              className="fixed inset-0 z-[99999] w-full h-[100dvh] flex flex-col overflow-hidden overscroll-none select-text touch-manipulation transition-colors duration-200"
+              className="fixed inset-0 z-[99999] w-full h-[100dvh] flex flex-col overflow-hidden overscroll-none select-text touch-manipulation transition-colors duration-200 isolate"
             >
           {/* Minimalist Top Bar: Frosted Back Button + Dynamic Date & 12h AM/PM Timestamp on Left, Frosted Three-Dot Menu Trigger on Right */}
           <header
             data-glass="header"
-            className="sticky top-0 z-40 px-3 sm:px-6 pt-3 pb-3 bg-transparent shrink-0"
+            className="sticky top-0 z-[60] px-3 sm:px-6 pt-3 pb-3 bg-transparent shrink-0"
           >
             <div className="w-full max-w-3xl mx-auto flex items-center justify-between gap-2">
             <div className="flex items-center gap-2.5 min-w-0">
@@ -1482,7 +1484,7 @@ export default function NotesView({
             </div>
 
             {/* Three-Dot Overflow Menu (Delete, Pin, Save, Add Label/Tags, Set Reminder, Note Color, Return to History) */}
-            <div className="relative shrink-0">
+            <div className="relative z-10 shrink-0">
               <button
                 ref={threeDotMenuBtnRef}
                 type="button"
@@ -1510,7 +1512,9 @@ export default function NotesView({
                   setShowThreeDotMenu(false);
                   setShowColorPaletteSubmenu(false);
                 }}
-                widthClassName="w-72 sm:w-80"
+                widthClassName="w-[min(18.5rem,calc(100vw-1.25rem))] sm:w-80"
+                offsetY={10}
+                zIndexClassName="z-[100030]"
                 composite
                 ariaLabel="Note actions"
               >
@@ -1709,8 +1713,8 @@ export default function NotesView({
                       className="rounded-2xl p-3.5 space-y-2.5 origin-top-right"
                     >
                       <div className="flex items-center justify-between">
-                        <span className="text-[15px] font-bold text-slate-900">Note Color</span>
-                        <span className="text-sm font-medium text-slate-500">
+                        <span className="text-[15px] font-bold text-slate-900 dark:text-slate-100">Note Color</span>
+                        <span className="text-sm font-medium text-slate-500 dark:text-slate-300">
                           {editingColorTheme.name}
                         </span>
                       </div>
@@ -1723,7 +1727,7 @@ export default function NotesView({
                               type="button"
                               onClick={() => void handleChangeSavedNoteColor(c.id)}
                               style={{ backgroundColor: c.hex }}
-                              className={`w-9 h-9 rounded-full border-2 transition-transform hover:scale-110 cursor-pointer flex items-center justify-center shadow-2xs ${
+                              className={`w-9 h-9 rounded-full border-2 transition-transform hover:scale-110 cursor-pointer flex items-center justify-center shadow-sm ${
                                 isSelectedColor
                                   ? 'border-slate-900 scale-105'
                                   : 'border-slate-300/90'
@@ -1745,7 +1749,7 @@ export default function NotesView({
           </header>
 
           {/* Scrollable Note Content Workspace with Top Padding Matching Task View Layout */}
-          <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain w-full max-w-full px-4 sm:px-6 pt-6 sm:pt-8 pb-[42vh] sm:pb-28">
+          <div className="relative z-0 flex-1 min-h-0 overflow-y-auto overscroll-contain w-full max-w-full px-4 sm:px-6 pt-6 sm:pt-8 pb-[42vh] sm:pb-28">
             <div className="w-full max-w-3xl mx-auto flex flex-col gap-3 min-h-full">
             {/* Tag Chips & Inline Tag Input Inside Top-Padded Note Workspace */}
             {(editingNote.labels.length > 0 || showFullPageTagInput) && (
@@ -1755,7 +1759,7 @@ export default function NotesView({
                     {editingNote.labels.map((lbl) => (
                       <span
                         key={lbl}
-                        className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-sm sm:text-[15px] font-bold shadow-2xs ${getTagColorClass(
+                        className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-sm sm:text-[15px] font-bold shadow-sm ${getTagColorClass(
                           lbl
                         )}`}
                       >
@@ -1779,7 +1783,7 @@ export default function NotesView({
                 )}
 
                 {showFullPageTagInput && (
-                  <div className="w-full max-w-md bg-white/90 rounded-2xl border border-black/10 p-3.5 space-y-3 shadow-xs">
+                  <div className="w-full max-w-md bg-white/90 rounded-2xl border border-black/10 p-3.5 space-y-3 shadow-sm">
                     <div className="flex items-center justify-between gap-2">
                       <span className="text-[15px] font-bold text-slate-700 flex items-center gap-1.5">
                         <Tag className="w-4 h-4 text-slate-500" />
@@ -2122,7 +2126,7 @@ export default function NotesView({
                                 className="min-h-[36px] min-w-[36px] flex items-center justify-center text-slate-400 hover:text-rose-600 cursor-pointer shrink-0"
                                 aria-label="Remove checklist item"
                               >
-                                <X className="w-4.5 h-4.5 stroke-[2.2]" />
+                                <X className="w-[18px] h-[18px] stroke-[2.2]" />
                               </button>
                             </div>
                           );
@@ -2245,7 +2249,7 @@ export default function NotesView({
                   )}
 
                   {showFullPageReminder && (
-                    <div className="bg-white/90 rounded-2xl border border-black/10 p-4 space-y-3 shadow-xs">
+                    <div className="bg-white/90 rounded-2xl border border-black/10 p-4 space-y-3 shadow-sm">
                       <div className="flex items-center justify-between gap-2">
                         <span className="text-base font-bold text-slate-700 flex items-center gap-2">
                           <BellRing className="w-[18px] h-[18px] stroke-[2.15] text-slate-500" />
