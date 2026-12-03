@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useState, useEffect, useMemo, useRef, useCallback } from 'react';
+import { createPortal } from 'react-dom';
 import { motion, AnimatePresence, useMotionValue, useTransform, animate } from 'motion/react';
 import {
   ArrowLeft,
@@ -42,7 +43,10 @@ import FrostedMenuPortal from '@/components/FrostedMenuPortal';
 import HorizontalFadeBar from '@/components/HorizontalFadeBar';
 import { OfflineWifiIndicator } from '@/components/PwaRuntime';
 import { useTheme } from '@/components/ThemeProvider';
-import { showNotification } from '@/lib/notifications';
+import {
+  requestNotificationPermission,
+  sendServiceWorkerPushNotification,
+} from '@/lib/reminderService';
 import {
   PosProduct,
   PosInvoice,
@@ -277,80 +281,127 @@ export default function PosBillingView({
     setToastMessage(msg);
   }, []);
 
+  const stockAlertLastSentKey = `pos_stock_alert_last_sent_date_${userId || 'guest'}`;
+
+  const getLocalDateKey = () => {
+    const now = new Date();
+    const yyyy = now.getFullYear();
+    const mm = String(now.getMonth() + 1).padStart(2, '0');
+    const dd = String(now.getDate()).padStart(2, '0');
+    return `${yyyy}-${mm}-${dd}`;
+  };
+
+  const notifyStockAlertsIfEnabled = useCallback(
+    async (catalog: PosProduct[], overrideEnabled = false) => {
+      if ((!stockAlertsEnabled && !overrideEnabled) || catalog.length === 0) return;
+      if (typeof window === 'undefined' || !('Notification' in window)) return;
+      if (Notification.permission !== 'granted') return;
+
+      const todayKey = getLocalDateKey();
+      try {
+        if (window.localStorage.getItem(stockAlertLastSentKey) === todayKey) {
+          return;
+        }
+      } catch {
+        // ignore storage read error
+      }
+
+      const belowLimit = catalog.filter(
+        (p) => p.isActive && (p.stockQty <= 0 || p.stockQty <= p.lowStockThreshold)
+      );
+      if (belowLimit.length === 0) return;
+
+      const body =
+        belowLimit.length === 1
+          ? belowLimit[0].stockQty <= 0
+            ? `${belowLimit[0].name} (${belowLimit[0].sku}) is out of stock (limit: ${belowLimit[0].lowStockThreshold} ${belowLimit[0].unit}).`
+            : `${belowLimit[0].name} (${belowLimit[0].sku}) is below limit: ${belowLimit[0].stockQty} ${belowLimit[0].unit} remaining.`
+          : `${belowLimit.length} items are at or below their stock limit: ${belowLimit
+              .slice(0, 3)
+              .map((p) => `${p.name} (${p.stockQty} ${p.unit})`)
+              .join(', ')}${belowLimit.length > 3 ? '…' : ''}.`;
+
+      const delivered = await sendServiceWorkerPushNotification('Daily Low Stock Alert', {
+        body,
+        tag: `calcmax-daily-stock-alert-${todayKey}`,
+        url: '/',
+      });
+
+      if (delivered) {
+        try {
+          window.localStorage.setItem(stockAlertLastSentKey, todayKey);
+        } catch {
+          // ignore storage write error
+        }
+      }
+    },
+    [stockAlertsEnabled, stockAlertLastSentKey]
+  );
+
   const handleToggleStockAlerts = useCallback(async () => {
-    const next = !stockAlertsEnabled;
-    setStockAlertsEnabled(next);
+    if (stockAlertsEnabled) {
+      setStockAlertsEnabled(false);
+      try {
+        window.localStorage.setItem(stockAlertsStorageKey, 'false');
+      } catch {
+        // ignore storage errors
+      }
+      return;
+    }
+
+    if (typeof window === 'undefined' || !('Notification' in window)) {
+      showToast('System push notifications are not supported on this device');
+      return;
+    }
+
+    const permission = await requestNotificationPermission();
+    if (permission !== 'granted') {
+      setStockAlertsEnabled(false);
+      try {
+        window.localStorage.setItem(stockAlertsStorageKey, 'false');
+      } catch {
+        // ignore storage errors
+      }
+      showToast('Allow system notifications in browser settings to enable daily stock alerts');
+      return;
+    }
+
+    setStockAlertsEnabled(true);
     try {
-      window.localStorage.setItem(stockAlertsStorageKey, String(next));
+      window.localStorage.setItem(stockAlertsStorageKey, 'true');
     } catch {
       // ignore storage errors
     }
 
-    if (next) {
-      if (typeof window !== 'undefined' && 'Notification' in window) {
-        if (Notification.permission === 'default') {
-          try {
-            const permission = await Notification.requestPermission();
-            if (permission === 'granted') {
-              showToast('Stock alert push notifications enabled');
-              return;
-            }
-          } catch {
-            // fallback to in-app stock alert
-          }
-        } else if (Notification.permission === 'granted') {
-          showToast('Stock alert push notifications enabled');
-          return;
-        }
+    void notifyStockAlertsIfEnabled(products, true);
+  }, [
+    stockAlertsEnabled,
+    stockAlertsStorageKey,
+    showToast,
+    notifyStockAlertsIfEnabled,
+    products,
+  ]);
+
+  // Run daily system-level stock alert check on mount, catalog updates, tab resume, and periodic intervals
+  useEffect(() => {
+    if (!stockAlertsEnabled) return;
+    void notifyStockAlertsIfEnabled(products);
+
+    const handleVisibility = () => {
+      if (document.visibilityState === 'visible') {
+        void notifyStockAlertsIfEnabled(products);
       }
-      showToast('Stock alerts enabled (in-app alerts active)');
-    } else {
-      showToast('Stock alert notifications disabled');
-    }
-  }, [stockAlertsEnabled, stockAlertsStorageKey, showToast]);
+    };
+    const intervalId = window.setInterval(() => {
+      void notifyStockAlertsIfEnabled(products);
+    }, 30 * 60 * 1000);
 
-  const notifyStockAlertsIfEnabled = useCallback(
-    (affectedProducts: PosProduct[]) => {
-      if (!stockAlertsEnabled || affectedProducts.length === 0) return;
-      const critical = affectedProducts.filter(
-        (p) => p.isActive && (p.stockQty <= 0 || p.stockQty <= p.lowStockThreshold)
-      );
-      if (critical.length === 0) return;
-
-      const summary =
-        critical.length === 1
-          ? critical[0].stockQty <= 0
-            ? `${critical[0].name} (${critical[0].sku}) is out of stock.`
-            : `${critical[0].name} (${critical[0].sku}) is low on stock (${critical[0].stockQty} ${critical[0].unit} left).`
-          : `${critical.length} products are low or out of stock (${critical
-              .slice(0, 2)
-              .map((p) => p.name)
-              .join(', ')}${critical.length > 2 ? '…' : ''}).`;
-
-      showNotification({
-        id: 'pos-stock-alert',
-        type: 'warning',
-        message: `Stock Alert: ${summary}`,
-        duration: 4200,
-      });
-
-      if (
-        typeof window !== 'undefined' &&
-        'Notification' in window &&
-        Notification.permission === 'granted'
-      ) {
-        try {
-          new Notification('Inventory Stock Alert', {
-            body: summary,
-            tag: 'calculator-max-stock-alert',
-          });
-        } catch {
-          // ignore browser notification errors in restricted contexts
-        }
-      }
-    },
-    [stockAlertsEnabled]
-  );
+    document.addEventListener('visibilitychange', handleVisibility);
+    return () => {
+      window.clearInterval(intervalId);
+      document.removeEventListener('visibilitychange', handleVisibility);
+    };
+  }, [stockAlertsEnabled, products, notifyStockAlertsIfEnabled]);
 
   useEffect(() => {
     if (!toastMessage) return;
@@ -366,11 +417,11 @@ export default function PosBillingView({
     isCheckoutOpen;
 
   useEffect(() => {
-    onFullScreenChange?.(isProductModalOpen);
+    onFullScreenChange?.(isProductModalOpen || showCustomItemModal);
     return () => {
       onFullScreenChange?.(false);
     };
-  }, [isProductModalOpen, onFullScreenChange]);
+  }, [isProductModalOpen, showCustomItemModal, onFullScreenChange]);
 
   useEffect(() => {
     onSubOverlayChange?.(hasAnyModalOpen);
@@ -385,7 +436,7 @@ export default function PosBillingView({
     }
   }, [cartItems.length]);
 
-  // Dynamic visualViewport tracking so on-screen keyboards never obscure inputs in Add SKU or Cart
+  // Dynamic visualViewport tracking so on-screen keyboards never obscure inputs in Add SKU, Custom Item, or Cart
   const [viewportMetrics, setViewportMetrics] = useState<{
     height: number | null;
     offsetTop: number;
@@ -396,7 +447,8 @@ export default function PosBillingView({
     keyboardOpen: false,
   });
 
-  const isKeyboardTrackedOverlayOpen = isProductModalOpen || isCheckoutOpen;
+  const isKeyboardTrackedOverlayOpen =
+    isProductModalOpen || showCustomItemModal || isCheckoutOpen;
 
   useEffect(() => {
     if (!isKeyboardTrackedOverlayOpen) {
@@ -442,7 +494,8 @@ export default function PosBillingView({
 
     const handleEsc = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
-        if (isProductModalOpen) setIsProductModalOpen(false);
+        if (showCustomItemModal) setShowCustomItemModal(false);
+        else if (isProductModalOpen) setIsProductModalOpen(false);
         else if (isCheckoutOpen) setIsCheckoutOpen(false);
       }
     };
@@ -455,7 +508,13 @@ export default function PosBillingView({
       window.removeEventListener('resize', syncViewport);
       window.removeEventListener('keydown', handleEsc);
     };
-  }, [isKeyboardTrackedOverlayOpen, isProductModalOpen, isCheckoutOpen, cartDragY]);
+  }, [
+    isKeyboardTrackedOverlayOpen,
+    showCustomItemModal,
+    isProductModalOpen,
+    isCheckoutOpen,
+    cartDragY,
+  ]);
 
   const handleKeyboardFocusScroll = useCallback((e: React.FocusEvent<HTMLElement>) => {
     const target = e.target as HTMLElement | null;
@@ -1514,38 +1573,6 @@ export default function PosBillingView({
 
                 <div className="my-1 border-t border-slate-100" />
 
-                {/* Inventory Stock Alert Push Notification Toggle — placed directly above Receipt & Thermal Setup */}
-                {subTab === 'inventory' && (
-                  <button
-                    type="button"
-                    role="switch"
-                    aria-checked={stockAlertsEnabled}
-                    onClick={() => void handleToggleStockAlerts()}
-                    className="w-full px-4 py-3 text-left text-sm font-semibold text-slate-700 flex items-center justify-between gap-2.5 cursor-pointer"
-                  >
-                    <span className="flex items-center gap-2.5 min-w-0">
-                      {stockAlertsEnabled ? (
-                        <Bell className="w-[18px] h-[18px] stroke-[2.1] text-amber-600 shrink-0" />
-                      ) : (
-                        <BellOff className="w-[18px] h-[18px] stroke-[2.1] text-slate-400 shrink-0" />
-                      )}
-                      <span className="truncate">Stock Alerts</span>
-                    </span>
-                    <span
-                      aria-hidden="true"
-                      className={`w-10 h-6 rounded-full p-0.5 transition-colors flex items-center shrink-0 ${
-                        stockAlertsEnabled ? 'bg-blue-600' : 'bg-slate-300'
-                      }`}
-                    >
-                      <span
-                        className={`w-5 h-5 rounded-full bg-white shadow-xs transition-transform ${
-                          stockAlertsEnabled ? 'translate-x-4' : 'translate-x-0'
-                        }`}
-                      />
-                    </span>
-                  </button>
-                )}
-
                 {/* Reports CSV Exports — placed directly above Receipt & Thermal Setup */}
                 {subTab === 'reports' && (
                   <>
@@ -1869,30 +1896,32 @@ export default function PosBillingView({
         </div>
       )}
 
-      {/* STICKY ANCHORED CART PANEL (Pull down and release to automatically close) */}
-      <AnimatePresence>
-        {isCheckoutOpen && cartItems.length > 0 && (
-          <motion.div
-            key="sticky-cart-backdrop"
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            transition={{ duration: 0.18 }}
-            style={{
-              opacity: cartBackdropOpacity,
-              top: viewportMetrics.offsetTop,
-              height: viewportMetrics.height ? `${viewportMetrics.height}px` : '100dvh',
-            }}
-            onPointerDown={(e) => {
-              cartPointerDownOnBackdropRef.current = e.target === e.currentTarget;
-            }}
-            onClick={(e) => {
-              if (e.target === e.currentTarget && cartPointerDownOnBackdropRef.current) {
-                setIsCheckoutOpen(false);
-              }
-              cartPointerDownOnBackdropRef.current = false;
-            }}
-            className="fixed inset-x-0 z-[75] flex flex-col justify-end bg-slate-950/45 backdrop-blur-sm"
+      {/* STICKY ANCHORED CART PANEL (Portaled to document.body; pull down and release to close) */}
+      {typeof document !== 'undefined' &&
+        createPortal(
+          <AnimatePresence>
+            {isCheckoutOpen && cartItems.length > 0 && (
+              <motion.div
+                key="sticky-cart-backdrop"
+                initial={{ opacity: 0 }}
+                animate={{ opacity: 1 }}
+                exit={{ opacity: 0 }}
+                transition={{ duration: 0.18 }}
+                style={{
+                  opacity: cartBackdropOpacity,
+                  top: viewportMetrics.offsetTop,
+                  height: viewportMetrics.height ? `${viewportMetrics.height}px` : '100dvh',
+                }}
+                onPointerDown={(e) => {
+                  cartPointerDownOnBackdropRef.current = e.target === e.currentTarget;
+                }}
+                onClick={(e) => {
+                  if (e.target === e.currentTarget && cartPointerDownOnBackdropRef.current) {
+                    setIsCheckoutOpen(false);
+                  }
+                  cartPointerDownOnBackdropRef.current = false;
+                }}
+                className="fixed inset-x-0 z-[100010] flex flex-col justify-end bg-slate-950/45 backdrop-blur-sm"
           >
             <motion.div
               key="sticky-cart-panel"
@@ -2487,8 +2516,10 @@ export default function PosBillingView({
               </div>
             </motion.div>
           </motion.div>
+            )}
+          </AnimatePresence>,
+          document.body
         )}
-      </AnimatePresence>
 
       {/* 2. PRODUCT CATALOG & SKU INVENTORY MANAGEMENT */}
       {subTab === 'inventory' && (
@@ -2516,6 +2547,45 @@ export default function PosBillingView({
                   {f.label}
                 </button>
               ))}
+
+              {/* Daily System Push Stock Alerts Toggle — styled like History filter pills */}
+              <button
+                type="button"
+                role="switch"
+                aria-checked={stockAlertsEnabled}
+                aria-label="Daily Stock Alert Push Notifications"
+                title="Once-daily system push alert when items fall below stock limits"
+                data-glass={stockAlertsEnabled ? 'category-active' : 'category'}
+                onClick={() => void handleToggleStockAlerts()}
+                className={`px-3.5 py-2 min-h-[38px] rounded-full text-[13.5px] sm:text-sm font-semibold border transition-all whitespace-nowrap shrink-0 flex items-center gap-2 cursor-pointer ${
+                  stockAlertsEnabled
+                    ? 'bg-slate-900/85 text-white font-bold border-white/25'
+                    : 'bg-white/70 text-slate-700 border-white/80'
+                }`}
+              >
+                {stockAlertsEnabled ? (
+                  <Bell className="w-4 h-4 stroke-[2.15] text-amber-400 shrink-0" />
+                ) : (
+                  <BellOff className="w-4 h-4 stroke-[2.15] text-slate-500 dark:text-slate-400 shrink-0" />
+                )}
+                <span>Stock Alerts</span>
+                <span
+                  aria-hidden="true"
+                  className={`w-8 h-[18px] rounded-full p-0.5 transition-colors flex items-center shrink-0 ${
+                    stockAlertsEnabled
+                      ? 'bg-blue-500'
+                      : isDark
+                        ? 'bg-slate-600'
+                        : 'bg-slate-300'
+                  }`}
+                >
+                  <span
+                    className={`w-3.5 h-3.5 rounded-full bg-white shadow-xs transition-transform ${
+                      stockAlertsEnabled ? 'translate-x-3.5' : 'translate-x-0'
+                    }`}
+                  />
+                </span>
+              </button>
             </div>
 
             <button
@@ -3162,64 +3232,66 @@ export default function PosBillingView({
       )}
       </div>
 
-      {/* FULL-PAGE VIEW 1: ADD / EDIT PRODUCT SKU (Keyboard-Aware Dedicated Screen) */}
-      <AnimatePresence>
-        {isProductModalOpen && (
-          <motion.div
-            key="add-sku-fullpage"
-            initial={{ opacity: 0, y: 18 }}
-            animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0, y: 18 }}
-            transition={{ duration: 0.2, ease: [0.16, 1, 0.3, 1] }}
-            style={{
-              top: viewportMetrics.offsetTop,
-              height: viewportMetrics.height ? `${viewportMetrics.height}px` : '100dvh',
-            }}
-            className={`fixed inset-x-0 z-[95] flex flex-col overflow-hidden ${
-              isDark ? 'bg-slate-950 text-slate-100' : 'bg-slate-50 text-slate-900'
-            }`}
-          >
-            {/* Dedicated Full-Page Top Header matching History & Bill Typography */}
-            <header
-              className={`shrink-0 border-b pt-[calc(max(0.75rem,var(--safe-inset-top))+0.75rem)] pb-3.5 transition-colors ${
-                isDark
-                  ? 'bg-slate-950/95 border-slate-800/90'
-                  : 'bg-white/95 border-slate-200/90'
-              }`}
-            >
-              <div className="w-full max-w-3xl mx-auto px-3 sm:px-5 lg:px-6 flex items-center justify-between gap-3">
-                <div className="flex items-center gap-2.5 min-w-0">
-                  <button
-                    type="button"
-                    data-glass="back-btn"
-                    onClick={() => setIsProductModalOpen(false)}
-                    aria-label="Back"
-                    title="Back"
-                    className="min-w-[44px] min-h-[44px] flex items-center justify-center rounded-2xl text-slate-800 dark:text-slate-100 active:scale-95 transition-all cursor-pointer shrink-0"
-                  >
-                    <ArrowLeft className="w-[22px] h-[22px] stroke-[2.25]" />
-                  </button>
-                  <h2 className="text-xl sm:text-2xl font-black text-slate-900 dark:text-white tracking-tight uppercase truncate">
-                    {editingProduct ? 'Edit' : 'Add'}
-                  </h2>
-                </div>
-                {editingProduct && (
-                  <span className="text-sm font-mono font-bold text-slate-500 dark:text-slate-400 tabular-nums shrink-0">
-                    {editingProduct.sku}
-                  </span>
-                )}
-              </div>
-            </header>
+      {/* FULL-PAGE VIEW 1: ADD / EDIT PRODUCT SKU (Portaled to document.body for true edge-to-edge full-screen layout) */}
+      {typeof document !== 'undefined' &&
+        createPortal(
+          <AnimatePresence>
+            {isProductModalOpen && (
+              <motion.div
+                key="add-sku-fullpage"
+                initial={{ opacity: 0, y: 14 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={{ opacity: 0, y: 14 }}
+                transition={{ duration: 0.18, ease: [0.16, 1, 0.3, 1] }}
+                style={{
+                  top: viewportMetrics.offsetTop,
+                  height: viewportMetrics.height ? `${viewportMetrics.height}px` : '100dvh',
+                }}
+                className={`fixed inset-x-0 z-[100020] flex flex-col overflow-hidden ${
+                  isDark ? 'bg-slate-950 text-slate-100' : 'bg-slate-50 text-slate-900'
+                }`}
+              >
+                {/* Dedicated Full-Page Top Header — flush with viewport top, zero exposed background */}
+                <header
+                  className={`shrink-0 border-b pt-[calc(env(safe-area-inset-top,0px)+0.5rem)] pb-2.5 transition-colors ${
+                    isDark
+                      ? 'bg-slate-950 border-slate-800/90'
+                      : 'bg-white border-slate-200/90'
+                  }`}
+                >
+                  <div className="w-full max-w-3xl mx-auto px-3 sm:px-5 lg:px-6 flex items-center justify-between gap-3">
+                    <div className="flex items-center gap-2 min-w-0">
+                      <button
+                        type="button"
+                        data-glass="back-btn"
+                        onClick={() => setIsProductModalOpen(false)}
+                        aria-label="Back"
+                        title="Back"
+                        className="min-w-[44px] min-h-[44px] flex items-center justify-center rounded-2xl text-slate-800 dark:text-slate-100 active:scale-95 transition-all cursor-pointer shrink-0"
+                      >
+                        <ArrowLeft className="w-[22px] h-[22px] stroke-[2.25]" />
+                      </button>
+                      <h2 className="text-xl sm:text-2xl font-black text-slate-900 dark:text-white tracking-tight uppercase truncate">
+                        {editingProduct ? 'Edit' : 'Add'}
+                      </h2>
+                    </div>
+                    {editingProduct && (
+                      <span className="text-sm font-mono font-bold text-slate-500 dark:text-slate-400 tabular-nums shrink-0">
+                        {editingProduct.sku}
+                      </span>
+                    )}
+                  </div>
+                </header>
 
-            {/* Full-Page Scrollable Form (auto-adjusts to virtual keyboard height & scrolls focused input into view) */}
-            <form
-              id="pos-sku-fullpage-form"
-              onSubmit={(e) => void handleSaveProductForm(e)}
-              onFocusCapture={handleKeyboardFocusScroll}
-              className="flex-1 min-h-0 flex flex-col overflow-hidden"
-            >
-              <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain">
-                <div className="w-full max-w-3xl mx-auto px-3 sm:px-5 lg:px-6 py-5 pb-10 space-y-5">
+                {/* Full-Page Scrollable Form (auto-adjusts to virtual keyboard height & keeps bottom bar fully visible) */}
+                <form
+                  id="pos-sku-fullpage-form"
+                  onSubmit={(e) => void handleSaveProductForm(e)}
+                  onFocusCapture={handleKeyboardFocusScroll}
+                  className="flex-1 min-h-0 flex flex-col overflow-hidden"
+                >
+                  <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain">
+                    <div className="w-full max-w-3xl mx-auto px-3 sm:px-5 lg:px-6 py-4 pb-6 space-y-4">
                   {/* Section 1: Product Identity & Mandatory Category */}
                   <section
                     className={`rounded-2xl border p-4 sm:p-5 space-y-4 ${
@@ -3504,19 +3576,19 @@ export default function PosBillingView({
                 </div>
               </div>
 
-              {/* Sticky Keyboard-Safe Bottom Action Bar */}
+              {/* Sticky Keyboard-Safe Bottom Action Bar — always fully visible inside viewport */}
               <div
-                className={`shrink-0 border-t px-3 sm:px-5 lg:px-6 pt-3 pb-[calc(0.75rem+env(safe-area-inset-bottom,0px))] ${
+                className={`shrink-0 border-t px-3 sm:px-5 lg:px-6 pt-3 pb-[calc(0.85rem+env(safe-area-inset-bottom,0px))] ${
                   isDark
-                    ? 'bg-slate-950/95 border-slate-800/90'
-                    : 'bg-white/95 border-slate-200/90'
+                    ? 'bg-slate-950 border-slate-800/90'
+                    : 'bg-white border-slate-200/90'
                 }`}
               >
                 <div className="w-full max-w-3xl mx-auto flex items-center gap-3">
                   <button
                     type="button"
                     onClick={() => setIsProductModalOpen(false)}
-                    className={`min-h-[52px] px-5 rounded-2xl text-[15px] sm:text-base font-bold border transition-colors cursor-pointer ${
+                    className={`min-h-[50px] px-5 rounded-2xl text-[15px] sm:text-base font-bold border transition-colors cursor-pointer ${
                       isDark
                         ? 'bg-slate-900 border-slate-800 text-slate-200 hover:bg-slate-800'
                         : 'bg-slate-100 border-slate-200 text-slate-800 hover:bg-slate-200'
@@ -3526,7 +3598,7 @@ export default function PosBillingView({
                   </button>
                   <button
                     type="submit"
-                    className="flex-1 min-h-[52px] px-6 rounded-2xl text-[15px] sm:text-base font-extrabold bg-blue-600 hover:bg-blue-700 active:scale-[0.99] text-white shadow-lg shadow-blue-600/25 transition-all cursor-pointer"
+                    className="flex-1 min-h-[50px] px-6 rounded-2xl text-[15px] sm:text-base font-extrabold bg-blue-600 hover:bg-blue-700 active:scale-[0.99] text-white shadow-lg shadow-blue-600/25 transition-all cursor-pointer"
                   >
                     {editingProduct ? 'Update SKU' : 'Save SKU'}
                   </button>
@@ -3534,117 +3606,215 @@ export default function PosBillingView({
               </div>
             </form>
           </motion.div>
+            )}
+          </AnimatePresence>,
+          document.body
         )}
-      </AnimatePresence>
 
-      {/* MODAL 2: QUICK CUSTOM LINE ITEM */}
-      {showCustomItemModal && (
-        <div
-          className="fixed inset-0 z-[100] flex items-center justify-center p-4 bg-slate-950/60 backdrop-blur-md"
-          onClick={() => setShowCustomItemModal(false)}
-        >
-          <div
-            onClick={(e) => e.stopPropagation()}
-            className={`w-full max-w-sm rounded-3xl border p-5 space-y-3.5 ${
-              isDark
-                ? 'bg-slate-900 border-slate-800 text-white'
-                : 'bg-white border-slate-200 text-slate-900 shadow-2xl'
-            }`}
-          >
-            <div className="flex items-center justify-between">
-              <h3 className="text-sm font-extrabold">Add Custom Bill Item</h3>
-              <button
-                type="button"
-                onClick={() => setShowCustomItemModal(false)}
-                className="p-1 rounded-lg hover:bg-slate-500/10"
+      {/* MODAL 2: ADD CUSTOM BILL ITEM (Portaled Full-Height Keyboard-Safe View) */}
+      {typeof document !== 'undefined' &&
+        createPortal(
+          <AnimatePresence>
+            {showCustomItemModal && (
+              <motion.div
+                key="add-custom-item-view"
+                initial={{ opacity: 0, y: 14 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={{ opacity: 0, y: 14 }}
+                transition={{ duration: 0.18, ease: [0.16, 1, 0.3, 1] }}
+                style={{
+                  top: viewportMetrics.offsetTop,
+                  height: viewportMetrics.height ? `${viewportMetrics.height}px` : '100dvh',
+                }}
+                className={`fixed inset-x-0 z-[100025] flex flex-col overflow-hidden ${
+                  isDark ? 'bg-slate-950 text-slate-100' : 'bg-slate-50 text-slate-900'
+                }`}
               >
-                <X className="w-4 h-4" />
-              </button>
-            </div>
-            <form onSubmit={handleAddCustomLineItem} className="space-y-3">
-              <div>
-                <label className="block text-[11px] font-bold text-slate-400 mb-1">
-                  Item Description *
-                </label>
-                <input
-                  type="text"
-                  required
-                  value={customItemName}
-                  onChange={(e) => setCustomItemName(e.target.value)}
-                  placeholder="e.g. Delivery Charge / Custom Service"
-                  className={`w-full px-3 py-2 rounded-xl text-xs font-medium border outline-none ${
+                {/* Flush Full-Width Header — zero top background gap */}
+                <header
+                  className={`shrink-0 border-b pt-[calc(env(safe-area-inset-top,0px)+0.5rem)] pb-2.5 transition-colors ${
                     isDark
-                      ? 'bg-slate-950 border-slate-800 text-white'
-                      : 'bg-slate-50 border-slate-200 text-slate-900'
+                      ? 'bg-slate-950 border-slate-800/90'
+                      : 'bg-white border-slate-200/90'
                   }`}
-                />
-              </div>
-              <div className="grid grid-cols-3 gap-2">
-                <div>
-                  <label className="block text-[11px] font-bold text-slate-400 mb-1">
-                    Price ({currencySymbol}) *
-                  </label>
-                  <input
-                    type="number"
-                    step="any"
-                    min="0"
-                    required
-                    value={customItemPrice}
-                    onChange={(e) => setCustomItemPrice(e.target.value)}
-                    placeholder="100"
-                    className={`w-full px-2.5 py-2 rounded-xl text-xs font-bold border outline-none ${
+                >
+                  <div className="w-full max-w-3xl mx-auto px-3 sm:px-5 lg:px-6 flex items-center justify-between gap-3">
+                    <div className="flex items-center gap-2 min-w-0">
+                      <button
+                        type="button"
+                        data-glass="back-btn"
+                        onClick={() => setShowCustomItemModal(false)}
+                        aria-label="Close Add Custom Bill Item"
+                        title="Back"
+                        className="min-w-[44px] min-h-[44px] flex items-center justify-center rounded-2xl text-slate-800 dark:text-slate-100 active:scale-95 transition-all cursor-pointer shrink-0"
+                      >
+                        <ArrowLeft className="w-[22px] h-[22px] stroke-[2.25]" />
+                      </button>
+                      <h2 className="text-xl sm:text-2xl font-black text-slate-900 dark:text-white tracking-tight uppercase truncate">
+                        Add Custom Bill Item
+                      </h2>
+                    </div>
+                  </div>
+                </header>
+
+                {/* Scrollable Keyboard-Aware Form */}
+                <form
+                  onSubmit={handleAddCustomLineItem}
+                  onFocusCapture={handleKeyboardFocusScroll}
+                  className="flex-1 min-h-0 flex flex-col overflow-hidden"
+                >
+                  <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain">
+                    <div className="w-full max-w-3xl mx-auto px-3 sm:px-5 lg:px-6 py-4 pb-6 space-y-4">
+                      <section
+                        className={`rounded-2xl border p-4 sm:p-5 space-y-4 ${
+                          isDark
+                            ? 'bg-slate-900/90 border-slate-800'
+                            : 'bg-white border-slate-200/90 shadow-xs'
+                        }`}
+                      >
+                        <h3 className="text-base sm:text-lg font-extrabold text-slate-900 dark:text-white">
+                          Item Details
+                        </h3>
+
+                        <div>
+                          <label
+                            htmlFor="custom-item-description"
+                            className="block text-[15px] sm:text-base font-bold text-slate-800 dark:text-slate-100 mb-2"
+                          >
+                            Item Description <span className="text-rose-500">*</span>
+                          </label>
+                          <input
+                            id="custom-item-description"
+                            type="text"
+                            required
+                            enterKeyHint="next"
+                            value={customItemName}
+                            onChange={(e) => setCustomItemName(e.target.value)}
+                            placeholder="e.g. Delivery Charge / Custom Service"
+                            className={`w-full min-h-[52px] px-4 py-3 rounded-2xl text-base font-semibold placeholder:text-base placeholder:font-normal border outline-none transition-all focus:ring-2 focus:ring-blue-500/25 focus:border-blue-600 ${
+                              isDark
+                                ? 'bg-slate-950 border-slate-800 text-white placeholder:text-slate-400'
+                                : 'bg-slate-50 border-slate-300/80 text-slate-950 placeholder:text-slate-500'
+                            }`}
+                          />
+                        </div>
+
+                        <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                          <div>
+                            <label
+                              htmlFor="custom-item-price"
+                              className="block text-[15px] sm:text-base font-bold text-slate-800 dark:text-slate-100 mb-2"
+                            >
+                              Price ({currencySymbol}) <span className="text-rose-500">*</span>
+                            </label>
+                            <input
+                              id="custom-item-price"
+                              type="number"
+                              inputMode="decimal"
+                              step="any"
+                              min="0"
+                              required
+                              enterKeyHint="next"
+                              value={customItemPrice}
+                              onChange={(e) => setCustomItemPrice(e.target.value)}
+                              placeholder="0.00"
+                              className={`w-full min-h-[52px] px-4 py-3 rounded-2xl text-base font-bold tabular-nums placeholder:text-base placeholder:font-normal border outline-none transition-all focus:ring-2 focus:ring-blue-500/25 focus:border-blue-600 ${
+                                isDark
+                                  ? 'bg-slate-950 border-slate-800 text-white placeholder:text-slate-400'
+                                  : 'bg-slate-50 border-slate-300/80 text-slate-950 placeholder:text-slate-500'
+                              }`}
+                            />
+                          </div>
+
+                          <div>
+                            <label
+                              htmlFor="custom-item-qty"
+                              className="block text-[15px] sm:text-base font-bold text-slate-800 dark:text-slate-100 mb-2"
+                            >
+                              Quantity
+                            </label>
+                            <input
+                              id="custom-item-qty"
+                              type="number"
+                              inputMode="decimal"
+                              step="any"
+                              min="0.01"
+                              enterKeyHint="next"
+                              value={customItemQty}
+                              onChange={(e) => setCustomItemQty(e.target.value)}
+                              placeholder="1"
+                              className={`w-full min-h-[52px] px-4 py-3 rounded-2xl text-base font-bold tabular-nums placeholder:text-base placeholder:font-normal border outline-none transition-all focus:ring-2 focus:ring-blue-500/25 focus:border-blue-600 ${
+                                isDark
+                                  ? 'bg-slate-950 border-slate-800 text-white placeholder:text-slate-400'
+                                  : 'bg-slate-50 border-slate-300/80 text-slate-950 placeholder:text-slate-500'
+                              }`}
+                            />
+                          </div>
+
+                          <div>
+                            <label
+                              htmlFor="custom-item-tax"
+                              className="block text-[15px] sm:text-base font-bold text-slate-800 dark:text-slate-100 mb-2"
+                            >
+                              Tax (%)
+                            </label>
+                            <input
+                              id="custom-item-tax"
+                              type="number"
+                              inputMode="decimal"
+                              step="any"
+                              min="0"
+                              max="100"
+                              enterKeyHint="done"
+                              value={customItemTax}
+                              onChange={(e) => setCustomItemTax(e.target.value)}
+                              placeholder="0"
+                              className={`w-full min-h-[52px] px-4 py-3 rounded-2xl text-base font-bold tabular-nums placeholder:text-base placeholder:font-normal border outline-none transition-all focus:ring-2 focus:ring-blue-500/25 focus:border-blue-600 ${
+                                isDark
+                                  ? 'bg-slate-950 border-slate-800 text-white placeholder:text-slate-400'
+                                  : 'bg-slate-50 border-slate-300/80 text-slate-950 placeholder:text-slate-500'
+                              }`}
+                            />
+                          </div>
+                        </div>
+                      </section>
+                    </div>
+                  </div>
+
+                  {/* Sticky Keyboard-Safe Bottom Action Bar */}
+                  <div
+                    className={`shrink-0 border-t px-3 sm:px-5 lg:px-6 pt-3 pb-[calc(0.85rem+env(safe-area-inset-bottom,0px))] ${
                       isDark
-                        ? 'bg-slate-950 border-slate-800 text-white'
-                        : 'bg-slate-50 border-slate-200 text-slate-900'
+                        ? 'bg-slate-950 border-slate-800/90'
+                        : 'bg-white border-slate-200/90'
                     }`}
-                  />
-                </div>
-                <div>
-                  <label className="block text-[11px] font-bold text-slate-400 mb-1">
-                    Qty
-                  </label>
-                  <input
-                    type="number"
-                    step="any"
-                    min="0.01"
-                    value={customItemQty}
-                    onChange={(e) => setCustomItemQty(e.target.value)}
-                    className={`w-full px-2.5 py-2 rounded-xl text-xs font-bold border outline-none ${
-                      isDark
-                        ? 'bg-slate-950 border-slate-800 text-white'
-                        : 'bg-slate-50 border-slate-200 text-slate-900'
-                    }`}
-                  />
-                </div>
-                <div>
-                  <label className="block text-[11px] font-bold text-slate-400 mb-1">
-                    Tax (%)
-                  </label>
-                  <input
-                    type="number"
-                    step="any"
-                    min="0"
-                    max="100"
-                    value={customItemTax}
-                    onChange={(e) => setCustomItemTax(e.target.value)}
-                    className={`w-full px-2.5 py-2 rounded-xl text-xs font-bold border outline-none ${
-                      isDark
-                        ? 'bg-slate-950 border-slate-800 text-white'
-                        : 'bg-slate-50 border-slate-200 text-slate-900'
-                    }`}
-                  />
-                </div>
-              </div>
-              <button
-                type="submit"
-                className="w-full py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-extrabold"
-              >
-                Add to Current Bill
-              </button>
-            </form>
-          </div>
-        </div>
-      )}
+                  >
+                    <div className="w-full max-w-3xl mx-auto flex items-center gap-3">
+                      <button
+                        type="button"
+                        onClick={() => setShowCustomItemModal(false)}
+                        className={`min-h-[52px] px-5 rounded-2xl text-[15px] sm:text-base font-bold border transition-colors cursor-pointer ${
+                          isDark
+                            ? 'bg-slate-900 border-slate-800 text-slate-200 hover:bg-slate-800'
+                            : 'bg-slate-100 border-slate-200 text-slate-800 hover:bg-slate-200'
+                        }`}
+                      >
+                        Cancel
+                      </button>
+                      <button
+                        type="submit"
+                        className="flex-1 min-h-[52px] px-6 rounded-2xl text-[15px] sm:text-base font-extrabold bg-blue-600 hover:bg-blue-700 active:scale-[0.99] text-white shadow-lg shadow-blue-600/25 transition-all cursor-pointer"
+                      >
+                        Add to Current Bill
+                      </button>
+                    </div>
+                  </div>
+                </form>
+              </motion.div>
+            )}
+          </AnimatePresence>,
+          document.body
+        )}
 
       {/* MODAL 3: INVOICE PREVIEW & THERMAL PRINTER (58mm / 80mm / A4) */}
       {activeInvoicePreview && (
