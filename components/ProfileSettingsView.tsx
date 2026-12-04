@@ -2063,63 +2063,6 @@ export default function ProfileSettingsView({
         </div>
       </section>
 
-      {/* ADVANCE SECTION: INVOICE DELETION MANAGEMENT */}
-      <section aria-labelledby="profile-advance-section" className="space-y-2.5">
-        <h4
-          id="profile-advance-section"
-          className="px-1 text-[13px] sm:text-sm font-extrabold uppercase tracking-wider text-slate-700 dark:text-slate-300"
-        >
-          Advance Section
-        </h4>
-        <div
-          data-glass="surface"
-          className="bg-white/60 dark:bg-slate-900/70 rounded-2xl border border-white/80 dark:border-slate-700/70 shadow-[0_2px_12px_rgba(15,23,42,0.03)] divide-y divide-slate-200/70 dark:divide-slate-700/60 overflow-hidden"
-        >
-          <div className="px-4 py-4">
-            <div className="flex items-center justify-between gap-3">
-              <div className="flex items-center gap-3 min-w-0 flex-1">
-                <span
-                  className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 text-white shadow-sm ${
-                    allowInvoiceDelete
-                      ? 'bg-gradient-to-br from-rose-500 to-red-600 shadow-rose-500/25'
-                      : 'bg-gradient-to-br from-slate-500 to-slate-700 shadow-slate-500/25'
-                  }`}
-                >
-                  <Trash2 className="w-[18px] h-[18px]" />
-                </span>
-                <div className="min-w-0 flex-1">
-                  <span className="block text-base sm:text-[17px] font-semibold text-slate-800 dark:text-slate-100 truncate">
-                    Allow Invoice Deletion
-                  </span>
-                  <span className="block text-[13px] sm:text-sm text-slate-500 dark:text-slate-400">
-                    Invoices can only be deleted if this option is enabled
-                  </span>
-                </div>
-              </div>
-              <button
-                type="button"
-                role="switch"
-                aria-checked={allowInvoiceDelete}
-                aria-label="Allow Invoice Deletion"
-                onClick={toggleAllowInvoiceDelete}
-                className={`relative w-12 h-7 rounded-full transition-colors cursor-pointer shrink-0 ${
-                  allowInvoiceDelete ? 'bg-rose-600' : 'bg-slate-300 dark:bg-slate-700'
-                }`}
-              >
-                <motion.span
-                  data-switch-thumb="true"
-                  initial={false}
-                  animate={{ x: allowInvoiceDelete ? 20 : 0 }}
-                  transition={SPRING_SNAPPY}
-                  style={GPU_STYLE}
-                  className="block absolute top-0.5 left-0.5 w-6 h-6 rounded-full bg-white shadow-sm pointer-events-none"
-                />
-              </button>
-            </div>
-          </div>
-        </div>
-      </section>
-
       {/* GROUP 4: ABOUT / DEVELOPER BIO & SOCIAL LINKS */}
       <section aria-labelledby="profile-about-section" className="space-y-2.5">
         <h4

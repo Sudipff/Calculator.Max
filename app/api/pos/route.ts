@@ -266,40 +266,50 @@ export async function POST(req: NextRequest) {
         });
       }
 
-      const { data: savedInvoice, error: invError } = await supabase
+      const { error: invError } = await supabase
         .from('pos_invoices')
-        .upsert(invoiceRow)
-        .select()
-        .single();
+        .upsert(invoiceRow);
 
       if (invError) {
         return NextResponse.json({ success: false, error: invError.message }, { status: 400 });
       }
 
+      const productDeductions = new Map<string, number>();
       for (const item of invoiceRow.items) {
         if (item.productId && item.quantity > 0) {
-          const { data: prodData } = await supabase
-            .from('pos_products')
-            .select('stock_qty')
-            .eq('id', item.productId)
-            .eq('user_id', auth.actor.uid)
-            .single();
-
-          if (prodData && typeof prodData.stock_qty === 'number') {
-            const nextQty = Math.max(0, Number((prodData.stock_qty - item.quantity).toFixed(3)));
-            await supabase
-              .from('pos_products')
-              .update({
-                stock_qty: nextQty,
-                updated_at: new Date().toISOString(),
-              })
-              .eq('id', item.productId)
-              .eq('user_id', auth.actor.uid);
-          }
+          productDeductions.set(
+            item.productId,
+            (productDeductions.get(item.productId) || 0) + item.quantity
+          );
         }
       }
 
-      return NextResponse.json({ success: true, invoice: savedInvoice });
+      if (productDeductions.size > 0) {
+        const productIds = Array.from(productDeductions.keys());
+        const { data: prodRows } = await supabase
+          .from('pos_products')
+          .select('id, stock_qty')
+          .in('id', productIds)
+          .eq('user_id', auth.actor.uid);
+
+        if (Array.isArray(prodRows) && prodRows.length > 0) {
+          const updatedAt = new Date().toISOString();
+          await Promise.all(
+            prodRows.map((row: any) => {
+              const deducted = productDeductions.get(row.id) || 0;
+              if (deducted <= 0 || typeof row.stock_qty !== 'number') return Promise.resolve();
+              const nextQty = Math.max(0, Number((row.stock_qty - deducted).toFixed(3)));
+              return supabase
+                .from('pos_products')
+                .update({ stock_qty: nextQty, updated_at: updatedAt })
+                .eq('id', row.id)
+                .eq('user_id', auth.actor.uid);
+            })
+          );
+        }
+      }
+
+      return NextResponse.json({ success: true, invoice: invoiceRow });
     }
 
     if (action === 'delete_invoice') {

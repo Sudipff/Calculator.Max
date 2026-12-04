@@ -63,7 +63,7 @@ import {
   upsertPosProductOptimistic,
   adjustPosProductStockOptimistic,
   deletePosProductOptimistic,
-  createPosInvoiceCloudFirst,
+  createPosInvoiceOptimistic,
   deletePosInvoiceCloudFirst,
   generateNextInvoiceNumber,
   generateNextSku,
@@ -74,7 +74,6 @@ import {
   generatePosInvoicePdfFile,
   buildPosInvoiceDirectPdfUrl,
   getPosAdvanceInvoiceDeleteEnabled,
-  setPosAdvanceInvoiceDeleteEnabled,
   exportCsvFile,
 } from '@/lib/posStorage';
 
@@ -232,14 +231,6 @@ export default function PosBillingView({
     };
   }, [userId]);
 
-  const handleToggleAllowInvoiceDelete = useCallback(() => {
-    setAllowInvoiceDelete((prev) => {
-      const next = !prev;
-      setPosAdvanceInvoiceDeleteEnabled(next, userId);
-      return next;
-    });
-  }, [userId]);
-
   // Inventory stock alert push notification preference
   const stockAlertsStorageKey = `pos_stock_alerts_enabled_${userId || 'guest'}`;
   const [stockAlertsEnabled, setStockAlertsEnabled] = useState<boolean>(() => {
@@ -317,13 +308,11 @@ export default function PosBillingView({
   const [previewPaperWidth, setPreviewPaperWidth] = useState<ThermalPaperWidth>(
     businessProfile.preferredPrintWidth || '80mm'
   );
-  const [isInvoiceCustomerDetailsOpen, setIsInvoiceCustomerDetailsOpen] = useState(false);
   const [isInvoiceOptionsMenuOpen, setIsInvoiceOptionsMenuOpen] = useState(false);
   const invoiceOptionsMenuBtnRef = useRef<HTMLButtonElement | null>(null);
 
   const activeInvoicePreviewId = activeInvoicePreview?.id ?? null;
   useEffect(() => {
-    setIsInvoiceCustomerDetailsOpen(false);
     setIsInvoiceOptionsMenuOpen(false);
   }, [activeInvoicePreviewId]);
 
@@ -1062,7 +1051,7 @@ export default function PosBillingView({
   const isCustomerInfoValid =
     customerName.trim().length > 0 && customerPhone.trim().length > 0;
 
-  const handleCheckout = async (shouldPrintAfter: boolean) => {
+  const handleCheckout = (shouldPrintAfter: boolean) => {
     if (cartItems.length === 0) {
       showToast('Add at least one item to generate a bill');
       return;
@@ -1118,7 +1107,9 @@ export default function PosBillingView({
     const billedProductIds = new Set(
       cartItems.map((item) => item.productId).filter((id): id is string => Boolean(id))
     );
-    const result = await createPosInvoiceCloudFirst(newInvoice, userId);
+
+    // Zero-lag optimistic bill creation: updates stock & invoices synchronously and syncs cloud in background
+    const result = createPosInvoiceOptimistic(newInvoice, products, invoices, userId);
     setProducts(result.products);
     setInvoices(result.invoices);
 
@@ -1138,11 +1129,7 @@ export default function PosBillingView({
     setIsCheckoutOpen(false);
 
     setActiveInvoicePreview(result.invoice);
-    showToast(
-      result.synced
-        ? `Invoice ${invoiceNumber} saved & synced to cloud`
-        : `Invoice ${invoiceNumber} saved & stock updated`
-    );
+    showToast(`Invoice ${invoiceNumber} saved`);
 
     if (shouldPrintAfter) {
       printPosInvoice(
@@ -1151,6 +1138,18 @@ export default function PosBillingView({
         businessProfile.preferredPrintWidth || '80mm'
       );
     }
+
+    void result.syncPromise.then((synced) => {
+      if (!synced) return;
+      setInvoices((prev) =>
+        prev.map((inv) =>
+          inv.id === result.invoice.id ? { ...inv, syncedToCloud: true } : inv
+        )
+      );
+      setActiveInvoicePreview((prev) =>
+        prev && prev.id === result.invoice.id ? { ...prev, syncedToCloud: true } : prev
+      );
+    });
   };
 
   const openAddProductModal = () => {
@@ -1325,7 +1324,7 @@ export default function PosBillingView({
 
   const handleDeleteInvoice = async (invoice: PosInvoice) => {
     if (!allowInvoiceDelete) {
-      showToast('Enable Invoice Deletion in Settings → Advance Section first');
+      showToast('Enable Invoice Deletion in Settings → Advanced Options first');
       return;
     }
     const res = await deletePosInvoiceCloudFirst(invoice.id, userId);
@@ -2339,50 +2338,36 @@ export default function PosBillingView({
 
                 <div className="px-4 sm:px-5 pb-3 pt-1 flex items-center justify-between gap-3">
                   <div className="flex items-center gap-2.5 min-w-0 flex-1">
-                    <AnimatePresence initial={false}>
-                      {checkoutStep > 1 && (
-                        <motion.button
-                          key="checkout-step-back-btn"
-                          initial={{ opacity: 0, scale: 0.85, x: -6 }}
-                          animate={{ opacity: 1, scale: 1, x: 0 }}
-                          exit={{ opacity: 0, scale: 0.85, x: -6 }}
-                          transition={{ duration: 0.16, ease: [0.22, 1, 0.36, 1] }}
-                          type="button"
-                          data-no-drag="true"
-                          onClick={() => {
-                            goToCheckoutStep(checkoutStep === 3 ? 2 : 1);
-                            cartScrollBodyRef.current?.scrollTo({ top: 0, behavior: 'smooth' });
-                          }}
-                          aria-label="Previous checkout step"
-                          className={`w-10 h-10 rounded-xl border flex items-center justify-center shrink-0 transition-colors cursor-pointer ${
-                            isDark
-                              ? 'bg-slate-900 border-slate-700 text-slate-200 hover:bg-slate-800'
-                              : 'bg-white border-slate-200 text-slate-700 hover:bg-slate-100'
-                          }`}
-                        >
-                          <ArrowLeft className="w-4 h-4 stroke-[2.25]" />
-                        </motion.button>
-                      )}
-                    </AnimatePresence>
+                    {checkoutStep > 1 && (
+                      <button
+                        type="button"
+                        data-no-drag="true"
+                        onClick={() => {
+                          goToCheckoutStep(checkoutStep === 3 ? 2 : 1);
+                          if (cartScrollBodyRef.current) cartScrollBodyRef.current.scrollTop = 0;
+                        }}
+                        aria-label="Previous checkout step"
+                        className={`w-10 h-10 rounded-xl border flex items-center justify-center shrink-0 transition-colors cursor-pointer ${
+                          isDark
+                            ? 'bg-slate-900 border-slate-700 text-slate-200 hover:bg-slate-800'
+                            : 'bg-white border-slate-200 text-slate-700 hover:bg-slate-100'
+                        }`}
+                      >
+                        <ArrowLeft className="w-4 h-4 stroke-[2.25]" />
+                      </button>
+                    )}
                     <div className="min-w-0 flex-1">
-                      <AnimatePresence mode="wait" initial={false}>
-                        <motion.h2
-                          key={`checkout-title-step-${checkoutStep}`}
-                          initial={{ opacity: 0, y: 4 }}
-                          animate={{ opacity: 1, y: 0 }}
-                          exit={{ opacity: 0, y: -4 }}
-                          transition={{ duration: 0.16, ease: [0.22, 1, 0.36, 1] }}
-                          className={`text-lg sm:text-xl font-black tracking-tight uppercase whitespace-nowrap overflow-visible ${
-                            isDark ? 'text-white' : 'text-slate-900'
-                          }`}
-                        >
-                          {checkoutStep === 1
-                            ? 'Current Bill'
-                            : checkoutStep === 2
-                              ? 'Customer Details'
-                              : 'Bill Adjustments'}
-                        </motion.h2>
-                      </AnimatePresence>
+                      <h2
+                        className={`text-lg sm:text-xl font-black tracking-tight uppercase whitespace-nowrap overflow-visible ${
+                          isDark ? 'text-white' : 'text-slate-900'
+                        }`}
+                      >
+                        {checkoutStep === 1
+                          ? 'Current Bill'
+                          : checkoutStep === 2
+                            ? 'Customer Details'
+                            : 'Bill Adjustments'}
+                      </h2>
                       <p className="text-[13px] font-medium text-slate-500 dark:text-slate-400 truncate tabular-nums">
                         {generateNextInvoiceNumber(invoices)} · {cartItems.length}{' '}
                         {cartItems.length === 1 ? 'item' : 'items'} ·{' '}
@@ -2437,17 +2422,15 @@ export default function PosBillingView({
                 onTouchCancel={() => finishCartDrag()}
                 className="flex-1 min-h-0 overflow-y-auto overflow-x-hidden overscroll-contain px-4 sm:px-5 py-4"
               >
-                <AnimatePresence mode="wait" initial={false}>
-                  {/* STEP 1: Primary Billing Screen — Added Items List & Custom Item Option */}
-                  {checkoutStep === 1 && (
-                    <motion.div
-                      key="checkout-step-1"
-                      initial={{ opacity: 0, x: checkoutStepDirection * 28 }}
-                      animate={{ opacity: 1, x: 0 }}
-                      exit={{ opacity: 0, x: checkoutStepDirection * -28 }}
-                      transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
-                      className="max-w-3xl mx-auto space-y-4"
-                    >
+                {/* STEP 1: Primary Billing Screen — Added Items List & Custom Item Option */}
+                {checkoutStep === 1 && (
+                  <motion.div
+                    key="checkout-step-1"
+                    initial={{ opacity: 0.72, x: checkoutStepDirection * 12 }}
+                    animate={{ opacity: 1, x: 0 }}
+                    transition={{ duration: 0.1, ease: [0.22, 1, 0.36, 1] }}
+                    className="max-w-3xl mx-auto space-y-4"
+                  >
                       <div
                         className={`rounded-2xl border p-4 sm:p-5 space-y-3 ${
                           isDark
@@ -2580,10 +2563,9 @@ export default function PosBillingView({
                   {checkoutStep === 2 && (
                     <motion.div
                       key="checkout-step-2"
-                      initial={{ opacity: 0, x: checkoutStepDirection * 28 }}
+                      initial={{ opacity: 0.72, x: checkoutStepDirection * 12 }}
                       animate={{ opacity: 1, x: 0 }}
-                      exit={{ opacity: 0, x: checkoutStepDirection * -28 }}
-                      transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
+                      transition={{ duration: 0.1, ease: [0.22, 1, 0.36, 1] }}
                       className="max-w-2xl mx-auto space-y-4"
                     >
                       <div
@@ -2699,10 +2681,9 @@ export default function PosBillingView({
                   {checkoutStep === 3 && (
                     <motion.div
                       key="checkout-step-3"
-                      initial={{ opacity: 0, x: checkoutStepDirection * 28 }}
+                      initial={{ opacity: 0.72, x: checkoutStepDirection * 12 }}
                       animate={{ opacity: 1, x: 0 }}
-                      exit={{ opacity: 0, x: checkoutStepDirection * -28 }}
-                      transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
+                      transition={{ duration: 0.1, ease: [0.22, 1, 0.36, 1] }}
                       className="max-w-2xl mx-auto space-y-4"
                     >
                       <div
@@ -2978,7 +2959,6 @@ export default function PosBillingView({
                       </div>
                     </motion.div>
                   )}
-                </AnimatePresence>
               </div>
 
               {/* Sticky Anchored Bottom Checkout Actions inside Cart Panel (3-Step Workflow) */}
@@ -2989,108 +2969,84 @@ export default function PosBillingView({
                     : 'bg-white/95 border-slate-200/90'
                 }`}
               >
-                <AnimatePresence mode="wait" initial={false}>
-                  {checkoutStep === 1 && (
-                    <motion.div
-                      key="checkout-footer-step-1"
-                      initial={{ opacity: 0, y: 6 }}
-                      animate={{ opacity: 1, y: 0 }}
-                      exit={{ opacity: 0, y: -6 }}
-                      transition={{ duration: 0.16, ease: [0.22, 1, 0.36, 1] }}
+                {checkoutStep === 1 && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      goToCheckoutStep(2);
+                      if (cartScrollBodyRef.current) cartScrollBodyRef.current.scrollTop = 0;
+                    }}
+                    className="w-full min-h-[50px] py-3 px-5 rounded-2xl text-[15px] sm:text-base font-extrabold bg-blue-600 hover:bg-blue-700 text-white shadow-lg shadow-blue-600/25 flex items-center justify-center gap-2 transition-all active:scale-[0.98] cursor-pointer"
+                  >
+                    <span>Next</span>
+                    <ArrowRight className="w-4 h-4 stroke-[2.4]" />
+                  </button>
+                )}
+
+                {checkoutStep === 2 && (
+                  <div className="space-y-2">
+                    {checkoutValidationAttempted && !isCustomerInfoValid && (
+                      <p className="text-xs font-semibold text-amber-600 dark:text-amber-400 text-center">
+                        Enter Customer Name and Phone / Mobile to continue
+                      </p>
+                    )}
+                    <button
+                      type="button"
+                      onClick={() => {
+                        if (!customerName.trim() || !customerPhone.trim()) {
+                          setCheckoutValidationAttempted(true);
+                          showToast('Customer Name and Phone/Mobile are required');
+                          const missingInput = !customerName.trim()
+                            ? customerNameInputRef.current
+                            : customerPhoneInputRef.current;
+                          missingInput?.focus();
+                          return;
+                        }
+                        setCheckoutValidationAttempted(false);
+                        goToCheckoutStep(3);
+                        if (cartScrollBodyRef.current) cartScrollBodyRef.current.scrollTop = 0;
+                      }}
+                      className="w-full min-h-[50px] py-3 px-5 rounded-2xl text-[15px] sm:text-base font-extrabold bg-blue-600 hover:bg-blue-700 text-white shadow-lg shadow-blue-600/25 flex items-center justify-center gap-2 transition-all active:scale-[0.98] cursor-pointer"
                     >
+                      <span>Next</span>
+                      <ArrowRight className="w-4 h-4 stroke-[2.4]" />
+                    </button>
+                  </div>
+                )}
+
+                {checkoutStep === 3 && (
+                  <div className="space-y-2">
+                    {!isCustomerInfoValid && (
+                      <p className="text-xs font-semibold text-amber-600 dark:text-amber-400 text-center">
+                        Enter Customer Name and Phone / Mobile to save or print bill
+                      </p>
+                    )}
+                    <div className="grid grid-cols-2 gap-3">
                       <button
                         type="button"
-                        onClick={() => {
-                          goToCheckoutStep(2);
-                          cartScrollBodyRef.current?.scrollTo({ top: 0, behavior: 'smooth' });
-                        }}
-                        className="w-full min-h-[50px] py-3 px-5 rounded-2xl text-[15px] sm:text-base font-extrabold bg-blue-600 hover:bg-blue-700 text-white shadow-lg shadow-blue-600/25 flex items-center justify-center gap-2 transition-all active:scale-[0.98] cursor-pointer"
+                        disabled={!isCustomerInfoValid}
+                        onClick={() => handleCheckout(false)}
+                        className={`min-h-[48px] py-3 px-4 rounded-2xl text-sm font-extrabold border flex items-center justify-center gap-2 transition-all active:scale-[0.98] whitespace-nowrap cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed disabled:active:scale-100 ${
+                          isDark
+                            ? 'bg-slate-800 border-slate-700 text-white hover:bg-slate-700'
+                            : 'bg-slate-100 border-slate-200 text-slate-800 hover:bg-slate-200'
+                        }`}
                       >
-                        <span>Next</span>
-                        <ArrowRight className="w-4 h-4 stroke-[2.4]" />
+                        <Check className="w-4 h-4 text-emerald-500" />
+                        <span>Save Bill</span>
                       </button>
-                    </motion.div>
-                  )}
-
-                  {checkoutStep === 2 && (
-                    <motion.div
-                      key="checkout-footer-step-2"
-                      initial={{ opacity: 0, y: 6 }}
-                      animate={{ opacity: 1, y: 0 }}
-                      exit={{ opacity: 0, y: -6 }}
-                      transition={{ duration: 0.16, ease: [0.22, 1, 0.36, 1] }}
-                      className="space-y-2"
-                    >
-                      {checkoutValidationAttempted && !isCustomerInfoValid && (
-                        <p className="text-xs font-semibold text-amber-600 dark:text-amber-400 text-center">
-                          Enter Customer Name and Phone / Mobile to continue
-                        </p>
-                      )}
                       <button
                         type="button"
-                        onClick={() => {
-                          if (!customerName.trim() || !customerPhone.trim()) {
-                            setCheckoutValidationAttempted(true);
-                            showToast('Customer Name and Phone/Mobile are required');
-                            const missingInput = !customerName.trim()
-                              ? customerNameInputRef.current
-                              : customerPhoneInputRef.current;
-                            missingInput?.focus();
-                            return;
-                          }
-                          setCheckoutValidationAttempted(false);
-                          goToCheckoutStep(3);
-                          cartScrollBodyRef.current?.scrollTo({ top: 0, behavior: 'smooth' });
-                        }}
-                        className="w-full min-h-[50px] py-3 px-5 rounded-2xl text-[15px] sm:text-base font-extrabold bg-blue-600 hover:bg-blue-700 text-white shadow-lg shadow-blue-600/25 flex items-center justify-center gap-2 transition-all active:scale-[0.98] cursor-pointer"
+                        disabled={!isCustomerInfoValid}
+                        onClick={() => handleCheckout(true)}
+                        className="min-h-[48px] py-3 px-4 rounded-2xl text-sm font-extrabold bg-blue-600 hover:bg-blue-700 text-white shadow-lg shadow-blue-600/25 flex items-center justify-center gap-2 transition-all active:scale-[0.98] whitespace-nowrap cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed disabled:shadow-none disabled:active:scale-100"
                       >
-                        <span>Next</span>
-                        <ArrowRight className="w-4 h-4 stroke-[2.4]" />
+                        <Printer className="w-4 h-4" />
+                        <span>Save &amp; Print</span>
                       </button>
-                    </motion.div>
-                  )}
-
-                  {checkoutStep === 3 && (
-                    <motion.div
-                      key="checkout-footer-step-3"
-                      initial={{ opacity: 0, y: 6 }}
-                      animate={{ opacity: 1, y: 0 }}
-                      exit={{ opacity: 0, y: -6 }}
-                      transition={{ duration: 0.16, ease: [0.22, 1, 0.36, 1] }}
-                      className="space-y-2"
-                    >
-                      {!isCustomerInfoValid && (
-                        <p className="text-xs font-semibold text-amber-600 dark:text-amber-400 text-center">
-                          Enter Customer Name and Phone / Mobile to save or print bill
-                        </p>
-                      )}
-                      <div className="grid grid-cols-2 gap-3">
-                        <button
-                          type="button"
-                          disabled={!isCustomerInfoValid}
-                          onClick={() => void handleCheckout(false)}
-                          className={`min-h-[48px] py-3 px-4 rounded-2xl text-sm font-extrabold border flex items-center justify-center gap-2 transition-all active:scale-[0.98] whitespace-nowrap cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed disabled:active:scale-100 ${
-                            isDark
-                              ? 'bg-slate-800 border-slate-700 text-white hover:bg-slate-700'
-                              : 'bg-slate-100 border-slate-200 text-slate-800 hover:bg-slate-200'
-                          }`}
-                        >
-                          <Check className="w-4 h-4 text-emerald-500" />
-                          <span>Save Bill</span>
-                        </button>
-                        <button
-                          type="button"
-                          disabled={!isCustomerInfoValid}
-                          onClick={() => void handleCheckout(true)}
-                          className="min-h-[48px] py-3 px-4 rounded-2xl text-sm font-extrabold bg-blue-600 hover:bg-blue-700 text-white shadow-lg shadow-blue-600/25 flex items-center justify-center gap-2 transition-all active:scale-[0.98] whitespace-nowrap cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed disabled:shadow-none disabled:active:scale-100"
-                        >
-                          <Printer className="w-4 h-4" />
-                          <span>Save &amp; Print</span>
-                        </button>
-                      </div>
-                    </motion.div>
-                  )}
-                </AnimatePresence>
+                    </div>
+                  </div>
+                )}
               </div>
             </motion.div>
           </motion.div>
@@ -4453,156 +4409,6 @@ export default function PosBillingView({
                 {/* Full-Page Scrollable Invoice Details & Receipt Preview Body */}
                 <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain">
                   <div className="w-full max-w-3xl mx-auto px-3 sm:px-5 lg:px-6 py-4 pb-8 space-y-4">
-                    {/* Collapsible Customer Details Dropdown */}
-                    <section
-                      className={`rounded-2xl border overflow-hidden transition-colors ${
-                        isDark
-                          ? 'bg-slate-900/90 border-slate-800'
-                          : 'bg-white border-slate-200/90 shadow-xs'
-                      }`}
-                    >
-                      <button
-                        type="button"
-                        onClick={() => setIsInvoiceCustomerDetailsOpen((prev) => !prev)}
-                        aria-expanded={isInvoiceCustomerDetailsOpen}
-                        className="w-full px-4 py-3.5 flex items-center justify-between gap-3 text-left cursor-pointer"
-                      >
-                        <div className="flex items-center gap-3 min-w-0 flex-1">
-                          <div className="w-10 h-10 rounded-xl bg-blue-600/15 text-blue-600 dark:text-blue-400 flex items-center justify-center shrink-0">
-                            <User className="w-5 h-5 stroke-[2.25]" />
-                          </div>
-                          <div className="min-w-0 flex-1">
-                            <h3
-                              className={`text-[15.5px] sm:text-base font-extrabold leading-tight truncate ${
-                                isDark ? 'text-white' : 'text-slate-900'
-                              }`}
-                            >
-                              Customer Details
-                            </h3>
-                            <p className="text-[13px] font-bold text-slate-600 dark:text-slate-300 truncate mt-0.5 tabular-nums">
-                              {activeInvoicePreview.customerName || 'Walk-in Customer'} ·{' '}
-                              {formatPosCurrency(activeInvoicePreview.grandTotal, currencySymbol)}
-                            </p>
-                          </div>
-                        </div>
-
-                        <ChevronDown
-                          className={`w-5 h-5 stroke-[2.3] text-slate-500 dark:text-slate-400 shrink-0 transition-transform duration-200 ${
-                            isInvoiceCustomerDetailsOpen ? 'rotate-180 text-blue-600 dark:text-blue-400' : ''
-                          }`}
-                        />
-                      </button>
-
-                      <AnimatePresence initial={false}>
-                        {isInvoiceCustomerDetailsOpen && (
-                          <motion.div
-                            key="invoice-customer-details-body"
-                            initial={{ height: 0, opacity: 0 }}
-                            animate={{ height: 'auto', opacity: 1 }}
-                            exit={{ height: 0, opacity: 0 }}
-                            transition={{ duration: 0.2, ease: [0.22, 1, 0.36, 1] }}
-                            className="overflow-hidden"
-                          >
-                            <div
-                              className={`px-4 pb-4 pt-3 border-t grid grid-cols-2 gap-3 ${
-                                isDark ? 'border-slate-800' : 'border-slate-200/80'
-                              }`}
-                            >
-                              <div
-                                className={`rounded-xl p-3 border min-w-0 ${
-                                  isDark
-                                    ? 'bg-slate-950/60 border-slate-800'
-                                    : 'bg-slate-50/90 border-slate-200/70'
-                                }`}
-                              >
-                                <p className="text-xs font-bold uppercase tracking-wide text-slate-500 dark:text-slate-400">
-                                  Customer Name
-                                </p>
-                                <p
-                                  className={`text-[14.5px] sm:text-[15px] font-extrabold truncate mt-1 ${
-                                    isDark ? 'text-white' : 'text-slate-900'
-                                  }`}
-                                >
-                                  {activeInvoicePreview.customerName || 'Walk-in Customer'}
-                                </p>
-                                {activeInvoicePreview.customerPhone && (
-                                  <p className="text-xs font-semibold text-slate-500 dark:text-slate-400 tabular-nums truncate mt-0.5">
-                                    {activeInvoicePreview.customerPhone}
-                                  </p>
-                                )}
-                              </div>
-
-                              <div
-                                className={`rounded-xl p-3 border min-w-0 ${
-                                  isDark
-                                    ? 'bg-slate-950/60 border-slate-800'
-                                    : 'bg-slate-50/90 border-slate-200/70'
-                                }`}
-                              >
-                                <p className="text-xs font-bold uppercase tracking-wide text-slate-500 dark:text-slate-400">
-                                  Payment Mode
-                                </p>
-                                <p
-                                  className={`text-[14.5px] sm:text-[15px] font-extrabold uppercase mt-1 ${
-                                    isDark ? 'text-white' : 'text-slate-900'
-                                  }`}
-                                >
-                                  {activeInvoicePreview.paymentMode}
-                                </p>
-                                <p className="text-xs font-bold text-emerald-600 dark:text-emerald-400 capitalize mt-0.5">
-                                  {activeInvoicePreview.status}
-                                </p>
-                              </div>
-
-                              <div
-                                className={`rounded-xl p-3 border min-w-0 ${
-                                  isDark
-                                    ? 'bg-slate-950/60 border-slate-800'
-                                    : 'bg-slate-50/90 border-slate-200/70'
-                                }`}
-                              >
-                                <p className="text-xs font-bold uppercase tracking-wide text-slate-500 dark:text-slate-400">
-                                  Total Grand
-                                </p>
-                                <p className="text-base sm:text-lg font-black text-blue-600 dark:text-blue-400 tabular-nums mt-1">
-                                  {formatPosCurrency(activeInvoicePreview.grandTotal, currencySymbol)}
-                                </p>
-                                <p className="text-xs font-semibold text-slate-500 dark:text-slate-400 tabular-nums mt-0.5">
-                                  {activeInvoicePreview.items.length}{' '}
-                                  {activeInvoicePreview.items.length === 1 ? 'item' : 'items'}
-                                </p>
-                              </div>
-
-                              <div
-                                className={`rounded-xl p-3 border min-w-0 ${
-                                  isDark
-                                    ? 'bg-slate-950/60 border-slate-800'
-                                    : 'bg-slate-50/90 border-slate-200/70'
-                                }`}
-                              >
-                                <p className="text-xs font-bold uppercase tracking-wide text-slate-500 dark:text-slate-400">
-                                  Date
-                                </p>
-                                <p
-                                  className={`text-[14.5px] sm:text-[15px] font-extrabold tabular-nums mt-1 ${
-                                    isDark ? 'text-white' : 'text-slate-900'
-                                  }`}
-                                >
-                                  {new Date(activeInvoicePreview.createdAt).toLocaleDateString()}
-                                </p>
-                                <p className="text-xs font-semibold text-slate-500 dark:text-slate-400 tabular-nums mt-0.5">
-                                  {new Date(activeInvoicePreview.createdAt).toLocaleTimeString([], {
-                                    hour: '2-digit',
-                                    minute: '2-digit',
-                                  })}
-                                </p>
-                              </div>
-                            </div>
-                          </motion.div>
-                        )}
-                      </AnimatePresence>
-                    </section>
-
                     {/* Live Thermal / A4 Receipt Document Preview */}
                     <section
                       className={`rounded-2xl border p-4 sm:p-6 flex justify-center overflow-x-auto ${
@@ -5133,54 +4939,6 @@ export default function PosBillingView({
                                 : 'bg-slate-50 border-slate-300/80 text-slate-950 placeholder:text-slate-400'
                             }`}
                           />
-                        </div>
-                      </section>
-
-                      {/* Section 3: Advance Section — Invoice Deletion Control */}
-                      <section
-                        className={`rounded-2xl border p-4 sm:p-5 space-y-3 ${
-                          isDark
-                            ? 'bg-slate-900/90 border-slate-800'
-                            : 'bg-white border-slate-200/90 shadow-xs'
-                        }`}
-                      >
-                        <div className="flex items-center justify-between gap-4">
-                          <div className="min-w-0 flex-1">
-                            <p className="text-xs sm:text-[13px] font-extrabold uppercase tracking-wider text-rose-500">
-                              Advance Section
-                            </p>
-                            <p
-                              className={`text-base sm:text-lg font-extrabold mt-0.5 ${
-                                isDark ? 'text-white' : 'text-slate-900'
-                              }`}
-                            >
-                              Allow Invoice Deletion
-                            </p>
-                            <p className="text-[14px] sm:text-[15px] font-medium text-slate-600 dark:text-slate-300 leading-snug mt-1">
-                              Invoices can only be deleted when this Advance Section option is enabled.
-                            </p>
-                          </div>
-
-                          <button
-                            type="button"
-                            role="switch"
-                            aria-checked={allowInvoiceDelete}
-                            aria-label="Toggle Allow Invoice Deletion"
-                            onClick={handleToggleAllowInvoiceDelete}
-                            className={`relative w-12 h-7 rounded-full transition-colors cursor-pointer shrink-0 ${
-                              allowInvoiceDelete
-                                ? 'bg-rose-600'
-                                : isDark
-                                  ? 'bg-slate-700'
-                                  : 'bg-slate-300'
-                            }`}
-                          >
-                            <span
-                              className={`block w-6 h-6 rounded-full bg-white shadow-xs transition-transform ${
-                                allowInvoiceDelete ? 'translate-x-5.5' : 'translate-x-0.5'
-                              }`}
-                            />
-                          </button>
                         </div>
                       </section>
                     </div>

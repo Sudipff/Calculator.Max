@@ -825,6 +825,108 @@ export function deletePosProductOptimistic(
   return { products: next, syncPromise };
 }
 
+/**
+ * Optimistic, zero-lag bill save: computes stock deductions and appends the invoice
+ * synchronously from in-memory state, persists locally immediately, and dispatches
+ * the backend cloud sync asynchronously so Save Bill / Save & Print respond instantly.
+ */
+export function createPosInvoiceOptimistic(
+  invoice: PosInvoice,
+  currentProducts: PosProduct[],
+  currentInvoices: PosInvoice[],
+  userId?: string | null
+): {
+  invoice: PosInvoice;
+  products: PosProduct[];
+  invoices: PosInvoice[];
+  syncPromise: Promise<boolean>;
+} {
+  const now = new Date().toISOString();
+  const soldByProductId = new Map<string, number>();
+  for (const item of invoice.items) {
+    if (item.productId) {
+      soldByProductId.set(
+        item.productId,
+        (soldByProductId.get(item.productId) || 0) + (Number(item.quantity) || 0)
+      );
+    }
+  }
+
+  const updatedProducts =
+    soldByProductId.size > 0
+      ? currentProducts.map((prod) => {
+          const totalSold = soldByProductId.get(prod.id);
+          if (!totalSold) return prod;
+          return {
+            ...prod,
+            stockQty: Math.max(0, Number((prod.stockQty - totalSold).toFixed(3))),
+            updatedAt: now,
+          };
+        })
+      : currentProducts;
+
+  const finalizedInvoice: PosInvoice = {
+    ...invoice,
+    createdAt: invoice.createdAt || now,
+    updatedAt: now,
+    syncedToCloud: false,
+  };
+
+  const nextInvoices = [
+    finalizedInvoice,
+    ...currentInvoices.filter((inv) => inv.id !== finalizedInvoice.id),
+  ];
+
+  saveLocalPosProducts(updatedProducts, userId);
+  saveLocalPosInvoices(nextInvoices, userId);
+
+  if (!userId) {
+    return {
+      invoice: finalizedInvoice,
+      products: updatedProducts,
+      invoices: nextInvoices,
+      syncPromise: Promise.resolve(false),
+    };
+  }
+
+  const syncPromise = (async () => {
+    try {
+      const headers = await getAuthHeaders();
+      if (!headers.Authorization) {
+        enqueueOfflinePosAction('create_invoice', { invoice: finalizedInvoice }, userId);
+        return false;
+      }
+      const res = await fetch('/api/pos', {
+        method: 'POST',
+        headers,
+        body: JSON.stringify({
+          action: 'create_invoice',
+          invoice: finalizedInvoice,
+        }),
+      });
+      if (!res.ok) {
+        enqueueOfflinePosAction('create_invoice', { invoice: finalizedInvoice }, userId);
+        return false;
+      }
+      const latestInvoices = getLocalPosInvoices(userId).map((inv) =>
+        inv.id === finalizedInvoice.id ? { ...inv, syncedToCloud: true } : inv
+      );
+      saveLocalPosInvoices(latestInvoices, userId);
+      return true;
+    } catch {
+      enqueueOfflinePosAction('create_invoice', { invoice: finalizedInvoice }, userId);
+      return false;
+    }
+  })();
+
+  return {
+    invoice: finalizedInvoice,
+    products: updatedProducts,
+    invoices: nextInvoices,
+    syncPromise,
+  };
+}
+
 export async function createPosInvoiceCloudFirst(
   invoice: PosInvoice,
   userId?: string | null
@@ -1316,14 +1418,20 @@ export function printPosInvoice(
   doc.write(html);
   doc.close();
 
-  setTimeout(() => {
+  const triggerPrint = () => {
     try {
       iframe.contentWindow?.focus();
       iframe.contentWindow?.print();
     } catch {
       // ignore print errors in headless environments
     }
-  }, 180);
+  };
+
+  if (typeof window !== 'undefined' && typeof window.requestAnimationFrame === 'function') {
+    window.requestAnimationFrame(triggerPrint);
+  } else {
+    triggerPrint();
+  }
 }
 
 const ADVANCE_INVOICE_DELETE_KEY = 'calc_pos_advance_invoice_delete_v1';
