@@ -355,7 +355,7 @@ export default function PosBillingView({
 
   // Sticky Cart sheet pull-down-to-close state
   const cartDragY = useMotionValue(0);
-  const cartBackdropOpacity = useTransform(cartDragY, [0, 320], [1, 0.2]);
+  const cartBackdropOpacity = useTransform(cartDragY, [0, 260], [1, 0.35]);
   const cartScrollBodyRef = useRef<HTMLDivElement | null>(null);
   const cartPointerDownOnBackdropRef = useRef(false);
   const cartDragSessionRef = useRef<{
@@ -2885,9 +2885,8 @@ export default function PosBillingView({
                 initial={{ opacity: 0 }}
                 animate={{ opacity: 1 }}
                 exit={{ opacity: 0 }}
-                transition={{ duration: 0.18 }}
+                transition={{ duration: 0.2 }}
                 style={{
-                  opacity: cartBackdropOpacity,
                   top: viewportMetrics.offsetTop,
                   height: viewportMetrics.height ? `${viewportMetrics.height}px` : '100dvh',
                 }}
@@ -2900,26 +2899,30 @@ export default function PosBillingView({
                   }
                   cartPointerDownOnBackdropRef.current = false;
                 }}
-                className="fixed inset-x-0 z-[100010] flex flex-col justify-end bg-slate-950/45 backdrop-blur-sm"
-          >
-            <motion.div
-              key="sticky-cart-panel"
-              initial={{ y: '100%' }}
-              animate={{ y: 0 }}
-              exit={{ y: '100%' }}
-              transition={{ type: 'spring', stiffness: 360, damping: 34 }}
-              style={{ y: cartDragY }}
-              onClick={(e) => e.stopPropagation()}
-              className={`w-full max-w-4xl mx-auto rounded-t-3xl border-t border-x flex flex-col overflow-hidden shadow-2xl ${
-                viewportMetrics.keyboardOpen
-                  ? 'h-[94%] max-h-[94%]'
-                  : 'h-[86dvh] max-h-[86dvh]'
-              } ${
-                isDark
-                  ? 'bg-slate-950 border-slate-800 text-slate-100'
-                  : 'bg-slate-50 border-slate-200/90 text-slate-900'
-              }`}
-            >
+                className="fixed inset-x-0 z-[100010] flex flex-col justify-end bg-slate-950/45 backdrop-blur-sm overscroll-none"
+              >
+                <motion.div
+                  key="sticky-cart-slide-wrapper"
+                  initial={{ opacity: 0, y: '100%' }}
+                  animate={{ opacity: 1, y: 0 }}
+                  exit={{ opacity: 0, y: '100%' }}
+                  transition={{ duration: 0.26, ease: [0.22, 1, 0.36, 1] }}
+                  onClick={(e) => e.stopPropagation()}
+                  className={`w-full max-w-4xl mx-auto flex flex-col will-change-transform ${
+                    viewportMetrics.keyboardOpen
+                      ? 'h-[94%] max-h-[94%]'
+                      : 'h-[86dvh] max-h-[86dvh]'
+                  }`}
+                >
+                  <motion.div
+                    key="sticky-cart-panel"
+                    style={{ y: cartDragY, opacity: cartBackdropOpacity }}
+                    className={`w-full h-full rounded-t-3xl border-t border-x flex flex-col overflow-hidden shadow-2xl will-change-transform ${
+                      isDark
+                        ? 'bg-slate-950 border-slate-800 text-slate-100'
+                        : 'bg-slate-50 border-slate-200/90 text-slate-900'
+                    }`}
+                  >
               {/* Sticky Anchored Drag Header — pull down anywhere here to close */}
               <header
                 data-drag-handle="true"
@@ -3803,8 +3806,9 @@ export default function PosBillingView({
                   </div>
                 )}
               </div>
-            </motion.div>
-          </motion.div>
+                  </motion.div>
+                </motion.div>
+              </motion.div>
             )}
           </AnimatePresence>,
           document.body
