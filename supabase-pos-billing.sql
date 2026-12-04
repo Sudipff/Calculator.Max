@@ -241,6 +241,52 @@ BEGIN
 END;
 $$;
 
+CREATE TABLE IF NOT EXISTS public.pos_store_profiles (
+  user_id UUID PRIMARY KEY REFERENCES auth.users(id) ON DELETE CASCADE,
+  store_name TEXT NOT NULL DEFAULT '',
+  tagline TEXT NOT NULL DEFAULT '',
+  address TEXT NOT NULL DEFAULT '',
+  phone TEXT NOT NULL DEFAULT '',
+  tax_id TEXT NOT NULL DEFAULT '',
+  upi_id TEXT NOT NULL DEFAULT '',
+  currency_symbol TEXT NOT NULL DEFAULT '₹',
+  default_tax_rate NUMERIC(6, 2) NOT NULL DEFAULT 0,
+  enable_item_tax BOOLEAN NOT NULL DEFAULT TRUE,
+  receipt_footer TEXT NOT NULL DEFAULT '',
+  preferred_print_width TEXT NOT NULL DEFAULT '80mm',
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+DROP TRIGGER IF EXISTS trg_pos_store_profiles_updated_at ON public.pos_store_profiles;
+CREATE TRIGGER trg_pos_store_profiles_updated_at
+  BEFORE UPDATE ON public.pos_store_profiles
+  FOR EACH ROW
+  EXECUTE FUNCTION public.set_pos_updated_at();
+
+ALTER TABLE public.pos_store_profiles ENABLE ROW LEVEL SECURITY;
+
+DROP POLICY IF EXISTS "Users can read own pos_store_profiles" ON public.pos_store_profiles;
+CREATE POLICY "Users can read own pos_store_profiles"
+  ON public.pos_store_profiles FOR SELECT
+  USING (auth.uid() = user_id);
+
+DROP POLICY IF EXISTS "Users can insert own pos_store_profiles" ON public.pos_store_profiles;
+CREATE POLICY "Users can insert own pos_store_profiles"
+  ON public.pos_store_profiles FOR INSERT
+  WITH CHECK (auth.uid() = user_id);
+
+DROP POLICY IF EXISTS "Users can update own pos_store_profiles" ON public.pos_store_profiles;
+CREATE POLICY "Users can update own pos_store_profiles"
+  ON public.pos_store_profiles FOR UPDATE
+  USING (auth.uid() = user_id)
+  WITH CHECK (auth.uid() = user_id);
+
+DROP POLICY IF EXISTS "Users can delete own pos_store_profiles" ON public.pos_store_profiles;
+CREATE POLICY "Users can delete own pos_store_profiles"
+  ON public.pos_store_profiles FOR DELETE
+  USING (auth.uid() = user_id);
+
 DO $$
 BEGIN
   IF EXISTS (SELECT 1 FROM pg_publication WHERE pubname = 'supabase_realtime') THEN
@@ -250,6 +296,10 @@ BEGIN
     END;
     BEGIN
       ALTER PUBLICATION supabase_realtime ADD TABLE public.pos_invoices;
+    EXCEPTION WHEN duplicate_object THEN NULL;
+    END;
+    BEGIN
+      ALTER PUBLICATION supabase_realtime ADD TABLE public.pos_store_profiles;
     EXCEPTION WHEN duplicate_object THEN NULL;
     END;
   END IF;

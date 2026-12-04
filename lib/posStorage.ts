@@ -54,6 +54,7 @@ export interface PosBusinessProfile {
   enableItemTax: boolean;
   receiptFooter: string;
   preferredPrintWidth: ThermalPaperWidth;
+  updatedAt?: string;
 }
 
 export interface PosInvoice {
@@ -125,36 +126,158 @@ export function broadcastPosUpdate() {
   }
 }
 
+export function normalizePosBusinessProfile(raw: any): PosBusinessProfile {
+  if (!raw || typeof raw !== 'object') {
+    return { ...DEFAULT_BUSINESS_PROFILE };
+  }
+  const printWidthRaw = String(
+    raw.preferredPrintWidth ?? raw.preferred_print_width ?? DEFAULT_BUSINESS_PROFILE.preferredPrintWidth
+  ).toLowerCase();
+  const preferredPrintWidth: ThermalPaperWidth =
+    printWidthRaw === '58mm' || printWidthRaw === '80mm' || printWidthRaw === 'a4'
+      ? printWidthRaw
+      : '80mm';
+
+  const merged: PosBusinessProfile = {
+    storeName: String(raw.storeName ?? raw.store_name ?? ''),
+    tagline: String(raw.tagline ?? ''),
+    address: String(raw.address ?? ''),
+    phone: String(raw.phone ?? ''),
+    taxId: String(raw.taxId ?? raw.tax_id ?? ''),
+    upiId: String(raw.upiId ?? raw.upi_id ?? ''),
+    currencySymbol: String(raw.currencySymbol ?? raw.currency_symbol ?? '₹') || '₹',
+    defaultTaxRate: Math.min(100, Math.max(0, Number(raw.defaultTaxRate ?? raw.default_tax_rate ?? 0) || 0)),
+    enableItemTax:
+      raw.enableItemTax !== undefined
+        ? Boolean(raw.enableItemTax)
+        : raw.enable_item_tax !== undefined
+          ? Boolean(raw.enable_item_tax)
+          : true,
+    receiptFooter: String(raw.receiptFooter ?? raw.receipt_footer ?? ''),
+    preferredPrintWidth,
+    updatedAt:
+      typeof (raw.updatedAt ?? raw.updated_at) === 'string' && (raw.updatedAt ?? raw.updated_at)
+        ? String(raw.updatedAt ?? raw.updated_at)
+        : undefined,
+  };
+
+  // Clear legacy mock profile values if they were previously saved untouched
+  if (merged.storeName === 'Calculator Max Retail POS') merged.storeName = '';
+  if (merged.tagline === 'Cloud-Synchronized Billing & Inventory') merged.tagline = '';
+  if (merged.address === '100 Commerce Plaza, Main Street') merged.address = '';
+  if (merged.phone === '+1 (555) 234-5678') merged.phone = '';
+  if (merged.taxId === 'GSTIN: 27AABCC1234D1Z5') merged.taxId = '';
+  return merged;
+}
+
+export function hasCustomPosBusinessProfile(profile?: Partial<PosBusinessProfile> | null): boolean {
+  if (!profile) return false;
+  return Boolean(
+    (profile.storeName && profile.storeName.trim()) ||
+      (profile.tagline && profile.tagline.trim()) ||
+      (profile.address && profile.address.trim()) ||
+      (profile.phone && profile.phone.trim()) ||
+      (profile.taxId && profile.taxId.trim()) ||
+      (profile.upiId && profile.upiId.trim()) ||
+      (profile.receiptFooter && profile.receiptFooter.trim()) ||
+      (typeof profile.defaultTaxRate === 'number' && profile.defaultTaxRate > 0) ||
+      (profile.currencySymbol && profile.currencySymbol !== '₹') ||
+      (profile.preferredPrintWidth && profile.preferredPrintWidth !== '80mm') ||
+      profile.enableItemTax === false
+  );
+}
+
 export function getPosBusinessProfile(userId?: string | null): PosBusinessProfile {
   if (typeof window === 'undefined') return DEFAULT_BUSINESS_PROFILE;
   try {
     const raw = localStorage.getItem(getScopedKey(PROFILE_STORAGE_PREFIX, userId));
     if (!raw) return DEFAULT_BUSINESS_PROFILE;
     const parsed = JSON.parse(raw);
-    const merged: PosBusinessProfile = {
-      ...DEFAULT_BUSINESS_PROFILE,
-      ...parsed,
-    };
-    // Clear legacy mock profile values if they were previously saved untouched
-    if (merged.storeName === 'Calculator Max Retail POS') merged.storeName = '';
-    if (merged.tagline === 'Cloud-Synchronized Billing & Inventory') merged.tagline = '';
-    if (merged.address === '100 Commerce Plaza, Main Street') merged.address = '';
-    if (merged.phone === '+1 (555) 234-5678') merged.phone = '';
-    if (merged.taxId === 'GSTIN: 27AABCC1234D1Z5') merged.taxId = '';
-    return merged;
+    return normalizePosBusinessProfile(parsed);
   } catch {
     return DEFAULT_BUSINESS_PROFILE;
   }
 }
 
-export function savePosBusinessProfile(profile: PosBusinessProfile, userId?: string | null): void {
-  if (typeof window === 'undefined') return;
+export function savePosBusinessProfile(
+  profile: PosBusinessProfile,
+  userId?: string | null,
+  options?: { preserveTimestamp?: boolean; silent?: boolean }
+): PosBusinessProfile {
+  const normalized = normalizePosBusinessProfile({
+    ...profile,
+    updatedAt:
+      options?.preserveTimestamp && profile.updatedAt
+        ? profile.updatedAt
+        : new Date().toISOString(),
+  });
+  if (typeof window === 'undefined') return normalized;
   try {
-    localStorage.setItem(getScopedKey(PROFILE_STORAGE_PREFIX, userId), JSON.stringify(profile));
-    broadcastPosUpdate();
+    localStorage.setItem(getScopedKey(PROFILE_STORAGE_PREFIX, userId), JSON.stringify(normalized));
+    if (!options?.silent) {
+      broadcastPosUpdate();
+    }
   } catch {
     // ignore storage errors
   }
+  return normalized;
+}
+
+export async function savePosBusinessProfileCloudFirst(
+  profile: PosBusinessProfile,
+  userId?: string | null
+): Promise<{ profile: PosBusinessProfile; synced: boolean }> {
+  const stamped = savePosBusinessProfile(profile, userId);
+
+  if (!userId) {
+    return { profile: stamped, synced: false };
+  }
+
+  let metadataSynced = false;
+  let apiSynced = false;
+
+  // Layer 1: Sync directly to Supabase Auth user_metadata so profile is immediately tied to the user's cloud account across devices
+  try {
+    const supabase = createClient();
+    const { error: authErr } = await supabase.auth.updateUser({
+      data: {
+        pos_business_profile: stamped,
+      },
+    });
+    if (!authErr) {
+      metadataSynced = true;
+    }
+  } catch {
+    // ignore client auth update error
+  }
+
+  // Layer 2: Sync to /api/pos (which writes to public.pos_store_profiles AND user_metadata server-side)
+  try {
+    const headers = await getAuthHeaders();
+    if (!headers.Authorization) {
+      enqueueOfflinePosAction('upsert_store_profile', { profile: stamped }, userId);
+      return { profile: stamped, synced: metadataSynced };
+    }
+
+    const res = await fetch('/api/pos', {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({
+        action: 'upsert_store_profile',
+        profile: stamped,
+      }),
+    });
+
+    if (res.ok) {
+      apiSynced = true;
+    } else {
+      enqueueOfflinePosAction('upsert_store_profile', { profile: stamped }, userId);
+    }
+  } catch {
+    enqueueOfflinePosAction('upsert_store_profile', { profile: stamped }, userId);
+  }
+
+  return { profile: stamped, synced: apiSynced || metadataSynced };
 }
 
 export function mapDbRowToProduct(row: any): PosProduct {
@@ -306,7 +429,13 @@ export function saveLocalPosInvoices(invoices: PosInvoice[], userId?: string | n
 
 interface OfflinePosAction {
   id: string;
-  action: 'upsert_product' | 'update_stock' | 'delete_product' | 'create_invoice' | 'delete_invoice';
+  action:
+    | 'upsert_product'
+    | 'update_stock'
+    | 'delete_product'
+    | 'create_invoice'
+    | 'delete_invoice'
+    | 'upsert_store_profile';
   payload: any;
   timestamp: number;
 }
@@ -320,7 +449,19 @@ function enqueueOfflinePosAction(
   try {
     const key = getScopedKey(OFFLINE_QUEUE_PREFIX, userId);
     const existing: OfflinePosAction[] = JSON.parse(localStorage.getItem(key) || '[]');
-    // Coalesce duplicate stock or product updates for the same product ID
+    // Coalesce duplicate store profile or stock/product updates
+    if (action === 'upsert_store_profile') {
+      const withoutPrevProfile = existing.filter((entry) => entry.action !== 'upsert_store_profile');
+      withoutPrevProfile.push({
+        id: `q_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
+        action,
+        payload,
+        timestamp: Date.now(),
+      });
+      localStorage.setItem(key, JSON.stringify(withoutPrevProfile.slice(-200)));
+      return;
+    }
+
     const targetProductId =
       action === 'update_stock'
         ? payload?.id
@@ -396,6 +537,16 @@ export async function flushPosOfflineQueue(userId?: string | null): Promise<void
     const remaining: OfflinePosAction[] = [];
     for (const item of queue) {
       try {
+        if (item.action === 'upsert_store_profile' && item.payload?.profile) {
+          try {
+            const supabase = createClient();
+            await supabase.auth.updateUser({
+              data: { pos_business_profile: item.payload.profile },
+            });
+          } catch {
+            // ignore client metadata error during queue flush
+          }
+        }
         const res = await fetch('/api/pos', {
           method: 'POST',
           headers,
@@ -428,16 +579,19 @@ export async function flushPosOfflineQueue(userId?: string | null): Promise<void
 export async function syncPosDataWithCloud(userId?: string | null): Promise<{
   products: PosProduct[];
   invoices: PosInvoice[];
+  profile: PosBusinessProfile;
   cloudConnected: boolean;
   cloudWarning?: string;
 }> {
   const localProducts = getLocalPosProducts(userId);
   const localInvoices = getLocalPosInvoices(userId);
+  const localProfile = getPosBusinessProfile(userId);
 
   if (!userId) {
     return {
       products: localProducts,
       invoices: localInvoices,
+      profile: localProfile,
       cloudConnected: false,
     };
   }
@@ -449,6 +603,7 @@ export async function syncPosDataWithCloud(userId?: string | null): Promise<{
       return {
         products: localProducts,
         invoices: localInvoices,
+        profile: localProfile,
         cloudConnected: false,
       };
     }
@@ -463,6 +618,7 @@ export async function syncPosDataWithCloud(userId?: string | null): Promise<{
       return {
         products: localProducts,
         invoices: localInvoices,
+        profile: localProfile,
         cloudConnected: false,
       };
     }
@@ -529,12 +685,58 @@ export async function syncPosDataWithCloud(userId?: string | null): Promise<{
       (a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()
     );
 
+    // Resolve Store & Thermal Receipt Setup profile between local and cloud
+    let cloudProfile = data.profile ? normalizePosBusinessProfile(data.profile) : null;
+    if (!cloudProfile || !hasCustomPosBusinessProfile(cloudProfile)) {
+      try {
+        const supabase = createClient();
+        const {
+          data: { user },
+        } = await supabase.auth.getUser();
+        const metaProfile = user?.user_metadata?.pos_business_profile;
+        if (metaProfile && hasCustomPosBusinessProfile(metaProfile)) {
+          cloudProfile = normalizePosBusinessProfile(metaProfile);
+        }
+      } catch {
+        // ignore auth metadata read error
+      }
+    }
+
+    let resolvedProfile = localProfile;
+    const localHasCustom = hasCustomPosBusinessProfile(localProfile);
+    const cloudHasCustom = Boolean(cloudProfile && hasCustomPosBusinessProfile(cloudProfile));
+
+    if (cloudHasCustom && cloudProfile) {
+      if (!localHasCustom) {
+        resolvedProfile = savePosBusinessProfile(cloudProfile, userId, {
+          preserveTimestamp: true,
+          silent: true,
+        });
+      } else {
+        const localTime = localProfile.updatedAt ? Date.parse(localProfile.updatedAt) : 0;
+        const cloudTime = cloudProfile.updatedAt ? Date.parse(cloudProfile.updatedAt) : 0;
+        if (cloudTime >= localTime) {
+          resolvedProfile = savePosBusinessProfile(cloudProfile, userId, {
+            preserveTimestamp: true,
+            silent: true,
+          });
+        } else {
+          // Local has newer unsynced profile changes -> push local to cloud
+          void savePosBusinessProfileCloudFirst(localProfile, userId);
+        }
+      }
+    } else if (localHasCustom) {
+      // Local device has store profile configured, but cloud does not have it yet -> push to cloud automatically
+      void savePosBusinessProfileCloudFirst(localProfile, userId);
+    }
+
     saveLocalPosProducts(mergedProducts, userId);
     saveLocalPosInvoices(mergedInvoices, userId);
 
     return {
       products: mergedProducts,
       invoices: mergedInvoices,
+      profile: resolvedProfile,
       cloudConnected: !data.tableMissing,
       cloudWarning: data.warning,
     };
@@ -542,6 +744,7 @@ export async function syncPosDataWithCloud(userId?: string | null): Promise<{
     return {
       products: localProducts,
       invoices: localInvoices,
+      profile: localProfile,
       cloudConnected: false,
       cloudWarning: err?.message,
     };
@@ -2173,6 +2376,282 @@ export function sharePosInvoiceViaWhatsAppIntent(
     contentUri: null,
     grantReadUriPermission: false,
   };
+}
+
+export interface SharePosInvoicePdfResult {
+  status: 'shared' | 'cancelled' | 'unsupported' | 'error';
+  method: 'web-share-files' | 'native-intent' | 'none';
+  filename: string;
+  normalizedDigits: string;
+  error?: string;
+  errorName?: string;
+}
+
+/**
+ * Generates the invoice PDF as a Blob and File object with explicit MIME type 'application/pdf',
+ * supports native Android/iOS WebView FileProvider WhatsApp bridges when available,
+ * and invokes the Web Share API (`navigator.share({ files: [pdfFile] })`) with full error handling.
+ */
+export async function sharePosInvoicePdf(
+  invoice: PosInvoice,
+  profile: PosBusinessProfile,
+  paperWidth: ThermalPaperWidth = '80mm',
+  options?: { preferDirectWhatsAppIntent?: boolean }
+): Promise<SharePosInvoicePdfResult> {
+  const safeInvoiceNum = (invoice.invoiceNumber || 'Invoice').replace(/[^a-zA-Z0-9._-]/g, '_');
+  const filename = `${safeInvoiceNum}.pdf`;
+
+  let digits = (invoice.customerPhone || '').replace(/[^\d]/g, '');
+  if (digits.length === 11 && digits.startsWith('0')) {
+    digits = digits.slice(1);
+  }
+  const normalizedDigits =
+    digits.length === 10 && (!profile.currencySymbol || profile.currencySymbol === '₹')
+      ? `91${digits}`
+      : digits;
+  const jid = normalizedDigits ? `${normalizedDigits}@s.whatsapp.net` : '';
+
+  if (typeof window === 'undefined' || typeof navigator === 'undefined') {
+    return {
+      status: 'unsupported',
+      method: 'none',
+      filename,
+      normalizedDigits,
+      error: 'Sharing is only available in a browser environment.',
+    };
+  }
+
+  let pdfBlob: Blob;
+  let pdfFile: File;
+  let pdfArrayBuffer: ArrayBuffer;
+
+  try {
+    const doc = buildPosInvoicePdfDoc(invoice, profile, paperWidth);
+    pdfArrayBuffer = doc.output('arraybuffer');
+    pdfBlob = new Blob([pdfArrayBuffer], { type: 'application/pdf' });
+    pdfFile = new File([pdfBlob], filename, {
+      type: 'application/pdf',
+      lastModified: Date.now(),
+    });
+  } catch (genErr: unknown) {
+    const errName = genErr instanceof Error ? genErr.name : 'PdfGenerationError';
+    const errMsg =
+      genErr instanceof Error ? genErr.message : 'Failed to generate the invoice PDF document.';
+    return {
+      status: 'error',
+      method: 'none',
+      filename,
+      normalizedDigits,
+      errorName: errName,
+      error: `Failed to generate invoice PDF: ${errMsg}`,
+    };
+  }
+
+  // 1. Check native Android/iOS WebView FileProvider bridge if preferDirectWhatsAppIntent is set
+  if (options?.preferDirectWhatsAppIntent) {
+    type AndroidHostBridge = {
+      getFileProviderAuthority?: () => string;
+      createPdfContentUri?: (filename: string, pdfBase64: string, subdir?: string) => string | null;
+      getPdfContentUri?: (filename: string, pdfBase64: string, subdir?: string) => string | null;
+      sharePdfToWhatsApp?: (
+        phone: string,
+        filename: string,
+        pdfBase64: string,
+        pdfUrl: string
+      ) => boolean | void;
+      sendWhatsAppPdfIntent?: (payloadJson: string) => boolean | void;
+      shareWhatsAppPdf?: (payloadJson: string) => boolean | void;
+    };
+
+    const host = window as Window & {
+      Android?: AndroidHostBridge;
+      webkit?: {
+        messageHandlers?: {
+          shareWhatsAppPdf?: { postMessage?: (payload: unknown) => void };
+        };
+      };
+    };
+
+    const hasNativeBridge =
+      typeof host.Android?.sendWhatsAppPdfIntent === 'function' ||
+      typeof host.Android?.sharePdfToWhatsApp === 'function' ||
+      typeof host.Android?.shareWhatsAppPdf === 'function' ||
+      typeof host.webkit?.messageHandlers?.shareWhatsAppPdf?.postMessage === 'function';
+
+    if (hasNativeBridge) {
+      try {
+        const directPdfUrl = buildPosInvoiceDirectPdfUrl(invoice, profile, paperWidth);
+        const pdfBase64 = typeof btoa === 'function' ? arrayBufferToBase64(pdfArrayBuffer) : '';
+        let fileProviderAuthority = DEFAULT_FILE_PROVIDER_AUTHORITY;
+        const hostAuthority = host.Android?.getFileProviderAuthority?.();
+        if (typeof hostAuthority === 'string' && hostAuthority.trim()) {
+          fileProviderAuthority = hostAuthority.trim();
+        }
+        const resolvedContentUri =
+          host.Android?.createPdfContentUri?.(filename, pdfBase64, FILE_PROVIDER_INVOICE_SUBDIR) ??
+          host.Android?.getPdfContentUri?.(filename, pdfBase64, FILE_PROVIDER_INVOICE_SUBDIR) ??
+          null;
+
+        const intentPayload = {
+          action: 'android.intent.action.SEND',
+          packageName: 'com.whatsapp',
+          fallbackPackages: ['com.whatsapp.w4b'],
+          mimeType: 'application/pdf',
+          phone: normalizedDigits,
+          jid,
+          filename,
+          cacheSubdir: FILE_PROVIDER_INVOICE_SUBDIR,
+          fileProviderAuthority,
+          fileProviderXmlResource: 'res/xml/file_paths.xml',
+          contentUri: resolvedContentUri,
+          clipDataUri: resolvedContentUri,
+          extraStreamUri: resolvedContentUri,
+          grantReadUriPermission: true,
+          intentFlags: ['FLAG_GRANT_READ_URI_PERMISSION', 'FLAG_ACTIVITY_NEW_TASK'],
+          flagGrantReadUriPermission: FLAG_GRANT_READ_URI_PERMISSION,
+          flagActivityNewTask: FLAG_ACTIVITY_NEW_TASK,
+          pdfBase64,
+          pdfUrl: directPdfUrl,
+          invoiceNumber: invoice.invoiceNumber,
+        };
+
+        if (typeof host.Android?.sendWhatsAppPdfIntent === 'function') {
+          const handled = host.Android.sendWhatsAppPdfIntent(JSON.stringify(intentPayload));
+          if (handled !== false) {
+            return {
+              status: 'shared',
+              method: 'native-intent',
+              filename,
+              normalizedDigits,
+            };
+          }
+        }
+        if (typeof host.Android?.sharePdfToWhatsApp === 'function') {
+          const handled = host.Android.sharePdfToWhatsApp(
+            normalizedDigits,
+            filename,
+            pdfBase64,
+            directPdfUrl
+          );
+          if (handled !== false) {
+            return {
+              status: 'shared',
+              method: 'native-intent',
+              filename,
+              normalizedDigits,
+            };
+          }
+        }
+        if (typeof host.Android?.shareWhatsAppPdf === 'function') {
+          const handled = host.Android.shareWhatsAppPdf(JSON.stringify(intentPayload));
+          if (handled !== false) {
+            return {
+              status: 'shared',
+              method: 'native-intent',
+              filename,
+              normalizedDigits,
+            };
+          }
+        }
+        if (typeof host.webkit?.messageHandlers?.shareWhatsAppPdf?.postMessage === 'function') {
+          host.webkit.messageHandlers.shareWhatsAppPdf.postMessage(intentPayload);
+          return {
+            status: 'shared',
+            method: 'native-intent',
+            filename,
+            normalizedDigits,
+          };
+        }
+      } catch {
+        // Fall through to standard navigator.share({ files: [pdfFile] })
+      }
+    }
+  }
+
+  // 2. Standard Web Share API with File object (explicit MIME type 'application/pdf')
+  if (typeof navigator.share !== 'function') {
+    return {
+      status: 'unsupported',
+      method: 'none',
+      filename,
+      normalizedDigits,
+      errorName: 'NotSupportedError',
+      error:
+        'Direct PDF file sharing is not supported by this browser. Use "PDF Receipt" to download the PDF and attach it in WhatsApp.',
+    };
+  }
+
+  if (typeof navigator.canShare === 'function') {
+    let canShareFiles = false;
+    try {
+      canShareFiles = navigator.canShare({ files: [pdfFile] });
+    } catch {
+      canShareFiles = false;
+    }
+    if (!canShareFiles) {
+      return {
+        status: 'unsupported',
+        method: 'none',
+        filename,
+        normalizedDigits,
+        errorName: 'CanShareFilesFalse',
+        error:
+          'This device or browser does not support sharing PDF files directly. Use "PDF Receipt" to download the invoice PDF first.',
+      };
+    }
+  }
+
+  try {
+    // Pass only files + title so WhatsApp on Android/iOS attaches the application/pdf file without dropping it in favor of plain text
+    await navigator.share({
+      files: [pdfFile],
+      title: `Invoice ${invoice.invoiceNumber}`,
+    });
+    return {
+      status: 'shared',
+      method: 'web-share-files',
+      filename,
+      normalizedDigits,
+    };
+  } catch (shareErr: unknown) {
+    const errName = shareErr instanceof Error ? shareErr.name : 'ShareError';
+    const errMsg = shareErr instanceof Error ? shareErr.message : String(shareErr || '');
+
+    if (
+      errName === 'AbortError' ||
+      /abort|cancel|dismissed|user canceled/i.test(errMsg)
+    ) {
+      return {
+        status: 'cancelled',
+        method: 'web-share-files',
+        filename,
+        normalizedDigits,
+      };
+    }
+
+    if (errName === 'NotAllowedError') {
+      return {
+        status: 'error',
+        method: 'web-share-files',
+        filename,
+        normalizedDigits,
+        errorName: errName,
+        error:
+          'PDF share permission was blocked by the browser. Please tap the button again or use "PDF Receipt" to download.',
+      };
+    }
+
+    return {
+      status: 'error',
+      method: 'web-share-files',
+      filename,
+      normalizedDigits,
+      errorName: errName,
+      error:
+        errMsg ||
+        'Could not share the invoice PDF file. Please use "PDF Receipt" to download and share manually.',
+    };
+  }
 }
 
 export function exportCsvFile(filename: string, rows: string[][]): void {

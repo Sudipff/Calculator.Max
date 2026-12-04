@@ -118,6 +118,87 @@ function sanitizeInvoiceRow(raw: any, userId: string) {
   };
 }
 
+function sanitizeStoreProfileRow(raw: any, userId: string) {
+  if (!raw || typeof raw !== 'object') return null;
+  const printWidthRaw = String(
+    raw.preferredPrintWidth ?? raw.preferred_print_width ?? '80mm'
+  ).toLowerCase();
+  const preferredPrintWidth = ['58mm', '80mm', 'a4'].includes(printWidthRaw)
+    ? (printWidthRaw as '58mm' | '80mm' | 'a4')
+    : '80mm';
+
+  const updatedAtRaw = raw.updatedAt ?? raw.updated_at;
+  const updatedAt =
+    typeof updatedAtRaw === 'string' && !Number.isNaN(Date.parse(updatedAtRaw))
+      ? new Date(updatedAtRaw).toISOString()
+      : new Date().toISOString();
+
+  return {
+    user_id: userId,
+    store_name: sanitizePlainText(raw.storeName ?? raw.store_name ?? '', 160),
+    tagline: sanitizePlainText(raw.tagline ?? '', 200),
+    address: sanitizePlainText(raw.address ?? '', 400),
+    phone: sanitizePlainText(raw.phone ?? '', 60),
+    tax_id: sanitizePlainText(raw.taxId ?? raw.tax_id ?? '', 100),
+    upi_id: sanitizePlainText(raw.upiId ?? raw.upi_id ?? '', 120),
+    currency_symbol: sanitizePlainText(raw.currencySymbol ?? raw.currency_symbol ?? '₹', 12) || '₹',
+    default_tax_rate: clampNumber(raw.defaultTaxRate ?? raw.default_tax_rate, 0, 100, 0),
+    enable_item_tax:
+      raw.enableItemTax !== undefined
+        ? Boolean(raw.enableItemTax)
+        : raw.enable_item_tax !== undefined
+          ? Boolean(raw.enable_item_tax)
+          : true,
+    receipt_footer: sanitizePlainText(raw.receiptFooter ?? raw.receipt_footer ?? '', 300),
+    preferred_print_width: preferredPrintWidth,
+    updated_at: updatedAt,
+  };
+}
+
+function mapStoreProfileRowToCamel(row: any) {
+  if (!row || typeof row !== 'object') return null;
+  const printWidthRaw = String(
+    row.preferred_print_width ?? row.preferredPrintWidth ?? '80mm'
+  ).toLowerCase();
+  const preferredPrintWidth = ['58mm', '80mm', 'a4'].includes(printWidthRaw)
+    ? printWidthRaw
+    : '80mm';
+
+  return {
+    storeName: String(row.store_name ?? row.storeName ?? ''),
+    tagline: String(row.tagline ?? ''),
+    address: String(row.address ?? ''),
+    phone: String(row.phone ?? ''),
+    taxId: String(row.tax_id ?? row.taxId ?? ''),
+    upiId: String(row.upi_id ?? row.upiId ?? ''),
+    currencySymbol: String(row.currency_symbol ?? row.currencySymbol ?? '₹') || '₹',
+    defaultTaxRate: clampNumber(row.default_tax_rate ?? row.defaultTaxRate, 0, 100, 0),
+    enableItemTax:
+      row.enable_item_tax !== undefined
+        ? Boolean(row.enable_item_tax)
+        : row.enableItemTax !== undefined
+          ? Boolean(row.enableItemTax)
+          : true,
+    receiptFooter: String(row.receipt_footer ?? row.receiptFooter ?? ''),
+    preferredPrintWidth,
+    updatedAt: String(row.updated_at ?? row.updatedAt ?? ''),
+  };
+}
+
+function hasMeaningfulStoreProfile(profile: any): boolean {
+  if (!profile || typeof profile !== 'object') return false;
+  return Boolean(
+    String(profile.storeName ?? profile.store_name ?? '').trim() ||
+      String(profile.tagline ?? '').trim() ||
+      String(profile.address ?? '').trim() ||
+      String(profile.phone ?? '').trim() ||
+      String(profile.taxId ?? profile.tax_id ?? '').trim() ||
+      String(profile.upiId ?? profile.upi_id ?? '').trim() ||
+      String(profile.receiptFooter ?? profile.receipt_footer ?? '').trim() ||
+      Number(profile.defaultTaxRate ?? profile.default_tax_rate ?? 0) > 0
+  );
+}
+
 export async function GET(req: NextRequest) {
   try {
     const auth = await requireAuth(req, 'api/pos');
@@ -135,7 +216,7 @@ export async function GET(req: NextRequest) {
         : undefined,
     });
 
-    const [productsRes, invoicesRes] = await Promise.all([
+    const [productsRes, invoicesRes, profileRes, authUserRes] = await Promise.all([
       supabase
         .from('pos_products')
         .select('*')
@@ -147,6 +228,12 @@ export async function GET(req: NextRequest) {
         .eq('user_id', auth.actor.uid)
         .order('created_at', { ascending: false })
         .limit(500),
+      supabase
+        .from('pos_store_profiles')
+        .select('*')
+        .eq('user_id', auth.actor.uid)
+        .maybeSingle(),
+      supabase.auth.getUser(),
     ]);
 
     const tableMissing =
@@ -155,15 +242,49 @@ export async function GET(req: NextRequest) {
       String(productsRes.error?.message || '').includes('does not exist') ||
       String(invoicesRes.error?.message || '').includes('does not exist');
 
+    const tableProfile = profileRes.data ? mapStoreProfileRowToCamel(profileRes.data) : null;
+    const metaRaw = authUserRes.data?.user?.user_metadata?.pos_business_profile;
+    const metaProfile = metaRaw ? mapStoreProfileRowToCamel(metaRaw) : null;
+
+    let resolvedProfile = tableProfile;
+    if (metaProfile && hasMeaningfulStoreProfile(metaProfile)) {
+      if (!resolvedProfile || !hasMeaningfulStoreProfile(resolvedProfile)) {
+        resolvedProfile = metaProfile;
+      } else {
+        const tableTime = resolvedProfile.updatedAt ? Date.parse(resolvedProfile.updatedAt) : 0;
+        const metaTime = metaProfile.updatedAt ? Date.parse(metaProfile.updatedAt) : 0;
+        if (metaTime > tableTime) {
+          resolvedProfile = metaProfile;
+        }
+      }
+    }
+
+    // Fallback to latest invoice store_snapshot if no explicit store profile was found yet
+    if (!resolvedProfile || !hasMeaningfulStoreProfile(resolvedProfile)) {
+      const latestInvoiceWithSnapshot = (invoicesRes.data || []).find(
+        (inv: any) => inv?.store_snapshot && hasMeaningfulStoreProfile(inv.store_snapshot)
+      );
+      if (latestInvoiceWithSnapshot?.store_snapshot) {
+        resolvedProfile = mapStoreProfileRowToCamel({
+          ...latestInvoiceWithSnapshot.store_snapshot,
+          updated_at:
+            latestInvoiceWithSnapshot.store_snapshot.updatedAt ||
+            latestInvoiceWithSnapshot.updated_at ||
+            latestInvoiceWithSnapshot.created_at,
+        });
+      }
+    }
+
     return NextResponse.json({
       products: productsRes.data || [],
       invoices: invoicesRes.data || [],
+      profile: resolvedProfile,
       tableMissing,
       warning: productsRes.error?.message || invoicesRes.error?.message || undefined,
     });
   } catch (err: any) {
     return NextResponse.json(
-      { products: [], invoices: [], error: err?.message },
+      { products: [], invoices: [], profile: null, error: err?.message },
       { status: 500 }
     );
   }
@@ -415,6 +536,43 @@ export async function POST(req: NextRequest) {
         return NextResponse.json({ success: false, error: error.message }, { status: 400 });
       }
       return NextResponse.json({ success: true });
+    }
+
+    if (action === 'upsert_store_profile') {
+      const profileRow = sanitizeStoreProfileRow(body.profile, auth.actor.uid);
+      if (!profileRow) {
+        return NextResponse.json({ error: 'Invalid store profile payload.' }, { status: 400 });
+      }
+
+      const camelProfile = mapStoreProfileRowToCamel(profileRow);
+
+      const [tableRes, authUpdateRes] = await Promise.all([
+        supabase.from('pos_store_profiles').upsert(profileRow, { onConflict: 'user_id' }),
+        supabase.auth.updateUser({
+          data: {
+            pos_business_profile: camelProfile,
+          },
+        }),
+      ]);
+
+      const tableError = tableRes.error;
+      const isTableMissing =
+        tableError?.code === '42P01' ||
+        String(tableError?.message || '').includes('does not exist');
+
+      if (tableError && !isTableMissing && authUpdateRes.error) {
+        return NextResponse.json(
+          { success: false, error: tableError.message || authUpdateRes.error.message },
+          { status: 400 }
+        );
+      }
+
+      return NextResponse.json({
+        success: true,
+        profile: camelProfile,
+        storedInTable: !tableError,
+        storedInMetadata: !authUpdateRes.error,
+      });
     }
 
     return NextResponse.json({ error: 'Unsupported POS action.' }, { status: 400 });

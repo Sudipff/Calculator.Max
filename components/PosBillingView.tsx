@@ -62,6 +62,9 @@ import {
   MAX_POS_INVENTORY_ITEMS,
   getPosBusinessProfile,
   savePosBusinessProfile,
+  savePosBusinessProfileCloudFirst,
+  normalizePosBusinessProfile,
+  hasCustomPosBusinessProfile,
   getLocalPosProducts,
   getLocalPosInvoices,
   syncPosDataWithCloud,
@@ -913,23 +916,59 @@ export default function PosBillingView({
     goToCheckoutStep,
   ]);
 
+  const isStoreSettingsOpenRef = useRef(isStoreSettingsOpen);
+  useEffect(() => {
+    isStoreSettingsOpenRef.current = isStoreSettingsOpen;
+  }, [isStoreSettingsOpen]);
+
+  const applySyncedBusinessProfile = useCallback((nextProfile: PosBusinessProfile) => {
+    setBusinessProfile(nextProfile);
+    setPreviewPaperWidth(nextProfile.preferredPrintWidth || '80mm');
+    if (!isStoreSettingsOpenRef.current) {
+      setProfileForm(nextProfile);
+    }
+  }, []);
+
   const handleCloudSync = useCallback(
     async (silent = false) => {
       const res = await syncPosDataWithCloud(userId);
       setProducts(res.products);
       setInvoices(res.invoices);
+      if (res.profile) {
+        applySyncedBusinessProfile(res.profile);
+      }
       if (!silent) {
         showToast(
           res.cloudConnected
-            ? 'Cloud POS & Inventory synchronized'
+            ? 'Cloud POS, Store Profile & Inventory synchronized'
             : userId
-              ? 'Saved locally (run POS SQL in Supabase for live cloud tables)'
+              ? 'Store Profile synced to account (run POS SQL for cloud inventory tables)'
               : 'Local mode active — sign in for real-time cloud sync'
         );
       }
     },
-    [userId, showToast]
+    [userId, showToast, applySyncedBusinessProfile]
   );
+
+  // Hydrate immediately from authenticated user's cloud metadata when signing in on a new device
+  useEffect(() => {
+    if (!userId) return;
+    const metaRaw = currentUser?.user_metadata?.pos_business_profile;
+    if (!metaRaw || !hasCustomPosBusinessProfile(metaRaw)) return;
+    const cloudMetaProfile = normalizePosBusinessProfile(metaRaw);
+    const localProf = getPosBusinessProfile(userId);
+    const localHasCustom = hasCustomPosBusinessProfile(localProf);
+    const localTime = localProf.updatedAt ? Date.parse(localProf.updatedAt) : 0;
+    const cloudTime = cloudMetaProfile.updatedAt ? Date.parse(cloudMetaProfile.updatedAt) : 0;
+
+    if (!localHasCustom || cloudTime > localTime) {
+      const saved = savePosBusinessProfile(cloudMetaProfile, userId, {
+        preserveTimestamp: true,
+        silent: true,
+      });
+      applySyncedBusinessProfile(saved);
+    }
+  }, [userId, currentUser, applySyncedBusinessProfile]);
 
   useEffect(() => {
     setProducts(getLocalPosProducts(userId));
@@ -966,6 +1005,18 @@ export default function PosBillingView({
             event: '*',
             schema: 'public',
             table: 'pos_invoices',
+            filter: `user_id=eq.${userId}`,
+          },
+          () => {
+            void handleCloudSync(true);
+          }
+        )
+        .on(
+          'postgres_changes',
+          {
+            event: '*',
+            schema: 'public',
+            table: 'pos_store_profiles',
             filter: `user_id=eq.${userId}`,
           },
           () => {
@@ -5201,11 +5252,24 @@ export default function PosBillingView({
                 <form
                   onSubmit={(e) => {
                     e.preventDefault();
-                    savePosBusinessProfile(profileForm, userId);
-                    setBusinessProfile(profileForm);
-                    setPreviewPaperWidth(profileForm.preferredPrintWidth);
+                    const nextProfile: PosBusinessProfile = {
+                      ...profileForm,
+                      updatedAt: new Date().toISOString(),
+                    };
+                    setBusinessProfile(nextProfile);
+                    setProfileForm(nextProfile);
+                    setPreviewPaperWidth(nextProfile.preferredPrintWidth);
                     setIsStoreSettingsOpen(false);
-                    showToast('Store & thermal printer settings saved');
+                    void savePosBusinessProfileCloudFirst(nextProfile, userId).then((res) => {
+                      setBusinessProfile(res.profile);
+                      showToast(
+                        res.synced
+                          ? 'Store & thermal printer settings saved to cloud account'
+                          : userId
+                            ? 'Store settings saved locally & queued for cloud sync'
+                            : 'Store & thermal printer settings saved'
+                      );
+                    });
                   }}
                   onFocusCapture={handleKeyboardFocusScroll}
                   onInputCapture={handleKeyboardInputScroll}
