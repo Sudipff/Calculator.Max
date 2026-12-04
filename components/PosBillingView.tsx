@@ -351,32 +351,6 @@ export default function PosBillingView({
   const stickyHeaderRef = useRef<HTMLDivElement | null>(null);
   const [stickyHeaderHeight, setStickyHeaderHeight] = useState<number>(0);
 
-  useEffect(() => {
-    const el = stickyHeaderRef.current;
-    if (!el || typeof window === 'undefined') return;
-    const updateHeight = () => {
-      const nextHeight = Math.ceil(el.getBoundingClientRect().height);
-      if (nextHeight > 0) {
-        setStickyHeaderHeight((prev) => (prev !== nextHeight ? nextHeight : prev));
-      }
-    };
-    updateHeight();
-    const rafId = window.requestAnimationFrame(updateHeight);
-    let observer: ResizeObserver | null = null;
-    if (typeof ResizeObserver !== 'undefined') {
-      observer = new ResizeObserver(() => {
-        updateHeight();
-      });
-      observer.observe(el);
-    }
-    window.addEventListener('resize', updateHeight, { passive: true });
-    return () => {
-      window.cancelAnimationFrame(rafId);
-      observer?.disconnect();
-      window.removeEventListener('resize', updateHeight);
-    };
-  }, [subTab, cartItems.length, categories.length]);
-
   const stockAlertLastSentKey = `pos_stock_alert_last_sent_date_${userId || 'guest'}`;
 
   const getLocalDateKey = () => {
@@ -879,6 +853,32 @@ export default function PosBillingView({
     }
     return Array.from(set);
   }, [products]);
+
+  useEffect(() => {
+    const el = stickyHeaderRef.current;
+    if (!el || typeof window === 'undefined') return;
+    const updateHeight = () => {
+      const nextHeight = Math.ceil(el.getBoundingClientRect().height);
+      if (nextHeight > 0) {
+        setStickyHeaderHeight((prev) => (prev !== nextHeight ? nextHeight : prev));
+      }
+    };
+    updateHeight();
+    const rafId = window.requestAnimationFrame(updateHeight);
+    let observer: ResizeObserver | null = null;
+    if (typeof ResizeObserver !== 'undefined') {
+      observer = new ResizeObserver(() => {
+        updateHeight();
+      });
+      observer.observe(el);
+    }
+    window.addEventListener('resize', updateHeight, { passive: true });
+    return () => {
+      window.cancelAnimationFrame(rafId);
+      observer?.disconnect();
+      window.removeEventListener('resize', updateHeight);
+    };
+  }, [subTab, cartItems.length, categories.length]);
 
   const allProductCategories = useMemo(() => {
     const set = new Set<string>(STANDARD_PRODUCT_CATEGORIES);
