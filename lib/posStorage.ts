@@ -1762,9 +1762,14 @@ export function decodePosInvoicePdfPayload(token: string): {
       taxId: parsed.t || '',
       currencySymbol: parsed.c || '₹',
       defaultTaxRate: 0,
+      enableItemTax: false,
       receiptFooter: parsed.f || 'Thank you for your business!',
       preferredPrintWidth: parsed.w || '80mm',
     };
+
+    const createdAtIso = parsed.d || new Date().toISOString();
+    const discountAmt = Number(parsed.da) || 0;
+    const taxAmt = Number(parsed.ta) || 0;
 
     const invoice: PosInvoice = {
       id: parsed.n,
@@ -1785,17 +1790,21 @@ export function decodePosInvoicePdfPayload(token: string): {
         lineTotal: Number(tuple[6]) || 0,
       })),
       subtotal: Number(parsed.st) || 0,
-      discountAmount: Number(parsed.da) || 0,
-      extraDiscountPercent: 0,
-      taxAmount: Number(parsed.ta) || 0,
+      discountType: 'flat',
+      discountValue: discountAmt,
+      discountAmount: discountAmt,
+      taxRate: 0,
+      taxAmount: taxAmt,
       grandTotal: Number(parsed.gt) || 0,
       paymentMode: parsed.pm || 'cash',
       amountPaid: Number(parsed.ap) || 0,
       changeDue: Number(parsed.cd) || 0,
-      customerName: parsed.cn,
-      customerPhone: parsed.cp,
-      notes: parsed.no,
-      createdAt: parsed.d || new Date().toISOString(),
+      customerName: parsed.cn || '',
+      customerPhone: parsed.cp || '',
+      notes: parsed.no || '',
+      status: 'paid',
+      createdAt: createdAtIso,
+      updatedAt: createdAtIso,
     };
 
     return {

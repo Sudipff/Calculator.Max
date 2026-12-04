@@ -17,6 +17,7 @@ import {
   Share2,
   Download,
   CheckCircle2,
+  AlertTriangle,
   EllipsisVertical,
   Edit3,
   User,
@@ -73,8 +74,7 @@ import {
   formatInvoiceTextForShare,
   printPosInvoice,
   downloadPosInvoicePdf,
-  generatePosInvoicePdfFile,
-  sharePosInvoiceViaWhatsAppIntent,
+  sharePosInvoicePdf,
   getPosAdvanceInvoiceDeleteEnabled,
   exportCsvFile,
   exportAllPosInvoicesToExcel,
@@ -180,7 +180,10 @@ export default function PosBillingView({
   );
 
   // Toast notification state
-  const [toastMessage, setToastMessage] = useState<string | null>(null);
+  const [toastMessage, setToastMessage] = useState<{
+    message: string;
+    tone: 'success' | 'error' | 'info';
+  } | null>(null);
 
   // Header 3-dot menu
   const [isHeaderMenuOpen, setIsHeaderMenuOpen] = useState(false);
@@ -337,9 +340,12 @@ export default function PosBillingView({
     [onReportRangeChange]
   );
 
-  const showToast = useCallback((msg: string) => {
-    setToastMessage(msg);
-  }, []);
+  const showToast = useCallback(
+    (msg: string, tone: 'success' | 'error' | 'info' = 'success') => {
+      setToastMessage({ message: msg, tone });
+    },
+    []
+  );
 
   // Measured height for viewport-pinned top header (Billing 'Current Bill', Inventory status filters, Invoices payment mode filters)
   const stickyHeaderRef = useRef<HTMLDivElement | null>(null);
@@ -469,7 +475,8 @@ export default function PosBillingView({
 
   useEffect(() => {
     if (!toastMessage) return;
-    const timer = setTimeout(() => setToastMessage(null), 2800);
+    const durationMs = toastMessage.tone === 'error' ? 4500 : 2800;
+    const timer = setTimeout(() => setToastMessage(null), durationMs);
     return () => clearTimeout(timer);
   }, [toastMessage]);
 
@@ -1404,54 +1411,97 @@ export default function PosBillingView({
   };
 
   const handleShareInvoiceWhatsAppPdf = useCallback(
-    (invoice: PosInvoice, paperWidth?: ThermalPaperWidth) => {
+    async (invoice: PosInvoice, paperWidth?: ThermalPaperWidth) => {
       const targetWidth = paperWidth || businessProfile.preferredPrintWidth || '80mm';
-      const result = sharePosInvoiceViaWhatsAppIntent(invoice, businessProfile, targetWidth);
+      const result = await sharePosInvoicePdf(invoice, businessProfile, targetWidth, {
+        preferDirectWhatsAppIntent: true,
+      });
+
+      if (result.status === 'shared') {
+        showToast(
+          result.method === 'native-intent'
+            ? result.normalizedDigits
+              ? `Opening WhatsApp with ${result.filename}`
+              : `Launching WhatsApp for ${result.filename}`
+            : `Ready to attach ${result.filename} via share sheet`,
+          'success'
+        );
+        return;
+      }
+
+      if (result.status === 'cancelled') {
+        return;
+      }
+
+      if (result.status === 'error' && result.error) {
+        console.error('[POS WhatsApp PDF Share Error]', result.errorName, result.error);
+      }
+
       showToast(
-        result.normalizedDigits
-          ? `Opening WhatsApp with ${result.filename}`
-          : `Launching WhatsApp for ${result.filename}`
+        result.error ||
+          'Unable to share invoice PDF. Use PDF Receipt to download and share manually.',
+        'error'
       );
     },
     [businessProfile, showToast]
   );
 
-  const handleShareInvoice = async (invoice: PosInvoice) => {
-    const targetWidth = businessProfile.preferredPrintWidth || '80mm';
-    try {
-      const { file } = generatePosInvoicePdfFile(invoice, businessProfile, targetWidth);
-      if (
-        typeof navigator !== 'undefined' &&
-        typeof navigator.share === 'function' &&
-        (typeof navigator.canShare !== 'function' || navigator.canShare({ files: [file] }))
-      ) {
-        await navigator.share({
-          files: [file],
-          title: `Invoice ${invoice.invoiceNumber}`,
-        });
-        return;
-      }
-    } catch (err: any) {
-      if (err?.name === 'AbortError') return;
-    }
+  const handleShareInvoice = useCallback(
+    async (invoice: PosInvoice, paperWidth?: ThermalPaperWidth) => {
+      const targetWidth = paperWidth || businessProfile.preferredPrintWidth || '80mm';
+      const result = await sharePosInvoicePdf(invoice, businessProfile, targetWidth, {
+        preferDirectWhatsAppIntent: false,
+      });
 
-    const text = formatInvoiceTextForShare(invoice, businessProfile);
-    if (typeof navigator !== 'undefined' && navigator.share) {
-      try {
-        await navigator.share({
-          title: `Invoice ${invoice.invoiceNumber}`,
-          text,
-        });
+      if (result.status === 'shared' || result.status === 'cancelled') {
         return;
-      } catch {
-        // fallback to clipboard
       }
-    }
-    if (typeof navigator !== 'undefined' && navigator.clipboard) {
-      await navigator.clipboard.writeText(text);
-      showToast(`Invoice ${invoice.invoiceNumber} copied to clipboard`);
-    }
-  };
+
+      const text = formatInvoiceTextForShare(invoice, businessProfile);
+      if (typeof navigator !== 'undefined' && typeof navigator.share === 'function') {
+        try {
+          await navigator.share({
+            title: `Invoice ${invoice.invoiceNumber}`,
+            text,
+          });
+          showToast(
+            result.status === 'unsupported'
+              ? 'PDF attachment unsupported here — shared invoice summary instead'
+              : `Shared invoice ${invoice.invoiceNumber} summary`,
+            'info'
+          );
+          return;
+        } catch (err: unknown) {
+          if (err instanceof Error && err.name === 'AbortError') return;
+        }
+      }
+
+      if (typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
+        try {
+          await navigator.clipboard.writeText(text);
+          showToast(
+            result.status === 'unsupported'
+              ? `PDF sharing unsupported — invoice ${invoice.invoiceNumber} summary copied`
+              : `PDF share failed — invoice ${invoice.invoiceNumber} copied to clipboard`,
+            'info'
+          );
+          return;
+        } catch (clipErr) {
+          console.error('[POS Share Clipboard Fallback Error]', clipErr);
+        }
+      }
+
+      if (result.status === 'error' && result.error) {
+        console.error('[POS Invoice Share Error]', result.errorName, result.error);
+      }
+
+      showToast(
+        result.error || 'Sharing is not supported on this device or browser.',
+        'error'
+      );
+    },
+    [businessProfile, showToast]
+  );
 
   const handleDeleteInvoice = async (invoice: PosInvoice) => {
     if (!allowInvoiceDelete) {
@@ -1728,16 +1778,33 @@ export default function PosBillingView({
       data-manager-view="bill"
       className="w-full max-w-full min-w-0 space-y-3.5 sm:space-y-4 pb-28 overflow-x-clip overflow-y-visible"
     >
-      {/* Toast Notification Banner */}
-      {toastMessage && (
-        <div
-          data-glass="toast"
-          className="fixed top-[calc(4.5rem+env(safe-area-inset-top,0px))] left-1/2 -translate-x-1/2 z-[120] px-4 py-2.5 rounded-2xl bg-slate-900/95 dark:bg-slate-800/95 text-white text-sm font-semibold shadow-xl border border-white/15 flex items-center gap-2 backdrop-blur-xl"
-        >
-          <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
-          <span>{toastMessage}</span>
-        </div>
-      )}
+      {/* Toast Notification Banner (portaled above all modals including Invoice Details) */}
+      {toastMessage &&
+        typeof document !== 'undefined' &&
+        createPortal(
+          <div
+            data-glass="toast"
+            role={toastMessage.tone === 'error' ? 'alert' : 'status'}
+            aria-live={toastMessage.tone === 'error' ? 'assertive' : 'polite'}
+            className={`fixed top-[calc(4.5rem+env(safe-area-inset-top,0px))] left-1/2 -translate-x-1/2 z-[100050] max-w-[calc(100vw-2rem)] px-4 py-2.5 rounded-2xl text-white text-sm font-semibold shadow-xl border flex items-center gap-2.5 backdrop-blur-xl ${
+              toastMessage.tone === 'error'
+                ? 'bg-rose-950/95 border-rose-500/40'
+                : 'bg-slate-900/95 dark:bg-slate-800/95 border-white/15'
+            }`}
+          >
+            {toastMessage.tone === 'error' ? (
+              <AlertTriangle className="w-4 h-4 text-rose-400 shrink-0" />
+            ) : (
+              <CheckCircle2
+                className={`w-4 h-4 shrink-0 ${
+                  toastMessage.tone === 'info' ? 'text-sky-400' : 'text-emerald-400'
+                }`}
+              />
+            )}
+            <span className="leading-snug">{toastMessage.message}</span>
+          </div>,
+          document.body
+        )}
 
       {/* Sticky Top Header matching History & Notes layout: Back + Dynamic Title + Top-Right Store/Home Icon, Search Bar + 3-Dot Menu, and Contextual Filter Chips */}
       <div
@@ -4866,7 +4933,7 @@ export default function PosBillingView({
                     </button>
                     <button
                       type="button"
-                      onClick={() => void handleShareInvoice(activeInvoicePreview)}
+                      onClick={() => void handleShareInvoice(activeInvoicePreview, previewPaperWidth)}
                       className={`min-h-[46px] py-2.5 px-3 rounded-xl text-xs sm:text-[13px] font-bold border flex items-center justify-center gap-1.5 transition-colors cursor-pointer ${
                         isDark
                           ? 'bg-slate-900 border-slate-700 text-white hover:bg-slate-800'
