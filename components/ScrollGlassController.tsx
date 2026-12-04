@@ -29,6 +29,7 @@ export default function ScrollGlassController() {
     let rafId: number | null = null;
     let lastTop = -1;
     let lastBottom = -1;
+    let isNavigating = false;
 
     const syncScrollVars = () => {
       rafId = null;
@@ -50,8 +51,9 @@ export default function ScrollGlassController() {
           ? smoothstep(remainingBelow / BOTTOM_FADE_DISTANCE_PX)
           : 0;
 
-      const roundedTop = Math.round(topProgress * 1000) / 1000;
-      const roundedBottom = Math.round(bottomProgress * 1000) / 1000;
+      // Quantize to 0.02 steps to prevent excessive :root style invalidations during fast scroll
+      const roundedTop = Math.round(topProgress * 50) / 50;
+      const roundedBottom = Math.round(bottomProgress * 50) / 50;
 
       if (roundedTop !== lastTop) {
         lastTop = roundedTop;
@@ -64,7 +66,7 @@ export default function ScrollGlassController() {
     };
 
     const scheduleSync = () => {
-      if (rafId !== null) return;
+      if (isNavigating || rafId !== null) return;
       rafId = window.requestAnimationFrame(syncScrollVars);
     };
 
@@ -75,7 +77,7 @@ export default function ScrollGlassController() {
 
     const handleNavigationStart = (e: Event) => {
       const targetScrollY = (e as CustomEvent<{ scrollY?: number }>)?.detail?.scrollY;
-      document.documentElement.dataset.navTransitioning = 'true';
+      isNavigating = true;
       if (navTransitionTimer !== null) {
         window.clearTimeout(navTransitionTimer);
       }
@@ -83,18 +85,18 @@ export default function ScrollGlassController() {
       if (typeof targetScrollY === 'number') {
         const clampedScrollY = Math.max(0, targetScrollY);
         const topProgress = smoothstep(clampedScrollY / SCROLL_TRANSITION_DISTANCE_PX);
-        const roundedTop = Math.round(topProgress * 1000) / 1000;
-        lastTop = roundedTop;
-        rootStyle.setProperty('--scroll-progress', String(roundedTop));
-      } else {
-        syncScrollVars();
+        const roundedTop = Math.round(topProgress * 50) / 50;
+        if (roundedTop !== lastTop) {
+          lastTop = roundedTop;
+          rootStyle.setProperty('--scroll-progress', String(roundedTop));
+        }
       }
 
       navTransitionTimer = window.setTimeout(() => {
         navTransitionTimer = null;
-        delete document.documentElement.dataset.navTransitioning;
-        syncScrollVars();
-      }, 230);
+        isNavigating = false;
+        scheduleSync();
+      }, 190);
     };
 
     window.addEventListener('scroll', scheduleSync, { passive: true });

@@ -3,7 +3,7 @@
 import React from 'react';
 import { Home, Clock, ReceiptText, StickyNote, ListTodo } from 'lucide-react';
 import { motion } from 'motion/react';
-import { GPU_STYLE, SPRING_PILL, SPRING_SNAPPY } from '@/lib/motion';
+import { GPU_STYLE, SPRING_PILL } from '@/lib/motion';
 
 export type BottomNavKey = 'home' | 'history' | 'bill' | 'notes' | 'tasks';
 
@@ -24,7 +24,7 @@ interface NavTabConfig {
   onSelect: () => void;
 }
 
-export default function FloatingBottomNav({
+const FloatingBottomNav = React.memo(function FloatingBottomNav({
   activeKey,
   onSelectHome,
   onSelectHistory,
@@ -111,37 +111,27 @@ export default function FloatingBottomNav({
                 aria-label={ariaLabel}
                 aria-current={isActive ? 'page' : undefined}
                 data-nav-active={isActive ? 'true' : 'false'}
-                className="floating-nav-item relative z-10 w-full h-[52px] min-h-[50px] flex items-center justify-center rounded-full cursor-pointer select-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-500/70"
+                className="floating-nav-item group relative z-10 w-full h-[52px] min-h-[50px] flex items-center justify-center rounded-full cursor-pointer select-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-500/70"
               >
-                <motion.span
-                  whileTap={{ scale: 0.92 }}
-                  transition={SPRING_SNAPPY}
-                  style={GPU_STYLE}
-                  className="flex flex-col items-center justify-center gap-1 w-full h-full"
-                >
+                <span className="flex flex-col items-center justify-center gap-1 w-full h-full transition-transform duration-150 ease-[cubic-bezier(0.22,1,0.36,1)] group-active:scale-[0.92]">
                   {/* Tab Icon */}
-                  <motion.span
-                    initial={false}
-                    animate={{
-                      y: isActive ? -1 : 0,
-                      scale: isActive ? 1.08 : 1,
-                    }}
-                    transition={SPRING_SNAPPY}
-                    style={GPU_STYLE}
-                    className="floating-nav-icon relative z-10 flex items-center justify-center"
+                  <span
+                    className={`floating-nav-icon relative z-10 flex items-center justify-center transition-transform duration-150 ease-[cubic-bezier(0.22,1,0.36,1)] ${
+                      isActive ? '-translate-y-0.5 scale-[1.08]' : 'translate-y-0 scale-100'
+                    }`}
                   >
                     <Icon
                       className={`w-[22px] h-[22px] transition-colors duration-150 ${
                         isActive ? 'stroke-[2.5]' : 'stroke-[2.1]'
                       }`}
                     />
-                  </motion.span>
+                  </span>
 
                   {/* Tab Label (Constant font-semibold weight prevents horizontal width shift on tab change) */}
                   <span className="floating-nav-label relative z-10 text-[11.5px] font-semibold leading-none tracking-[0.01em] transition-colors duration-150">
                     {label}
                   </span>
-                </motion.span>
+                </span>
               </button>
             );
           })}
@@ -149,4 +139,6 @@ export default function FloatingBottomNav({
       </nav>
     </div>
   );
-}
+});
+
+export default FloatingBottomNav;

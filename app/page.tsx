@@ -107,12 +107,10 @@ import {
   DELETE_BACKDROP_TRANSITION,
   DELETE_MODAL_TRANSITION,
   GPU_STYLE,
-  SCREEN_ENTER_TRANSITION,
-  SCREEN_EXIT_TRANSITION,
   SPRING_MODAL,
 } from '../lib/motion';
 import { WORLD_CURRENCIES, type CurrencyOption } from '../lib/worldCurrencies';
-import { useViewport } from '../lib/useViewport';
+import { useViewportBreakpoint } from '../lib/useViewport';
 import {
   consumePostUpdateSnapshot,
   preloadResourcesInBackground,
@@ -385,18 +383,13 @@ function TabScrollRestore({
     if (targetY === null) return;
     const clampedY = Math.max(0, targetY);
     window.scrollTo({ top: clampedY, behavior: 'auto' });
-    const raf = window.requestAnimationFrame(() => {
-      window.scrollTo({ top: clampedY, behavior: 'auto' });
-      window.dispatchEvent(new Event('scroll'));
-    });
-    return () => window.cancelAnimationFrame(raf);
   }, [onMountApply]);
 
   return null;
 }
 
 export default function RetailCalc() {
-  const viewport = useViewport();
+  const viewportBreakpoint = useViewportBreakpoint();
   const { isDark } = useTheme();
   const [currency, setCurrency] = useState('₹');
   const [currencyCountryCode, setCurrencyCountryCode] = useState<string>('IN');
@@ -406,6 +399,7 @@ export default function RetailCalc() {
   const [activeTab, setActiveTab] = useState<ActiveTab>('home');
   const [direction, setDirection] = useState<number>(1);
   const [tabTransitionMode, setTabTransitionMode] = useState<TabTransitionMode>('slide');
+  const [hasNavigated, setHasNavigated] = useState(false);
   const [isAuthModalOpen, setIsAuthModalOpen] = useState(false);
   const [profileCloseSignal, setProfileCloseSignal] = useState(0);
   const [noteEditorCloseSignal, setNoteEditorCloseSignal] = useState(0);
@@ -963,11 +957,13 @@ export default function RetailCalc() {
   }, [currency, currencyCountryCode, isClient]);
 
   useEffect(() => {
-    if (!isClient) return;
+    if (!isClient || activeTab !== 'home') return;
     const notesList = getLocalNotes(currentUser?.id);
     const tasksList = getLocalTasks(currentUser?.id);
-    setDashboardNotes(notesList);
-    setDashboardTasksCount(tasksList.length);
+    setDashboardNotes((prev) =>
+      prev.length === notesList.length && prev[0]?.id === notesList[0]?.id ? prev : notesList
+    );
+    setDashboardTasksCount((prev) => (prev === tasksList.length ? prev : tasksList.length));
   }, [isClient, activeTab, currentUser?.id]);
 
   useEffect(() => {
@@ -1078,6 +1074,7 @@ export default function RetailCalc() {
         pushHistoryGuard(`tab:${newTab}`);
       }
 
+      setHasNavigated(true);
       setActiveTab(newTab);
     },
     [
@@ -1088,6 +1085,16 @@ export default function RetailCalc() {
       pushHistoryGuard,
       triggerVibration,
     ]
+  );
+
+  const handleSelectHomeTab = useCallback(() => handleTabChange('home'), [handleTabChange]);
+  const handleSelectHistoryTab = useCallback(() => handleTabChange('history'), [handleTabChange]);
+  const handleSelectBillTab = useCallback(() => handleTabChange('bill'), [handleTabChange]);
+  const handleSelectNotesTab = useCallback(() => handleTabChange('notes'), [handleTabChange]);
+  const handleSelectTasksTab = useCallback(() => handleTabChange('tasks'), [handleTabChange]);
+  const handleSelectDashboardTool = useCallback(
+    (toolTab: ActiveTab) => handleTabChange(toolTab),
+    [handleTabChange]
   );
 
   const handleStepBackHierarchy = useCallback((): boolean => {
@@ -1138,6 +1145,7 @@ export default function RetailCalc() {
         targetTab === 'home' && !BOTTOM_NAV_TABS.has(activeTab) && activeTab !== 'profile';
       setDirection(-1);
       setTabTransitionMode(isPoppingToolToHome ? 'zoom-out' : 'slide');
+      setHasNavigated(true);
       setActiveTab(targetTab);
       return true;
     }
@@ -1379,14 +1387,19 @@ export default function RetailCalc() {
     let startX = 0;
     let tracking = false;
     let activelyPulling = false;
+    let touchMoveAttached = false;
+    let pullRafId: number | null = null;
+    let lastRenderedPull = 0;
 
     const hasScrolledInnerContainer = (target: EventTarget | null): boolean => {
       let el = target instanceof HTMLElement ? target : null;
       while (el && el !== document.body && el !== document.documentElement) {
-        const style = window.getComputedStyle(el);
-        const overflowY = style.overflowY;
-        if ((overflowY === 'auto' || overflowY === 'scroll') && el.scrollTop > 2) {
-          return true;
+        if (el.scrollTop > 2) {
+          const style = window.getComputedStyle(el);
+          const overflowY = style.overflowY;
+          if (overflowY === 'auto' || overflowY === 'scroll') {
+            return true;
+          }
         }
         el = el.parentElement;
       }
@@ -1400,34 +1413,43 @@ export default function RetailCalc() {
         document.body?.scrollTop || 0
       );
 
-    const onTouchStart = (e: TouchEvent) => {
-      if (
-        e.touches.length !== 1 ||
-        activeTabRef.current === 'calculator' ||
-        isOverlayBlockedRef.current ||
-        isPullRefreshingRef.current
-      ) {
-        tracking = false;
-        return;
+    const detachTouchMove = () => {
+      if (touchMoveAttached) {
+        touchMoveAttached = false;
+        window.removeEventListener('touchmove', onTouchMove);
       }
-      if (getDocScrollTop() > 2 || hasScrolledInnerContainer(e.target)) {
-        tracking = false;
-        return;
+      if (pullRafId !== null) {
+        window.cancelAnimationFrame(pullRafId);
+        pullRafId = null;
       }
-      tracking = true;
-      activelyPulling = false;
-      startY = e.touches[0].clientY;
-      startX = e.touches[0].clientX;
+    };
+
+    const schedulePullDistanceRender = (nextVal: number) => {
+      if (nextVal === lastRenderedPull) return;
+      if (pullRafId !== null) return;
+      pullRafId = window.requestAnimationFrame(() => {
+        pullRafId = null;
+        const latest = pullDistanceRef.current;
+        if (latest !== lastRenderedPull) {
+          lastRenderedPull = latest;
+          setPullDistance(latest);
+        }
+      });
     };
 
     const onTouchMove = (e: TouchEvent) => {
-      if (!tracking || e.touches.length !== 1 || isOverlayBlockedRef.current) return;
+      if (!tracking || e.touches.length !== 1 || isOverlayBlockedRef.current) {
+        tracking = false;
+        detachTouchMove();
+        return;
+      }
       const dy = e.touches[0].clientY - startY;
       const dx = e.touches[0].clientX - startX;
 
       if (!activelyPulling) {
         if (dy <= 0 || Math.abs(dx) > dy * 0.9 || getDocScrollTop() > 2) {
           tracking = false;
+          detachTouchMove();
           return;
         }
         if (dy > 10) {
@@ -1441,33 +1463,61 @@ export default function RetailCalc() {
         e.preventDefault();
         const damped = Math.min(84, Math.round((dy - 10) * 0.45));
         pullDistanceRef.current = damped;
-        setPullDistance(damped);
+        schedulePullDistanceRender(damped);
+      }
+    };
+
+    const onTouchStart = (e: TouchEvent) => {
+      if (
+        e.touches.length !== 1 ||
+        activeTabRef.current === 'calculator' ||
+        isOverlayBlockedRef.current ||
+        isPullRefreshingRef.current
+      ) {
+        tracking = false;
+        detachTouchMove();
+        return;
+      }
+      if (getDocScrollTop() > 2 || hasScrolledInnerContainer(e.target)) {
+        tracking = false;
+        detachTouchMove();
+        return;
+      }
+      tracking = true;
+      activelyPulling = false;
+      startY = e.touches[0].clientY;
+      startX = e.touches[0].clientX;
+      if (!touchMoveAttached) {
+        touchMoveAttached = true;
+        window.addEventListener('touchmove', onTouchMove, { passive: false });
       }
     };
 
     const finishPull = () => {
+      detachTouchMove();
       if (!tracking) return;
       tracking = false;
       const pulled = pullDistanceRef.current;
       activelyPulling = false;
       if (pulled >= 54) {
         pullDistanceRef.current = 52;
+        lastRenderedPull = 52;
         setPullDistance(52);
         void handleRefreshActiveViewRef.current();
-      } else {
+      } else if (lastRenderedPull !== 0 || pullDistanceRef.current !== 0) {
         pullDistanceRef.current = 0;
+        lastRenderedPull = 0;
         setPullDistance(0);
       }
     };
 
     window.addEventListener('touchstart', onTouchStart, { passive: true });
-    window.addEventListener('touchmove', onTouchMove, { passive: false });
     window.addEventListener('touchend', finishPull, { passive: true });
     window.addEventListener('touchcancel', finishPull, { passive: true });
 
     return () => {
+      detachTouchMove();
       window.removeEventListener('touchstart', onTouchStart);
-      window.removeEventListener('touchmove', onTouchMove);
       window.removeEventListener('touchend', finishPull);
       window.removeEventListener('touchcancel', finishPull);
     };
@@ -2959,7 +3009,7 @@ export default function RetailCalc() {
   return (
     <div
       data-edge-view="true"
-      data-viewport={viewport.breakpoint}
+      data-viewport={viewportBreakpoint}
       className="min-h-[100dvh] w-full max-w-full min-w-0 bg-transparent text-slate-800 flex flex-col font-sans antialiased m-0 p-0 overflow-x-clip overflow-y-visible"
     >
       <div
@@ -3088,259 +3138,215 @@ export default function RetailCalc() {
               </div>
             </div>
           )}
-          <AnimatePresence
-            mode="wait"
-            initial={false}
-            custom={{ dir: direction, mode: tabTransitionMode }}
-          >
-            <motion.div
-              key={activeTab}
-              custom={{ dir: direction, mode: tabTransitionMode }}
-              variants={{
-                enter: ({ dir, mode }: { dir: number; mode: TabTransitionMode }) =>
-                  mode === 'zoom'
-                    ? {
-                        opacity: 1,
-                        y: 8,
-                      }
-                    : mode === 'zoom-out'
-                    ? {
-                        opacity: 1,
-                        y: -6,
-                      }
-                    : {
-                        opacity: 1,
-                        x: dir > 0 ? 14 : -14,
-                      },
-                center: {
-                  opacity: 1,
-                  x: 0,
-                  y: 0,
-                  transition: SCREEN_ENTER_TRANSITION,
-                  transitionEnd: {
-                    transform: 'none',
-                  },
-                },
-                exit: ({ dir, mode }: { dir: number; mode: TabTransitionMode }) =>
-                  mode === 'zoom'
-                    ? {
-                        opacity: 1,
-                        y: -4,
-                        transition: SCREEN_EXIT_TRANSITION,
-                      }
-                    : mode === 'zoom-out'
-                    ? {
-                        opacity: 1,
-                        y: 6,
-                        transition: SCREEN_EXIT_TRANSITION,
-                      }
-                    : {
-                        opacity: 1,
-                        x: dir > 0 ? -10 : 12,
-                        transition: SCREEN_EXIT_TRANSITION,
-                      },
-              }}
-              initial="enter"
-              animate="center"
-              exit="exit"
-              data-tab-transition-surface="true"
-              className={`w-full max-w-full min-w-0 flex-1 flex flex-col m-0 p-0 overflow-visible space-y-0 ${
-                activeTab === 'calculator'
-                  ? 'min-h-0 h-[calc(100dvh-var(--safe-inset-top)-var(--safe-inset-bottom))] max-h-[calc(100dvh-var(--safe-inset-top)-var(--safe-inset-bottom))]'
-                  : showFloatingBottomNav
-                  ? 'min-h-[calc(100dvh-var(--safe-inset-top)-var(--safe-inset-bottom)-var(--bottom-nav-clearance))]'
-                  : 'min-h-[calc(100dvh-var(--safe-inset-top)-var(--safe-inset-bottom))]'
-              }`}
+          {/* Hoisted Sticky Headers live directly inside <main> outside transformed view wrappers so position: sticky never shifts or snaps during navigation */}
+          {activeTab === 'home' && (
+            <header
+              data-sticky-home-header="true"
+              className="mobile-edge-header w-full shrink-0 bg-white/70 backdrop-blur-[10px] pt-1 sticky top-0 z-[60] transition-colors"
             >
-              <TabScrollRestore onMountApply={applyPendingTabScroll} />
-              {/* TAB: CALCULATOR MAX HOME DASHBOARD */}
-              {activeTab === 'home' && (
-                <>
-                  {/* Main Header scoped inside Home & Search tab — edge-to-edge transparent sticky blur surface */}
-                  <header
-                    data-sticky-home-header="true"
-                    className="mobile-edge-header w-full shrink-0 bg-white/70 backdrop-blur-[10px] pt-1 sticky top-0 z-[60] transition-colors"
+              <div className="w-full max-w-6xl mx-auto h-14 px-3 sm:px-5 lg:px-8 flex justify-between items-center gap-3 min-w-0">
+                {/* Left: App Icon + Calculator Max Title */}
+                <h1 className="m-0 flex items-center min-w-0">
+                  <button
+                    type="button"
+                    onClick={handleSelectHomeTab}
+                    className="flex items-center gap-2.5 text-left cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 rounded-xl min-w-0"
                   >
-                    <div className="w-full max-w-6xl mx-auto h-14 px-3 sm:px-5 lg:px-8 flex justify-between items-center gap-3 min-w-0">
-                      {/* Left: App Icon + Calculator Max Title */}
-                      <h1 className="m-0 flex items-center min-w-0">
-                        <button
-                          type="button"
-                          onClick={() => handleTabChange('home')}
-                          className="flex items-center gap-2.5 text-left cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 rounded-xl min-w-0"
-                        >
-                          <Image
-                            src="/pwa-192x192.png"
-                            alt="Calculator Max"
-                            width={32}
-                            height={32}
-                            className="w-8 h-8 rounded-xl shadow-xs shrink-0"
-                            referrerPolicy="no-referrer"
-                          />
-                          <span className="text-base sm:text-lg font-extrabold tracking-tight text-slate-900 whitespace-nowrap leading-none">
-                            Calculator Max
-                          </span>
-                        </button>
-                      </h1>
+                    <Image
+                      src="/pwa-192x192.png"
+                      alt="Calculator Max"
+                      width={32}
+                      height={32}
+                      className="w-8 h-8 rounded-xl shadow-xs shrink-0"
+                      referrerPolicy="no-referrer"
+                    />
+                    <span className="text-base sm:text-lg font-extrabold tracking-tight text-slate-900 whitespace-nowrap leading-none">
+                      Calculator Max
+                    </span>
+                  </button>
+                </h1>
 
-                      {/* Right: Install App (when available) + Offline Wi-Fi Indicator + Profile Avatar */}
-                      <div className="flex items-center gap-1.5 shrink-0">
-                        <PWAInstallButton compact />
-                        <OfflineWifiIndicator />
-                        <motion.button
-                          type="button"
-                          data-glass="profile-icon"
-                          whileTap={{ scale: 0.92 }}
-                          whileHover={{ scale: 1.04 }}
-                          onClick={() => handleTabChange('profile')}
-                          className="w-[42px] h-[42px] min-w-[42px] min-h-[42px] flex items-center justify-center rounded-full transition-all cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 shrink-0"
-                          aria-label="Open Profile & Account Settings"
-                          title={
-                            currentUser
-                              ? `Profile: ${currentUser.user_metadata?.full_name || currentUser.email}`
-                              : 'Profile & Account Settings'
-                          }
-                        >
-                          {currentUser?.user_metadata?.avatar_url ? (
-                            <img
-                              src={currentUser.user_metadata.avatar_url}
-                              alt={currentUser.user_metadata?.full_name || 'Profile'}
-                              className="w-8 h-8 rounded-full object-cover"
-                              referrerPolicy="no-referrer"
-                            />
-                          ) : currentUser ? (
-                            <span className="font-extrabold text-sm leading-none">
-                              {(
-                                (currentUser.user_metadata?.full_name || currentUser.email || 'U')[0] ||
-                                'U'
-                              ).toUpperCase()}
-                            </span>
-                          ) : (
-                            <User className="w-[18px] h-[18px] stroke-[2.2]" />
-                          )}
-                        </motion.button>
-                      </div>
-                    </div>
+                {/* Right: Install App (when available) + Offline Wi-Fi Indicator + Profile Avatar */}
+                <div className="flex items-center gap-1.5 shrink-0">
+                  <PWAInstallButton compact />
+                  <OfflineWifiIndicator />
+                  <button
+                    type="button"
+                    data-glass="profile-icon"
+                    onClick={() => handleTabChange('profile')}
+                    className="w-[42px] h-[42px] min-w-[42px] min-h-[42px] flex items-center justify-center rounded-full transition-transform duration-150 hover:scale-105 active:scale-92 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 shrink-0"
+                    aria-label="Open Profile & Account Settings"
+                    title={
+                      currentUser
+                        ? `Profile: ${currentUser.user_metadata?.full_name || currentUser.email}`
+                        : 'Profile & Account Settings'
+                    }
+                  >
+                    {currentUser?.user_metadata?.avatar_url ? (
+                      <img
+                        src={currentUser.user_metadata.avatar_url}
+                        alt={currentUser.user_metadata?.full_name || 'Profile'}
+                        className="w-8 h-8 rounded-full object-cover"
+                        referrerPolicy="no-referrer"
+                      />
+                    ) : currentUser ? (
+                      <span className="font-extrabold text-sm leading-none">
+                        {(
+                          (currentUser.user_metadata?.full_name || currentUser.email || 'U')[0] ||
+                          'U'
+                        ).toUpperCase()}
+                      </span>
+                    ) : (
+                      <User className="w-[18px] h-[18px] stroke-[2.2]" />
+                    )}
+                  </button>
+                </div>
+              </div>
 
-                    {/* Sticky Full-Width Search Bar pinned inside the Main Header on Home Dashboard */}
-                    <div className="w-full max-w-6xl mx-auto px-3 sm:px-5 lg:px-8 pb-3 pt-0.5 min-w-0">
-                      <div className="relative w-full">
-                        <Search className="w-5 h-5 stroke-[2.2] text-slate-600 absolute left-4 top-1/2 -translate-y-1/2 pointer-events-none" />
-                        <input
-                          ref={searchInputRef}
-                          type="text"
-                          inputMode="search"
-                          enterKeyHint="search"
-                          autoComplete="off"
-                          data-glass="search"
-                          value={dashboardSearch}
-                          onChange={(e) => setDashboardSearch(e.target.value)}
-                          placeholder="Search calculators, tools..."
-                          aria-label="Search calculators, tools, and notes"
-                          className="w-full min-h-[50px] sm:min-h-[52px] bg-white/70 backdrop-blur-[10px] border border-slate-400 rounded-2xl pl-12 pr-12 py-3 text-base sm:text-[17px] font-medium text-slate-950 placeholder:text-slate-600 shadow-[0_2px_10px_rgba(15,23,42,0.06)] focus:outline-none focus:border-blue-600 focus:ring-2 focus:ring-blue-100 transition-colors"
-                        />
-                        {dashboardSearch.length > 0 && (
-                          <div className="absolute inset-y-0 right-1.5 flex items-center">
-                            <button
-                              type="button"
-                              onMouseDown={(e) => e.preventDefault()}
-                              onClick={() => {
-                                setDashboardSearch('');
-                                setIsBottomSearchSelected(false);
-                              }}
-                              className="w-10 h-10 flex items-center justify-center rounded-xl text-slate-500 hover:text-slate-800 hover:bg-slate-200/70 transition-colors cursor-pointer touch-manipulation"
-                              aria-label="Clear search"
-                            >
-                              <X className="w-[18px] h-[18px] stroke-[2.25]" />
-                            </button>
-                          </div>
-                        )}
-                      </div>
-                    </div>
-                  </header>
-
-                  <DashboardHome
-                    searchQuery={dashboardSearch}
-                    onSearchChange={setDashboardSearch}
-                    onSelectTool={(toolTab) => handleTabChange(toolTab)}
-                    notes={dashboardNotes}
-                    tasksCount={dashboardTasksCount}
+              {/* Sticky Full-Width Search Bar pinned inside the Main Header on Home Dashboard */}
+              <div className="w-full max-w-6xl mx-auto px-3 sm:px-5 lg:px-8 pb-3 pt-0.5 min-w-0">
+                <div className="relative w-full">
+                  <Search className="w-5 h-5 stroke-[2.2] text-slate-600 absolute left-4 top-1/2 -translate-y-1/2 pointer-events-none" />
+                  <input
+                    ref={searchInputRef}
+                    type="text"
+                    inputMode="search"
+                    enterKeyHint="search"
+                    autoComplete="off"
+                    data-glass="search"
+                    value={dashboardSearch}
+                    onChange={(e) => setDashboardSearch(e.target.value)}
+                    placeholder="Search calculators, tools..."
+                    aria-label="Search calculators, tools, and notes"
+                    className="w-full min-h-[50px] sm:min-h-[52px] bg-white/70 border border-slate-400 rounded-2xl pl-12 pr-12 py-3 text-base sm:text-[17px] font-medium text-slate-950 placeholder:text-slate-600 shadow-[0_2px_10px_rgba(15,23,42,0.06)] focus:outline-none focus:border-blue-600 focus:ring-2 focus:ring-blue-100 transition-colors"
                   />
-                </>
-              )}
-
-              {/* STICKY FROSTED TOOL HEADER FOR CALCULATOR SUB-VIEWS */}
-              {['age', 'emi', 'wishlist', 'discount', 'weight', 'unit', 'currency', 'quick'].includes(activeTab) && (
-                <header
-                  data-sticky-secondary-header="tool"
-                  className="sticky top-0 z-[60] w-full pt-2 pb-3 bg-white/70 backdrop-blur-[10px] transition-colors"
-                >
-                  <div className="w-full max-w-5xl mx-auto px-3 sm:px-5 lg:px-8 flex items-center justify-between gap-2.5 min-w-0">
-                    <div className="flex items-center gap-2.5 min-w-0">
+                  {dashboardSearch.length > 0 && (
+                    <div className="absolute inset-y-0 right-1.5 flex items-center">
                       <button
                         type="button"
-                        data-glass="back-btn"
+                        onMouseDown={(e) => e.preventDefault()}
                         onClick={() => {
-                          if (!handleStepBackHierarchy()) {
-                            handleTabChange('home');
-                          }
+                          setDashboardSearch('');
+                          setIsBottomSearchSelected(false);
                         }}
-                        aria-label="Back to Home"
-                        title="Back to Home"
-                        className="min-w-[42px] min-h-[42px] rounded-2xl text-slate-800 flex items-center justify-center transition-colors cursor-pointer shrink-0 active:scale-95"
+                        className="w-10 h-10 flex items-center justify-center rounded-xl text-slate-500 hover:text-slate-800 hover:bg-slate-200/70 transition-colors cursor-pointer touch-manipulation"
+                        aria-label="Clear search"
                       >
-                        <ArrowLeft className="w-5 h-5" />
+                        <X className="w-[18px] h-[18px] stroke-[2.25]" />
                       </button>
-                      <h2 className="text-lg sm:text-xl font-black text-slate-900 tracking-tight truncate">
-                        {activeTab === 'age'
-                          ? 'Age Calculator'
-                          : activeTab === 'emi'
-                          ? 'EMI & Loan Calculator'
-                          : activeTab === 'wishlist'
-                          ? 'Wishlist Planner'
-                          : activeTab === 'discount'
-                          ? 'Discount Calculator'
-                          : activeTab === 'weight'
-                          ? 'Price by Weight'
-                          : activeTab === 'unit'
-                          ? 'Unit Converter'
-                          : activeTab === 'currency'
-                          ? 'Currency Exchange'
-                          : 'Quick Tools'}
-                      </h2>
                     </div>
+                  )}
+                </div>
+              </div>
+            </header>
+          )}
 
-                    <motion.button
-                      type="button"
-                      data-glass="profile-icon"
-                      whileTap={{ scale: 0.92 }}
-                      whileHover={{ scale: 1.04 }}
-                      onClick={() => handleTabChange('profile')}
-                      className="w-[42px] h-[42px] min-w-[42px] min-h-[42px] flex items-center justify-center rounded-full transition-all cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 shrink-0"
-                      aria-label="Open Profile & Account Settings"
-                      title="Profile & Account Settings"
-                    >
-                      {currentUser?.user_metadata?.avatar_url ? (
-                        <img
-                          src={currentUser.user_metadata.avatar_url}
-                          alt={currentUser.user_metadata?.full_name || 'Profile'}
-                          className="w-8 h-8 rounded-full object-cover"
-                          referrerPolicy="no-referrer"
-                        />
-                      ) : currentUser ? (
-                        <span className="font-extrabold text-sm leading-none">
-                          {(
-                            (currentUser.user_metadata?.full_name || currentUser.email || 'U')[0] ||
-                            'U'
-                          ).toUpperCase()}
-                        </span>
-                      ) : (
-                        <User className="w-[18px] h-[18px] stroke-[2.2]" />
-                      )}
-                    </motion.button>
-                  </div>
-                </header>
-              )}
+          {/* STICKY FROSTED TOOL HEADER FOR CALCULATOR SUB-VIEWS (Hoisted outside transformed container) */}
+          {['age', 'emi', 'wishlist', 'discount', 'weight', 'unit', 'currency', 'quick'].includes(activeTab) && (
+            <header
+              data-sticky-secondary-header="tool"
+              className="sticky top-0 z-[60] w-full pt-2 pb-3 bg-white/70 backdrop-blur-[10px] transition-colors"
+            >
+              <div className="w-full max-w-5xl mx-auto px-3 sm:px-5 lg:px-8 flex items-center justify-between gap-2.5 min-w-0">
+                <div className="flex items-center gap-2.5 min-w-0">
+                  <button
+                    type="button"
+                    data-glass="back-btn"
+                    onClick={() => {
+                      if (!handleStepBackHierarchy()) {
+                        handleTabChange('home');
+                      }
+                    }}
+                    aria-label="Back to Home"
+                    title="Back to Home"
+                    className="min-w-[42px] min-h-[42px] rounded-2xl text-slate-800 flex items-center justify-center transition-colors cursor-pointer shrink-0 active:scale-95"
+                  >
+                    <ArrowLeft className="w-5 h-5" />
+                  </button>
+                  <h2 className="text-lg sm:text-xl font-black text-slate-900 tracking-tight truncate">
+                    {activeTab === 'age'
+                      ? 'Age Calculator'
+                      : activeTab === 'emi'
+                      ? 'EMI & Loan Calculator'
+                      : activeTab === 'wishlist'
+                      ? 'Wishlist Planner'
+                      : activeTab === 'discount'
+                      ? 'Discount Calculator'
+                      : activeTab === 'weight'
+                      ? 'Price by Weight'
+                      : activeTab === 'unit'
+                      ? 'Unit Converter'
+                      : activeTab === 'currency'
+                      ? 'Currency Exchange'
+                      : 'Quick Tools'}
+                  </h2>
+                </div>
+
+                <button
+                  type="button"
+                  data-glass="profile-icon"
+                  onClick={() => handleTabChange('profile')}
+                  className="w-[42px] h-[42px] min-w-[42px] min-h-[42px] flex items-center justify-center rounded-full transition-transform duration-150 hover:scale-105 active:scale-92 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 shrink-0"
+                  aria-label="Open Profile & Account Settings"
+                  title="Profile & Account Settings"
+                >
+                  {currentUser?.user_metadata?.avatar_url ? (
+                    <img
+                      src={currentUser.user_metadata.avatar_url}
+                      alt={currentUser.user_metadata?.full_name || 'Profile'}
+                      className="w-8 h-8 rounded-full object-cover"
+                      referrerPolicy="no-referrer"
+                    />
+                  ) : currentUser ? (
+                    <span className="font-extrabold text-sm leading-none">
+                      {(
+                        (currentUser.user_metadata?.full_name || currentUser.email || 'U')[0] ||
+                        'U'
+                      ).toUpperCase()}
+                    </span>
+                  ) : (
+                    <User className="w-[18px] h-[18px] stroke-[2.2]" />
+                  )}
+                </button>
+              </div>
+            </header>
+          )}
+
+          {/* Zero-stall GPU-composited view container (no mode="wait" collapse, sticky/fixed headers unaffected) */}
+          <div
+            key={activeTab}
+            data-tab-transition-surface="true"
+            className={`w-full max-w-full min-w-0 flex-1 flex flex-col m-0 p-0 overflow-visible space-y-0 ${
+              !hasNavigated
+                ? ''
+                : ['history', 'bill', 'notes', 'tasks', 'profile'].includes(activeTab)
+                ? 'calcmax-view-enter-fade'
+                : tabTransitionMode === 'zoom'
+                ? 'calcmax-view-enter-zoom'
+                : tabTransitionMode === 'zoom-out'
+                ? 'calcmax-view-enter-zoom-out'
+                : direction > 0
+                ? 'calcmax-view-enter-slide-next'
+                : 'calcmax-view-enter-slide-prev'
+            } ${
+              activeTab === 'calculator'
+                ? 'min-h-0 h-[calc(100dvh-var(--safe-inset-top)-var(--safe-inset-bottom))] max-h-[calc(100dvh-var(--safe-inset-top)-var(--safe-inset-bottom))]'
+                : showFloatingBottomNav
+                ? 'min-h-[calc(100dvh-var(--safe-inset-top)-var(--safe-inset-bottom)-var(--bottom-nav-clearance))]'
+                : 'min-h-[calc(100dvh-var(--safe-inset-top)-var(--safe-inset-bottom))]'
+            }`}
+          >
+            <TabScrollRestore onMountApply={applyPendingTabScroll} />
+            {/* TAB: CALCULATOR MAX HOME DASHBOARD */}
+            {activeTab === 'home' && (
+              <DashboardHome
+                searchQuery={dashboardSearch}
+                onSearchChange={setDashboardSearch}
+                onSelectTool={handleSelectDashboardTool}
+                notes={dashboardNotes}
+                tasksCount={dashboardTasksCount}
+              />
+            )}
 
               {/* TAB: AGE CALCULATOR */}
               {activeTab === 'age' && (
@@ -3634,8 +3640,7 @@ export default function RetailCalc() {
                   />
                 </section>
               )}
-            </motion.div>
-          </AnimatePresence>
+          </div>
         </main>
 
         {/* Floating Pill Bottom Navigation Bar with Fluid 120Hz Sliding Indicator */}
@@ -3650,11 +3655,11 @@ export default function RetailCalc() {
                 ? activeTab
                 : null) as BottomNavKey | null
             }
-            onSelectHome={() => handleTabChange('home')}
-            onSelectHistory={() => handleTabChange('history')}
-            onSelectBill={() => handleTabChange('bill')}
-            onSelectNotes={() => handleTabChange('notes')}
-            onSelectTasks={() => handleTabChange('tasks')}
+            onSelectHome={handleSelectHomeTab}
+            onSelectHistory={handleSelectHistoryTab}
+            onSelectBill={handleSelectBillTab}
+            onSelectNotes={handleSelectNotesTab}
+            onSelectTasks={handleSelectTasksTab}
           />
         )}
       </div>

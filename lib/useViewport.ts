@@ -151,3 +151,46 @@ export function useViewport(): ViewportState {
 
   return viewport;
 }
+
+/**
+ * Lightweight breakpoint-only hook using matchMedia.
+ * Avoids re-rendering the root app tree when vertical height changes
+ * (e.g. mobile browser address bar show/hide during scroll or soft keyboard toggle).
+ */
+export function useViewportBreakpoint(): ViewportBreakpoint {
+  const [breakpoint, setBreakpoint] = useState<ViewportBreakpoint>('mobile');
+
+  useEffect(() => {
+    if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return;
+
+    const mobileMq = window.matchMedia(`(max-width: ${MOBILE_MAX_WIDTH}px)`);
+    const tabletMq = window.matchMedia(
+      `(min-width: ${TABLET_MIN_WIDTH}px) and (max-width: ${TABLET_MAX_WIDTH}px)`
+    );
+    const desktopMq = window.matchMedia(`(min-width: ${DESKTOP_MIN_WIDTH}px)`);
+
+    const syncBreakpoint = () => {
+      const next: ViewportBreakpoint = desktopMq.matches
+        ? 'desktop'
+        : tabletMq.matches
+        ? 'tablet'
+        : 'mobile';
+      setBreakpoint((prev) => (prev === next ? prev : next));
+    };
+
+    syncBreakpoint();
+
+    mobileMq.addEventListener?.('change', syncBreakpoint);
+    tabletMq.addEventListener?.('change', syncBreakpoint);
+    desktopMq.addEventListener?.('change', syncBreakpoint);
+
+    return () => {
+      mobileMq.removeEventListener?.('change', syncBreakpoint);
+      tabletMq.removeEventListener?.('change', syncBreakpoint);
+      desktopMq.removeEventListener?.('change', syncBreakpoint);
+    };
+  }, []);
+
+  return breakpoint;
+}
+

@@ -16,8 +16,6 @@ import {
   ListChecks,
   ChevronRight,
 } from 'lucide-react';
-import { motion } from 'motion/react';
-import { GPU_STYLE, SPRING_SNAPPY } from '../lib/motion';
 import type { NoteItem } from '../lib/types/notes-tasks';
 
 export type DashboardTargetTab =
@@ -152,7 +150,7 @@ const QUICK_TOOLS_CARDS: DashboardCardDef[] = [
   },
 ];
 
-export default function DashboardHome({
+const DashboardHome = React.memo(function DashboardHome({
   searchQuery,
   onSearchChange,
   onSelectTool,
@@ -160,10 +158,6 @@ export default function DashboardHome({
   tasksCount,
 }: DashboardHomeProps) {
   const normalizedQuery = searchQuery.trim().toLowerCase();
-
-  const handleCardTap = (toolId: DashboardTargetTab) => {
-    onSelectTool(toolId);
-  };
 
   const filteredCalculators = useMemo(() => {
     if (!normalizedQuery) return ALL_CALCULATORS_CARDS;
@@ -205,26 +199,21 @@ export default function DashboardHome({
   return (
     <div className="w-full max-w-6xl mx-auto px-3 sm:px-5 lg:px-8 pt-2 pb-4 space-y-5 sm:space-y-6 overflow-visible min-w-0">
       {!hasAnyMatches ? (
-        <motion.div
+        <div
           data-glass="surface"
-          initial={{ opacity: 0, scale: 0.97 }}
-          animate={{ opacity: 1, scale: 1 }}
-          transition={{ duration: 0.18 }}
-          className="bg-white/60 border border-white/80 rounded-2xl p-8 text-center space-y-3 shadow-xs"
+          className="bg-white/70 border border-white/80 rounded-2xl p-8 text-center space-y-3 shadow-xs calcmax-view-enter-fade"
         >
           <p className="text-base font-semibold text-slate-700">
             No calculators, tools, or notes matched &ldquo;{searchQuery}&rdquo;.
           </p>
-          <motion.button
+          <button
             type="button"
-            whileHover={{ scale: 1.02 }}
-            whileTap={{ scale: 0.96 }}
             onClick={() => onSearchChange('')}
-            className="inline-flex items-center justify-center px-5 py-2.5 min-h-[44px] rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-sm font-bold transition-colors cursor-pointer"
+            className="inline-flex items-center justify-center px-5 py-2.5 min-h-[44px] rounded-xl bg-slate-900 hover:bg-slate-800 active:scale-[0.96] text-white text-sm font-bold transition-[transform,background-color] duration-150 cursor-pointer"
           >
             Clear search
-          </motion.button>
-        </motion.div>
+          </button>
+        </div>
       ) : (
         <>
           {/* Section 1: ALL CALCULATORS */}
@@ -240,18 +229,13 @@ export default function DashboardHome({
                 {filteredCalculators.map((card) => {
                   const Icon = card.icon;
                   return (
-                    <motion.button
+                    <button
                       key={card.id}
                       type="button"
                       data-dashboard-card="true"
                       data-card-tone={card.tone}
-                      data-motion-control="true"
-                      style={GPU_STYLE}
-                      transition={SPRING_SNAPPY}
-                      whileHover={{ y: -2, scale: 1.015 }}
-                      whileTap={{ scale: 0.96 }}
-                      onClick={() => handleCardTap(card.id)}
-                      className={`group text-left rounded-[22px] p-4 sm:p-5 md:p-6 border shadow-[0_2px_10px_rgba(15,23,42,0.03)] transition-colors duration-150 cursor-pointer flex flex-col justify-between min-h-[164px] sm:min-h-[178px] min-w-0 overflow-hidden focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 ${card.cardBg}`}
+                      onClick={() => onSelectTool(card.id)}
+                      className={`group text-left rounded-[22px] p-4 sm:p-5 md:p-6 border shadow-[0_2px_10px_rgba(15,23,42,0.03)] transition-[transform,colors] duration-150 ease-[cubic-bezier(0.22,1,0.36,1)] hover:-translate-y-0.5 active:scale-[0.97] cursor-pointer flex flex-col justify-between min-h-[164px] sm:min-h-[178px] min-w-0 overflow-hidden focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 ${card.cardBg}`}
                     >
                       <span className="flex items-center gap-2.5 mb-3.5">
                         <span
@@ -268,7 +252,7 @@ export default function DashboardHome({
                           {card.subtitle}
                         </span>
                       </span>
-                    </motion.button>
+                    </button>
                   );
                 })}
               </div>
@@ -289,18 +273,13 @@ export default function DashboardHome({
                   const Icon = card.icon;
                   const SecondaryIcon = card.secondaryIcon;
                   return (
-                    <motion.button
+                    <button
                       key={card.id}
                       type="button"
                       data-dashboard-card="true"
                       data-card-tone={card.tone}
-                      data-motion-control="true"
-                      style={GPU_STYLE}
-                      transition={SPRING_SNAPPY}
-                      whileHover={{ y: -2, scale: 1.015 }}
-                      whileTap={{ scale: 0.96 }}
-                      onClick={() => handleCardTap(card.id)}
-                      className={`group text-left rounded-[22px] p-4 sm:p-5 md:p-6 border shadow-[0_2px_10px_rgba(15,23,42,0.03)] transition-colors duration-150 cursor-pointer flex flex-col justify-between min-h-[164px] sm:min-h-[178px] min-w-0 overflow-hidden focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 ${card.cardBg}`}
+                      onClick={() => onSelectTool(card.id)}
+                      className={`group text-left rounded-[22px] p-4 sm:p-5 md:p-6 border shadow-[0_2px_10px_rgba(15,23,42,0.03)] transition-[transform,colors] duration-150 ease-[cubic-bezier(0.22,1,0.36,1)] hover:-translate-y-0.5 active:scale-[0.97] cursor-pointer flex flex-col justify-between min-h-[164px] sm:min-h-[178px] min-w-0 overflow-hidden focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 ${card.cardBg}`}
                     >
                       <span className="flex items-center gap-2.5 mb-3.5">
                         <span
@@ -322,7 +301,7 @@ export default function DashboardHome({
                           {card.subtitle}
                         </span>
                       </span>
-                    </motion.button>
+                    </button>
                   );
                 })}
               </div>
@@ -343,33 +322,24 @@ export default function DashboardHome({
                 >
                   Notes Manager
                 </h2>
-                <motion.button
+                <button
                   type="button"
-                  data-motion-control="true"
-                  transition={SPRING_SNAPPY}
-                  whileHover={{ x: 2 }}
-                  whileTap={{ scale: 0.96 }}
                   onClick={() => onSelectTool('notes')}
-                  className="inline-flex items-center gap-1 text-sm font-semibold text-blue-600 hover:text-blue-700 min-h-[38px] px-2.5 rounded-lg hover:bg-blue-50/70 transition-colors cursor-pointer shrink-0"
+                  className="inline-flex items-center gap-1 text-sm font-semibold text-blue-600 hover:text-blue-700 hover:translate-x-0.5 active:scale-[0.96] min-h-[38px] px-2.5 rounded-lg hover:bg-blue-50/70 transition-[transform,colors] duration-150 cursor-pointer shrink-0"
                 >
                   <span>Open Notes</span>
                   <ChevronRight className="w-4 h-4 stroke-[2.25]" />
-                </motion.button>
+                </button>
               </div>
 
               <div className="grid grid-cols-1 min-[340px]:grid-cols-2 gap-3 sm:gap-4 w-full min-w-0 overflow-visible">
                 {showMyNotesCard && (
-                  <motion.button
+                  <button
                     type="button"
                     data-dashboard-card="true"
                     data-card-tone="amber"
-                    data-motion-control="true"
-                    style={GPU_STYLE}
-                    transition={SPRING_SNAPPY}
-                    whileHover={{ y: -2, scale: 1.015 }}
-                    whileTap={{ scale: 0.96 }}
-                    onClick={() => handleCardTap('notes')}
-                    className="group w-full min-w-0 overflow-hidden text-left rounded-2xl p-4 sm:p-5 bg-gradient-to-br from-amber-100/95 via-yellow-50/90 to-orange-100/85 hover:from-amber-200/90 hover:to-amber-100 border border-amber-300/80 shadow-[0_1px_6px_rgba(15,23,42,0.03)] transition-colors cursor-pointer flex flex-col justify-between min-h-[136px] sm:min-h-[146px] max-h-[156px] sm:max-h-[166px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
+                    onClick={() => onSelectTool('notes')}
+                    className="group w-full min-w-0 overflow-hidden text-left rounded-2xl p-4 sm:p-5 bg-gradient-to-br from-amber-100/95 via-yellow-50/90 to-orange-100/85 hover:from-amber-200/90 hover:to-amber-100 border border-amber-300/80 shadow-[0_1px_6px_rgba(15,23,42,0.03)] transition-[transform,colors] duration-150 ease-[cubic-bezier(0.22,1,0.36,1)] hover:-translate-y-0.5 active:scale-[0.97] cursor-pointer flex flex-col justify-between min-h-[136px] sm:min-h-[146px] max-h-[156px] sm:max-h-[166px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
                   >
                     <span className="flex items-center justify-between gap-2 mb-2.5 w-full min-w-0">
                       <span className="text-[17px] sm:text-[18.5px] font-extrabold text-slate-900 truncate">
@@ -382,21 +352,16 @@ export default function DashboardHome({
                     <span className="block text-sm sm:text-[15px] font-semibold text-slate-600 tabular-nums truncate">
                       {notes.length} {notes.length === 1 ? 'Item' : 'Items'}
                     </span>
-                  </motion.button>
+                  </button>
                 )}
 
                 {showTasksCard && (
-                  <motion.button
+                  <button
                     type="button"
                     data-dashboard-card="true"
                     data-card-tone="indigo"
-                    data-motion-control="true"
-                    style={GPU_STYLE}
-                    transition={SPRING_SNAPPY}
-                    whileHover={{ y: -2, scale: 1.015 }}
-                    whileTap={{ scale: 0.96 }}
-                    onClick={() => handleCardTap('tasks')}
-                    className="group w-full min-w-0 overflow-hidden text-left rounded-2xl p-4 sm:p-5 bg-gradient-to-br from-indigo-100/95 via-blue-50/90 to-violet-100/90 hover:from-indigo-200/90 hover:to-blue-100 border border-indigo-300/80 shadow-[0_1px_6px_rgba(15,23,42,0.03)] transition-colors cursor-pointer flex flex-col justify-between min-h-[136px] sm:min-h-[146px] max-h-[156px] sm:max-h-[166px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
+                    onClick={() => onSelectTool('tasks')}
+                    className="group w-full min-w-0 overflow-hidden text-left rounded-2xl p-4 sm:p-5 bg-gradient-to-br from-indigo-100/95 via-blue-50/90 to-violet-100/90 hover:from-indigo-200/90 hover:to-blue-100 border border-indigo-300/80 shadow-[0_1px_6px_rgba(15,23,42,0.03)] transition-[transform,colors] duration-150 ease-[cubic-bezier(0.22,1,0.36,1)] hover:-translate-y-0.5 active:scale-[0.97] cursor-pointer flex flex-col justify-between min-h-[136px] sm:min-h-[146px] max-h-[156px] sm:max-h-[166px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
                   >
                     <span className="flex items-center justify-between gap-2 mb-2.5 w-full min-w-0">
                       <span className="text-[17px] sm:text-[18.5px] font-extrabold text-slate-900 truncate">
@@ -409,7 +374,7 @@ export default function DashboardHome({
                     <span className="block text-sm sm:text-[15px] font-semibold text-slate-600 tabular-nums truncate">
                       {tasksCount} {tasksCount === 1 ? 'Task' : 'Tasks'}
                     </span>
-                  </motion.button>
+                  </button>
                 )}
               </div>
             </section>
@@ -418,4 +383,6 @@ export default function DashboardHome({
       )}
     </div>
   );
-}
+});
+
+export default DashboardHome;
