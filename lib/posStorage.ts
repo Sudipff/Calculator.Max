@@ -82,11 +82,28 @@ export interface PosInvoice {
   syncedToCloud?: boolean;
 }
 
+export interface PosCurrentBillDraft {
+  cartItems: PosInvoiceItem[];
+  customerName: string;
+  customerPhone: string;
+  discountType: 'percent' | 'flat';
+  discountValue: string;
+  billTaxRate: string;
+  paymentMode: PaymentMode;
+  cashTendered: string;
+  splitCashAmount: string;
+  splitDigitalAmount: string;
+  invoiceNotes: string;
+  updatedAt?: string;
+}
+
 const PRODUCTS_STORAGE_PREFIX = 'calc_pos_products_v1';
 const INVOICES_STORAGE_PREFIX = 'calc_pos_invoices_v1';
 const PROFILE_STORAGE_PREFIX = 'calc_pos_store_profile_v1';
 const SEEDED_FLAG_PREFIX = 'calc_pos_seeded_v1';
 const OFFLINE_QUEUE_PREFIX = 'calc_pos_offline_queue_v1';
+const CURRENT_BILL_DRAFT_PREFIX = 'calc_pos_current_bill_draft_v1';
+const CURRENT_BILL_DRAFT_ACTIVE_KEY = 'calc_pos_current_bill_draft_active_v1';
 
 export const MAX_POS_INVENTORY_ITEMS = 50;
 

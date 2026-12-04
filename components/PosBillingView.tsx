@@ -152,6 +152,42 @@ const STANDARD_PRODUCT_CATEGORIES = [
   'General',
 ] as const;
 
+const PERSISTED_CART_STORAGE_KEY = 'calc_pos_cart_items_v1';
+let persistedCartItemsMemory: PosInvoiceItem[] | null = null;
+
+function readPersistedCartItems(): PosInvoiceItem[] {
+  if (persistedCartItemsMemory !== null) {
+    return persistedCartItemsMemory;
+  }
+  if (typeof window === 'undefined') return [];
+  try {
+    const raw = window.localStorage.getItem(PERSISTED_CART_STORAGE_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    if (Array.isArray(parsed)) {
+      persistedCartItemsMemory = parsed;
+      return parsed;
+    }
+  } catch {
+    // ignore storage read errors
+  }
+  return [];
+}
+
+function writePersistedCartItems(items: PosInvoiceItem[]): void {
+  persistedCartItemsMemory = items;
+  if (typeof window === 'undefined') return;
+  try {
+    if (items.length === 0) {
+      window.localStorage.removeItem(PERSISTED_CART_STORAGE_KEY);
+    } else {
+      window.localStorage.setItem(PERSISTED_CART_STORAGE_KEY, JSON.stringify(items));
+    }
+  } catch {
+    // ignore storage write errors
+  }
+}
+
 export default function PosBillingView({
   currentUser,
   userId,
@@ -198,7 +234,7 @@ export default function PosBillingView({
   // POS Billing Cart state
   const [posSearchQuery, setPosSearchQuery] = useState('');
   const [selectedCategory, setSelectedCategory] = useState<string>('All');
-  const [cartItems, setCartItems] = useState<PosInvoiceItem[]>([]);
+  const [cartItems, setCartItems] = useState<PosInvoiceItem[]>(() => readPersistedCartItems());
   const [customerName, setCustomerName] = useState('');
   const [customerPhone, setCustomerPhone] = useState('');
   const [checkoutValidationAttempted, setCheckoutValidationAttempted] = useState(false);
@@ -225,26 +261,9 @@ export default function PosBillingView({
     });
   }, []);
 
-  // Clear cart items when navigating across sub-tabs and clean up any previously stored draft keys
   useEffect(() => {
-    if (typeof window !== 'undefined') {
-      try {
-        window.localStorage.removeItem('calc_pos_current_bill_draft_active_v1');
-        window.localStorage.removeItem(`calc_pos_current_bill_draft_v1:${userId || 'guest'}`);
-        window.localStorage.removeItem('calc_pos_current_bill_draft_v1:guest');
-      } catch {
-        // ignore storage errors
-      }
-    }
-  }, [userId]);
-
-  useEffect(() => {
-    if (subTab !== 'pos') {
-      setCartItems([]);
-      setIsCheckoutOpen(false);
-      setIsUpiQrOpen(false);
-    }
-  }, [subTab]);
+    writePersistedCartItems(cartItems);
+  }, [cartItems]);
 
   // Advance Section: Allow Invoice Deletion setting
   const [allowInvoiceDelete, setAllowInvoiceDelete] = useState<boolean>(() =>
@@ -2358,10 +2377,10 @@ export default function PosBillingView({
                 key="current-bill-strip"
                 data-glass="surface"
                 data-pinned-current-bill="true"
-                initial={{ opacity: 0, y: -8, scale: 0.985 }}
+                initial={{ opacity: 0, y: 18, scale: 0.985 }}
                 animate={{ opacity: 1, y: 0, scale: 1 }}
-                exit={{ opacity: 0, y: -8, scale: 0.985 }}
-                transition={{ duration: 0.16, ease: [0.22, 1, 0.36, 1] }}
+                exit={{ opacity: 0, y: 14, scale: 0.985 }}
+                transition={{ duration: 0.24, ease: [0.22, 1, 0.36, 1] }}
                 className={`rounded-2xl border overflow-hidden backdrop-blur-[16px] transition-colors ${
                   isDark
                     ? 'bg-slate-900/95 border-blue-500/55 shadow-md'
