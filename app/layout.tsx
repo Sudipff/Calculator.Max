@@ -43,7 +43,7 @@ export const viewport: Viewport = {
   interactiveWidget: 'overlays-content',
   themeColor: [
     { media: '(prefers-color-scheme: light)', color: '#eaf0f8' },
-    { media: '(prefers-color-scheme: dark)', color: '#080d1a' },
+    { media: '(prefers-color-scheme: dark)', color: '#060a14' },
   ],
 };
 
@@ -53,7 +53,7 @@ const themeInitScript = `
     var userSet = localStorage.getItem('calculator-max-user-theme-set') === 'true';
     var saved = localStorage.getItem('calculator-max-theme');
     var theme = (userSet && (saved === 'light' || saved === 'dark')) ? saved : 'light';
-    var tc = theme === 'dark' ? '#080d1a' : '#eaf0f8';
+    var tc = theme === 'dark' ? '#060a14' : '#eaf0f8';
     document.documentElement.dataset.theme = theme;
     document.documentElement.dataset.edgeToEdge = 'true';
     document.documentElement.dataset.displayCutoutMode = 'ShortEdges';

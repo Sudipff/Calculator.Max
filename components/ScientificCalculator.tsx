@@ -627,22 +627,22 @@ export default function ScientificCalculator({
 
   // Adaptive color classes (Crisp rich indigo-tinted scientific keys & vivid tangerine operators/accents)
   const shellBg = isDark
-    ? 'bg-[#060b16] text-white md:border md:border-slate-700/75'
+    ? 'bg-[#060a14] text-slate-50 md:border md:border-slate-700/80'
     : 'bg-white text-slate-900 md:border md:border-slate-200/80';
 
   const keyBase =
     'min-h-0 h-full rounded-[18px] sm:rounded-[20px] flex items-center justify-center transition-all duration-150 active:scale-[0.94] cursor-pointer select-none touch-manipulation focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#F97316]';
 
   const sciKeyClass = isDark
-    ? `${keyBase} bg-[#16223b] hover:bg-[#1f3154] text-indigo-100 text-sm sm:text-[15px] font-medium border border-indigo-400/30`
+    ? `${keyBase} bg-[#182642] hover:bg-[#22355b] text-indigo-100 text-sm sm:text-[15px] font-medium border border-indigo-400/35`
     : `${keyBase} bg-[#E4EAFC] hover:bg-[#D4DFF9] text-indigo-950 text-sm sm:text-[15px] font-medium border border-indigo-200 shadow-[0_1px_2px_rgba(37,99,235,0.08)]`;
 
   const sciKeyActiveClass = isDark
-    ? `${keyBase} bg-[#F97316]/30 text-[#FDBA74] text-sm sm:text-[15px] font-semibold border border-[#FB923C]/70`
+    ? `${keyBase} bg-[#F97316]/32 text-[#FED7AA] text-sm sm:text-[15px] font-semibold border border-[#FB923C]/75`
     : `${keyBase} bg-[#FFEDD5] text-[#C2410C] text-sm sm:text-[15px] font-semibold border border-[#FB923C]`;
 
   const numKeyClass = isDark
-    ? `${keyBase} bg-[#131b2c] hover:bg-[#1c2840] text-white text-xl sm:text-[22px] font-normal tabular-nums border border-slate-700/80`
+    ? `${keyBase} bg-[#121c30] hover:bg-[#1c2b47] text-slate-50 text-xl sm:text-[22px] font-normal tabular-nums border border-slate-700/85`
     : `${keyBase} bg-[#F8FAFC] hover:bg-[#EDF2F7] text-slate-950 text-xl sm:text-[22px] font-normal tabular-nums border border-slate-300/75 shadow-[0_1px_2px_rgba(15,23,42,0.06)]`;
 
   const operatorKeyClass = isDark
@@ -654,7 +654,7 @@ export default function ScientificCalculator({
     : `${keyBase} bg-gradient-to-br from-[#FF6B1A] to-[#EA430C] hover:from-[#FF7D36] hover:to-[#F24D12] text-white text-xl sm:text-[22px] font-semibold shadow-[0_4px_14px_rgba(249,115,22,0.38)]`;
 
   const modeSwitchKeyClass = isDark
-    ? `${keyBase} bg-[#16223b] hover:bg-[#1e2c48] text-[#FB923C] border border-orange-400/35`
+    ? `${keyBase} bg-[#182642] hover:bg-[#22355b] text-[#FDBA74] border border-orange-400/40`
     : `${keyBase} bg-[#E4EAFC] hover:bg-[#D4DFF9] text-[#EA580C] border border-indigo-200 shadow-[0_1px_2px_rgba(37,99,235,0.08)]`;
 
   return (
@@ -723,7 +723,7 @@ export default function ScientificCalculator({
                 style={GPU_STYLE}
                 className={`mt-2 mb-1 px-3.5 py-2.5 rounded-2xl flex items-center justify-between gap-3 border ${
                   isDark
-                    ? 'bg-[#1C1F26]/75 border-zinc-800 text-zinc-200'
+                    ? 'bg-[#152038]/90 border-slate-700/80 text-slate-100'
                     : 'bg-white/65 border-white/80 text-slate-800'
                 }`}
               >
@@ -769,12 +769,12 @@ export default function ScientificCalculator({
               <div className="h-full min-h-[260px] flex flex-col items-center justify-center text-center px-6">
                 <History
                   className={`w-10 h-10 stroke-[1.5] mb-3 ${
-                    isDark ? 'text-zinc-600' : 'text-zinc-400'
+                    isDark ? 'text-slate-400' : 'text-zinc-400'
                   }`}
                 />
                 <p
                   className={`text-base font-medium ${
-                    isDark ? 'text-zinc-300' : 'text-zinc-700'
+                    isDark ? 'text-slate-100' : 'text-zinc-700'
                   }`}
                 >
                   No calculations yet

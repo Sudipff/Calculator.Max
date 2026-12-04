@@ -75,10 +75,10 @@ export default function HistoryChart({ history }: HistoryChartProps) {
 
   if (totalCalculations === 0) {
     return (
-      <div className="bg-slate-50 dark:bg-slate-900/75 border border-slate-100 dark:border-slate-800 rounded-3xl p-6 text-center flex flex-col items-center justify-center my-4">
-        <BarChart3 className="w-10 h-10 text-slate-300 dark:text-slate-600 mb-2" />
-        <p className="text-sm font-bold text-slate-600 dark:text-slate-200">No Calculation Data Yet</p>
-        <p className="text-xs text-slate-400 dark:text-slate-400 mt-1">Perform calculations to visualize tool usage distribution.</p>
+      <div className="bg-slate-50 dark:bg-slate-900/75 border border-slate-100 dark:border-slate-700/75 rounded-3xl p-6 text-center flex flex-col items-center justify-center my-4">
+        <BarChart3 className="w-10 h-10 text-slate-400 dark:text-slate-400 mb-2" />
+        <p className="text-sm font-bold text-slate-700 dark:text-slate-100">No Calculation Data Yet</p>
+        <p className="text-xs text-slate-500 dark:text-slate-300 mt-1">Perform calculations to visualize tool usage distribution.</p>
       </div>
     );
   }
@@ -119,7 +119,7 @@ export default function HistoryChart({ history }: HistoryChartProps) {
               />
               <YAxis
                 allowDecimals={false}
-                tick={{ fontSize: 10, fill: isDark ? '#94a3b8' : '#94A3B8' }}
+                tick={{ fontSize: 10, fill: isDark ? '#cbd5e1' : '#64748B' }}
                 axisLine={false}
                 tickLine={false}
               />
@@ -164,7 +164,7 @@ export default function HistoryChart({ history }: HistoryChartProps) {
               ></span>
               <span className="font-bold text-slate-700 dark:text-slate-200">{item.name}:</span>
               <span className="font-black text-slate-900 dark:text-white">{item.count}</span>
-              <span className="text-[10px] text-slate-400 dark:text-slate-400 font-semibold">({pct}%)</span>
+              <span className="text-[10px] text-slate-500 dark:text-slate-300 font-semibold">({pct}%)</span>
             </div>
           );
         })}

@@ -72,7 +72,7 @@ import {
   printPosInvoice,
   downloadPosInvoicePdf,
   generatePosInvoicePdfFile,
-  buildPosInvoiceDirectPdfUrl,
+  sharePosInvoiceViaWhatsAppIntent,
   getPosAdvanceInvoiceDeleteEnabled,
   exportCsvFile,
 } from '@/lib/posStorage';
@@ -1242,44 +1242,11 @@ export default function PosBillingView({
   const handleShareInvoiceWhatsAppPdf = useCallback(
     (invoice: PosInvoice, paperWidth?: ThermalPaperWidth) => {
       const targetWidth = paperWidth || businessProfile.preferredPrintWidth || '80mm';
-      const filename = `${invoice.invoiceNumber}.pdf`;
-      const directPdfUrl = buildPosInvoiceDirectPdfUrl(
-        invoice,
-        businessProfile,
-        targetWidth
-      );
-
-      // Normalize the customer's stored phone number for direct wa.me deep-linking
-      let digits = (invoice.customerPhone || '').replace(/[^\d]/g, '');
-      if (digits.length === 11 && digits.startsWith('0')) {
-        digits = digits.slice(1);
-      }
-      const normalizedDigits =
-        digits.length === 10 &&
-        (!businessProfile.currencySymbol || businessProfile.currencySymbol === '₹')
-          ? `91${digits}`
-          : digits;
-
-      // Directly open the customer's WhatsApp chat with the PDF document URL attached,
-      // bypassing intermediate local file downloads and OS/browser share sheets.
-      const waUrl = normalizedDigits
-        ? `https://wa.me/${normalizedDigits}?text=${encodeURIComponent(directPdfUrl)}`
-        : `https://wa.me/?text=${encodeURIComponent(directPdfUrl)}`;
-
-      if (typeof document !== 'undefined') {
-        const link = document.createElement('a');
-        link.href = waUrl;
-        link.target = '_blank';
-        link.rel = 'noopener noreferrer';
-        document.body.appendChild(link);
-        link.click();
-        document.body.removeChild(link);
-      }
-
+      const result = sharePosInvoiceViaWhatsAppIntent(invoice, businessProfile, targetWidth);
       showToast(
-        normalizedDigits
-          ? `Opening WhatsApp chat with ${filename}`
-          : `Opening WhatsApp with ${filename}`
+        result.normalizedDigits
+          ? `Opening WhatsApp with ${result.filename}`
+          : `Launching WhatsApp for ${result.filename}`
       );
     },
     [businessProfile, showToast]
@@ -3102,7 +3069,7 @@ export default function PosBillingView({
                         </p>
                         <p className="text-[14px] sm:text-[15px] font-bold text-slate-600 dark:text-slate-300 mt-0.5 truncate">
                           <span className="font-mono font-extrabold">{prod.sku}</span>
-                          <span className="mx-1.5 text-slate-400 dark:text-slate-600" aria-hidden="true">
+                          <span className="mx-1.5 text-slate-400 dark:text-slate-400" aria-hidden="true">
                             ·
                           </span>
                           <span>{prod.category}</span>
@@ -3132,10 +3099,10 @@ export default function PosBillingView({
                     </div>
 
                     {/* Bottom Row: Cost & Tax Details on Left | Aligned Stock Stepper & Actions on Right */}
-                    <div className="mt-3.5 pt-3.5 border-t border-slate-500/12 flex flex-wrap items-center justify-between gap-2.5">
+                    <div className="mt-3.5 pt-3.5 border-t border-slate-300/60 dark:border-slate-700/70 flex flex-wrap items-center justify-between gap-2.5">
                       <p className="text-[14px] sm:text-[15px] font-bold text-slate-600 dark:text-slate-300 tabular-nums">
                         Cost {formatPosCurrency(prod.costPrice, currencySymbol)}
-                        <span className="mx-1.5 text-slate-400 dark:text-slate-600" aria-hidden="true">
+                        <span className="mx-1.5 text-slate-400 dark:text-slate-400" aria-hidden="true">
                           ·
                         </span>
                         {prod.taxRate > 0 ? `GST ${prod.taxRate}%` : 'Tax Exempt'}
@@ -3282,13 +3249,13 @@ export default function PosBillingView({
                         <span className="font-mono font-extrabold text-blue-600 dark:text-blue-400">
                           {inv.invoiceNumber}
                         </span>
-                        <span className="mx-1.5 text-slate-400 dark:text-slate-600" aria-hidden="true">
+                        <span className="mx-1.5 text-slate-400 dark:text-slate-400" aria-hidden="true">
                           ·
                         </span>
                         <span className="uppercase font-extrabold text-slate-600 dark:text-slate-300">
                           {inv.paymentMode}
                         </span>
-                        <span className="mx-1.5 text-slate-400 dark:text-slate-600" aria-hidden="true">
+                        <span className="mx-1.5 text-slate-400 dark:text-slate-400" aria-hidden="true">
                           ·
                         </span>
                         <span className="capitalize font-extrabold text-emerald-600 dark:text-emerald-400">
@@ -3315,12 +3282,12 @@ export default function PosBillingView({
 
                   {/* Bottom Row: Item Count & Timestamp on Left | Reorganized Action Tools + WhatsApp on Right */}
                   <div
-                    className="mt-3.5 pt-3.5 border-t border-slate-500/12 flex flex-wrap items-center justify-between gap-2.5"
+                    className="mt-3.5 pt-3.5 border-t border-slate-300/60 dark:border-slate-700/70 flex flex-wrap items-center justify-between gap-2.5"
                     onClick={(e) => e.stopPropagation()}
                   >
                     <p className="text-[14px] sm:text-[15px] font-bold text-slate-600 dark:text-slate-300 truncate tabular-nums">
                       {inv.items.length} {inv.items.length === 1 ? 'item' : 'items'}
-                      <span className="mx-1.5 text-slate-400 dark:text-slate-600" aria-hidden="true">
+                      <span className="mx-1.5 text-slate-400 dark:text-slate-400" aria-hidden="true">
                         ·
                       </span>
                       {new Date(inv.createdAt).toLocaleDateString([], {
@@ -4418,6 +4385,7 @@ export default function PosBillingView({
                       }`}
                     >
                       <div
+                        data-receipt-paper="true"
                         className={`bg-white text-black rounded-xl shadow-lg p-5 font-mono text-xs transition-all ${
                           previewPaperWidth === '58mm'
                             ? 'w-[260px] text-[11px]'

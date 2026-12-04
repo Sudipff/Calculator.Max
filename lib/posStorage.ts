@@ -1784,6 +1784,248 @@ export function buildPosInvoiceDirectPdfUrl(
   return `${origin}/api/pos/invoice-pdf/${encodeURIComponent(filename)}?d=${encodeURIComponent(token)}`;
 }
 
+export interface WhatsAppPdfIntentResult {
+  method: 'native-intent' | 'android-intent' | 'ios-scheme' | 'direct-link';
+  filename: string;
+  normalizedDigits: string;
+  intentUri: string;
+}
+
+function arrayBufferToBase64(buffer: ArrayBuffer): string {
+  const bytes = new Uint8Array(buffer);
+  const chunkSize = 0x8000;
+  let binary = '';
+  for (let offset = 0; offset < bytes.length; offset += chunkSize) {
+    const slice = bytes.subarray(offset, offset + chunkSize);
+    binary += String.fromCharCode.apply(null, Array.from(slice));
+  }
+  return btoa(binary);
+}
+
+/**
+ * Generates the invoice PDF in memory and invokes WhatsApp directly using an explicit
+ * package intent (com.whatsapp) / native intent bridge, bypassing intermediary file
+ * downloads and OS share sheets.
+ */
+export function sharePosInvoiceViaWhatsAppIntent(
+  invoice: PosInvoice,
+  profile: PosBusinessProfile,
+  paperWidth: ThermalPaperWidth = '80mm'
+): WhatsAppPdfIntentResult {
+  const filename = `${invoice.invoiceNumber}.pdf`;
+  const directPdfUrl = buildPosInvoiceDirectPdfUrl(invoice, profile, paperWidth);
+
+  // Normalize stored customer mobile number for direct WhatsApp JID & intent routing
+  let digits = (invoice.customerPhone || '').replace(/[^\d]/g, '');
+  if (digits.length === 11 && digits.startsWith('0')) {
+    digits = digits.slice(1);
+  }
+  const normalizedDigits =
+    digits.length === 10 && (!profile.currencySymbol || profile.currencySymbol === '₹')
+      ? `91${digits}`
+      : digits;
+  const jid = normalizedDigits ? `${normalizedDigits}@s.whatsapp.net` : '';
+
+  // Generate actual PDF binary in memory for explicit ACTION_SEND application/pdf intent attachment
+  const doc = buildPosInvoicePdfDoc(invoice, profile, paperWidth);
+  const pdfArrayBuffer = doc.output('arraybuffer');
+  const pdfBlob = new Blob([pdfArrayBuffer], { type: 'application/pdf' });
+  const pdfFile = new File([pdfBlob], filename, {
+    type: 'application/pdf',
+    lastModified: Date.now(),
+  });
+  const pdfBase64 = typeof btoa === 'function' ? arrayBufferToBase64(pdfArrayBuffer) : '';
+
+  const encodedPdfUrl = encodeURIComponent(directPdfUrl);
+  const waWebUrl = normalizedDigits
+    ? `https://wa.me/${normalizedDigits}?text=${encodedPdfUrl}`
+    : `https://wa.me/?text=${encodedPdfUrl}`;
+
+  const whatsappSchemeUrl = normalizedDigits
+    ? `whatsapp://send?phone=${normalizedDigits}&text=${encodedPdfUrl}`
+    : `whatsapp://send?text=${encodedPdfUrl}`;
+
+  const androidIntentPath = normalizedDigits
+    ? `send?phone=${normalizedDigits}&text=${encodedPdfUrl}`
+    : `send?text=${encodedPdfUrl}`;
+
+  // Explicit Android Intent URI targeting com.whatsapp directly with PDF metadata and clean fallback
+  const androidIntentUrl = [
+    `intent://${androidIntentPath}#Intent`,
+    'scheme=whatsapp',
+    'action=android.intent.action.VIEW',
+    'package=com.whatsapp',
+    jid ? `S.jid=${encodeURIComponent(jid)}` : '',
+    `S.pdf_filename=${encodeURIComponent(filename)}`,
+    `S.pdf_mime=${encodeURIComponent('application/pdf')}`,
+    `S.pdf_url=${encodedPdfUrl}`,
+    `S.browser_fallback_url=${encodeURIComponent(waWebUrl)}`,
+    'end',
+  ]
+    .filter(Boolean)
+    .join(';');
+
+  if (typeof window === 'undefined' || typeof document === 'undefined') {
+    return {
+      method: 'direct-link',
+      filename,
+      normalizedDigits,
+      intentUri: waWebUrl,
+    };
+  }
+
+  // 1. Explicit Native Intent Bridge (Android WebView / TWA / Capacitor / iOS WKWebView)
+  // Allows host container to fire Intent(Intent.ACTION_SEND).setPackage("com.whatsapp") with PDF FileProvider URI
+  const intentPayload = {
+    action: 'android.intent.action.SEND',
+    packageName: 'com.whatsapp',
+    mimeType: 'application/pdf',
+    phone: normalizedDigits,
+    jid,
+    filename,
+    pdfBase64,
+    pdfUrl: directPdfUrl,
+    invoiceNumber: invoice.invoiceNumber,
+  };
+
+  try {
+    const customIntentEvent = new CustomEvent('calcmax:whatsapp-pdf-intent', {
+      cancelable: true,
+      detail: { ...intentPayload, file: pdfFile, blob: pdfBlob },
+    });
+    const notHandledByEvent = window.dispatchEvent(customIntentEvent);
+    if (!notHandledByEvent) {
+      return {
+        method: 'native-intent',
+        filename,
+        normalizedDigits,
+        intentUri: androidIntentUrl,
+      };
+    }
+
+    const host = window as Window & {
+      Android?: {
+        sharePdfToWhatsApp?: (
+          phone: string,
+          filename: string,
+          pdfBase64: string,
+          pdfUrl: string
+        ) => boolean | void;
+        sendWhatsAppPdfIntent?: (payloadJson: string) => boolean | void;
+        shareWhatsAppPdf?: (payloadJson: string) => boolean | void;
+      };
+      webkit?: {
+        messageHandlers?: {
+          shareWhatsAppPdf?: { postMessage?: (payload: unknown) => void };
+        };
+      };
+    };
+
+    if (typeof host.Android?.sendWhatsAppPdfIntent === 'function') {
+      host.Android.sendWhatsAppPdfIntent(JSON.stringify(intentPayload));
+      return {
+        method: 'native-intent',
+        filename,
+        normalizedDigits,
+        intentUri: androidIntentUrl,
+      };
+    }
+    if (typeof host.Android?.sharePdfToWhatsApp === 'function') {
+      host.Android.sharePdfToWhatsApp(normalizedDigits, filename, pdfBase64, directPdfUrl);
+      return {
+        method: 'native-intent',
+        filename,
+        normalizedDigits,
+        intentUri: androidIntentUrl,
+      };
+    }
+    if (typeof host.Android?.shareWhatsAppPdf === 'function') {
+      host.Android.shareWhatsAppPdf(JSON.stringify(intentPayload));
+      return {
+        method: 'native-intent',
+        filename,
+        normalizedDigits,
+        intentUri: androidIntentUrl,
+      };
+    }
+    if (typeof host.webkit?.messageHandlers?.shareWhatsAppPdf?.postMessage === 'function') {
+      host.webkit.messageHandlers.shareWhatsAppPdf.postMessage(intentPayload);
+      return {
+        method: 'native-intent',
+        filename,
+        normalizedDigits,
+        intentUri: whatsappSchemeUrl,
+      };
+    }
+  } catch {
+    // Fall through to explicit OS intent URI dispatch
+  }
+
+  const ua = (navigator.userAgent || '').toLowerCase();
+  const isAndroid = /android/.test(ua);
+  const isIOS = /iphone|ipad|ipod/.test(ua);
+  const isEmbeddedIframe = (() => {
+    try {
+      return window.self !== window.top;
+    } catch {
+      return true;
+    }
+  })();
+
+  // 2. Android Browser / PWA: fire explicit intent:// targeting com.whatsapp directly
+  if (isAndroid) {
+    const link = document.createElement('a');
+    link.href = androidIntentUrl;
+    if (isEmbeddedIframe) {
+      link.target = '_top';
+    }
+    link.rel = 'noopener noreferrer';
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    return {
+      method: 'android-intent',
+      filename,
+      normalizedDigits,
+      intentUri: androidIntentUrl,
+    };
+  }
+
+  // 3. iOS: invoke explicit whatsapp:// app scheme directly (bypasses web interstitial & share sheet)
+  if (isIOS) {
+    const link = document.createElement('a');
+    link.href = whatsappSchemeUrl;
+    if (isEmbeddedIframe) {
+      link.target = '_top';
+    }
+    link.rel = 'noopener noreferrer';
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    return {
+      method: 'ios-scheme',
+      filename,
+      normalizedDigits,
+      intentUri: whatsappSchemeUrl,
+    };
+  }
+
+  // 4. Desktop / Other platforms: open direct WhatsApp chat link without downloads or share sheet
+  const link = document.createElement('a');
+  link.href = waWebUrl;
+  link.target = '_blank';
+  link.rel = 'noopener noreferrer';
+  document.body.appendChild(link);
+  link.click();
+  document.body.removeChild(link);
+  return {
+    method: 'direct-link',
+    filename,
+    normalizedDigits,
+    intentUri: waWebUrl,
+  };
+}
+
 export function exportCsvFile(filename: string, rows: string[][]): void {
   if (typeof document === 'undefined') return;
   const csvContent = rows
