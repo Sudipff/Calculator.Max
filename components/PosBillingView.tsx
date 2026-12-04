@@ -259,7 +259,7 @@ export default function PosBillingView({
   const [invoiceNotes, setInvoiceNotes] = useState('');
   const [isCheckoutOpen, setIsCheckoutOpen] = useState(false);
   const [checkoutStep, setCheckoutStep] = useState<1 | 2 | 3>(1);
-  const [checkoutStepDirection, setCheckoutStepDirection] = useState<1 | -1>(1);
+  const [checkoutStepDirection, setCheckoutStepDirection] = useState<-1 | 0 | 1>(0);
   const [isUpiQrOpen, setIsUpiQrOpen] = useState(false);
   const [upiQrDataUrl, setUpiQrDataUrl] = useState<string | null>(null);
 
@@ -613,9 +613,10 @@ export default function PosBillingView({
     if (cartItems.length === 0) {
       setIsCheckoutOpen(false);
       setIsUpiQrOpen(false);
-      goToCheckoutStep(1);
+      setCheckoutStepDirection(0);
+      setCheckoutStep(1);
     }
-  }, [cartItems.length, goToCheckoutStep]);
+  }, [cartItems.length]);
 
   // Dynamic visualViewport tracking so on-screen keyboards never obscure inputs in Add SKU, Custom Item, Invoice Details, Store Setup, or Cart
   const [viewportMetrics, setViewportMetrics] = useState<{
@@ -2509,6 +2510,7 @@ export default function PosBillingView({
                   <button
                     type="button"
                     onClick={() => {
+                      setCheckoutStepDirection(0);
                       setCheckoutStep(1);
                       setIsCheckoutOpen(true);
                     }}
@@ -2576,6 +2578,7 @@ export default function PosBillingView({
                     <button
                       type="button"
                       onClick={() => {
+                        setCheckoutStepDirection(0);
                         setCheckoutStep(1);
                         setIsCheckoutOpen(true);
                       }}
@@ -3006,7 +3009,8 @@ export default function PosBillingView({
                       type="button"
                       onClick={() => {
                         setCartItems([]);
-                        goToCheckoutStep(1);
+                        setCheckoutStepDirection(0);
+                        setCheckoutStep(1);
                         setIsCheckoutOpen(false);
                       }}
                       className="min-h-[40px] px-3 rounded-xl text-[13.5px] sm:text-sm font-bold text-rose-600 dark:text-rose-400 hover:bg-rose-500/10 whitespace-nowrap transition-colors cursor-pointer"
@@ -3037,7 +3041,11 @@ export default function PosBillingView({
                 {checkoutStep === 1 && (
                   <motion.div
                     key="checkout-step-1"
-                    initial={{ opacity: 0.72, x: checkoutStepDirection * 12 }}
+                    initial={
+                      checkoutStepDirection === 0
+                        ? false
+                        : { opacity: 0.72, x: checkoutStepDirection * 12 }
+                    }
                     animate={{ opacity: 1, x: 0 }}
                     transition={{ duration: 0.1, ease: [0.22, 1, 0.36, 1] }}
                     className="max-w-3xl mx-auto space-y-4"
@@ -3174,7 +3182,11 @@ export default function PosBillingView({
                   {checkoutStep === 2 && (
                     <motion.div
                       key="checkout-step-2"
-                      initial={{ opacity: 0.72, x: checkoutStepDirection * 12 }}
+                      initial={
+                        checkoutStepDirection === 0
+                          ? false
+                          : { opacity: 0.72, x: checkoutStepDirection * 12 }
+                      }
                       animate={{ opacity: 1, x: 0 }}
                       transition={{ duration: 0.1, ease: [0.22, 1, 0.36, 1] }}
                       className="max-w-2xl mx-auto space-y-4"
@@ -3347,7 +3359,11 @@ export default function PosBillingView({
                   {checkoutStep === 3 && (
                     <motion.div
                       key="checkout-step-3"
-                      initial={{ opacity: 0.72, x: checkoutStepDirection * 12 }}
+                      initial={
+                        checkoutStepDirection === 0
+                          ? false
+                          : { opacity: 0.72, x: checkoutStepDirection * 12 }
+                      }
                       animate={{ opacity: 1, x: 0 }}
                       transition={{ duration: 0.1, ease: [0.22, 1, 0.36, 1] }}
                       className="w-full max-w-2xl mx-auto space-y-3 min-w-0 overflow-x-hidden"
