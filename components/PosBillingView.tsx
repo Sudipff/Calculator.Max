@@ -524,54 +524,73 @@ export default function PosBillingView({
   });
 
   const activeFocusedFieldRef = useRef<HTMLElement | null>(null);
+  const baselineViewportHeightRef = useRef<number>(0);
+  const savedWindowScrollYRef = useRef<number>(0);
 
-  const scrollFocusedFieldIntoView = useCallback((target: HTMLElement | null) => {
-    if (!target || typeof window === 'undefined' || !document.contains(target)) return;
-    if (window.scrollY !== 0 || window.scrollX !== 0) {
-      window.scrollTo(0, 0);
-    }
-
-    const scrollContainer = target.closest(
-      '[data-keyboard-scroll-container="true"]'
-    ) as HTMLElement | null;
-
-    if (scrollContainer) {
-      const containerRect = scrollContainer.getBoundingClientRect();
-      const targetRect = target.getBoundingClientRect();
-      const topSafeOffset = 46; // keep field label above input clearly visible
-      const bottomSafeOffset = 20;
-      const currentTopRel = targetRect.top - containerRect.top;
-      const currentBottomRel = targetRect.bottom - containerRect.top;
-      const visibleHeight = containerRect.height;
-
-      if (
-        visibleHeight > 0 &&
-        (currentBottomRel > visibleHeight - bottomSafeOffset || currentTopRel < topSafeOffset)
-      ) {
-        const preferredTopRel = Math.max(
-          topSafeOffset,
-          Math.min(
-            Math.round((visibleHeight - targetRect.height) * 0.36),
-            Math.max(topSafeOffset, visibleHeight - targetRect.height - bottomSafeOffset)
-          )
-        );
-        const delta = currentTopRel - preferredTopRel;
-        if (Math.abs(delta) > 2) {
-          scrollContainer.scrollTo({
-            top: Math.max(0, scrollContainer.scrollTop + delta),
-            behavior: 'smooth',
-          });
-        }
+  const scrollFocusedFieldIntoView = useCallback(
+    (target: HTMLElement | null, immediate = false) => {
+      if (!target || typeof window === 'undefined' || !document.contains(target)) return;
+      if (window.scrollY !== 0 || window.scrollX !== 0) {
+        window.scrollTo(0, 0);
       }
-      return;
-    }
 
-    try {
-      target.scrollIntoView({ behavior: 'smooth', block: 'center', inline: 'nearest' });
-    } catch {
-      // ignore environments where scrollIntoView options are unsupported
-    }
-  }, []);
+      const scrollContainer = target.closest(
+        '[data-keyboard-scroll-container="true"]'
+      ) as HTMLElement | null;
+
+      if (scrollContainer) {
+        const containerRect = scrollContainer.getBoundingClientRect();
+        const targetRect = target.getBoundingClientRect();
+        const visibleHeight = containerRect.height;
+        if (visibleHeight <= 0) return;
+
+        // Keep the field's label above it visible while clearing the sticky bottom action bar
+        const maxTopOffset = Math.max(8, Math.floor((visibleHeight - targetRect.height) * 0.45));
+        const topSafeOffset = Math.min(46, maxTopOffset);
+        const bottomSafeOffset = Math.min(20, Math.max(8, Math.floor(visibleHeight * 0.08)));
+
+        const currentTopRel = targetRect.top - containerRect.top;
+        const currentBottomRel = targetRect.bottom - containerRect.top;
+
+        if (
+          currentBottomRel > visibleHeight - bottomSafeOffset ||
+          currentTopRel < topSafeOffset
+        ) {
+          const preferredTopRel = Math.max(
+            topSafeOffset,
+            Math.min(
+              Math.round((visibleHeight - targetRect.height) * 0.36),
+              Math.max(topSafeOffset, visibleHeight - targetRect.height - bottomSafeOffset)
+            )
+          );
+          const delta = currentTopRel - preferredTopRel;
+          if (Math.abs(delta) > 2) {
+            const nextTop = Math.max(0, scrollContainer.scrollTop + delta);
+            if (immediate) {
+              scrollContainer.scrollTop = nextTop;
+            } else {
+              scrollContainer.scrollTo({
+                top: nextTop,
+                behavior: 'smooth',
+              });
+            }
+          }
+        }
+        return;
+      }
+
+      try {
+        target.scrollIntoView({
+          behavior: immediate ? 'auto' : 'smooth',
+          block: 'center',
+          inline: 'nearest',
+        });
+      } catch {
+        // ignore environments where scrollIntoView options are unsupported
+      }
+    },
+    []
+  );
 
   const isKeyboardTrackedOverlayOpen =
     isProductModalOpen ||
@@ -579,6 +598,22 @@ export default function PosBillingView({
     isCheckoutOpen ||
     Boolean(activeInvoicePreview) ||
     isStoreSettingsOpen;
+
+  // Preserve & restore underlying page scroll when opening/closing full-screen overlays
+  useEffect(() => {
+    if (!isKeyboardTrackedOverlayOpen) return;
+    savedWindowScrollYRef.current = window.scrollY;
+    baselineViewportHeightRef.current = Math.max(
+      window.innerHeight || 0,
+      window.visualViewport?.height ? Math.round(window.visualViewport.height) : 0
+    );
+    return () => {
+      baselineViewportHeightRef.current = 0;
+      if (savedWindowScrollYRef.current > 0 && window.scrollY === 0) {
+        window.scrollTo(0, savedWindowScrollYRef.current);
+      }
+    };
+  }, [isKeyboardTrackedOverlayOpen]);
 
   useEffect(() => {
     if (!isKeyboardTrackedOverlayOpen) {
@@ -595,36 +630,44 @@ export default function PosBillingView({
     document.body.style.overflow = 'hidden';
 
     let postResizeTimer: number | null = null;
+    let settleTimer: number | null = null;
     const syncViewport = () => {
       const vv = window.visualViewport;
-      if (vv) {
-        const nextHeight = Math.round(vv.height);
-        const nextOffsetTop = Math.max(0, Math.round(vv.offsetTop));
-        const kbOpen = window.innerHeight - vv.height > 100;
-        setViewportMetrics((prev) =>
-          prev.height === nextHeight &&
-          prev.offsetTop === nextOffsetTop &&
-          prev.keyboardOpen === kbOpen
-            ? prev
-            : { height: nextHeight, offsetTop: nextOffsetTop, keyboardOpen: kbOpen }
-        );
-      } else {
-        const nextHeight = window.innerHeight;
-        setViewportMetrics((prev) =>
-          prev.height === nextHeight && prev.offsetTop === 0 && !prev.keyboardOpen
-            ? prev
-            : { height: nextHeight, offsetTop: 0, keyboardOpen: false }
-        );
+      const effectiveHeight = vv ? Math.round(vv.height) : window.innerHeight;
+      const nextOffsetTop = vv ? Math.max(0, Math.round(vv.offsetTop)) : 0;
+
+      // Track baseline height across both overlays-content and adjustResize WebViews
+      const activeEl = document.activeElement as HTMLElement | null;
+      const isFieldFocused = Boolean(activeEl && activeEl.matches('input, select, textarea'));
+      if (!isFieldFocused && effectiveHeight > baselineViewportHeightRef.current) {
+        baselineViewportHeightRef.current = effectiveHeight;
+      } else if (baselineViewportHeightRef.current === 0) {
+        baselineViewportHeightRef.current = Math.max(window.innerHeight, effectiveHeight);
       }
+
+      const referenceHeight = Math.max(window.innerHeight, baselineViewportHeightRef.current);
+      const kbOpen = referenceHeight - effectiveHeight > 90;
+
+      setViewportMetrics((prev) =>
+        prev.height === effectiveHeight &&
+        prev.offsetTop === nextOffsetTop &&
+        prev.keyboardOpen === kbOpen
+          ? prev
+          : { height: effectiveHeight, offsetTop: nextOffsetTop, keyboardOpen: kbOpen }
+      );
 
       if (activeFocusedFieldRef.current) {
         if (postResizeTimer !== null) window.clearTimeout(postResizeTimer);
+        if (settleTimer !== null) window.clearTimeout(settleTimer);
         window.requestAnimationFrame(() => {
-          scrollFocusedFieldIntoView(activeFocusedFieldRef.current);
+          scrollFocusedFieldIntoView(activeFocusedFieldRef.current, true);
         });
         postResizeTimer = window.setTimeout(() => {
-          scrollFocusedFieldIntoView(activeFocusedFieldRef.current);
-        }, 90);
+          scrollFocusedFieldIntoView(activeFocusedFieldRef.current, false);
+        }, 120);
+        settleTimer = window.setTimeout(() => {
+          scrollFocusedFieldIntoView(activeFocusedFieldRef.current, false);
+        }, 380);
       }
     };
 
@@ -653,6 +696,7 @@ export default function PosBillingView({
 
     return () => {
       if (postResizeTimer !== null) window.clearTimeout(postResizeTimer);
+      if (settleTimer !== null) window.clearTimeout(settleTimer);
       document.body.style.overflow = prevOverflow;
       vv?.removeEventListener('resize', syncViewport);
       vv?.removeEventListener('scroll', syncViewport);
@@ -676,7 +720,7 @@ export default function PosBillingView({
   useEffect(() => {
     if (!isKeyboardTrackedOverlayOpen || !activeFocusedFieldRef.current) return;
     const rafId = window.requestAnimationFrame(() => {
-      scrollFocusedFieldIntoView(activeFocusedFieldRef.current);
+      scrollFocusedFieldIntoView(activeFocusedFieldRef.current, true);
     });
     return () => window.cancelAnimationFrame(rafId);
   }, [
@@ -692,9 +736,10 @@ export default function PosBillingView({
       if (!target || !target.matches('input, select, textarea')) return;
 
       activeFocusedFieldRef.current = target;
-      window.requestAnimationFrame(() => scrollFocusedFieldIntoView(target));
-      window.setTimeout(() => scrollFocusedFieldIntoView(target), 150);
-      window.setTimeout(() => scrollFocusedFieldIntoView(target), 340);
+      window.requestAnimationFrame(() => scrollFocusedFieldIntoView(target, false));
+      window.setTimeout(() => scrollFocusedFieldIntoView(target, false), 160);
+      window.setTimeout(() => scrollFocusedFieldIntoView(target, false), 360);
+      window.setTimeout(() => scrollFocusedFieldIntoView(target, false), 480);
     },
     [scrollFocusedFieldIntoView]
   );
@@ -4262,15 +4307,17 @@ export default function PosBillingView({
                   isDark ? 'bg-slate-950 text-slate-100' : 'bg-slate-50 text-slate-900'
                 }`}
               >
-                {/* Flush Full-Width Header — zero top background gap */}
+                {/* Flush Full-Width Header — compacts cleanly when keyboard is open */}
                 <header
-                  className={`shrink-0 border-b pt-[calc(env(safe-area-inset-top,0px)+0.5rem)] pb-2.5 transition-colors ${
+                  className={`shrink-0 border-b pt-[calc(env(safe-area-inset-top,0px)+0.45rem)] transition-colors ${
+                    viewportMetrics.keyboardOpen ? 'pb-2' : 'pb-2.5'
+                  } ${
                     isDark
                       ? 'bg-slate-950 border-slate-800/90'
                       : 'bg-white border-slate-200/90'
                   }`}
                 >
-                  <div className="w-full max-w-3xl mx-auto px-3 sm:px-5 lg:px-6 flex items-center justify-between gap-3">
+                  <div className="w-full max-w-3xl mx-auto px-3 sm:px-5 lg:px-6 flex items-center justify-between gap-2.5">
                     <div className="flex items-center gap-2 min-w-0">
                       <button
                         type="button"
@@ -4278,11 +4325,11 @@ export default function PosBillingView({
                         onClick={() => setShowCustomItemModal(false)}
                         aria-label="Close Add Custom Bill Item"
                         title="Back"
-                        className="min-w-[44px] min-h-[44px] flex items-center justify-center rounded-2xl text-slate-800 dark:text-slate-100 active:scale-95 transition-all cursor-pointer shrink-0"
+                        className="min-w-[42px] min-h-[42px] sm:min-w-[44px] sm:min-h-[44px] flex items-center justify-center rounded-2xl text-slate-800 dark:text-slate-100 active:scale-95 transition-all cursor-pointer shrink-0"
                       >
-                        <ArrowLeft className="w-[22px] h-[22px] stroke-[2.25]" />
+                        <ArrowLeft className="w-[21px] h-[21px] sm:w-[22px] sm:h-[22px] stroke-[2.25]" />
                       </button>
-                      <h2 className="text-xl sm:text-2xl font-black text-slate-900 dark:text-white tracking-tight uppercase truncate">
+                      <h2 className="text-[17px] sm:text-xl font-black text-slate-900 dark:text-white tracking-tight uppercase truncate">
                         Add Custom Bill Item
                       </h2>
                     </div>
@@ -4293,25 +4340,33 @@ export default function PosBillingView({
                 <form
                   onSubmit={handleAddCustomLineItem}
                   onFocusCapture={handleKeyboardFocusScroll}
+                  onBlurCapture={handleKeyboardBlur}
                   className="flex-1 min-h-0 flex flex-col overflow-hidden"
                 >
-                  <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain">
-                    <div className="w-full max-w-3xl mx-auto px-3 sm:px-5 lg:px-6 py-4 pb-6 space-y-4">
+                  <div
+                    data-keyboard-scroll-container="true"
+                    className="flex-1 min-h-0 overflow-y-auto overscroll-contain"
+                  >
+                    <div
+                      className={`w-full max-w-3xl mx-auto px-3 sm:px-5 lg:px-6 py-3 sm:py-4 space-y-3 sm:space-y-4 ${
+                        viewportMetrics.keyboardOpen ? 'pb-24 sm:pb-12' : 'pb-8'
+                      }`}
+                    >
                       <section
-                        className={`rounded-2xl border p-4 sm:p-5 space-y-4 ${
+                        className={`rounded-2xl border p-3.5 sm:p-5 space-y-3 sm:space-y-4 ${
                           isDark
                             ? 'bg-slate-900/90 border-slate-800'
                             : 'bg-white border-slate-200/90 shadow-xs'
                         }`}
                       >
-                        <h3 className="text-base sm:text-lg font-extrabold text-slate-900 dark:text-white">
+                        <h3 className="text-[15px] sm:text-lg font-extrabold text-slate-900 dark:text-white">
                           Item Details
                         </h3>
 
                         <div>
                           <label
                             htmlFor="custom-item-description"
-                            className="block text-[15px] sm:text-base font-bold text-slate-800 dark:text-slate-100 mb-2"
+                            className="block text-[14px] sm:text-base font-bold text-slate-800 dark:text-slate-100 mb-1.5 sm:mb-2"
                           >
                             Item Description <span className="text-rose-500">*</span>
                           </label>
@@ -4323,7 +4378,7 @@ export default function PosBillingView({
                             value={customItemName}
                             onChange={(e) => setCustomItemName(e.target.value)}
                             placeholder="e.g. Delivery Charge / Custom Service"
-                            className={`w-full min-h-[52px] px-4 py-3 rounded-2xl text-base font-semibold placeholder:text-base placeholder:font-normal border outline-none transition-all focus:ring-2 focus:ring-blue-500/25 focus:border-blue-600 ${
+                            className={`w-full min-h-[46px] sm:min-h-[52px] px-3.5 sm:px-4 py-2.5 sm:py-3 rounded-2xl text-[15px] sm:text-base font-semibold placeholder:text-[15px] sm:placeholder:text-base placeholder:font-normal border outline-none transition-all focus:ring-2 focus:ring-blue-500/25 focus:border-blue-600 ${
                               isDark
                                 ? 'bg-slate-950 border-slate-800 text-white placeholder:text-slate-400'
                                 : 'bg-slate-50 border-slate-300/80 text-slate-950 placeholder:text-slate-500'
@@ -4331,11 +4386,11 @@ export default function PosBillingView({
                           />
                         </div>
 
-                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 sm:gap-4">
                           <div>
                             <label
                               htmlFor="custom-item-price"
-                              className="block text-[15px] sm:text-base font-bold text-slate-800 dark:text-slate-100 mb-2"
+                              className="block text-[14px] sm:text-base font-bold text-slate-800 dark:text-slate-100 mb-1.5 sm:mb-2"
                             >
                               Price ({currencySymbol}) <span className="text-rose-500">*</span>
                             </label>
@@ -4350,7 +4405,7 @@ export default function PosBillingView({
                               value={customItemPrice}
                               onChange={(e) => setCustomItemPrice(e.target.value)}
                               placeholder="0.00"
-                              className={`w-full min-h-[52px] px-4 py-3 rounded-2xl text-base font-bold tabular-nums placeholder:text-base placeholder:font-normal border outline-none transition-all focus:ring-2 focus:ring-blue-500/25 focus:border-blue-600 ${
+                              className={`w-full min-h-[46px] sm:min-h-[52px] px-3.5 sm:px-4 py-2.5 sm:py-3 rounded-2xl text-[15px] sm:text-base font-bold tabular-nums placeholder:text-[15px] sm:placeholder:text-base placeholder:font-normal border outline-none transition-all focus:ring-2 focus:ring-blue-500/25 focus:border-blue-600 ${
                                 isDark
                                   ? 'bg-slate-950 border-slate-800 text-white placeholder:text-slate-400'
                                   : 'bg-slate-50 border-slate-300/80 text-slate-950 placeholder:text-slate-500'
@@ -4361,7 +4416,7 @@ export default function PosBillingView({
                           <div>
                             <label
                               htmlFor="custom-item-unit"
-                              className="block text-[15px] sm:text-base font-bold text-slate-800 dark:text-slate-100 mb-2"
+                              className="block text-[14px] sm:text-base font-bold text-slate-800 dark:text-slate-100 mb-1.5 sm:mb-2"
                             >
                               Unit
                             </label>
@@ -4370,7 +4425,7 @@ export default function PosBillingView({
                                 id="custom-item-unit"
                                 value={customItemUnit}
                                 onChange={(e) => setCustomItemUnit(e.target.value)}
-                                className={`w-full min-h-[52px] pl-4 pr-11 py-3 rounded-2xl text-base font-bold border outline-none appearance-none transition-all cursor-pointer focus:ring-2 focus:ring-blue-500/25 focus:border-blue-600 ${
+                                className={`w-full min-h-[46px] sm:min-h-[52px] pl-3.5 sm:pl-4 pr-10 sm:pr-11 py-2.5 sm:py-3 rounded-2xl text-[15px] sm:text-base font-bold border outline-none appearance-none transition-all cursor-pointer focus:ring-2 focus:ring-blue-500/25 focus:border-blue-600 ${
                                   isDark
                                     ? 'bg-slate-950 border-slate-800 text-white'
                                     : 'bg-slate-50 border-slate-300/80 text-slate-950'
@@ -4389,7 +4444,7 @@ export default function PosBillingView({
                           <div>
                             <label
                               htmlFor="custom-item-qty"
-                              className="block text-[15px] sm:text-base font-bold text-slate-800 dark:text-slate-100 mb-2"
+                              className="block text-[14px] sm:text-base font-bold text-slate-800 dark:text-slate-100 mb-1.5 sm:mb-2"
                             >
                               Quantity
                             </label>
@@ -4403,7 +4458,7 @@ export default function PosBillingView({
                               value={customItemQty}
                               onChange={(e) => setCustomItemQty(e.target.value)}
                               placeholder="1"
-                              className={`w-full min-h-[52px] px-4 py-3 rounded-2xl text-base font-bold tabular-nums placeholder:text-base placeholder:font-normal border outline-none transition-all focus:ring-2 focus:ring-blue-500/25 focus:border-blue-600 ${
+                              className={`w-full min-h-[46px] sm:min-h-[52px] px-3.5 sm:px-4 py-2.5 sm:py-3 rounded-2xl text-[15px] sm:text-base font-bold tabular-nums placeholder:text-[15px] sm:placeholder:text-base placeholder:font-normal border outline-none transition-all focus:ring-2 focus:ring-blue-500/25 focus:border-blue-600 ${
                                 isDark
                                   ? 'bg-slate-950 border-slate-800 text-white placeholder:text-slate-400'
                                   : 'bg-slate-50 border-slate-300/80 text-slate-950 placeholder:text-slate-500'
@@ -4414,7 +4469,7 @@ export default function PosBillingView({
                           <div>
                             <label
                               htmlFor="custom-item-tax"
-                              className="block text-[15px] sm:text-base font-bold text-slate-800 dark:text-slate-100 mb-2"
+                              className="block text-[14px] sm:text-base font-bold text-slate-800 dark:text-slate-100 mb-1.5 sm:mb-2"
                             >
                               Tax (%)
                             </label>
@@ -4429,7 +4484,7 @@ export default function PosBillingView({
                               value={customItemTax}
                               onChange={(e) => setCustomItemTax(e.target.value)}
                               placeholder="0"
-                              className={`w-full min-h-[52px] px-4 py-3 rounded-2xl text-base font-bold tabular-nums placeholder:text-base placeholder:font-normal border outline-none transition-all focus:ring-2 focus:ring-blue-500/25 focus:border-blue-600 ${
+                              className={`w-full min-h-[46px] sm:min-h-[52px] px-3.5 sm:px-4 py-2.5 sm:py-3 rounded-2xl text-[15px] sm:text-base font-bold tabular-nums placeholder:text-[15px] sm:placeholder:text-base placeholder:font-normal border outline-none transition-all focus:ring-2 focus:ring-blue-500/25 focus:border-blue-600 ${
                                 isDark
                                   ? 'bg-slate-950 border-slate-800 text-white placeholder:text-slate-400'
                                   : 'bg-slate-50 border-slate-300/80 text-slate-950 placeholder:text-slate-500'
@@ -4441,19 +4496,25 @@ export default function PosBillingView({
                     </div>
                   </div>
 
-                  {/* Sticky Keyboard-Safe Bottom Action Bar */}
+                  {/* Sticky Keyboard-Safe Bottom Action Bar — tightens gracefully when keyboard is open so active inputs and CTA remain visible */}
                   <div
-                    className={`shrink-0 border-t px-3 sm:px-5 lg:px-6 pt-3 pb-[calc(0.85rem+env(safe-area-inset-bottom,0px))] ${
+                    className={`shrink-0 border-t px-3 sm:px-5 lg:px-6 transition-all ${
+                      viewportMetrics.keyboardOpen
+                        ? 'py-2'
+                        : 'pt-3 pb-[calc(0.85rem+env(safe-area-inset-bottom,0px))]'
+                    } ${
                       isDark
                         ? 'bg-slate-950 border-slate-800/90'
                         : 'bg-white border-slate-200/90'
                     }`}
                   >
-                    <div className="w-full max-w-3xl mx-auto flex items-center gap-3">
+                    <div className="w-full max-w-3xl mx-auto flex items-center gap-2.5 sm:gap-3">
                       <button
                         type="button"
                         onClick={() => setShowCustomItemModal(false)}
-                        className={`min-h-[52px] px-5 rounded-2xl text-[15px] sm:text-base font-bold border transition-colors cursor-pointer ${
+                        className={`${
+                          viewportMetrics.keyboardOpen ? 'min-h-[44px]' : 'min-h-[52px]'
+                        } px-4 sm:px-5 rounded-2xl text-[14.5px] sm:text-base font-bold border transition-colors cursor-pointer ${
                           isDark
                             ? 'bg-slate-900 border-slate-800 text-slate-200 hover:bg-slate-800'
                             : 'bg-slate-100 border-slate-200 text-slate-800 hover:bg-slate-200'
@@ -4463,7 +4524,9 @@ export default function PosBillingView({
                       </button>
                       <button
                         type="submit"
-                        className="flex-1 min-h-[52px] px-6 rounded-2xl text-[15px] sm:text-base font-extrabold bg-blue-600 hover:bg-blue-700 active:scale-[0.99] text-white shadow-lg shadow-blue-600/25 transition-all cursor-pointer"
+                        className={`flex-1 ${
+                          viewportMetrics.keyboardOpen ? 'min-h-[44px]' : 'min-h-[52px]'
+                        } px-5 sm:px-6 rounded-2xl text-[14.5px] sm:text-base font-extrabold bg-blue-600 hover:bg-blue-700 active:scale-[0.99] text-white shadow-lg shadow-blue-600/25 transition-all cursor-pointer`}
                       >
                         Add to Current Bill
                       </button>
