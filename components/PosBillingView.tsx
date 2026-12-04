@@ -85,9 +85,6 @@ import {
   exportCsvFile,
   exportAllPosInvoicesToExcel,
   exportAllPosInvoicesToPdf,
-  getLocalPosCurrentBillDraft,
-  saveLocalPosCurrentBillDraft,
-  clearLocalPosCurrentBillDraft,
 } from '@/lib/posStorage';
 
 export type PosSubTab = 'pos' | 'inventory' | 'invoices' | 'reports';
@@ -198,46 +195,23 @@ export default function PosBillingView({
   const [isHeaderMenuOpen, setIsHeaderMenuOpen] = useState(false);
   const headerMenuBtnRef = useRef<HTMLButtonElement | null>(null);
 
-  // POS Billing Cart state — persisted across all app tabs & navigation states until explicitly cleared/removed
-  const initialDraftRef = useRef(getLocalPosCurrentBillDraft(userId));
+  // POS Billing Cart state
   const [posSearchQuery, setPosSearchQuery] = useState('');
   const [selectedCategory, setSelectedCategory] = useState<string>('All');
-  const [cartItems, setCartItems] = useState<PosInvoiceItem[]>(
-    () => initialDraftRef.current.cartItems
-  );
-  const [customerName, setCustomerName] = useState(
-    () => initialDraftRef.current.customerName
-  );
-  const [customerPhone, setCustomerPhone] = useState(
-    () => initialDraftRef.current.customerPhone
-  );
+  const [cartItems, setCartItems] = useState<PosInvoiceItem[]>([]);
+  const [customerName, setCustomerName] = useState('');
+  const [customerPhone, setCustomerPhone] = useState('');
   const [checkoutValidationAttempted, setCheckoutValidationAttempted] = useState(false);
   const customerNameInputRef = useRef<HTMLInputElement | null>(null);
   const customerPhoneInputRef = useRef<HTMLInputElement | null>(null);
-  const [discountType, setDiscountType] = useState<'percent' | 'flat'>(
-    () => initialDraftRef.current.discountType
-  );
-  const [discountValue, setDiscountValue] = useState<string>(
-    () => initialDraftRef.current.discountValue
-  );
-  const [billTaxRate, setBillTaxRate] = useState<string>(
-    () => initialDraftRef.current.billTaxRate
-  );
-  const [paymentMode, setPaymentMode] = useState<PaymentMode>(
-    () => initialDraftRef.current.paymentMode
-  );
-  const [cashTendered, setCashTendered] = useState<string>(
-    () => initialDraftRef.current.cashTendered
-  );
-  const [splitCashAmount, setSplitCashAmount] = useState<string>(
-    () => initialDraftRef.current.splitCashAmount
-  );
-  const [splitDigitalAmount, setSplitDigitalAmount] = useState<string>(
-    () => initialDraftRef.current.splitDigitalAmount
-  );
-  const [invoiceNotes, setInvoiceNotes] = useState(
-    () => initialDraftRef.current.invoiceNotes
-  );
+  const [discountType, setDiscountType] = useState<'percent' | 'flat'>('percent');
+  const [discountValue, setDiscountValue] = useState<string>('');
+  const [billTaxRate, setBillTaxRate] = useState<string>('');
+  const [paymentMode, setPaymentMode] = useState<PaymentMode>('cash');
+  const [cashTendered, setCashTendered] = useState<string>('');
+  const [splitCashAmount, setSplitCashAmount] = useState<string>('');
+  const [splitDigitalAmount, setSplitDigitalAmount] = useState<string>('');
+  const [invoiceNotes, setInvoiceNotes] = useState('');
   const [isCheckoutOpen, setIsCheckoutOpen] = useState(false);
   const [checkoutStep, setCheckoutStep] = useState<1 | 2 | 3>(1);
   const [checkoutStepDirection, setCheckoutStepDirection] = useState<1 | -1>(1);
@@ -251,59 +225,26 @@ export default function PosBillingView({
     });
   }, []);
 
-  // Keep Current Bill items & adjustments synchronized to localStorage across all app tabs & navigation states
+  // Clear cart items when navigating across sub-tabs and clean up any previously stored draft keys
   useEffect(() => {
-    if (cartItems.length > 0) {
-      saveLocalPosCurrentBillDraft(
-        {
-          cartItems,
-          customerName,
-          customerPhone,
-          discountType,
-          discountValue,
-          billTaxRate,
-          paymentMode,
-          cashTendered,
-          splitCashAmount,
-          splitDigitalAmount,
-          invoiceNotes,
-        },
-        userId
-      );
-    } else {
-      clearLocalPosCurrentBillDraft(userId);
+    if (typeof window !== 'undefined') {
+      try {
+        window.localStorage.removeItem('calc_pos_current_bill_draft_active_v1');
+        window.localStorage.removeItem(`calc_pos_current_bill_draft_v1:${userId || 'guest'}`);
+        window.localStorage.removeItem('calc_pos_current_bill_draft_v1:guest');
+      } catch {
+        // ignore storage errors
+      }
     }
-  }, [
-    cartItems,
-    customerName,
-    customerPhone,
-    discountType,
-    discountValue,
-    billTaxRate,
-    paymentMode,
-    cashTendered,
-    splitCashAmount,
-    splitDigitalAmount,
-    invoiceNotes,
-    userId,
-  ]);
+  }, [userId]);
 
-  const handleClearCurrentBill = useCallback(() => {
-    setCartItems([]);
-    setCustomerName('');
-    setCustomerPhone('');
-    setCheckoutValidationAttempted(false);
-    setDiscountValue('');
-    setBillTaxRate('');
-    setCashTendered('');
-    setSplitCashAmount('');
-    setSplitDigitalAmount('');
-    setInvoiceNotes('');
-    clearLocalPosCurrentBillDraft(userId);
-    goToCheckoutStep(1);
-    setIsUpiQrOpen(false);
-    setIsCheckoutOpen(false);
-  }, [userId, goToCheckoutStep]);
+  useEffect(() => {
+    if (subTab !== 'pos') {
+      setCartItems([]);
+      setIsCheckoutOpen(false);
+      setIsUpiQrOpen(false);
+    }
+  }, [subTab]);
 
   // Advance Section: Allow Invoice Deletion setting
   const [allowInvoiceDelete, setAllowInvoiceDelete] = useState<boolean>(() =>
@@ -346,9 +287,9 @@ export default function PosBillingView({
     }
   }, [stockAlertsStorageKey]);
 
-  // Sticky Cart sheet pull-down-to-close state (HistoryPreviewModal-aligned opacity curve)
+  // Sticky Cart sheet pull-down-to-close state
   const cartDragY = useMotionValue(0);
-  const cartBackdropOpacity = useTransform(cartDragY, [0, 260], [1, 0.35]);
+  const cartBackdropOpacity = useTransform(cartDragY, [0, 320], [1, 0.2]);
   const cartScrollBodyRef = useRef<HTMLDivElement | null>(null);
   const cartPointerDownOnBackdropRef = useRef(false);
   const cartDragSessionRef = useRef<{
@@ -1501,7 +1442,18 @@ export default function PosBillingView({
     const affectedAfterCheckout = result.products.filter((p) => billedProductIds.has(p.id));
     notifyStockAlertsIfEnabled(affectedAfterCheckout);
 
-    handleClearCurrentBill();
+    setCartItems([]);
+    setCustomerName('');
+    setCustomerPhone('');
+    setCheckoutValidationAttempted(false);
+    setDiscountValue('');
+    setCashTendered('');
+    setSplitCashAmount('');
+    setSplitDigitalAmount('');
+    setInvoiceNotes('');
+    setCheckoutStep(1);
+    setIsUpiQrOpen(false);
+    setIsCheckoutOpen(false);
 
     setActiveInvoicePreview(result.invoice);
     showToast(`Invoice ${invoiceNumber} saved`);
@@ -2399,36 +2351,35 @@ export default function PosBillingView({
             </HorizontalFadeBar>
           )}
 
-          {/* Sticky Current Bill Summary Card — persists across all app tabs & sub-tabs until explicitly cleared or removed, with smooth slide-up entry animation */}
+          {/* Sticky Current Bill Summary Header — conditionally rendered ONLY when items are actively added to the bill */}
           <AnimatePresence initial={false}>
-            {cartItems.length > 0 && (
+            {subTab === 'pos' && cartItems.length > 0 && (
               <motion.section
                 key="current-bill-strip"
                 data-glass="surface"
                 data-pinned-current-bill="true"
-                initial={{ opacity: 0, y: 20, scale: 0.98 }}
+                initial={{ opacity: 0, y: -8, scale: 0.985 }}
                 animate={{ opacity: 1, y: 0, scale: 1 }}
-                exit={{ opacity: 0, y: 16, scale: 0.98 }}
-                transition={{ duration: 0.26, ease: [0.22, 1, 0.36, 1] }}
-                className={`rounded-2xl border overflow-hidden backdrop-blur-xl transition-colors ${
+                exit={{ opacity: 0, y: -8, scale: 0.985 }}
+                transition={{ duration: 0.16, ease: [0.22, 1, 0.36, 1] }}
+                className={`rounded-2xl border overflow-hidden backdrop-blur-[16px] transition-colors ${
                   isDark
-                    ? 'bg-slate-900/85 border-slate-700/80 shadow-xl'
-                    : 'bg-white/85 border-white/80 shadow-lg'
+                    ? 'bg-slate-900/95 border-blue-500/55 shadow-md'
+                    : 'bg-white/95 border-blue-300/95 shadow-sm'
                 }`}
               >
-                {/* Row 1: History-style Gradient Banner with Structured Title + Invoice Meta (Left) & Grand Total (Right) */}
-                <div className="bg-gradient-to-br from-blue-500/10 to-indigo-500/5 flex items-center justify-between gap-3 px-3.5 sm:px-4 py-2.5">
+                {/* Row 1: Structured Title + Invoice Meta (Left) & Grand Total (Right) — prevents crowding or clipping */}
+                <div className="flex items-center justify-between gap-3 px-3.5 sm:px-4 py-2.5">
                   <button
                     type="button"
                     onClick={() => {
-                      cartDragY.set(0);
                       setCheckoutStep(1);
                       setIsCheckoutOpen(true);
                     }}
                     className="flex items-center justify-between gap-3 min-w-0 flex-1 text-left min-h-[44px] cursor-pointer"
                   >
                     <div className="flex items-center gap-2.5 sm:gap-3 min-w-0 flex-1">
-                      <div className="w-10 h-10 rounded-2xl bg-blue-100 dark:bg-blue-900/40 text-blue-600 dark:text-blue-400 flex items-center justify-center shrink-0">
+                      <div className="w-10 h-10 rounded-xl bg-blue-600/15 text-blue-600 dark:text-blue-400 flex items-center justify-center shrink-0">
                         <ShoppingCart className="w-5 h-5 stroke-[2.3]" />
                       </div>
                       <div className="min-w-0 flex-1">
@@ -2460,7 +2411,7 @@ export default function PosBillingView({
                 {/* Row 2: Dedicated Action Row so buttons never squeeze text or pricing details */}
                 <div
                   className={`flex items-center justify-between gap-2 px-3.5 sm:px-4 py-2 border-t ${
-                    isDark ? 'border-slate-800/90 bg-slate-950/35' : 'border-slate-100 bg-slate-50/70'
+                    isDark ? 'border-slate-800/90 bg-slate-950/35' : 'border-slate-200/80 bg-slate-50/70'
                   }`}
                 >
                   <button
@@ -2481,7 +2432,7 @@ export default function PosBillingView({
                   <div className="flex items-center gap-1.5 shrink-0">
                     <button
                       type="button"
-                      onClick={handleClearCurrentBill}
+                      onClick={() => setCartItems([])}
                       className="min-h-[38px] px-3 rounded-xl text-[13.5px] sm:text-sm font-extrabold text-rose-600 dark:text-rose-400 hover:bg-rose-500/10 whitespace-nowrap transition-colors cursor-pointer"
                     >
                       Clear
@@ -2489,7 +2440,6 @@ export default function PosBillingView({
                     <button
                       type="button"
                       onClick={() => {
-                        cartDragY.set(0);
                         setCheckoutStep(1);
                         setIsCheckoutOpen(true);
                       }}
@@ -2786,19 +2736,19 @@ export default function PosBillingView({
         </div>
       )}
 
-      {/* CURRENT BILL MODAL (Portaled to document.body; replicates History detail view slide-up animation & frosted glass styling) */}
+      {/* STICKY ANCHORED CART PANEL (Portaled to document.body; pull down and release to close) */}
       {typeof document !== 'undefined' &&
         createPortal(
           <AnimatePresence>
             {isCheckoutOpen && cartItems.length > 0 && (
               <motion.div
                 key="sticky-cart-backdrop"
-                data-glass="backdrop"
                 initial={{ opacity: 0 }}
                 animate={{ opacity: 1 }}
                 exit={{ opacity: 0 }}
-                transition={{ duration: 0.2 }}
+                transition={{ duration: 0.18 }}
                 style={{
+                  opacity: cartBackdropOpacity,
                   top: viewportMetrics.offsetTop,
                   height: viewportMetrics.height ? `${viewportMetrics.height}px` : '100dvh',
                 }}
@@ -2811,127 +2761,125 @@ export default function PosBillingView({
                   }
                   cartPointerDownOnBackdropRef.current = false;
                 }}
-                className="fixed inset-x-0 z-[100010] flex items-end sm:items-center justify-center p-0 sm:p-4 bg-slate-950/45 backdrop-blur-xl overscroll-none select-none sm:select-auto"
+                className="fixed inset-x-0 z-[100010] flex flex-col justify-end bg-slate-950/45 backdrop-blur-sm"
+          >
+            <motion.div
+              key="sticky-cart-panel"
+              initial={{ y: '100%' }}
+              animate={{ y: 0 }}
+              exit={{ y: '100%' }}
+              transition={{ type: 'spring', stiffness: 360, damping: 34 }}
+              style={{ y: cartDragY }}
+              onClick={(e) => e.stopPropagation()}
+              className={`w-full max-w-4xl mx-auto rounded-t-3xl border-t border-x flex flex-col overflow-hidden shadow-2xl ${
+                viewportMetrics.keyboardOpen
+                  ? 'h-[94%] max-h-[94%]'
+                  : 'h-[86dvh] max-h-[86dvh]'
+              } ${
+                isDark
+                  ? 'bg-slate-950 border-slate-800 text-slate-100'
+                  : 'bg-slate-50 border-slate-200/90 text-slate-900'
+              }`}
+            >
+              {/* Sticky Anchored Drag Header — pull down anywhere here to close */}
+              <header
+                data-drag-handle="true"
+                onTouchStart={(e) => {
+                  const t = e.touches[0];
+                  if (t) handleCartDragStart(t.clientX, t.clientY, 'header', e.target);
+                }}
+                onTouchMove={(e) => {
+                  const t = e.touches[0];
+                  if (t) handleCartDragMove(t.clientX, t.clientY, () => e.preventDefault());
+                }}
+                onTouchEnd={() => finishCartDrag()}
+                onTouchCancel={() => finishCartDrag()}
+                onMouseDown={(e) => handleCartDragStart(e.clientX, e.clientY, 'header', e.target)}
+                className={`shrink-0 border-b backdrop-blur-md select-none touch-none cursor-grab active:cursor-grabbing ${
+                  isDark
+                    ? 'bg-slate-950/95 border-slate-800/90'
+                    : 'bg-white/95 border-slate-200/90'
+                }`}
               >
-                <motion.div
-                  key="sticky-cart-slide-wrapper"
-                  initial={{ opacity: 0, y: '100%' }}
-                  animate={{ opacity: 1, y: 0 }}
-                  exit={{ opacity: 0, y: '100%' }}
-                  transition={{ duration: 0.26, ease: [0.22, 1, 0.36, 1] }}
-                  className={`max-w-3xl w-full flex flex-col ${
-                    viewportMetrics.keyboardOpen
-                      ? 'h-[94%] max-h-[94%]'
-                      : 'h-[90dvh] sm:h-[86dvh] max-h-[92dvh] sm:max-h-[88dvh]'
-                  }`}
-                >
-                  <motion.div
-                    key="sticky-cart-panel"
-                    data-glass="modal"
-                    style={{ y: cartDragY, opacity: cartBackdropOpacity }}
-                    onClick={(e) => e.stopPropagation()}
-                    className="bg-white/75 dark:bg-slate-900/85 rounded-t-3xl sm:rounded-3xl shadow-2xl border border-white/80 dark:border-slate-700/80 w-full h-full flex flex-col overflow-hidden relative will-change-transform text-slate-900 dark:text-slate-100"
-                  >
-                    {/* History-Style Gradient Header Banner — pull down anywhere here to close */}
-                    <header
-                      data-drag-handle="true"
-                      onTouchStart={(e) => {
-                        const t = e.touches[0];
-                        if (t) handleCartDragStart(t.clientX, t.clientY, 'header', e.target);
+                {/* Centered Pull-Down Grab Handle */}
+                <div className="flex justify-center pt-2.5 pb-1">
+                  <span
+                    className={`w-11 h-1.5 rounded-full ${
+                      isDark ? 'bg-slate-700' : 'bg-slate-300'
+                    }`}
+                    aria-hidden="true"
+                  />
+                </div>
+
+                <div className="px-4 sm:px-5 pb-3 pt-1 flex items-center justify-between gap-3">
+                  <div className="flex items-center gap-2.5 min-w-0 flex-1">
+                    {checkoutStep > 1 && (
+                      <button
+                        type="button"
+                        data-no-drag="true"
+                        onClick={() => {
+                          goToCheckoutStep(checkoutStep === 3 ? 2 : 1);
+                          if (cartScrollBodyRef.current) cartScrollBodyRef.current.scrollTop = 0;
+                        }}
+                        aria-label="Previous checkout step"
+                        className={`w-10 h-10 rounded-xl border flex items-center justify-center shrink-0 transition-colors cursor-pointer ${
+                          isDark
+                            ? 'bg-slate-900 border-slate-700 text-slate-200 hover:bg-slate-800'
+                            : 'bg-white border-slate-200 text-slate-700 hover:bg-slate-100'
+                        }`}
+                      >
+                        <ArrowLeft className="w-4 h-4 stroke-[2.25]" />
+                      </button>
+                    )}
+                    <div className="min-w-0 flex-1">
+                      <h2
+                        className={`text-lg sm:text-xl font-black tracking-tight uppercase whitespace-nowrap overflow-visible ${
+                          isDark ? 'text-white' : 'text-slate-900'
+                        }`}
+                      >
+                        {checkoutStep === 1
+                          ? 'Current Bill'
+                          : checkoutStep === 2
+                            ? 'Customer Details'
+                            : 'Bill Adjustments'}
+                      </h2>
+                      <p className="text-[13px] font-medium text-slate-500 dark:text-slate-400 truncate tabular-nums">
+                        {generateNextInvoiceNumber(invoices)} · {cartItems.length}{' '}
+                        {cartItems.length === 1 ? 'item' : 'items'} ·{' '}
+                        {formatPosCurrency(billSummary.grandTotal, currencySymbol)}
+                      </p>
+                    </div>
+                  </div>
+
+                  <div className="flex items-center gap-2 shrink-0" data-no-drag="true">
+                    {checkoutStep === 1 && (
+                      <button
+                        type="button"
+                        onClick={() => setShowCustomItemModal(true)}
+                        className={`min-h-[40px] px-3 rounded-xl text-[13.5px] sm:text-sm font-bold border flex items-center gap-1.5 whitespace-nowrap transition-colors cursor-pointer ${
+                          isDark
+                            ? 'bg-slate-900 border-slate-700 text-slate-200 hover:bg-slate-800'
+                            : 'bg-white border-slate-200 text-slate-700 hover:bg-slate-50'
+                        }`}
+                      >
+                        <Plus className="w-4 h-4 stroke-[2.2] text-blue-500" />
+                        <span>Custom</span>
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setCartItems([]);
+                        goToCheckoutStep(1);
+                        setIsCheckoutOpen(false);
                       }}
-                      onTouchMove={(e) => {
-                        const t = e.touches[0];
-                        if (t) handleCartDragMove(t.clientX, t.clientY, () => e.preventDefault());
-                      }}
-                      onTouchEnd={() => finishCartDrag()}
-                      onTouchCancel={() => finishCartDrag()}
-                      onMouseDown={(e) =>
-                        handleCartDragStart(e.clientX, e.clientY, 'header', e.target)
-                      }
-                      className="bg-gradient-to-br from-blue-500/10 to-indigo-500/5 px-5 pt-2.5 pb-4 sm:px-6 sm:pt-3 sm:pb-5 border-b border-slate-100 dark:border-slate-800 shrink-0 select-none touch-none cursor-grab active:cursor-grabbing"
+                      className="min-h-[40px] px-3 rounded-xl text-[13.5px] sm:text-sm font-bold text-rose-600 dark:text-rose-400 hover:bg-rose-500/10 whitespace-nowrap transition-colors cursor-pointer"
                     >
-                      {/* Centered Pull-Down Grab Handle */}
-                      <div className="flex justify-center pb-2.5">
-                        <span
-                          className="w-11 h-1.5 rounded-full bg-slate-300/90 dark:bg-slate-700"
-                          aria-hidden="true"
-                        />
-                      </div>
-
-                      <div className="flex items-start justify-between gap-3">
-                        <div className="flex items-center gap-3 min-w-0 flex-1">
-                          {checkoutStep > 1 ? (
-                            <button
-                              type="button"
-                              data-no-drag="true"
-                              onClick={() => {
-                                goToCheckoutStep(checkoutStep === 3 ? 2 : 1);
-                                if (cartScrollBodyRef.current)
-                                  cartScrollBodyRef.current.scrollTop = 0;
-                              }}
-                              aria-label="Previous checkout step"
-                              className="w-11 h-11 sm:w-12 sm:h-12 rounded-2xl bg-blue-100 dark:bg-blue-900/40 text-blue-600 dark:text-blue-400 hover:bg-blue-200/70 dark:hover:bg-blue-900/60 flex items-center justify-center shrink-0 transition-colors cursor-pointer"
-                            >
-                              <ArrowLeft className="w-5 h-5 stroke-[2.25]" />
-                            </button>
-                          ) : (
-                            <div className="w-11 h-11 sm:w-12 sm:h-12 rounded-2xl bg-blue-100 dark:bg-blue-900/40 text-blue-600 dark:text-blue-400 flex items-center justify-center shrink-0">
-                              <ShoppingCart className="w-5 h-5 sm:w-6 sm:h-6 stroke-[2.25]" />
-                            </div>
-                          )}
-                          <div className="min-w-0 flex-1">
-                            <div className="flex flex-wrap items-center gap-2">
-                              <span className="text-[11px] font-bold uppercase tracking-wider px-2.5 py-0.5 rounded-full bg-blue-100 dark:bg-blue-900/40 text-blue-700 dark:text-blue-300">
-                                {generateNextInvoiceNumber(invoices)}
-                              </span>
-                              <span className="text-xs text-slate-600 dark:text-slate-300 font-semibold tabular-nums">
-                                {cartItems.length} {cartItems.length === 1 ? 'item' : 'items'} ·{' '}
-                                {formatPosCurrency(billSummary.grandTotal, currencySymbol)}
-                              </span>
-                            </div>
-                            <h2 className="text-lg sm:text-xl font-bold text-slate-900 dark:text-white mt-1 truncate">
-                              {checkoutStep === 1
-                                ? 'Current Bill'
-                                : checkoutStep === 2
-                                  ? 'Customer Details'
-                                  : 'Bill Adjustments'}
-                            </h2>
-                          </div>
-                        </div>
-
-                        <div className="flex items-center gap-1.5 shrink-0" data-no-drag="true">
-                          {checkoutStep === 1 && (
-                            <button
-                              type="button"
-                              onClick={() => setShowCustomItemModal(true)}
-                              className={`min-h-[38px] px-3 rounded-xl text-[13px] sm:text-sm font-bold border flex items-center gap-1.5 whitespace-nowrap transition-colors cursor-pointer ${
-                                isDark
-                                  ? 'bg-slate-800/90 border-slate-700 text-slate-200 hover:bg-slate-800'
-                                  : 'bg-white/90 border-slate-200 text-slate-700 hover:bg-slate-50'
-                              }`}
-                            >
-                              <Plus className="w-4 h-4 stroke-[2.2] text-blue-500" />
-                              <span>Custom</span>
-                            </button>
-                          )}
-                          <button
-                            type="button"
-                            onClick={handleClearCurrentBill}
-                            className="min-h-[38px] px-3 rounded-xl text-[13px] sm:text-sm font-bold text-rose-600 dark:text-rose-400 hover:bg-rose-500/10 whitespace-nowrap transition-colors cursor-pointer"
-                          >
-                            Clear
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => setIsCheckoutOpen(false)}
-                            aria-label="Close Current Bill"
-                            className="p-2 rounded-xl bg-white/80 dark:bg-slate-800/80 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 border border-slate-200/60 dark:border-slate-700 transition-colors cursor-pointer"
-                          >
-                            <X className="w-4 h-4" />
-                          </button>
-                        </div>
-                      </div>
-                    </header>
+                      Clear
+                    </button>
+                  </div>
+                </div>
+              </header>
 
               {/* Scrollable Cart Body with Smooth Page-to-Page Step Transitions */}
               <div
@@ -3648,9 +3596,8 @@ export default function PosBillingView({
                   </div>
                 )}
               </div>
-                  </motion.div>
-                </motion.div>
-              </motion.div>
+            </motion.div>
+          </motion.div>
             )}
           </AnimatePresence>,
           document.body

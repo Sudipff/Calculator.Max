@@ -82,28 +82,11 @@ export interface PosInvoice {
   syncedToCloud?: boolean;
 }
 
-export interface PosCurrentBillDraft {
-  cartItems: PosInvoiceItem[];
-  customerName: string;
-  customerPhone: string;
-  discountType: 'percent' | 'flat';
-  discountValue: string;
-  billTaxRate: string;
-  paymentMode: PaymentMode;
-  cashTendered: string;
-  splitCashAmount: string;
-  splitDigitalAmount: string;
-  invoiceNotes: string;
-  updatedAt?: string;
-}
-
 const PRODUCTS_STORAGE_PREFIX = 'calc_pos_products_v1';
 const INVOICES_STORAGE_PREFIX = 'calc_pos_invoices_v1';
 const PROFILE_STORAGE_PREFIX = 'calc_pos_store_profile_v1';
 const SEEDED_FLAG_PREFIX = 'calc_pos_seeded_v1';
 const OFFLINE_QUEUE_PREFIX = 'calc_pos_offline_queue_v1';
-const CURRENT_BILL_DRAFT_PREFIX = 'calc_pos_current_bill_draft_v1';
-const CURRENT_BILL_DRAFT_ACTIVE_KEY = 'calc_pos_current_bill_draft_active_v1';
 
 export const MAX_POS_INVENTORY_ITEMS = 50;
 
@@ -3299,125 +3282,4 @@ export async function exportAllPosInvoicesToPdf(
   return { filename, count: sorted.length };
 }
 
-export const DEFAULT_CURRENT_BILL_DRAFT: PosCurrentBillDraft = {
-  cartItems: [],
-  customerName: '',
-  customerPhone: '',
-  discountType: 'percent',
-  discountValue: '',
-  billTaxRate: '',
-  paymentMode: 'cash',
-  cashTendered: '',
-  splitCashAmount: '',
-  splitDigitalAmount: '',
-  invoiceNotes: '',
-};
-
-function normalizePosCurrentBillDraft(raw: any): PosCurrentBillDraft {
-  if (!raw || typeof raw !== 'object') {
-    return { ...DEFAULT_CURRENT_BILL_DRAFT, cartItems: [] };
-  }
-  const rawItems = Array.isArray(raw.cartItems) ? raw.cartItems : [];
-  const cartItems: PosInvoiceItem[] = rawItems
-    .filter((item: any) => item && typeof item === 'object' && typeof item.name === 'string')
-    .map((item: any, idx: number) => ({
-      id: typeof item.id === 'string' && item.id ? item.id : `line_restored_${idx}`,
-      productId: typeof item.productId === 'string' && item.productId ? item.productId : null,
-      sku: String(item.sku ?? 'CUSTOM'),
-      name: String(item.name ?? ''),
-      unit: String(item.unit ?? 'pcs'),
-      quantity: Math.max(0.001, Number(item.quantity) || 1),
-      unitPrice: Math.max(0, Number(item.unitPrice) || 0),
-      taxRate: Math.min(100, Math.max(0, Number(item.taxRate) || 0)),
-      discountPercent: Math.min(100, Math.max(0, Number(item.discountPercent) || 0)),
-      lineSubtotal: Number(item.lineSubtotal) || 0,
-      lineDiscount: Number(item.lineDiscount) || 0,
-      lineTax: Number(item.lineTax) || 0,
-      lineTotal: Number(item.lineTotal) || 0,
-    }));
-
-  const modeRaw = String(raw.paymentMode ?? 'cash');
-  const paymentMode: PaymentMode =
-    modeRaw === 'cash' ||
-    modeRaw === 'upi' ||
-    modeRaw === 'card' ||
-    modeRaw === 'bank' ||
-    modeRaw === 'split'
-      ? modeRaw
-      : 'cash';
-
-  return {
-    cartItems,
-    customerName: String(raw.customerName ?? ''),
-    customerPhone: String(raw.customerPhone ?? ''),
-    discountType: raw.discountType === 'flat' ? 'flat' : 'percent',
-    discountValue: String(raw.discountValue ?? ''),
-    billTaxRate: String(raw.billTaxRate ?? ''),
-    paymentMode,
-    cashTendered: String(raw.cashTendered ?? ''),
-    splitCashAmount: String(raw.splitCashAmount ?? ''),
-    splitDigitalAmount: String(raw.splitDigitalAmount ?? ''),
-    invoiceNotes: String(raw.invoiceNotes ?? ''),
-    updatedAt: typeof raw.updatedAt === 'string' ? raw.updatedAt : undefined,
-  };
-}
-
-export function getLocalPosCurrentBillDraft(userId?: string | null): PosCurrentBillDraft {
-  if (typeof window === 'undefined') {
-    return { ...DEFAULT_CURRENT_BILL_DRAFT, cartItems: [] };
-  }
-  try {
-    const scopedRaw = localStorage.getItem(getScopedKey(CURRENT_BILL_DRAFT_PREFIX, userId));
-    if (scopedRaw) {
-      const parsedScoped = normalizePosCurrentBillDraft(JSON.parse(scopedRaw));
-      if (parsedScoped.cartItems.length > 0) {
-        return parsedScoped;
-      }
-    }
-    const activeRaw = localStorage.getItem(CURRENT_BILL_DRAFT_ACTIVE_KEY);
-    if (activeRaw) {
-      const parsedActive = normalizePosCurrentBillDraft(JSON.parse(activeRaw));
-      if (parsedActive.cartItems.length > 0) {
-        return parsedActive;
-      }
-    }
-  } catch {
-    // ignore storage read errors
-  }
-  return { ...DEFAULT_CURRENT_BILL_DRAFT, cartItems: [] };
-}
-
-export function saveLocalPosCurrentBillDraft(
-  draft: Partial<PosCurrentBillDraft> & { cartItems: PosInvoiceItem[] },
-  userId?: string | null
-): void {
-  if (typeof window === 'undefined') return;
-  try {
-    if (!draft.cartItems || draft.cartItems.length === 0) {
-      clearLocalPosCurrentBillDraft(userId);
-      return;
-    }
-    const normalized = normalizePosCurrentBillDraft({
-      ...DEFAULT_CURRENT_BILL_DRAFT,
-      ...draft,
-      updatedAt: new Date().toISOString(),
-    });
-    const serialized = JSON.stringify(normalized);
-    localStorage.setItem(getScopedKey(CURRENT_BILL_DRAFT_PREFIX, userId), serialized);
-    localStorage.setItem(CURRENT_BILL_DRAFT_ACTIVE_KEY, serialized);
-  } catch {
-    // ignore storage write errors
-  }
-}
-
-export function clearLocalPosCurrentBillDraft(userId?: string | null): void {
-  if (typeof window === 'undefined') return;
-  try {
-    localStorage.removeItem(getScopedKey(CURRENT_BILL_DRAFT_PREFIX, userId));
-    localStorage.removeItem(getScopedKey(CURRENT_BILL_DRAFT_PREFIX, 'guest'));
-    localStorage.removeItem(CURRENT_BILL_DRAFT_ACTIVE_KEY);
-  } catch {
-    // ignore storage delete errors
-  }
-}
 
