@@ -82,7 +82,15 @@ import {
   syncSingleCalculationToCloud,
   HistoryItem,
 } from '../lib/historyStorage';
-import { getLocalNotes, getLocalTasks, saveLocalNotes, saveLocalTasks } from '../lib/notesTasksStorage';
+import {
+  fetchNotes,
+  fetchTasks,
+  getLocalNotes,
+  getLocalTasks,
+  saveLocalNotes,
+  saveLocalTasks,
+} from '../lib/notesTasksStorage';
+import { syncPosDataWithCloud } from '../lib/posStorage';
 import { hasCompletedInitialCloudSync, type StorageSnapshot } from '../lib/subscriptionPlans';
 import {
   buildLocalStorageSnapshot,
@@ -116,6 +124,8 @@ import {
   preloadResourcesInBackground,
   refreshCachesAsync,
   scheduleIdleTask,
+  waitForActiveUpdateInstallation,
+  waitForLayoutAndFontsStability,
   type PostUpdateStateSnapshot,
 } from '../lib/updateLifecycle';
 
@@ -428,7 +438,7 @@ export default function RetailCalc() {
   const tabScrollPositionsRef = useRef<Partial<Record<ActiveTab, number>>>({});
   const pendingTabScrollTargetRef = useRef<number | null>(null);
   const postUpdateSnapshotRef = useRef<PostUpdateStateSnapshot | null>(null);
-  const skipSplashOnLaunchRef = useRef<boolean>(false);
+  const startupSyncedUserIdRef = useRef<string | null>(null);
 
   const [history, setHistory] = useState<HistoryItem[]>([]);
   const [deleteConfirmTarget, setDeleteConfirmTarget] = useState<
@@ -552,15 +562,20 @@ export default function RetailCalc() {
       setCalculationHistory(mergedCloudItems, user.id);
       refreshLocalStorageSnapshot(user.id);
 
-      // Clean up legacy calculation_history from user_metadata so stale tokens never resurrect deleted items
-      try {
-        const supabase = createClient();
-        await supabase.auth.updateUser({
-          data: {
-            calculation_history: [],
-          },
-        });
-      } catch {}
+      // Clean up legacy calculation_history from user_metadata only if legacy entries still exist
+      if (
+        Array.isArray(user?.user_metadata?.calculation_history) &&
+        user.user_metadata.calculation_history.length > 0
+      ) {
+        try {
+          const supabase = createClient();
+          await supabase.auth.updateUser({
+            data: {
+              calculation_history: [],
+            },
+          });
+        } catch {}
+      }
     }
   }, []);
 
@@ -570,10 +585,14 @@ export default function RetailCalc() {
       setHistory((prev) => (prev.length > 0 ? prev : getCalculationHistory(user.id)));
       setDashboardNotes(getLocalNotes(user.id));
       setDashboardTasksCount(getLocalTasks(user.id).length);
-      scheduleIdleTask(() => {
-        void loadUserHistory(user);
-      }, 700);
+      if (startupSyncedUserIdRef.current !== user.id) {
+        startupSyncedUserIdRef.current = user.id;
+        scheduleIdleTask(() => {
+          void loadUserHistory(user);
+        }, 700);
+      }
     } else {
+      startupSyncedUserIdRef.current = null;
       setHistory(getCalculationHistory());
       setDashboardNotes(getLocalNotes());
       setDashboardTasksCount(getLocalTasks().length);
@@ -660,10 +679,13 @@ export default function RetailCalc() {
     }
   }, []);
 
-  // Initial App Launch Cloud Storage & Subscription Sync (deferred to idle time so first paint is instant)
+  // Cloud Storage & Subscription Sync on subsequent user changes (initial launch is awaited during startup readiness)
   useEffect(() => {
     if (!isClient) return;
-    if (hasCompletedInitialCloudSync() && !currentUser?.id) return;
+    if (showStartupSplash) return;
+    if (hasCompletedInitialCloudSync() && (!currentUser?.id || startupSyncedUserIdRef.current === currentUser.id)) {
+      return;
+    }
     const ric = (
       window as unknown as {
         requestIdleCallback?: (cb: () => void, opts?: { timeout: number }) => number;
@@ -679,7 +701,7 @@ export default function RetailCalc() {
       }, 150);
       return () => window.clearTimeout(t);
     }
-  }, [isClient, currentUser?.id]);
+  }, [isClient, currentUser?.id, showStartupSplash]);
 
   // Realtime subscription for calculation history changes across devices and sessions
   useEffect(() => {
@@ -797,17 +819,12 @@ export default function RetailCalc() {
   }, [currentUser?.id]);
 
   // Pre-paint synchronous state hydration: restores post-update snapshot & local workspace before Frame 0 paint
+  // Keeps the loading screen visible until update installation, background data loading, and layout settle completely
   useLayoutEffect(() => {
     try {
       const restoredSnapshot = consumePostUpdateSnapshot();
       postUpdateSnapshotRef.current = restoredSnapshot;
-      const shouldSkipSplash =
-        Boolean(restoredSnapshot) ||
-        document.documentElement.dataset.skipStartupSplash === 'true';
-
-      if (shouldSkipSplash) {
-        skipSplashOnLaunchRef.current = true;
-        setShowStartupSplash(false);
+      if (document.documentElement.dataset.skipStartupSplash) {
         delete document.documentElement.dataset.skipStartupSplash;
       }
 
@@ -862,25 +879,9 @@ export default function RetailCalc() {
 
   useEffect(() => {
     setIsClient(true);
-    let splashTimer: ReturnType<typeof setTimeout> | null = null;
+    let isCancelled = false;
     const restoredSnapshot = postUpdateSnapshotRef.current;
-    const isPostUpdateReload =
-      skipSplashOnLaunchRef.current || Boolean(restoredSnapshot);
-
-    if (restoredSnapshot?.version) {
-      showNotification({
-        id: 'sw-manual-update',
-        message: `Update ${restoredSnapshot.version} applied`,
-        type: 'success',
-        duration: 2400,
-      });
-    }
-
-    if (!isPostUpdateReload) {
-      splashTimer = setTimeout(() => {
-        setShowStartupSplash(false);
-      }, 280);
-    }
+    const isPostUpdateReload = Boolean(restoredSnapshot);
 
     const userSetTheme = localStorage.getItem('calculator-max-user-theme-set') === 'true';
     const savedTheme = localStorage.getItem('calculator-max-theme');
@@ -901,32 +902,6 @@ export default function RetailCalc() {
     };
     window.addEventListener('calcmax:theme-changed', handleThemeSync);
 
-    let parsedUser: any = null;
-    if (typeof window !== 'undefined') {
-      const local = localStorage.getItem('retail_calc_auth_user');
-      if (local) {
-        try {
-          parsedUser = JSON.parse(local);
-        } catch {
-          parsedUser = null;
-        }
-      }
-    }
-
-    const runDeferredLaunchTasks = () => {
-      if (parsedUser?.id) {
-        void loadUserHistory(parsedUser);
-      }
-      void refreshCachesAsync();
-      void preloadResourcesInBackground();
-    };
-
-    if (typeof window !== 'undefined') {
-      window.requestAnimationFrame(() => {
-        scheduleIdleTask(runDeferredLaunchTasks, 900);
-      });
-    }
-
     const handleHapticSync = (e: Event) => {
       const next = (e as CustomEvent)?.detail?.enabled;
       if (typeof next === 'boolean') {
@@ -938,8 +913,138 @@ export default function RetailCalc() {
     setHapticEnabledState(getHapticEnabled());
     window.addEventListener(HAPTIC_CHANGED_EVENT, handleHapticSync);
 
+    const runStartupReadiness = async () => {
+      const launchStartedAt = performance.now();
+      const timeoutCap = (ms: number) =>
+        new Promise<void>((resolve) => {
+          window.setTimeout(resolve, ms);
+        });
+
+      try {
+        // 1. Wait for any in-flight Service Worker app update installation & activation to complete
+        await waitForActiveUpdateInstallation(4500);
+        if (isCancelled) return;
+
+        // If launching right after an app update, ensure caches & static shell assets are fully warmed
+        if (isPostUpdateReload) {
+          await Promise.race([
+            Promise.allSettled([
+              refreshCachesAsync(undefined, { immediate: true }),
+              preloadResourcesInBackground({ immediate: true }),
+            ]),
+            timeoutCap(2500),
+          ]);
+          if (isCancelled) return;
+        }
+
+        // 2. Resolve cached + authoritative auth session before loading user data
+        let resolvedUser: any = null;
+        try {
+          const localRaw = localStorage.getItem('retail_calc_auth_user');
+          if (localRaw) {
+            resolvedUser = JSON.parse(localRaw);
+          }
+        } catch {
+          resolvedUser = null;
+        }
+
+        const isOnline = typeof navigator === 'undefined' ? true : navigator.onLine;
+        if (isOnline) {
+          try {
+            const supabase = createClient();
+            const sessionResult = await Promise.race([
+              supabase.auth.getSession(),
+              new Promise<null>((resolve) => window.setTimeout(() => resolve(null), 2200)),
+            ]);
+            const sessionUser = sessionResult?.data?.session?.user ?? null;
+            if (sessionUser) {
+              const prevId = resolvedUser?.id;
+              resolvedUser = sessionUser;
+              if (!isCancelled && prevId !== sessionUser.id) {
+                setCurrentUser(sessionUser);
+                setDashboardNotes(getLocalNotes(sessionUser.id));
+                setDashboardTasksCount(getLocalTasks(sessionUser.id).length);
+                setHistory(getCalculationHistory(sessionUser.id));
+              }
+            }
+          } catch {
+            // Fall back cleanly to cached local user if session check fails
+          }
+        }
+        if (isCancelled) return;
+
+        // 3. Complete all background workspace data loading concurrently before dismissing the loading screen
+        if (resolvedUser?.id && isOnline) {
+          startupSyncedUserIdRef.current = resolvedUser.id;
+          const uid = resolvedUser.id;
+
+          const backgroundDataLoads = Promise.allSettled([
+            loadUserHistory(resolvedUser),
+            fetchNotes(uid).then((freshNotes) => {
+              if (!isCancelled && Array.isArray(freshNotes)) {
+                setDashboardNotes(freshNotes);
+              }
+            }),
+            fetchTasks(uid).then((freshTasks) => {
+              if (!isCancelled && Array.isArray(freshTasks)) {
+                setDashboardTasksCount(freshTasks.length);
+              }
+            }),
+            syncPosDataWithCloud(uid),
+            fetchAndCacheStorageSnapshot(uid),
+          ]);
+
+          await Promise.race([backgroundDataLoads, timeoutCap(3500)]);
+        } else if (!isOnline) {
+          refreshLocalStorageSnapshot(resolvedUser?.id);
+        } else {
+          await Promise.race([
+            fetchAndCacheStorageSnapshot(undefined).catch(() => {}),
+            timeoutCap(1500),
+          ]);
+        }
+        if (isCancelled) return;
+
+        // 4. Maintain a smooth minimum display duration to avoid abrupt flashes on fast cached boots
+        const elapsed = performance.now() - launchStartedAt;
+        const remainingMinMs = Math.max(0, 280 - elapsed);
+        if (remainingMinMs > 0) {
+          await timeoutCap(remainingMinMs);
+        }
+        if (isCancelled) return;
+
+        // 5. Wait for web fonts and two consecutive animation frames after state updates commit
+        // so the main interface is completely rendered and stable before dismissing the loading screen
+        await waitForLayoutAndFontsStability(800);
+        if (isCancelled) return;
+      } finally {
+        if (!isCancelled) {
+          setShowStartupSplash(false);
+
+          if (restoredSnapshot?.version) {
+            showNotification({
+              id: 'sw-manual-update',
+              message: `Update ${restoredSnapshot.version} applied`,
+              type: 'success',
+              duration: 2400,
+            });
+          }
+
+          // For regular non-update launches, warm caches quietly in idle time after the UI is stable
+          if (!isPostUpdateReload) {
+            scheduleIdleTask(() => {
+              void refreshCachesAsync();
+              void preloadResourcesInBackground();
+            }, 900);
+          }
+        }
+      }
+    };
+
+    void runStartupReadiness();
+
     return () => {
-      if (splashTimer) clearTimeout(splashTimer);
+      isCancelled = true;
       window.removeEventListener('calcmax:theme-changed', handleThemeSync);
       window.removeEventListener(HAPTIC_CHANGED_EVENT, handleHapticSync);
     };
@@ -3045,7 +3150,7 @@ export default function RetailCalc() {
               exit={{ opacity: 0, scale: 1.015 }}
               transition={{ duration: 0.28, ease: [0.22, 1, 0.36, 1] }}
               style={{ willChange: 'opacity, transform', contain: 'layout style paint' }}
-              className="fixed inset-0 z-[100010] flex flex-col items-center justify-between bg-[#f5f7fa] dark:bg-[#0b1120] px-6 py-10 select-none pointer-events-none overflow-hidden"
+              className="fixed inset-0 z-[100010] flex flex-col items-center justify-between bg-[#f5f7fa] dark:bg-[#0b1120] px-6 py-10 select-none pointer-events-auto overflow-hidden"
             >
               {/* Subtle static radial ambient glow */}
               <div

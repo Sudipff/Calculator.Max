@@ -1057,63 +1057,124 @@ export default function ProfileSettingsView({
         }
 
         let settled = false;
+        let trackedWorker: ServiceWorker | null = null;
+        let onWorkerStateChange: (() => void) | null = null;
+        let trackedReg: ServiceWorkerRegistration | null = null;
+        let onUpdateFound: (() => void) | null = null;
+        let sawPendingWorker = false;
+
         const finish = () => {
           if (settled) return;
           settled = true;
+          window.clearTimeout(safetyTimer);
           navigator.serviceWorker.removeEventListener('message', onSwMsg);
           navigator.serviceWorker.removeEventListener('controllerchange', finish);
+          if (trackedWorker && onWorkerStateChange) {
+            trackedWorker.removeEventListener('statechange', onWorkerStateChange);
+          }
+          if (trackedReg && onUpdateFound) {
+            trackedReg.removeEventListener('updatefound', onUpdateFound);
+          }
           resolve();
+        };
+
+        const trackWorkerUntilActivated = (worker: ServiceWorker) => {
+          sawPendingWorker = true;
+          if (trackedWorker && onWorkerStateChange) {
+            trackedWorker.removeEventListener('statechange', onWorkerStateChange);
+          }
+          trackedWorker = worker;
+          onWorkerStateChange = () => {
+            if (worker.state === 'installed') {
+              try {
+                worker.postMessage({ type: 'SKIP_WAITING' });
+              } catch {
+                // ignore
+              }
+            } else if (worker.state === 'activated' || worker.state === 'redundant') {
+              finish();
+            }
+          };
+          worker.addEventListener('statechange', onWorkerStateChange);
+          if (worker.state === 'installed') {
+            try {
+              worker.postMessage({ type: 'SKIP_WAITING' });
+            } catch {
+              // ignore
+            }
+          } else if (worker.state === 'activated' || worker.state === 'redundant') {
+            finish();
+          }
         };
 
         const onSwMsg = (e: MessageEvent) => {
           const t = e.data?.type;
-          if (
-            t === 'CALCMAX_SW_CHECK_COMPLETE' ||
-            t === 'CALCMAX_SW_UPDATED' ||
-            t === 'CALCMAX_SW_ACTIVATED'
-          ) {
+          if (t === 'CALCMAX_SW_ACTIVATED' || t === 'CALCMAX_SW_UPDATED') {
+            finish();
+          } else if (t === 'CALCMAX_SW_CHECK_COMPLETE' && !sawPendingWorker) {
             finish();
           }
         };
 
         navigator.serviceWorker.addEventListener('message', onSwMsg);
         navigator.serviceWorker.addEventListener('controllerchange', finish);
-        setTimeout(finish, 320);
+        const safetyTimer = window.setTimeout(finish, 4500);
 
         void (async () => {
-          const registration =
-            swRegistrationForUpdateRef.current ||
-            (await navigator.serviceWorker.getRegistration('/')) ||
-            (await navigator.serviceWorker.getRegistration());
+          try {
+            const registration =
+              swRegistrationForUpdateRef.current ||
+              (await navigator.serviceWorker.getRegistration('/')) ||
+              (await navigator.serviceWorker.getRegistration());
 
-          if (registration) {
-            if (registration.waiting) {
-              registration.waiting.postMessage({ type: 'SKIP_WAITING' });
-            } else if (registration.installing) {
-              const installing = registration.installing;
-              installing.addEventListener('statechange', () => {
-                if (installing.state === 'installed') {
-                  (registration.waiting || installing).postMessage({ type: 'SKIP_WAITING' });
+            if (registration) {
+              trackedReg = registration;
+              onUpdateFound = () => {
+                if (registration.installing) {
+                  trackWorkerUntilActivated(registration.installing);
                 }
+              };
+              registration.addEventListener('updatefound', onUpdateFound);
+
+              if (registration.waiting) {
+                trackWorkerUntilActivated(registration.waiting);
+              } else if (registration.installing) {
+                trackWorkerUntilActivated(registration.installing);
+              }
+
+              await registration.update().catch(() => {});
+
+              if (!sawPendingWorker) {
+                if (registration.waiting) {
+                  trackWorkerUntilActivated(registration.waiting);
+                } else if (registration.installing) {
+                  trackWorkerUntilActivated(registration.installing);
+                } else if (registration.active) {
+                  registration.active.postMessage({
+                    type: 'CHECK_FOR_UPDATES',
+                    forceRefresh: true,
+                  });
+                } else {
+                  finish();
+                }
+              }
+            } else if (navigator.serviceWorker.controller) {
+              navigator.serviceWorker.controller.postMessage({
+                type: 'CHECK_FOR_UPDATES',
+                forceRefresh: true,
               });
+            } else {
+              finish();
             }
-            registration.active?.postMessage({
-              type: 'CHECK_FOR_UPDATES',
-              forceRefresh: true,
-            });
-            await registration.update().catch(() => {});
-          } else {
-            navigator.serviceWorker.controller?.postMessage({
-              type: 'CHECK_FOR_UPDATES',
-              forceRefresh: true,
-            });
+          } catch {
+            finish();
           }
         })();
       });
 
       const asyncCacheAndPreloadPromise = Promise.allSettled([
-        refreshCachesAsync(serverDeploymentVer),
-        preloadResourcesInBackground(),
+        refreshCachesAsync(serverDeploymentVer, { immediate: true }),
+        preloadResourcesInBackground({ immediate: true }),
       ]);
 
       const minSmoothDisplayPromise = new Promise<void>((resolve) => {

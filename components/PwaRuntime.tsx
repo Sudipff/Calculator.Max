@@ -129,7 +129,10 @@ export default function PwaRuntime() {
     const reg = swRegistrationRef.current;
     if (reg) {
       if (reg.waiting) {
-        void preloadResourcesInBackground().finally(() => {
+        void Promise.allSettled([
+          preloadResourcesInBackground({ immediate: true }),
+          refreshCachesAsync(undefined, { immediate: true }),
+        ]).finally(() => {
           reg.waiting?.postMessage({ type: 'SKIP_WAITING' });
         });
       }
@@ -205,8 +208,8 @@ export default function PwaRuntime() {
       if (!worker) return;
       // Preload critical shell & bundles in background before activating waiting worker
       void Promise.allSettled([
-        preloadResourcesInBackground(),
-        refreshCachesAsync(),
+        preloadResourcesInBackground({ immediate: true }),
+        refreshCachesAsync(undefined, { immediate: true }),
       ]).finally(() => {
         worker.postMessage({ type: 'SKIP_WAITING' });
       });
@@ -302,8 +305,8 @@ export default function PwaRuntime() {
           ) {
             hasReloadedForSwRef.current = true;
             void Promise.allSettled([
-              preloadResourcesInBackground(),
-              refreshCachesAsync(incomingVersion),
+              preloadResourcesInBackground({ immediate: true }),
+              refreshCachesAsync(incomingVersion, { immediate: true }),
             ]).finally(() => {
               triggerSingleFlightUpdateReload(incomingVersion);
             });

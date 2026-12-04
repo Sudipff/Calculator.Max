@@ -165,7 +165,6 @@ export function capturePreUpdateSnapshot(
 
     window.sessionStorage.setItem(UPDATE_RESTORE_SNAPSHOT_KEY, JSON.stringify(snapshot));
     window.sessionStorage.setItem(UPDATE_APPLIED_SESSION_KEY, snapshot.version);
-    document.documentElement.dataset.skipStartupSplash = 'true';
   } catch {
     // Ignore sessionStorage restrictions
   }
@@ -253,16 +252,159 @@ export function consumePostUpdateSnapshot(): PostUpdateStateSnapshot | null {
   return null;
 }
 
+function waitForSwMessageAck(expectedType: string, timeoutMs = 2800): Promise<void> {
+  if (typeof window === 'undefined' || !('serviceWorker' in navigator)) {
+    return Promise.resolve();
+  }
+  return new Promise<void>((resolve) => {
+    let settled = false;
+    const finish = () => {
+      if (settled) return;
+      settled = true;
+      window.clearTimeout(timerId);
+      navigator.serviceWorker.removeEventListener('message', onMsg);
+      resolve();
+    };
+    const onMsg = (event: MessageEvent) => {
+      if (event.data?.type === expectedType) {
+        finish();
+      }
+    };
+    const timerId = window.setTimeout(finish, timeoutMs);
+    navigator.serviceWorker.addEventListener('message', onMsg);
+  });
+}
+
+/**
+ * Waits for any actively installing or waiting Service Worker update to finish installing
+ * and activating before the app transitions to the main interface.
+ * Resolves immediately on dev/preview hosts or when no update is in progress.
+ */
+export async function waitForActiveUpdateInstallation(timeoutMs = 4500): Promise<void> {
+  if (typeof window === 'undefined' || isDevOrPreviewHost() || !('serviceWorker' in navigator)) {
+    return;
+  }
+
+  await new Promise<void>((resolve) => {
+    let settled = false;
+    let trackedWorker: ServiceWorker | null = null;
+    let onWorkerStateChange: (() => void) | null = null;
+
+    const finish = () => {
+      if (settled) return;
+      settled = true;
+      window.clearTimeout(timerId);
+      navigator.serviceWorker.removeEventListener('controllerchange', finish);
+      if (trackedWorker && onWorkerStateChange) {
+        trackedWorker.removeEventListener('statechange', onWorkerStateChange);
+      }
+      resolve();
+    };
+
+    const timerId = window.setTimeout(finish, timeoutMs);
+
+    void (async () => {
+      try {
+        const reg =
+          (await navigator.serviceWorker.getRegistration('/')) ||
+          (await navigator.serviceWorker.getRegistration());
+
+        if (!reg) {
+          finish();
+          return;
+        }
+
+        const pendingWorker = reg.waiting || reg.installing;
+        if (!pendingWorker) {
+          finish();
+          return;
+        }
+
+        trackedWorker = pendingWorker;
+        navigator.serviceWorker.addEventListener('controllerchange', finish);
+
+        onWorkerStateChange = () => {
+          if (!trackedWorker) return;
+          if (trackedWorker.state === 'installed') {
+            try {
+              trackedWorker.postMessage({ type: 'SKIP_WAITING' });
+            } catch {
+              // ignore
+            }
+          } else if (
+            trackedWorker.state === 'activated' ||
+            trackedWorker.state === 'redundant'
+          ) {
+            finish();
+          }
+        };
+
+        pendingWorker.addEventListener('statechange', onWorkerStateChange);
+
+        if (pendingWorker.state === 'installed') {
+          try {
+            pendingWorker.postMessage({ type: 'SKIP_WAITING' });
+          } catch {
+            // ignore
+          }
+        } else if (
+          pendingWorker.state === 'activated' ||
+          pendingWorker.state === 'redundant'
+        ) {
+          finish();
+        }
+      } catch {
+        finish();
+      }
+    })();
+  });
+}
+
+/**
+ * Waits for web fonts and two paint frames after state updates commit so the main UI
+ * is completely laid out and stable before dismissing the loading screen.
+ */
+export async function waitForLayoutAndFontsStability(maxFontWaitMs = 800): Promise<void> {
+  if (typeof window === 'undefined' || typeof document === 'undefined') return;
+
+  try {
+    const fontsReady = (document as unknown as { fonts?: { ready?: Promise<unknown> } }).fonts?.ready;
+    if (fontsReady && typeof fontsReady.then === 'function') {
+      await Promise.race([
+        fontsReady.catch(() => {}),
+        new Promise<void>((resolve) => window.setTimeout(resolve, maxFontWaitMs)),
+      ]);
+    }
+  } catch {
+    // ignore FontFaceSet errors
+  }
+
+  if (typeof window.requestAnimationFrame === 'function') {
+    await new Promise<void>((resolve) => {
+      window.requestAnimationFrame(() => {
+        window.requestAnimationFrame(() => resolve());
+      });
+    });
+  }
+}
+
 /**
  * Asynchronously refreshes browser caches and removes outdated cache buckets in non-blocking
  * yielded micro-batches so the main thread never freezes during or after an update.
+ * When `options.immediate` is true (e.g. during update installation), awaits SW ack directly.
  */
-export async function refreshCachesAsync(targetDeploymentVer?: string): Promise<void> {
+export async function refreshCachesAsync(
+  targetDeploymentVer?: string,
+  options?: { immediate?: boolean }
+): Promise<void> {
   if (typeof window === 'undefined' || isDevOrPreviewHost()) return;
   if (inFlightCacheRefresh) return inFlightCacheRefresh;
 
+  const immediate = Boolean(options?.immediate);
+
   inFlightCacheRefresh = (async () => {
     const bundleUrls = collectActiveStaticBundleUrls();
+    let swAckPromise: Promise<void> = Promise.resolve();
 
     // Instruct active/waiting service worker to refresh caches asynchronously off the main thread
     if ('serviceWorker' in navigator) {
@@ -270,53 +412,67 @@ export async function refreshCachesAsync(targetDeploymentVer?: string): Promise<
         const reg =
           (await navigator.serviceWorker.getRegistration('/')) ||
           (await navigator.serviceWorker.getRegistration());
-        const payload = {
-          type: 'REFRESH_CACHES_ASYNC',
-          targetVersion: targetDeploymentVer || null,
-          preloadUrls: bundleUrls,
-        };
-        reg?.active?.postMessage(payload);
-        reg?.waiting?.postMessage(payload);
-        navigator.serviceWorker.controller?.postMessage(payload);
+        const targetWorker = reg?.waiting || reg?.active || navigator.serviceWorker.controller;
+        if (targetWorker) {
+          if (immediate) {
+            swAckPromise = waitForSwMessageAck('CALCMAX_SW_CACHE_REFRESHED', 2800);
+          }
+          const payload = {
+            type: 'REFRESH_CACHES_ASYNC',
+            targetVersion: targetDeploymentVer || null,
+            preloadUrls: bundleUrls,
+          };
+          reg?.active?.postMessage(payload);
+          reg?.waiting?.postMessage(payload);
+          if (
+            navigator.serviceWorker.controller &&
+            navigator.serviceWorker.controller !== reg?.active &&
+            navigator.serviceWorker.controller !== reg?.waiting
+          ) {
+            navigator.serviceWorker.controller.postMessage(payload);
+          }
+        }
       } catch {
         // Ignore SW messaging failures
       }
     }
 
-    if (!('caches' in window)) return;
+    const runLocalCacheCleanup = async () => {
+      if (!('caches' in window)) return;
+      try {
+        const keys = await window.caches.keys();
+        for (const key of keys) {
+          const isCurrentPrefix = key.startsWith('calculator-max-pwa-v12');
+          const matchesTarget =
+            !targetDeploymentVer || key.endsWith(targetDeploymentVer);
 
-    await new Promise<void>((resolve) => {
-      scheduleIdleTask(() => {
-        void (async () => {
-          try {
-            const keys = await window.caches.keys();
-            for (const key of keys) {
-              const isCurrentPrefix = key.startsWith('calculator-max-pwa-v12');
-              const matchesTarget =
-                !targetDeploymentVer || key.endsWith(targetDeploymentVer);
-
-              if (!isCurrentPrefix || !matchesTarget) {
-                await window.caches.delete(key).catch(() => false);
-              } else {
-                const cache = await window.caches.open(key).catch(() => null);
-                if (cache) {
-                  await Promise.allSettled([
-                    cache.delete('/manifest.webmanifest', { ignoreSearch: true }),
-                    cache.delete('/manifest.json', { ignoreSearch: true }),
-                  ]);
-                }
-              }
-              // Yield back to browser event loop between cache buckets
-              await new Promise((r) => window.setTimeout(r, 0));
+          if (!isCurrentPrefix || !matchesTarget) {
+            await window.caches.delete(key).catch(() => false);
+          } else {
+            const cache = await window.caches.open(key).catch(() => null);
+            if (cache) {
+              await Promise.allSettled([
+                cache.delete('/manifest.webmanifest', { ignoreSearch: true }),
+                cache.delete('/manifest.json', { ignoreSearch: true }),
+              ]);
             }
-          } catch {
-            // Ignore cache inspection errors
-          } finally {
-            resolve();
           }
-        })();
-      }, 350);
-    });
+          await new Promise((r) => window.setTimeout(r, 0));
+        }
+      } catch {
+        // Ignore cache inspection errors
+      }
+    };
+
+    if (immediate) {
+      await Promise.allSettled([runLocalCacheCleanup(), swAckPromise]);
+    } else {
+      await new Promise<void>((resolve) => {
+        scheduleIdleTask(() => {
+          void runLocalCacheCleanup().finally(resolve);
+        }, 350);
+      });
+    }
   })().finally(() => {
     inFlightCacheRefresh = null;
   });
@@ -326,22 +482,34 @@ export async function refreshCachesAsync(targetDeploymentVer?: string): Promise<
 
 /**
  * Preloads core application shell, icons, and active static chunks in the background
- * during the update process so the post-update launch renders in 0ms from warm cache.
+ * during the update process so the post-update launch renders cleanly from warm cache.
+ * When `options.immediate` is true, runs immediately and waits for SW preload completion.
  */
-export async function preloadResourcesInBackground(): Promise<void> {
+export async function preloadResourcesInBackground(
+  options?: { immediate?: boolean }
+): Promise<void> {
   if (typeof window === 'undefined' || isDevOrPreviewHost()) return;
   if (typeof navigator !== 'undefined' && !navigator.onLine) return;
   if (inFlightPreload) return inFlightPreload;
 
+  const immediate = Boolean(options?.immediate);
+
   inFlightPreload = (async () => {
     const allUrls = collectActiveStaticBundleUrls();
-    const urls = allUrls.filter((u) => !preloadedUrlsThisSession.has(u));
+    const urls = immediate
+      ? allUrls
+      : allUrls.filter((u) => !preloadedUrlsThisSession.has(u));
     if (urls.length === 0) return;
 
+    let swPreloadAck: Promise<void> = Promise.resolve();
+
     // Ask Service Worker to prewarm its active cache bucket concurrently
-    if ('serviceWorker' in navigator) {
+    if ('serviceWorker' in navigator && navigator.serviceWorker.controller) {
       try {
-        navigator.serviceWorker.controller?.postMessage({
+        if (immediate) {
+          swPreloadAck = waitForSwMessageAck('CALCMAX_SW_PRELOAD_COMPLETE', 2800);
+        }
+        navigator.serviceWorker.controller.postMessage({
           type: 'PRELOAD_UPDATE_RESOURCES',
           urls: allUrls,
         });
@@ -350,37 +518,40 @@ export async function preloadResourcesInBackground(): Promise<void> {
       }
     }
 
-    // Warm the browser HTTP cache in non-blocking idle slices
-    await new Promise<void>((resolve) => {
-      scheduleIdleTask(() => {
-        void (async () => {
-          try {
-            const batchSize = 4;
-            for (let i = 0; i < urls.length; i += batchSize) {
-              const slice = urls.slice(i, i + batchSize);
-              await Promise.allSettled(
-                slice.map(async (urlPath) => {
-                  const res = await fetch(urlPath, {
-                    method: 'GET',
-                    credentials: 'same-origin',
-                    cache: 'no-cache',
-                    priority: 'low',
-                  } as RequestInit).catch(() => null);
-                  if (res && res.ok) {
-                    preloadedUrlsThisSession.add(urlPath);
-                  }
-                })
-              );
-              await new Promise((r) => window.setTimeout(r, 0));
-            }
-          } catch {
-            // Ignore background fetch errors
-          } finally {
-            resolve();
-          }
-        })();
-      }, 300);
-    });
+    const runHttpPreload = async () => {
+      try {
+        const batchSize = 4;
+        for (let i = 0; i < urls.length; i += batchSize) {
+          const slice = urls.slice(i, i + batchSize);
+          await Promise.allSettled(
+            slice.map(async (urlPath) => {
+              const res = await fetch(urlPath, {
+                method: 'GET',
+                credentials: 'same-origin',
+                cache: 'no-cache',
+                priority: immediate ? 'high' : 'low',
+              } as RequestInit).catch(() => null);
+              if (res && res.ok) {
+                preloadedUrlsThisSession.add(urlPath);
+              }
+            })
+          );
+          await new Promise((r) => window.setTimeout(r, 0));
+        }
+      } catch {
+        // Ignore background fetch errors
+      }
+    };
+
+    if (immediate) {
+      await Promise.allSettled([runHttpPreload(), swPreloadAck]);
+    } else {
+      await new Promise<void>((resolve) => {
+        scheduleIdleTask(() => {
+          void runHttpPreload().finally(resolve);
+        }, 300);
+      });
+    }
   })().finally(() => {
     inFlightPreload = null;
   });

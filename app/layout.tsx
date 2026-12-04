@@ -96,14 +96,6 @@ const themeInitScript = `
     }
   } catch (e) {}
   try {
-    if (
-      sessionStorage.getItem('calcmax_app_update_applied') ||
-      sessionStorage.getItem('calcmax_post_update_restore_v1')
-    ) {
-      document.documentElement.dataset.skipStartupSplash = 'true';
-    }
-  } catch (e) {}
-  try {
     var hostname = (window.location && window.location.hostname ? window.location.hostname : '').toLowerCase();
     var isDevPreviewHost =
       hostname === 'localhost' ||

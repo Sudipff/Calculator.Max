@@ -609,6 +609,17 @@ self.addEventListener('message', (event) => {
       (async () => {
         await hydrateSavedCacheVersion();
         await preloadUrlListIntoCache(activeCacheName, payload.urls || PRECACHE_URLS);
+        const clients = await self.clients.matchAll({
+          type: 'window',
+          includeUncontrolled: true,
+        });
+        clients.forEach((client) => {
+          client.postMessage({
+            type: 'CALCMAX_SW_PRELOAD_COMPLETE',
+            version: activeDeploymentVersion,
+            cacheName: activeCacheName,
+          });
+        });
       })()
     );
   } else if (payload.type === 'REFRESH_CACHES_ASYNC') {
@@ -620,6 +631,17 @@ self.addEventListener('message', (event) => {
         if (Array.isArray(payload.preloadUrls) && payload.preloadUrls.length > 0) {
           await preloadUrlListIntoCache(activeCacheName, payload.preloadUrls);
         }
+        const clients = await self.clients.matchAll({
+          type: 'window',
+          includeUncontrolled: true,
+        });
+        clients.forEach((client) => {
+          client.postMessage({
+            type: 'CALCMAX_SW_CACHE_REFRESHED',
+            version: activeDeploymentVersion,
+            cacheName: activeCacheName,
+          });
+        });
       })()
     );
   } else if (payload.type === 'CHECK_FOR_UPDATES') {
