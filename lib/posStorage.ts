@@ -302,7 +302,7 @@ export function saveLocalPosInvoices(invoices: PosInvoice[], userId?: string | n
 
 interface OfflinePosAction {
   id: string;
-  action: 'upsert_product' | 'delete_product' | 'create_invoice' | 'delete_invoice';
+  action: 'upsert_product' | 'update_stock' | 'delete_product' | 'create_invoice' | 'delete_invoice';
   payload: any;
   timestamp: number;
 }
@@ -316,27 +316,60 @@ function enqueueOfflinePosAction(
   try {
     const key = getScopedKey(OFFLINE_QUEUE_PREFIX, userId);
     const existing: OfflinePosAction[] = JSON.parse(localStorage.getItem(key) || '[]');
-    existing.push({
+    // Coalesce duplicate stock or product updates for the same product ID
+    const targetProductId =
+      action === 'update_stock'
+        ? payload?.id
+        : action === 'upsert_product'
+          ? payload?.product?.id
+          : null;
+    const filtered = targetProductId
+      ? existing.filter((entry) => {
+          if (action === 'update_stock' && entry.action === 'update_stock') {
+            return entry.payload?.id !== targetProductId;
+          }
+          if (action === 'upsert_product' && (entry.action === 'upsert_product' || entry.action === 'update_stock')) {
+            const entryPid = entry.payload?.product?.id ?? entry.payload?.id;
+            return entryPid !== targetProductId;
+          }
+          return true;
+        })
+      : existing;
+
+    filtered.push({
       id: `q_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
       action,
       payload,
       timestamp: Date.now(),
     });
-    localStorage.setItem(key, JSON.stringify(existing.slice(-200)));
+    localStorage.setItem(key, JSON.stringify(filtered.slice(-200)));
   } catch {
     // ignore
   }
 }
 
-async function getAuthHeaders(): Promise<Record<string, string>> {
+let cachedAuthToken: string | null = null;
+let cachedAuthTokenExpiry = 0;
+
+async function getAuthHeaders(forceRefresh = false): Promise<Record<string, string>> {
   const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+  const now = Date.now();
+  if (!forceRefresh && cachedAuthToken && now < cachedAuthTokenExpiry) {
+    headers.Authorization = `Bearer ${cachedAuthToken}`;
+    return headers;
+  }
   try {
     const supabase = createClient();
     const {
       data: { session },
     } = await supabase.auth.getSession();
     if (session?.access_token) {
+      cachedAuthToken = session.access_token;
+      cachedAuthTokenExpiry = now + 45_000;
       headers.Authorization = `Bearer ${session.access_token}`;
+    } else {
+      cachedAuthToken = null;
+      cachedAuthTokenExpiry = 0;
     }
   } catch {
     // ignore
@@ -598,6 +631,198 @@ export async function deletePosProductCloudFirst(
     enqueueOfflinePosAction('delete_product', { id: productId }, userId);
     return { products: next, synced: false };
   }
+}
+
+const pendingStockSyncTimers = new Map<string, ReturnType<typeof setTimeout>>();
+
+function normalizePosProductForWrite(product: PosProduct): PosProduct {
+  const now = new Date().toISOString();
+  return {
+    ...product,
+    sku: product.sku.trim().toUpperCase(),
+    name: product.name.trim(),
+    category: (product.category || 'General').trim(),
+    price: Math.max(0, Number(product.price) || 0),
+    costPrice: Math.max(0, Number(product.costPrice) || 0),
+    taxRate: Math.min(100, Math.max(0, Number(product.taxRate) || 0)),
+    stockQty: Number(product.stockQty) || 0,
+    lowStockThreshold: Math.max(0, Number(product.lowStockThreshold) || 0),
+    updatedAt: now,
+  };
+}
+
+/**
+ * Optimistic, zero-lag SKU upsert: updates in-memory array & local storage synchronously
+ * and dispatches the backend upsert asynchronously so editing/adding SKUs feels instantaneous.
+ */
+export function upsertPosProductOptimistic(
+  product: PosProduct,
+  currentProducts: PosProduct[],
+  userId?: string | null
+): { products: PosProduct[]; product: PosProduct; syncPromise: Promise<boolean> } {
+  const normalized = normalizePosProductForWrite(product);
+  const existingTimer = pendingStockSyncTimers.get(normalized.id);
+  if (existingTimer) {
+    clearTimeout(existingTimer);
+    pendingStockSyncTimers.delete(normalized.id);
+  }
+
+  const idx = currentProducts.findIndex((p) => p.id === normalized.id);
+  const next =
+    idx >= 0
+      ? currentProducts.map((p, i) => (i === idx ? normalized : p))
+      : [normalized, ...currentProducts];
+
+  saveLocalPosProducts(next, userId);
+
+  if (!userId) {
+    return { products: next, product: normalized, syncPromise: Promise.resolve(false) };
+  }
+
+  const syncPromise = (async () => {
+    try {
+      const headers = await getAuthHeaders();
+      if (!headers.Authorization) {
+        enqueueOfflinePosAction('upsert_product', { product: normalized }, userId);
+        return false;
+      }
+      const res = await fetch('/api/pos', {
+        method: 'POST',
+        headers,
+        body: JSON.stringify({
+          action: 'upsert_product',
+          product: normalized,
+        }),
+      });
+      if (!res.ok) {
+        enqueueOfflinePosAction('upsert_product', { product: normalized }, userId);
+        return false;
+      }
+      return true;
+    } catch {
+      enqueueOfflinePosAction('upsert_product', { product: normalized }, userId);
+      return false;
+    }
+  })();
+
+  return { products: next, product: normalized, syncPromise };
+}
+
+/**
+ * Optimistic, coalesced stock-level update: updates local state immediately (0ms lag)
+ * and debounces rapid +/- taps per SKU into a single lightweight `update_stock` API call.
+ */
+export function adjustPosProductStockOptimistic(
+  productId: string,
+  nextStockQty: number,
+  currentProducts: PosProduct[],
+  userId?: string | null
+): { products: PosProduct[]; updatedProduct: PosProduct | null } {
+  const now = new Date().toISOString();
+  const safeQty = Math.max(0, Number(nextStockQty.toFixed(3)));
+  let updatedProduct: PosProduct | null = null;
+
+  const next = currentProducts.map((p) => {
+    if (p.id !== productId) return p;
+    updatedProduct = {
+      ...p,
+      stockQty: safeQty,
+      updatedAt: now,
+    };
+    return updatedProduct;
+  });
+
+  if (!updatedProduct) {
+    return { products: currentProducts, updatedProduct: null };
+  }
+
+  saveLocalPosProducts(next, userId);
+
+  if (userId) {
+    const existingTimer = pendingStockSyncTimers.get(productId);
+    if (existingTimer) {
+      clearTimeout(existingTimer);
+    }
+    const timer = setTimeout(() => {
+      pendingStockSyncTimers.delete(productId);
+      void (async () => {
+        try {
+          const headers = await getAuthHeaders();
+          if (!headers.Authorization) {
+            enqueueOfflinePosAction('update_stock', { id: productId, stockQty: safeQty }, userId);
+            return;
+          }
+          const res = await fetch('/api/pos', {
+            method: 'POST',
+            headers,
+            body: JSON.stringify({
+              action: 'update_stock',
+              id: productId,
+              stockQty: safeQty,
+            }),
+          });
+          if (!res.ok) {
+            enqueueOfflinePosAction('update_stock', { id: productId, stockQty: safeQty }, userId);
+          }
+        } catch {
+          enqueueOfflinePosAction('update_stock', { id: productId, stockQty: safeQty }, userId);
+        }
+      })();
+    }, 260);
+    pendingStockSyncTimers.set(productId, timer);
+  }
+
+  return { products: next, updatedProduct };
+}
+
+/**
+ * Optimistic SKU removal: removes from local state immediately and deletes in background.
+ */
+export function deletePosProductOptimistic(
+  productId: string,
+  currentProducts: PosProduct[],
+  userId?: string | null
+): { products: PosProduct[]; syncPromise: Promise<boolean> } {
+  const existingTimer = pendingStockSyncTimers.get(productId);
+  if (existingTimer) {
+    clearTimeout(existingTimer);
+    pendingStockSyncTimers.delete(productId);
+  }
+
+  const next = currentProducts.filter((p) => p.id !== productId);
+  saveLocalPosProducts(next, userId);
+
+  if (!userId) {
+    return { products: next, syncPromise: Promise.resolve(false) };
+  }
+
+  const syncPromise = (async () => {
+    try {
+      const headers = await getAuthHeaders();
+      if (!headers.Authorization) {
+        enqueueOfflinePosAction('delete_product', { id: productId }, userId);
+        return false;
+      }
+      const res = await fetch('/api/pos', {
+        method: 'POST',
+        headers,
+        body: JSON.stringify({
+          action: 'delete_product',
+          id: productId,
+        }),
+      });
+      if (!res.ok) {
+        enqueueOfflinePosAction('delete_product', { id: productId }, userId);
+        return false;
+      }
+      return true;
+    } catch {
+      enqueueOfflinePosAction('delete_product', { id: productId }, userId);
+      return false;
+    }
+  })();
+
+  return { products: next, syncPromise };
 }
 
 export async function createPosInvoiceCloudFirst(

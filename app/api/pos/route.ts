@@ -164,7 +164,7 @@ export async function POST(req: NextRequest) {
     const auth = await requireAuth(req, 'api/pos');
     if (!auth.ok) return auth.response;
 
-    const rate = checkRateLimit(`pos:post:${auth.actor.uid}`, 120, 60_000);
+    const rate = checkRateLimit(`pos:post:${auth.actor.uid}`, 300, 60_000);
     if (!rate.allowed) {
       return NextResponse.json({ error: 'Rate limit exceeded.' }, { status: 429 });
     }
@@ -182,21 +182,36 @@ export async function POST(req: NextRequest) {
         : undefined,
     });
 
+    if (action === 'update_stock') {
+      const id = validateResourceId(body.id, 100);
+      if (!id) {
+        return NextResponse.json({ error: 'Invalid product ID.' }, { status: 400 });
+      }
+      const stockQty = clampNumber(body.stockQty ?? body.stock_qty, -1_000_000, 100_000_000, 0);
+      const updatedAt = new Date().toISOString();
+      const { error } = await supabase
+        .from('pos_products')
+        .update({ stock_qty: stockQty, updated_at: updatedAt })
+        .eq('id', id)
+        .eq('user_id', auth.actor.uid);
+
+      if (error) {
+        return NextResponse.json({ success: false, error: error.message }, { status: 400 });
+      }
+      return NextResponse.json({ success: true, id, stock_qty: stockQty, updated_at: updatedAt });
+    }
+
     if (action === 'upsert_product') {
       const row = sanitizeProductRow(body.product, auth.actor.uid);
       if (!row) {
         return NextResponse.json({ error: 'Invalid product payload.' }, { status: 400 });
       }
-      const { data, error } = await supabase
-        .from('pos_products')
-        .upsert(row)
-        .select()
-        .single();
+      const { error } = await supabase.from('pos_products').upsert(row);
 
       if (error) {
         return NextResponse.json({ success: false, error: error.message }, { status: 400 });
       }
-      return NextResponse.json({ success: true, product: data });
+      return NextResponse.json({ success: true, product: row });
     }
 
     if (action === 'batch_upsert_products') {

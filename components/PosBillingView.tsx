@@ -60,8 +60,9 @@ import {
   getLocalPosProducts,
   getLocalPosInvoices,
   syncPosDataWithCloud,
-  upsertPosProductCloudFirst,
-  deletePosProductCloudFirst,
+  upsertPosProductOptimistic,
+  adjustPosProductStockOptimistic,
+  deletePosProductOptimistic,
   createPosInvoiceCloudFirst,
   deletePosInvoiceCloudFirst,
   generateNextInvoiceNumber,
@@ -1184,7 +1185,7 @@ export default function PosBillingView({
     setIsProductModalOpen(true);
   };
 
-  const handleSaveProductForm = async (e: React.FormEvent) => {
+  const handleSaveProductForm = (e: React.FormEvent) => {
     e.preventDefault();
     if (!formName.trim() || !formSku.trim()) {
       showToast('Product Name and SKU are required');
@@ -1196,6 +1197,7 @@ export default function PosBillingView({
     }
 
     const now = new Date().toISOString();
+    const isEditing = Boolean(editingProduct);
     const product: PosProduct = {
       id: editingProduct?.id || `prod_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
       sku: formSku.trim().toUpperCase(),
@@ -1212,32 +1214,29 @@ export default function PosBillingView({
       updatedAt: now,
     };
 
-    const res = await upsertPosProductCloudFirst(product, userId);
-    setProducts(res.products);
+    // Instant optimistic UI & local persistence (0ms lag); cloud sync runs asynchronously in background
+    setProducts((prev) => upsertPosProductOptimistic(product, prev, userId).products);
     setIsProductModalOpen(false);
-    showToast(
-      editingProduct
-        ? `Updated ${product.sku} (${res.synced ? 'Cloud Synced' : 'Saved'})`
-        : `Added ${product.sku} to catalog`
-    );
+    showToast(isEditing ? `Updated ${product.sku}` : `Added ${product.sku} to catalog`);
   };
 
-  const handleQuickAdjustStock = async (prod: PosProduct, delta: number) => {
-    const updated: PosProduct = {
-      ...prod,
-      stockQty: Math.max(0, Number((prod.stockQty + delta).toFixed(3))),
-      updatedAt: new Date().toISOString(),
-    };
-    const res = await upsertPosProductCloudFirst(updated, userId);
-    setProducts(res.products);
-    if (delta < 0) {
-      notifyStockAlertsIfEnabled([updated]);
+  const handleQuickAdjustStock = (prod: PosProduct, delta: number) => {
+    let adjustedProduct: PosProduct | null = null;
+    // Functional state update guarantees rapid consecutive +/- taps always calculate from latest stockQty with 0ms UI lag
+    setProducts((prev) => {
+      const current = prev.find((p) => p.id === prod.id) || prod;
+      const nextQty = Math.max(0, Number((current.stockQty + delta).toFixed(3)));
+      const res = adjustPosProductStockOptimistic(prod.id, nextQty, prev, userId);
+      adjustedProduct = res.updatedProduct;
+      return res.products;
+    });
+    if (delta < 0 && adjustedProduct) {
+      notifyStockAlertsIfEnabled([adjustedProduct]);
     }
   };
 
-  const handleDeleteProduct = async (prod: PosProduct) => {
-    const res = await deletePosProductCloudFirst(prod.id, userId);
-    setProducts(res.products);
+  const handleDeleteProduct = (prod: PosProduct) => {
+    setProducts((prev) => deletePosProductOptimistic(prod.id, prev, userId).products);
     showToast(`Removed ${prod.sku} from catalog`);
   };
 
@@ -1245,52 +1244,44 @@ export default function PosBillingView({
     (invoice: PosInvoice, paperWidth?: ThermalPaperWidth) => {
       const targetWidth = paperWidth || businessProfile.preferredPrintWidth || '80mm';
       const filename = `${invoice.invoiceNumber}.pdf`;
-      try {
-        const directPdfUrl = buildPosInvoiceDirectPdfUrl(
-          invoice,
-          businessProfile,
-          targetWidth
-        );
+      const directPdfUrl = buildPosInvoiceDirectPdfUrl(
+        invoice,
+        businessProfile,
+        targetWidth
+      );
 
-        const rawDigits = (invoice.customerPhone || '').replace(/[^\d]/g, '');
-        const normalizedDigits =
-          rawDigits.length === 10 &&
-          (!businessProfile.currencySymbol || businessProfile.currencySymbol === '₹')
-            ? `91${rawDigits}`
-            : rawDigits;
-
-        // Open the customer's WhatsApp chat directly with the hosted .pdf document attachment
-        // (bypasses the intermediate OS share sheet and avoids plain-text receipt summaries)
-        const waUrl = normalizedDigits
-          ? `https://wa.me/${normalizedDigits}?text=${encodeURIComponent(directPdfUrl)}`
-          : `https://wa.me/?text=${encodeURIComponent(directPdfUrl)}`;
-
-        if (typeof document !== 'undefined') {
-          const link = document.createElement('a');
-          link.href = waUrl;
-          link.target = '_blank';
-          link.rel = 'noopener noreferrer';
-          document.body.appendChild(link);
-          link.click();
-          document.body.removeChild(link);
-        }
-
-        // Also save the PDF locally after the WhatsApp navigation is dispatched so the two anchor clicks never conflict
-        if (typeof window !== 'undefined') {
-          window.setTimeout(() => {
-            try {
-              downloadPosInvoicePdf(invoice, businessProfile, targetWidth);
-            } catch {
-              // ignore background save errors
-            }
-          }, 350);
-        }
-
-        showToast(`Opened customer WhatsApp chat with ${filename}`);
-      } catch {
-        downloadPosInvoicePdf(invoice, businessProfile, targetWidth);
-        showToast(`Invoice ${filename} generated for WhatsApp`);
+      // Normalize the customer's stored phone number for direct wa.me deep-linking
+      let digits = (invoice.customerPhone || '').replace(/[^\d]/g, '');
+      if (digits.length === 11 && digits.startsWith('0')) {
+        digits = digits.slice(1);
       }
+      const normalizedDigits =
+        digits.length === 10 &&
+        (!businessProfile.currencySymbol || businessProfile.currencySymbol === '₹')
+          ? `91${digits}`
+          : digits;
+
+      // Directly open the customer's WhatsApp chat with the PDF document URL attached,
+      // bypassing intermediate local file downloads and OS/browser share sheets.
+      const waUrl = normalizedDigits
+        ? `https://wa.me/${normalizedDigits}?text=${encodeURIComponent(directPdfUrl)}`
+        : `https://wa.me/?text=${encodeURIComponent(directPdfUrl)}`;
+
+      if (typeof document !== 'undefined') {
+        const link = document.createElement('a');
+        link.href = waUrl;
+        link.target = '_blank';
+        link.rel = 'noopener noreferrer';
+        document.body.appendChild(link);
+        link.click();
+        document.body.removeChild(link);
+      }
+
+      showToast(
+        normalizedDigits
+          ? `Opening WhatsApp chat with ${filename}`
+          : `Opening WhatsApp with ${filename}`
+      );
     },
     [businessProfile, showToast]
   );
@@ -1769,6 +1760,21 @@ export default function PosBillingView({
 
                 <div className="my-1 border-t border-slate-100" />
 
+                {/* Quick Custom Bill Item trigger in Billing menu when Current Bill is hidden */}
+                {subTab === 'pos' && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setIsHeaderMenuOpen(false);
+                      setShowCustomItemModal(true);
+                    }}
+                    className="w-full px-4 py-3 text-left text-sm font-semibold text-slate-700 flex items-center gap-2.5 cursor-pointer"
+                  >
+                    <Plus className="w-[18px] h-[18px] stroke-[2.2] text-blue-600 shrink-0" />
+                    <span>Add Custom Item</span>
+                  </button>
+                )}
+
                 {/* Daily System Push Stock Alerts Toggle — located inside the 3-dot options menu above Receipt & Thermal Setup */}
                 {subTab === 'inventory' && (
                   <button
@@ -1884,88 +1890,84 @@ export default function PosBillingView({
             </HorizontalFadeBar>
           )}
 
-          {/* Sticky Current Bill Summary Header (always pinned inside sticky header in Billing section) */}
-          {subTab === 'pos' && (
-            <section
-              key="current-bill-strip"
-              data-glass="surface"
-              data-pinned-current-bill="true"
-              className={`rounded-2xl border overflow-hidden backdrop-blur-[16px] transition-colors ${
-                isDark
-                  ? cartItems.length > 0
+          {/* Sticky Current Bill Summary Header — conditionally rendered ONLY when items are actively added to the bill */}
+          <AnimatePresence initial={false}>
+            {subTab === 'pos' && cartItems.length > 0 && (
+              <motion.section
+                key="current-bill-strip"
+                data-glass="surface"
+                data-pinned-current-bill="true"
+                initial={{ opacity: 0, y: -8, scale: 0.985 }}
+                animate={{ opacity: 1, y: 0, scale: 1 }}
+                exit={{ opacity: 0, y: -8, scale: 0.985 }}
+                transition={{ duration: 0.16, ease: [0.22, 1, 0.36, 1] }}
+                className={`rounded-2xl border overflow-hidden backdrop-blur-[16px] transition-colors ${
+                  isDark
                     ? 'bg-slate-900/95 border-blue-500/55 shadow-md'
-                    : 'bg-slate-900/90 border-slate-700/80 shadow-sm'
-                  : cartItems.length > 0
-                    ? 'bg-white/95 border-blue-300/95 shadow-sm'
-                    : 'bg-white/90 border-slate-300/85 shadow-xs'
-              }`}
-            >
-              {/* Row 1: Structured Title + Invoice Meta (Left) & Grand Total (Right) — prevents crowding or clipping */}
-              <div className="flex items-center justify-between gap-3 px-3.5 sm:px-4 py-2.5">
-                <button
-                  type="button"
-                  onClick={() => {
-                    if (cartItems.length > 0) {
-                      setCheckoutStep(1);
-                      setIsCheckoutOpen(true);
-                    } else {
-                      setShowCustomItemModal(true);
-                    }
-                  }}
-                  className="flex items-center justify-between gap-3 min-w-0 flex-1 text-left min-h-[44px] cursor-pointer"
-                >
-                  <div className="flex items-center gap-2.5 sm:gap-3 min-w-0 flex-1">
-                    <div className="w-10 h-10 rounded-xl bg-blue-600/15 text-blue-600 dark:text-blue-400 flex items-center justify-center shrink-0">
-                      <ShoppingCart className="w-5 h-5 stroke-[2.3]" />
-                    </div>
-                    <div className="min-w-0 flex-1">
-                      <h3
-                        className={`text-[15.5px] sm:text-[17px] font-extrabold leading-tight truncate ${
-                          isDark ? 'text-white' : 'text-slate-900'
-                        }`}
-                      >
-                        Current Bill
-                      </h3>
-                      <p className="text-[13px] sm:text-sm font-bold text-slate-600 dark:text-slate-300 truncate tabular-nums mt-0.5 leading-tight">
-                        {generateNextInvoiceNumber(invoices)} · {cartItems.length}{' '}
-                        {cartItems.length === 1 ? 'item' : 'items'}
-                      </p>
-                    </div>
-                  </div>
-
-                  <div className="shrink-0 text-right pl-2">
-                    <p className="text-[17px] sm:text-xl font-black text-blue-600 dark:text-blue-400 tabular-nums leading-tight whitespace-nowrap">
-                      {formatPosCurrency(billSummary.grandTotal, currencySymbol)}
-                    </p>
-                    <p className="text-[11.5px] font-bold text-slate-500 dark:text-slate-400 leading-tight mt-0.5 whitespace-nowrap">
-                      {cartItems.length > 0 ? 'Tap to review' : 'No items yet'}
-                    </p>
-                  </div>
-                </button>
-              </div>
-
-              {/* Row 2: Dedicated Action Row so buttons never squeeze text or pricing details */}
-              <div
-                className={`flex items-center justify-between gap-2 px-3.5 sm:px-4 py-2 border-t ${
-                  isDark ? 'border-slate-800/90 bg-slate-950/35' : 'border-slate-200/80 bg-slate-50/70'
+                    : 'bg-white/95 border-blue-300/95 shadow-sm'
                 }`}
               >
-                <button
-                  type="button"
-                  onClick={() => setShowCustomItemModal(true)}
-                  aria-label="Add Custom Item"
-                  title="Add Custom Item"
-                  className={`min-h-[38px] px-3 rounded-xl text-[13.5px] sm:text-sm font-extrabold border flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
-                    isDark
-                      ? 'bg-slate-800 border-slate-700 text-slate-100 hover:bg-slate-700'
-                      : 'bg-white border-slate-200 text-slate-800 hover:bg-slate-100'
+                {/* Row 1: Structured Title + Invoice Meta (Left) & Grand Total (Right) — prevents crowding or clipping */}
+                <div className="flex items-center justify-between gap-3 px-3.5 sm:px-4 py-2.5">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setCheckoutStep(1);
+                      setIsCheckoutOpen(true);
+                    }}
+                    className="flex items-center justify-between gap-3 min-w-0 flex-1 text-left min-h-[44px] cursor-pointer"
+                  >
+                    <div className="flex items-center gap-2.5 sm:gap-3 min-w-0 flex-1">
+                      <div className="w-10 h-10 rounded-xl bg-blue-600/15 text-blue-600 dark:text-blue-400 flex items-center justify-center shrink-0">
+                        <ShoppingCart className="w-5 h-5 stroke-[2.3]" />
+                      </div>
+                      <div className="min-w-0 flex-1">
+                        <h3
+                          className={`text-[15.5px] sm:text-[17px] font-extrabold leading-tight truncate ${
+                            isDark ? 'text-white' : 'text-slate-900'
+                          }`}
+                        >
+                          Current Bill
+                        </h3>
+                        <p className="text-[13px] sm:text-sm font-bold text-slate-600 dark:text-slate-300 truncate tabular-nums mt-0.5 leading-tight">
+                          {generateNextInvoiceNumber(invoices)} · {cartItems.length}{' '}
+                          {cartItems.length === 1 ? 'item' : 'items'}
+                        </p>
+                      </div>
+                    </div>
+
+                    <div className="shrink-0 text-right pl-2">
+                      <p className="text-[17px] sm:text-xl font-black text-blue-600 dark:text-blue-400 tabular-nums leading-tight whitespace-nowrap">
+                        {formatPosCurrency(billSummary.grandTotal, currencySymbol)}
+                      </p>
+                      <p className="text-[11.5px] font-bold text-slate-500 dark:text-slate-400 leading-tight mt-0.5 whitespace-nowrap">
+                        Tap to review
+                      </p>
+                    </div>
+                  </button>
+                </div>
+
+                {/* Row 2: Dedicated Action Row so buttons never squeeze text or pricing details */}
+                <div
+                  className={`flex items-center justify-between gap-2 px-3.5 sm:px-4 py-2 border-t ${
+                    isDark ? 'border-slate-800/90 bg-slate-950/35' : 'border-slate-200/80 bg-slate-50/70'
                   }`}
                 >
-                  <Plus className="w-4 h-4 stroke-[2.4] text-blue-500 shrink-0" />
-                  <span>Custom Item</span>
-                </button>
+                  <button
+                    type="button"
+                    onClick={() => setShowCustomItemModal(true)}
+                    aria-label="Add Custom Item"
+                    title="Add Custom Item"
+                    className={`min-h-[38px] px-3 rounded-xl text-[13.5px] sm:text-sm font-extrabold border flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
+                      isDark
+                        ? 'bg-slate-800 border-slate-700 text-slate-100 hover:bg-slate-700'
+                        : 'bg-white border-slate-200 text-slate-800 hover:bg-slate-100'
+                    }`}
+                  >
+                    <Plus className="w-4 h-4 stroke-[2.4] text-blue-500 shrink-0" />
+                    <span>Custom Item</span>
+                  </button>
 
-                {cartItems.length > 0 && (
                   <div className="flex items-center gap-1.5 shrink-0">
                     <button
                       type="button"
@@ -1986,10 +1988,10 @@ export default function PosBillingView({
                       <ArrowRight className="w-3.5 h-3.5 stroke-[2.5] shrink-0" />
                     </button>
                   </div>
-                )}
-              </div>
-            </section>
-          )}
+                </div>
+              </motion.section>
+            )}
+          </AnimatePresence>
 
           {/* Sticky Inventory Status Filters (All, Low, Out) + Add SKU Button */}
           {subTab === 'inventory' && (
