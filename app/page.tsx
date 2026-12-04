@@ -3117,6 +3117,9 @@ export default function RetailCalc() {
                   x: 0,
                   y: 0,
                   transition: SCREEN_ENTER_TRANSITION,
+                  transitionEnd: {
+                    transform: 'none',
+                  },
                 },
                 exit: ({ dir, mode }: { dir: number; mode: TabTransitionMode }) =>
                   mode === 'zoom'
@@ -3141,7 +3144,7 @@ export default function RetailCalc() {
               animate="center"
               exit="exit"
               data-tab-transition-surface="true"
-              className={`w-full max-w-full min-w-0 flex-1 flex flex-col m-0 p-0 overflow-x-clip overflow-y-visible space-y-0 ${
+              className={`w-full max-w-full min-w-0 flex-1 flex flex-col m-0 p-0 overflow-visible space-y-0 ${
                 activeTab === 'calculator'
                   ? 'min-h-0 h-[calc(100dvh-var(--safe-inset-top)-var(--safe-inset-bottom))] max-h-[calc(100dvh-var(--safe-inset-top)-var(--safe-inset-bottom))]'
                   : showFloatingBottomNav

@@ -337,6 +337,36 @@ export default function PosBillingView({
     setToastMessage(msg);
   }, []);
 
+  // Measured height for viewport-pinned top header (Billing 'Current Bill', Inventory status filters, Invoices payment mode filters)
+  const stickyHeaderRef = useRef<HTMLDivElement | null>(null);
+  const [stickyHeaderHeight, setStickyHeaderHeight] = useState<number>(0);
+
+  useEffect(() => {
+    const el = stickyHeaderRef.current;
+    if (!el || typeof window === 'undefined') return;
+    const updateHeight = () => {
+      const nextHeight = Math.ceil(el.getBoundingClientRect().height);
+      if (nextHeight > 0) {
+        setStickyHeaderHeight((prev) => (prev !== nextHeight ? nextHeight : prev));
+      }
+    };
+    updateHeight();
+    const rafId = window.requestAnimationFrame(updateHeight);
+    let observer: ResizeObserver | null = null;
+    if (typeof ResizeObserver !== 'undefined') {
+      observer = new ResizeObserver(() => {
+        updateHeight();
+      });
+      observer.observe(el);
+    }
+    window.addEventListener('resize', updateHeight, { passive: true });
+    return () => {
+      window.cancelAnimationFrame(rafId);
+      observer?.disconnect();
+      window.removeEventListener('resize', updateHeight);
+    };
+  }, [subTab, cartItems.length, categories.length]);
+
   const stockAlertLastSentKey = `pos_stock_alert_last_sent_date_${userId || 'guest'}`;
 
   const getLocalDateKey = () => {
@@ -1205,36 +1235,34 @@ export default function PosBillingView({
     async (invoice: PosInvoice, paperWidth?: ThermalPaperWidth) => {
       const targetWidth = paperWidth || businessProfile.preferredPrintWidth || '80mm';
       try {
-        const { file, filename } = generatePosInvoicePdfFile(
+        const { filename } = generatePosInvoicePdfFile(
           invoice,
           businessProfile,
           targetWidth
         );
 
-        // 1. Direct PDF file sharing via Web Share API (sends actual PDF file directly to WhatsApp on mobile/PWA)
-        if (
-          typeof navigator !== 'undefined' &&
-          typeof navigator.share === 'function' &&
-          (typeof navigator.canShare !== 'function' || navigator.canShare({ files: [file] }))
-        ) {
-          await navigator.share({
-            files: [file],
-            title: `Invoice ${invoice.invoiceNumber}`,
-          });
-          return;
-        }
-
-        // 2. Desktop / browsers without file-level Web Share: save PDF immediately and open WhatsApp recipient chat (no plain text)
+        // Bypass the intermediate OS/browser share sheet (navigator.share) so tapping WhatsApp
+        // saves the PDF invoice and jumps directly into the customer's WhatsApp chat.
         downloadPosInvoicePdf(invoice, businessProfile, targetWidth);
+
         const rawDigits = (invoice.customerPhone || '').replace(/[^\d]/g, '');
         const normalizedDigits =
           rawDigits.length === 10 &&
           (!businessProfile.currencySymbol || businessProfile.currencySymbol === '₹')
             ? `91${rawDigits}`
             : rawDigits;
+
+        const storeTitle = (businessProfile.storeName || 'Calculator Max POS').trim();
+        const totalFormatted = formatPosCurrency(
+          invoice.grandTotal,
+          businessProfile.currencySymbol || '₹'
+        );
+        const directPdfMessage = `*${storeTitle}*\nInvoice PDF: *${filename}*\nInvoice No: *${invoice.invoiceNumber}*\nCustomer: ${invoice.customerName || 'Walk-in Customer'}\nTotal: *${totalFormatted}*`;
+
         const waUrl = normalizedDigits
-          ? `https://wa.me/${normalizedDigits}`
-          : 'https://wa.me/';
+          ? `https://wa.me/${normalizedDigits}?text=${encodeURIComponent(directPdfMessage)}`
+          : `https://wa.me/?text=${encodeURIComponent(directPdfMessage)}`;
+
         if (typeof document !== 'undefined') {
           const link = document.createElement('a');
           link.href = waUrl;
@@ -1244,9 +1272,8 @@ export default function PosBillingView({
           link.click();
           document.body.removeChild(link);
         }
-        showToast(`Saved ${filename} — attach PDF in WhatsApp`);
-      } catch (err: any) {
-        if (err?.name === 'AbortError') return;
+        showToast(`Sending ${filename} directly to WhatsApp chat`);
+      } catch {
         downloadPosInvoicePdf(invoice, businessProfile, targetWidth);
         showToast(`Invoice ${invoice.invoiceNumber}.pdf generated for WhatsApp`);
       }
@@ -1538,7 +1565,7 @@ export default function PosBillingView({
   return (
     <div
       data-manager-view="bill"
-      className="w-full max-w-full min-w-0 space-y-3.5 sm:space-y-4 pb-28 overflow-x-clip overflow-y-visible"
+      className="w-full max-w-full min-w-0 space-y-3.5 sm:space-y-4 pb-28 overflow-visible"
     >
       {/* Toast Notification Banner */}
       {toastMessage && (
@@ -1553,8 +1580,10 @@ export default function PosBillingView({
 
       {/* Sticky Top Header matching History & Notes layout: Back + Dynamic Title + Top-Right Store/Home Icon, Search Bar + 3-Dot Menu, and Contextual Filter Chips */}
       <div
+        ref={stickyHeaderRef}
         data-sticky-secondary-header="bill"
-        className="sticky top-0 z-40 w-full pt-2 pb-3 bg-transparent transition-colors"
+        data-pinned-fixed={stickyHeaderHeight > 0 ? 'true' : undefined}
+        className="sticky top-0 z-[60] w-full pt-2 pb-3 transition-colors"
       >
         <div className="w-full max-w-6xl mx-auto px-3 sm:px-5 lg:px-8 space-y-2.5">
           {/* Row 1: Back Button + Dynamic Section Title on Left | Relocated Home/Store Icon at Top-Right Corner */}
@@ -1841,85 +1870,105 @@ export default function PosBillingView({
             </HorizontalFadeBar>
           )}
 
-          {/* Sticky Current Bill Summary Header (pinned inside sticky header in Billing section when items are added) */}
-          <AnimatePresence>
-            {subTab === 'pos' && cartItems.length > 0 && (
-              <motion.section
-                key="current-bill-strip"
-                data-glass="surface"
-                initial={{ opacity: 0, y: -10, scale: 0.98 }}
-                animate={{ opacity: 1, y: 0, scale: 1 }}
-                exit={{ opacity: 0, y: -10, scale: 0.98 }}
-                transition={{ duration: 0.18, ease: [0.16, 1, 0.3, 1] }}
-                className={`rounded-2xl border overflow-hidden backdrop-blur-[16px] ${
-                  isDark
-                    ? 'bg-slate-900/90 border-blue-500/45 shadow-md'
-                    : 'bg-white/90 border-blue-300/90 shadow-sm'
-                }`}
-              >
-                <div className="flex items-center justify-between gap-2.5 px-4 py-3">
-                  <button
-                    type="button"
-                    onClick={() => {
+          {/* Sticky Current Bill Summary Header (always pinned inside sticky header in Billing section) */}
+          {subTab === 'pos' && (
+            <section
+              key="current-bill-strip"
+              data-glass="surface"
+              data-pinned-current-bill="true"
+              className={`rounded-2xl border overflow-hidden backdrop-blur-[16px] transition-colors ${
+                isDark
+                  ? cartItems.length > 0
+                    ? 'bg-slate-900/95 border-blue-500/55 shadow-md'
+                    : 'bg-slate-900/90 border-slate-700/80 shadow-sm'
+                  : cartItems.length > 0
+                    ? 'bg-white/95 border-blue-300/95 shadow-sm'
+                    : 'bg-white/90 border-slate-300/85 shadow-xs'
+              }`}
+            >
+              <div className="flex items-center justify-between gap-2.5 px-4 py-2.5">
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (cartItems.length > 0) {
                       setCheckoutStep(1);
                       setIsCheckoutOpen(true);
-                    }}
-                    className="flex items-center gap-3 min-w-0 flex-1 text-left min-h-[48px] cursor-pointer"
-                  >
-                    <div className="w-11 h-11 rounded-xl bg-blue-600/15 text-blue-600 dark:text-blue-400 flex items-center justify-center shrink-0">
-                      <ShoppingCart className="w-5 h-5 stroke-[2.3]" />
-                    </div>
-                    <div className="min-w-0 flex-1">
-                      <div className="flex items-center gap-2">
-                        <h3
-                          className={`text-base sm:text-lg font-extrabold truncate ${
-                            isDark ? 'text-white' : 'text-slate-900'
-                          }`}
-                        >
-                          Current Bill
-                        </h3>
-                        <span className="text-base sm:text-lg font-black text-blue-600 dark:text-blue-400 tabular-nums whitespace-nowrap">
-                          {formatPosCurrency(billSummary.grandTotal, currencySymbol)}
-                        </span>
-                      </div>
-                      <p className="text-[14px] sm:text-[15px] font-bold text-slate-600 dark:text-slate-300 truncate tabular-nums">
-                        {generateNextInvoiceNumber(invoices)} · {cartItems.length}{' '}
-                        {cartItems.length === 1 ? 'item' : 'items'}
-                      </p>
-                    </div>
-                  </button>
-
-                  <div className="flex items-center gap-1.5 shrink-0">
-                    <button
-                      type="button"
-                      onClick={() => setShowCustomItemModal(true)}
-                      aria-label="Add Custom Item"
-                      title="Add Custom Item"
-                      className={`min-h-[42px] px-3.5 rounded-xl text-[14.5px] sm:text-[15px] font-extrabold border flex items-center gap-1.5 whitespace-nowrap transition-colors cursor-pointer ${
-                        isDark
-                          ? 'bg-slate-800 border-slate-700 text-slate-100 hover:bg-slate-700'
-                          : 'bg-slate-50 border-slate-200 text-slate-800 hover:bg-slate-100'
-                      }`}
-                    >
-                      <Plus className="w-4 h-4 stroke-[2.4] text-blue-500" />
-                      <span className="hidden sm:inline">Custom</span>
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setCartItems([])}
-                      className="min-h-[42px] px-3 rounded-xl text-[14.5px] sm:text-[15px] font-extrabold text-rose-600 dark:text-rose-400 hover:bg-rose-500/10 whitespace-nowrap transition-colors cursor-pointer"
-                    >
-                      Clear
-                    </button>
+                    } else {
+                      setShowCustomItemModal(true);
+                    }
+                  }}
+                  className="flex items-center gap-3 min-w-0 flex-1 text-left min-h-[46px] cursor-pointer"
+                >
+                  <div className="w-10 h-10 rounded-xl bg-blue-600/15 text-blue-600 dark:text-blue-400 flex items-center justify-center shrink-0">
+                    <ShoppingCart className="w-5 h-5 stroke-[2.3]" />
                   </div>
+                  <div className="min-w-0 flex-1">
+                    <div className="flex items-center gap-2">
+                      <h3
+                        className={`text-base sm:text-lg font-extrabold truncate ${
+                          isDark ? 'text-white' : 'text-slate-900'
+                        }`}
+                      >
+                        Current Bill
+                      </h3>
+                      <span className="text-base sm:text-lg font-black text-blue-600 dark:text-blue-400 tabular-nums whitespace-nowrap">
+                        {formatPosCurrency(billSummary.grandTotal, currencySymbol)}
+                      </span>
+                    </div>
+                    <p className="text-[13.5px] sm:text-[14.5px] font-bold text-slate-600 dark:text-slate-300 truncate tabular-nums">
+                      {generateNextInvoiceNumber(invoices)} · {cartItems.length}{' '}
+                      {cartItems.length === 1 ? 'item' : 'items'}
+                    </p>
+                  </div>
+                </button>
+
+                <div className="flex items-center gap-1.5 shrink-0">
+                  <button
+                    type="button"
+                    onClick={() => setShowCustomItemModal(true)}
+                    aria-label="Add Custom Item"
+                    title="Add Custom Item"
+                    className={`min-h-[40px] px-3 rounded-xl text-[14px] sm:text-[14.5px] font-extrabold border flex items-center gap-1.5 whitespace-nowrap transition-colors cursor-pointer ${
+                      isDark
+                        ? 'bg-slate-800 border-slate-700 text-slate-100 hover:bg-slate-700'
+                        : 'bg-slate-50 border-slate-200 text-slate-800 hover:bg-slate-100'
+                    }`}
+                  >
+                    <Plus className="w-4 h-4 stroke-[2.4] text-blue-500" />
+                    <span>Custom</span>
+                  </button>
+                  {cartItems.length > 0 && (
+                    <>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setCheckoutStep(1);
+                          setIsCheckoutOpen(true);
+                        }}
+                        className="min-h-[40px] px-3.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-[14px] sm:text-[14.5px] font-extrabold whitespace-nowrap transition-colors cursor-pointer"
+                      >
+                        Next
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setCartItems([])}
+                        className="min-h-[40px] px-2.5 rounded-xl text-[14px] sm:text-[14.5px] font-extrabold text-rose-600 dark:text-rose-400 hover:bg-rose-500/10 whitespace-nowrap transition-colors cursor-pointer"
+                      >
+                        Clear
+                      </button>
+                    </>
+                  )}
                 </div>
-              </motion.section>
-            )}
-          </AnimatePresence>
+              </div>
+            </section>
+          )}
 
           {/* Sticky Inventory Status Filters (All, Low, Out) + Add SKU Button */}
           {subTab === 'inventory' && (
-            <div className="flex items-center justify-between gap-2 overflow-x-auto scrollbar-none min-h-[42px]">
+            <div
+              data-pinned-inventory-filters="true"
+              className="flex items-center justify-between gap-2 overflow-x-auto scrollbar-none min-h-[42px]"
+            >
               <div className="flex items-center gap-2 shrink-0">
                 {(
                   [
@@ -1957,45 +2006,47 @@ export default function PosBillingView({
 
           {/* Sticky Invoices Payment Mode Filter Row */}
           {subTab === 'invoices' && (
-            <HorizontalFadeBar
-              role="tablist"
-              ariaLabel="Filter invoices by payment mode"
-              showScrollButton
-              scrollStep={160}
-              watchKey={invoiceModeFilter}
-              className="min-h-[42px]"
-              trackClassName="gap-2 min-h-[42px]"
-            >
-              {(
-                [
-                  { id: 'all', label: 'All' },
-                  { id: 'cash', label: 'Cash' },
-                  { id: 'upi', label: 'UPI' },
-                  { id: 'card', label: 'Card' },
-                  { id: 'bank', label: 'Bank' },
-                  { id: 'split', label: 'Split' },
-                ] as const
-              ).map(({ id, label }) => {
-                const active = invoiceModeFilter === id;
-                return (
-                  <button
-                    key={id}
-                    type="button"
-                    role="tab"
-                    aria-selected={active}
-                    data-glass={active ? 'category-active' : 'category'}
-                    onClick={() => setInvoiceModeFilter(id)}
-                    className={`px-4 py-2 min-h-[42px] rounded-full text-[15px] sm:text-base font-extrabold border transition-all whitespace-nowrap shrink-0 cursor-pointer ${
-                      active
-                        ? 'bg-slate-900/90 text-white font-black border-white/25'
-                        : 'bg-white/75 text-slate-800 border-white/85'
-                    }`}
-                  >
-                    {label}
-                  </button>
-                );
-              })}
-            </HorizontalFadeBar>
+            <div data-pinned-invoice-filters="true">
+              <HorizontalFadeBar
+                role="tablist"
+                ariaLabel="Filter invoices by payment mode"
+                showScrollButton
+                scrollStep={160}
+                watchKey={invoiceModeFilter}
+                className="min-h-[42px]"
+                trackClassName="gap-2 min-h-[42px]"
+              >
+                {(
+                  [
+                    { id: 'all', label: 'All' },
+                    { id: 'cash', label: 'Cash' },
+                    { id: 'upi', label: 'UPI' },
+                    { id: 'card', label: 'Card' },
+                    { id: 'bank', label: 'Bank' },
+                    { id: 'split', label: 'Split' },
+                  ] as const
+                ).map(({ id, label }) => {
+                  const active = invoiceModeFilter === id;
+                  return (
+                    <button
+                      key={id}
+                      type="button"
+                      role="tab"
+                      aria-selected={active}
+                      data-glass={active ? 'category-active' : 'category'}
+                      onClick={() => setInvoiceModeFilter(id)}
+                      className={`px-4 py-2 min-h-[42px] rounded-full text-[15px] sm:text-base font-extrabold border transition-all whitespace-nowrap shrink-0 cursor-pointer ${
+                        active
+                          ? 'bg-slate-900/90 text-white font-black border-white/25'
+                          : 'bg-white/75 text-slate-800 border-white/85'
+                      }`}
+                    >
+                      {label}
+                    </button>
+                  );
+                })}
+              </HorizontalFadeBar>
+            </div>
           )}
 
           {subTab === 'reports' && (
@@ -2039,6 +2090,18 @@ export default function PosBillingView({
           )}
         </div>
       </div>
+
+      {/* Measured Spacer for Fixed Top Header so scrolling content never jumps or overlaps */}
+      {stickyHeaderHeight > 0 && (
+        <div
+          aria-hidden="true"
+          style={{
+            height: `calc(${stickyHeaderHeight}px - var(--safe-inset-top, 0px))`,
+            marginTop: 0,
+          }}
+          className="w-full shrink-0 pointer-events-none"
+        />
+      )}
 
       {/* Main Content Container matching History & Notes (max-w-6xl, px-3 sm:px-5 lg:px-8) */}
       <div className="w-full max-w-6xl mx-auto px-3 sm:px-5 lg:px-8 space-y-4 overflow-visible">
