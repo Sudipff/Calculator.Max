@@ -86,6 +86,8 @@ const PROFILE_STORAGE_PREFIX = 'calc_pos_store_profile_v1';
 const SEEDED_FLAG_PREFIX = 'calc_pos_seeded_v1';
 const OFFLINE_QUEUE_PREFIX = 'calc_pos_offline_queue_v1';
 
+export const MAX_POS_INVENTORY_ITEMS = 50;
+
 const LEGACY_SAMPLE_PRODUCT_IDS = new Set([
   'prod_sku_1001',
   'prod_sku_1002',
@@ -401,7 +403,10 @@ export async function flushPosOfflineQueue(userId?: string | null): Promise<void
           }),
         });
         if (!res.ok) {
-          remaining.push(item);
+          // Do not retry permanently rejected quota/validation errors (e.g. 50-item limit)
+          if (res.status !== 403 && res.status !== 400) {
+            remaining.push(item);
+          }
         }
       } catch {
         remaining.push(item);
@@ -486,7 +491,7 @@ export async function syncPosDataWithCloud(userId?: string | null): Promise<{
           headers,
           body: JSON.stringify({
             action: 'batch_upsert_products',
-            products: localProducts,
+            products: localProducts.slice(0, MAX_POS_INVENTORY_ITEMS),
           }),
         });
       } catch {
@@ -544,7 +549,7 @@ export async function syncPosDataWithCloud(userId?: string | null): Promise<{
 export async function upsertPosProductCloudFirst(
   product: PosProduct,
   userId?: string | null
-): Promise<{ products: PosProduct[]; synced: boolean }> {
+): Promise<{ products: PosProduct[]; synced: boolean; limitReached?: boolean }> {
   const existing = getLocalPosProducts(userId);
   const now = new Date().toISOString();
   const normalized: PosProduct = {
@@ -561,6 +566,10 @@ export async function upsertPosProductCloudFirst(
   };
 
   const idx = existing.findIndex((p) => p.id === normalized.id);
+  if (idx < 0 && existing.length >= MAX_POS_INVENTORY_ITEMS) {
+    return { products: existing, synced: false, limitReached: true };
+  }
+
   const next =
     idx >= 0
       ? existing.map((p, i) => (i === idx ? normalized : p))
@@ -585,6 +594,11 @@ export async function upsertPosProductCloudFirst(
         product: normalized,
       }),
     });
+    if (res.status === 403) {
+      const reverted = idx >= 0 ? existing : existing.filter((p) => p.id !== normalized.id);
+      saveLocalPosProducts(reverted, userId);
+      return { products: reverted, synced: false, limitReached: true };
+    }
     if (!res.ok) {
       enqueueOfflinePosAction('upsert_product', { product: normalized }, userId);
       return { products: next, synced: false };
@@ -659,7 +673,12 @@ export function upsertPosProductOptimistic(
   product: PosProduct,
   currentProducts: PosProduct[],
   userId?: string | null
-): { products: PosProduct[]; product: PosProduct; syncPromise: Promise<boolean> } {
+): {
+  products: PosProduct[];
+  product: PosProduct | null;
+  limitReached?: boolean;
+  syncPromise: Promise<{ ok: boolean; limitReached?: boolean }>;
+} {
   const normalized = normalizePosProductForWrite(product);
   const existingTimer = pendingStockSyncTimers.get(normalized.id);
   if (existingTimer) {
@@ -668,6 +687,15 @@ export function upsertPosProductOptimistic(
   }
 
   const idx = currentProducts.findIndex((p) => p.id === normalized.id);
+  if (idx < 0 && currentProducts.length >= MAX_POS_INVENTORY_ITEMS) {
+    return {
+      products: currentProducts,
+      product: null,
+      limitReached: true,
+      syncPromise: Promise.resolve({ ok: false, limitReached: true }),
+    };
+  }
+
   const next =
     idx >= 0
       ? currentProducts.map((p, i) => (i === idx ? normalized : p))
@@ -676,15 +704,19 @@ export function upsertPosProductOptimistic(
   saveLocalPosProducts(next, userId);
 
   if (!userId) {
-    return { products: next, product: normalized, syncPromise: Promise.resolve(false) };
+    return {
+      products: next,
+      product: normalized,
+      syncPromise: Promise.resolve({ ok: false }),
+    };
   }
 
-  const syncPromise = (async () => {
+  const syncPromise = (async (): Promise<{ ok: boolean; limitReached?: boolean }> => {
     try {
       const headers = await getAuthHeaders();
       if (!headers.Authorization) {
         enqueueOfflinePosAction('upsert_product', { product: normalized }, userId);
-        return false;
+        return { ok: false };
       }
       const res = await fetch('/api/pos', {
         method: 'POST',
@@ -694,14 +726,20 @@ export function upsertPosProductOptimistic(
           product: normalized,
         }),
       });
+      if (res.status === 403) {
+        if (idx < 0) {
+          saveLocalPosProducts(currentProducts, userId);
+        }
+        return { ok: false, limitReached: true };
+      }
       if (!res.ok) {
         enqueueOfflinePosAction('upsert_product', { product: normalized }, userId);
-        return false;
+        return { ok: false };
       }
-      return true;
+      return { ok: true };
     } catch {
       enqueueOfflinePosAction('upsert_product', { product: normalized }, userId);
-      return false;
+      return { ok: false };
     }
   })();
 
@@ -2048,4 +2086,608 @@ export function exportCsvFile(filename: string, rows: string[][]): void {
   link.click();
   document.body.removeChild(link);
   URL.revokeObjectURL(url);
+}
+
+function sanitizeExportSlug(raw: string): string {
+  const cleaned = String(raw || '')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '')
+    .slice(0, 32);
+  return cleaned || 'invoices';
+}
+
+function getExportDateStamp(): string {
+  const now = new Date();
+  const y = now.getFullYear();
+  const m = String(now.getMonth() + 1).padStart(2, '0');
+  const d = String(now.getDate()).padStart(2, '0');
+  return `${y}-${m}-${d}`;
+}
+
+function formatPdfCurrencySafe(amount: number, currencySymbol?: string): string {
+  const sym =
+    !currencySymbol || currencySymbol === '₹'
+      ? 'Rs. '
+      : currencySymbol === '€'
+        ? 'EUR '
+        : currencySymbol === '£'
+          ? 'GBP '
+          : currencySymbol.length > 1
+            ? `${currencySymbol} `
+            : currencySymbol;
+  const safeVal = Number.isFinite(amount) ? amount : 0;
+  return `${sym}${safeVal.toFixed(2)}`;
+}
+
+function summarizeInvoicesBatch(invoices: PosInvoice[]) {
+  let subtotal = 0;
+  let discount = 0;
+  let tax = 0;
+  let grandTotal = 0;
+  let amountPaid = 0;
+  let totalLineItems = 0;
+
+  const byMode: Record<PaymentMode, { count: number; total: number }> = {
+    cash: { count: 0, total: 0 },
+    upi: { count: 0, total: 0 },
+    card: { count: 0, total: 0 },
+    bank: { count: 0, total: 0 },
+    split: { count: 0, total: 0 },
+  };
+
+  const byStatus: Record<PosInvoice['status'], number> = {
+    paid: 0,
+    partial: 0,
+    refunded: 0,
+    void: 0,
+  };
+
+  for (const inv of invoices) {
+    subtotal += Number(inv.subtotal || 0);
+    discount += Number(inv.discountAmount || 0);
+    tax += Number(inv.taxAmount || 0);
+    grandTotal += Number(inv.grandTotal || 0);
+    amountPaid += Number(inv.amountPaid || 0);
+    totalLineItems += Array.isArray(inv.items) ? inv.items.length : 0;
+
+    if (byMode[inv.paymentMode]) {
+      byMode[inv.paymentMode].count += 1;
+      byMode[inv.paymentMode].total += Number(inv.grandTotal || 0);
+    }
+    if (byStatus[inv.status] !== undefined) {
+      byStatus[inv.status] += 1;
+    }
+  }
+
+  return {
+    subtotal,
+    discount,
+    tax,
+    grandTotal,
+    amountPaid,
+    totalLineItems,
+    byMode,
+    byStatus,
+  };
+}
+
+/**
+ * Comprehensive multi-sheet Excel (.xlsx) batch export of all POS invoices:
+ * - Sheet 1: Summary & Payment Mode Breakdown
+ * - Sheet 2: All Invoices Register (with Totals footer)
+ * - Sheet 3: Itemized Line-Items Ledger
+ */
+export async function exportAllPosInvoicesToExcel(
+  invoices: PosInvoice[],
+  profile: PosBusinessProfile
+): Promise<{ filename: string; count: number }> {
+  const XLSX = await import('xlsx');
+  const sorted = [...invoices].sort(
+    (a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()
+  );
+  const totals = summarizeInvoicesBatch(sorted);
+  const currency = profile.currencySymbol || '₹';
+  const generatedAt = new Date().toLocaleString();
+
+  const workbook = XLSX.utils.book_new();
+
+  // Sheet 1: Executive Summary
+  const summaryRows: (string | number)[][] = [
+    ['INVOICES BATCH EXPORT — EXECUTIVE SUMMARY'],
+    ['Store Name', profile.storeName || 'Calculator Max POS'],
+    ['Tagline', profile.tagline || '—'],
+    ['Address', profile.address || '—'],
+    ['Phone', profile.phone || '—'],
+    ['GST / Tax ID', profile.taxId || '—'],
+    ['Currency', currency],
+    ['Generated On', generatedAt],
+    [],
+    ['KEY TOTALS', 'VALUE'],
+    ['Total Invoices', sorted.length],
+    ['Total Line Items', totals.totalLineItems],
+    ['Paid Invoices', totals.byStatus.paid],
+    ['Partial Invoices', totals.byStatus.partial],
+    ['Refunded Invoices', totals.byStatus.refunded],
+    ['Void Invoices', totals.byStatus.void],
+    ['Gross Subtotal', Number(totals.subtotal.toFixed(2))],
+    ['Total Discounts', Number(totals.discount.toFixed(2))],
+    ['Total Tax / GST', Number(totals.tax.toFixed(2))],
+    ['Grand Total Revenue', Number(totals.grandTotal.toFixed(2))],
+    ['Total Amount Paid', Number(totals.amountPaid.toFixed(2))],
+    [],
+    ['PAYMENT MODE BREAKDOWN', 'INVOICE COUNT', 'TOTAL AMOUNT'],
+    ['CASH', totals.byMode.cash.count, Number(totals.byMode.cash.total.toFixed(2))],
+    ['UPI', totals.byMode.upi.count, Number(totals.byMode.upi.total.toFixed(2))],
+    ['CARD', totals.byMode.card.count, Number(totals.byMode.card.total.toFixed(2))],
+    ['BANK', totals.byMode.bank.count, Number(totals.byMode.bank.total.toFixed(2))],
+    ['SPLIT', totals.byMode.split.count, Number(totals.byMode.split.total.toFixed(2))],
+  ];
+  const summarySheet = XLSX.utils.aoa_to_sheet(summaryRows);
+  summarySheet['!cols'] = [{ wch: 28 }, { wch: 26 }, { wch: 18 }];
+  XLSX.utils.book_append_sheet(workbook, summarySheet, 'Summary');
+
+  // Sheet 2: All Invoices Register
+  const invoiceHeader: (string | number)[] = [
+    'Invoice #',
+    'Date',
+    'Time',
+    'Customer Name',
+    'Customer Phone',
+    'Items Count',
+    'Items Summary',
+    'Payment Mode',
+    'Status',
+    `Subtotal (${currency})`,
+    'Discount Type',
+    `Discount (${currency})`,
+    'Tax Rate (%)',
+    `Tax (${currency})`,
+    `Grand Total (${currency})`,
+    `Amount Paid (${currency})`,
+    `Change Due (${currency})`,
+    'Notes',
+  ];
+
+  const invoiceDataRows: (string | number)[][] = sorted.map((inv) => {
+    const dt = new Date(inv.createdAt);
+    const itemsSummary = (inv.items || [])
+      .map((item) => `${item.name} x${item.quantity}${item.unit ? ` ${item.unit}` : ''}`)
+      .join('; ');
+    return [
+      inv.invoiceNumber,
+      dt.toLocaleDateString(),
+      dt.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+      inv.customerName || 'Walk-in Customer',
+      inv.customerPhone || '',
+      inv.items?.length || 0,
+      itemsSummary,
+      inv.paymentMode.toUpperCase(),
+      inv.status.toUpperCase(),
+      Number((inv.subtotal || 0).toFixed(2)),
+      inv.discountType === 'flat' ? 'Flat' : 'Percent',
+      Number((inv.discountAmount || 0).toFixed(2)),
+      Number((inv.taxRate || 0).toFixed(2)),
+      Number((inv.taxAmount || 0).toFixed(2)),
+      Number((inv.grandTotal || 0).toFixed(2)),
+      Number((inv.amountPaid || 0).toFixed(2)),
+      Number((inv.changeDue || 0).toFixed(2)),
+      inv.notes || '',
+    ];
+  });
+
+  const totalsFooterRow: (string | number)[] = [
+    'TOTAL',
+    '',
+    '',
+    `${sorted.length} Invoices`,
+    '',
+    totals.totalLineItems,
+    '',
+    '',
+    '',
+    Number(totals.subtotal.toFixed(2)),
+    '',
+    Number(totals.discount.toFixed(2)),
+    '',
+    Number(totals.tax.toFixed(2)),
+    Number(totals.grandTotal.toFixed(2)),
+    Number(totals.amountPaid.toFixed(2)),
+    '',
+    '',
+  ];
+
+  const invoicesSheet = XLSX.utils.aoa_to_sheet([
+    invoiceHeader,
+    ...invoiceDataRows,
+    totalsFooterRow,
+  ]);
+  invoicesSheet['!cols'] = [
+    { wch: 16 },
+    { wch: 13 },
+    { wch: 10 },
+    { wch: 22 },
+    { wch: 16 },
+    { wch: 12 },
+    { wch: 40 },
+    { wch: 14 },
+    { wch: 11 },
+    { wch: 15 },
+    { wch: 13 },
+    { wch: 15 },
+    { wch: 13 },
+    { wch: 14 },
+    { wch: 16 },
+    { wch: 16 },
+    { wch: 15 },
+    { wch: 28 },
+  ];
+  XLSX.utils.book_append_sheet(workbook, invoicesSheet, 'All Invoices');
+
+  // Sheet 3: Itemized Line-Items Ledger
+  const ledgerHeader: (string | number)[] = [
+    'Invoice #',
+    'Date',
+    'Customer Name',
+    'SKU',
+    'Item Name',
+    'Unit',
+    'Qty',
+    `Unit Price (${currency})`,
+    'Discount (%)',
+    `Line Discount (${currency})`,
+    'Tax Rate (%)',
+    `Line Tax (${currency})`,
+    `Line Total (${currency})`,
+    'Payment Mode',
+    'Status',
+  ];
+
+  const ledgerRows: (string | number)[][] = [];
+  for (const inv of sorted) {
+    const dt = new Date(inv.createdAt).toLocaleDateString();
+    for (const item of inv.items || []) {
+      ledgerRows.push([
+        inv.invoiceNumber,
+        dt,
+        inv.customerName || 'Walk-in Customer',
+        item.sku || 'CUSTOM',
+        item.name,
+        item.unit || 'pcs',
+        Number(item.quantity || 0),
+        Number((item.unitPrice || 0).toFixed(2)),
+        Number((item.discountPercent || 0).toFixed(2)),
+        Number((item.lineDiscount || 0).toFixed(2)),
+        Number((item.taxRate || 0).toFixed(2)),
+        Number((item.lineTax || 0).toFixed(2)),
+        Number((item.lineTotal || 0).toFixed(2)),
+        inv.paymentMode.toUpperCase(),
+        inv.status.toUpperCase(),
+      ]);
+    }
+  }
+
+  const ledgerSheet = XLSX.utils.aoa_to_sheet([ledgerHeader, ...ledgerRows]);
+  ledgerSheet['!cols'] = [
+    { wch: 16 },
+    { wch: 13 },
+    { wch: 22 },
+    { wch: 14 },
+    { wch: 28 },
+    { wch: 10 },
+    { wch: 10 },
+    { wch: 15 },
+    { wch: 13 },
+    { wch: 15 },
+    { wch: 13 },
+    { wch: 14 },
+    { wch: 16 },
+    { wch: 14 },
+    { wch: 11 },
+  ];
+  XLSX.utils.book_append_sheet(workbook, ledgerSheet, 'Itemized Ledger');
+
+  const filename = `${sanitizeExportSlug(profile.storeName || 'store')}-all-invoices-${getExportDateStamp()}.xlsx`;
+  XLSX.writeFile(workbook, filename);
+  return { filename, count: sorted.length };
+}
+
+/**
+ * Comprehensive batch PDF export of all POS invoices (A4 Landscape):
+ * Includes store branding, executive KPI summary, payment breakdown,
+ * full invoices register table with totals footer, and itemized ledger appendix.
+ */
+export async function exportAllPosInvoicesToPdf(
+  invoices: PosInvoice[],
+  profile: PosBusinessProfile
+): Promise<{ filename: string; count: number }> {
+  const autoTableMod = await import('jspdf-autotable');
+  const autoTable = autoTableMod.default;
+
+  const sorted = [...invoices].sort(
+    (a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()
+  );
+  const totals = summarizeInvoicesBatch(sorted);
+  const doc = new jsPDF({ orientation: 'landscape', unit: 'mm', format: 'a4' });
+  const pageWidth = doc.internal.pageSize.getWidth();
+  const pageHeight = doc.internal.pageSize.getHeight();
+  const marginX = 12;
+  const fmt = (n: number) => formatPdfCurrencySafe(n, profile.currencySymbol);
+
+  // Header Band
+  doc.setFillColor(15, 23, 42);
+  doc.rect(0, 0, pageWidth, 28, 'F');
+
+  doc.setTextColor(248, 250, 252);
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(15);
+  doc.text((profile.storeName || 'Calculator Max POS').slice(0, 48), marginX, 11);
+
+  doc.setFont('helvetica', 'normal');
+  doc.setFontSize(8.5);
+  const storeMetaParts = [
+    profile.address,
+    profile.phone ? `Ph: ${profile.phone}` : '',
+    profile.taxId ? `Tax ID: ${profile.taxId}` : '',
+  ].filter(Boolean);
+  if (storeMetaParts.length > 0) {
+    doc.setTextColor(203, 213, 225);
+    doc.text(storeMetaParts.join('  |  ').slice(0, 110), marginX, 17);
+  }
+  doc.setTextColor(148, 163, 184);
+  doc.text(
+    `Generated: ${new Date().toLocaleString()}   |   Total Invoices: ${sorted.length}   |   Total Line Items: ${totals.totalLineItems}`,
+    marginX,
+    23
+  );
+
+  doc.setTextColor(96, 165, 250);
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(11);
+  doc.text('ALL INVOICES REPORT', pageWidth - marginX, 12, { align: 'right' });
+  doc.setFont('helvetica', 'normal');
+  doc.setFontSize(8.5);
+  doc.setTextColor(226, 232, 240);
+  doc.text(`Grand Total: ${fmt(totals.grandTotal)}`, pageWidth - marginX, 18.5, {
+    align: 'right',
+  });
+
+  // Executive KPI Summary Cards
+  const kpiY = 33;
+  const kpiGap = 4;
+  const kpiW = (pageWidth - marginX * 2 - kpiGap * 4) / 5;
+  const kpiCards = [
+    { label: 'TOTAL INVOICES', value: String(sorted.length) },
+    { label: 'GROSS SUBTOTAL', value: fmt(totals.subtotal) },
+    { label: 'TOTAL DISCOUNTS', value: fmt(totals.discount) },
+    { label: 'TOTAL TAX / GST', value: fmt(totals.tax) },
+    { label: 'GRAND TOTAL', value: fmt(totals.grandTotal) },
+  ];
+
+  kpiCards.forEach((card, idx) => {
+    const x = marginX + idx * (kpiW + kpiGap);
+    doc.setFillColor(248, 250, 252);
+    doc.setDrawColor(203, 213, 225);
+    doc.roundedRect(x, kpiY, kpiW, 15, 2, 2, 'FD');
+
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(7);
+    doc.setTextColor(100, 116, 139);
+    doc.text(card.label, x + 3, kpiY + 5.2);
+
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(10.5);
+    doc.setTextColor(15, 23, 42);
+    doc.text(card.value, x + 3, kpiY + 11.8);
+  });
+
+  // Payment Breakdown Strip
+  const modeStripY = 52.5;
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(8);
+  doc.setTextColor(51, 65, 85);
+  const modeSummaryText = [
+    `Cash (${totals.byMode.cash.count}): ${fmt(totals.byMode.cash.total)}`,
+    `UPI (${totals.byMode.upi.count}): ${fmt(totals.byMode.upi.total)}`,
+    `Card (${totals.byMode.card.count}): ${fmt(totals.byMode.card.total)}`,
+    `Bank (${totals.byMode.bank.count}): ${fmt(totals.byMode.bank.total)}`,
+    `Split (${totals.byMode.split.count}): ${fmt(totals.byMode.split.total)}`,
+  ].join('   |   ');
+  doc.text(`Payment Breakdown:  ${modeSummaryText}`, marginX, modeStripY);
+
+  // Main Invoices Register Table
+  const registerBody = sorted.map((inv) => {
+    const dt = new Date(inv.createdAt);
+    const dateStr = `${dt.toLocaleDateString()} ${dt.toLocaleTimeString([], {
+      hour: '2-digit',
+      minute: '2-digit',
+    })}`;
+    const customerLabel = inv.customerPhone
+      ? `${inv.customerName || 'Walk-in'}\n${inv.customerPhone}`
+      : inv.customerName || 'Walk-in Customer';
+    const itemsPreview = (inv.items || [])
+      .map((i) => `${i.name} (${i.quantity}${i.unit ? ` ${i.unit}` : ''})`)
+      .join(', ');
+    return [
+      inv.invoiceNumber,
+      dateStr,
+      customerLabel,
+      itemsPreview || '—',
+      inv.paymentMode.toUpperCase(),
+      inv.status.toUpperCase(),
+      fmt(inv.subtotal || 0),
+      fmt(inv.discountAmount || 0),
+      fmt(inv.taxAmount || 0),
+      fmt(inv.grandTotal || 0),
+    ];
+  });
+
+  autoTable(doc, {
+    startY: 56,
+    margin: { left: marginX, right: marginX, bottom: 14 },
+    head: [
+      [
+        'Invoice #',
+        'Date & Time',
+        'Customer',
+        'Items',
+        'Mode',
+        'Status',
+        'Subtotal',
+        'Discount',
+        'Tax',
+        'Grand Total',
+      ],
+    ],
+    body: registerBody,
+    foot: [
+      [
+        'TOTAL',
+        `${sorted.length} Invoices`,
+        '',
+        `${totals.totalLineItems} Line Items`,
+        '',
+        '',
+        fmt(totals.subtotal),
+        fmt(totals.discount),
+        fmt(totals.tax),
+        fmt(totals.grandTotal),
+      ],
+    ],
+    theme: 'grid',
+    styles: {
+      fontSize: 8,
+      cellPadding: 2.2,
+      textColor: [15, 23, 42],
+      lineColor: [203, 213, 225],
+      lineWidth: 0.2,
+      valign: 'middle',
+    },
+    headStyles: {
+      fillColor: [30, 41, 59],
+      textColor: [248, 250, 252],
+      fontStyle: 'bold',
+      fontSize: 8,
+    },
+    footStyles: {
+      fillColor: [241, 245, 249],
+      textColor: [15, 23, 42],
+      fontStyle: 'bold',
+      fontSize: 8.2,
+    },
+    alternateRowStyles: {
+      fillColor: [248, 250, 252],
+    },
+    columnStyles: {
+      0: { cellWidth: 26, fontStyle: 'bold' },
+      1: { cellWidth: 28 },
+      2: { cellWidth: 34 },
+      3: { cellWidth: 'auto' },
+      4: { cellWidth: 16, halign: 'center' },
+      5: { cellWidth: 17, halign: 'center' },
+      6: { cellWidth: 22, halign: 'right' },
+      7: { cellWidth: 21, halign: 'right' },
+      8: { cellWidth: 20, halign: 'right' },
+      9: { cellWidth: 25, halign: 'right', fontStyle: 'bold' },
+    },
+  });
+
+  // Appendix: Itemized Line-Items Ledger
+  const ledgerRows: string[][] = [];
+  for (const inv of sorted) {
+    const dtStr = new Date(inv.createdAt).toLocaleDateString();
+    for (const item of inv.items || []) {
+      ledgerRows.push([
+        inv.invoiceNumber,
+        dtStr,
+        item.sku || 'CUSTOM',
+        item.name,
+        `${item.quantity} ${item.unit || 'pcs'}`,
+        fmt(item.unitPrice || 0),
+        fmt(item.lineDiscount || 0),
+        fmt(item.lineTax || 0),
+        fmt(item.lineTotal || 0),
+      ]);
+    }
+  }
+
+  if (ledgerRows.length > 0) {
+    doc.addPage('a4', 'landscape');
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(11);
+    doc.setTextColor(15, 23, 42);
+    doc.text('ITEMIZED LINE-ITEMS LEDGER', marginX, 14);
+    doc.setFont('helvetica', 'normal');
+    doc.setFontSize(8.5);
+    doc.setTextColor(100, 116, 139);
+    doc.text(
+      `${ledgerRows.length} total line items across ${sorted.length} invoices`,
+      marginX,
+      19.5
+    );
+
+    autoTable(doc, {
+      startY: 23,
+      margin: { left: marginX, right: marginX, bottom: 14 },
+      head: [
+        [
+          'Invoice #',
+          'Date',
+          'SKU',
+          'Item Description',
+          'Qty',
+          'Unit Price',
+          'Discount',
+          'Tax',
+          'Line Total',
+        ],
+      ],
+      body: ledgerRows,
+      theme: 'striped',
+      styles: {
+        fontSize: 8,
+        cellPadding: 2,
+        textColor: [15, 23, 42],
+        lineColor: [226, 232, 240],
+        lineWidth: 0.15,
+      },
+      headStyles: {
+        fillColor: [30, 41, 59],
+        textColor: [248, 250, 252],
+        fontStyle: 'bold',
+      },
+      columnStyles: {
+        0: { cellWidth: 28, fontStyle: 'bold' },
+        1: { cellWidth: 24 },
+        2: { cellWidth: 26 },
+        3: { cellWidth: 'auto' },
+        4: { cellWidth: 22, halign: 'right' },
+        5: { cellWidth: 25, halign: 'right' },
+        6: { cellWidth: 23, halign: 'right' },
+        7: { cellWidth: 22, halign: 'right' },
+        8: { cellWidth: 27, halign: 'right', fontStyle: 'bold' },
+      },
+    });
+  }
+
+  // Page numbers footer on every page
+  const totalPages = doc.getNumberOfPages();
+  for (let p = 1; p <= totalPages; p++) {
+    doc.setPage(p);
+    doc.setFont('helvetica', 'normal');
+    doc.setFontSize(8);
+    doc.setTextColor(100, 116, 139);
+    doc.text(
+      `${profile.storeName || 'Calculator Max POS'} — All Invoices Export`,
+      marginX,
+      pageHeight - 6
+    );
+    doc.text(`Page ${p} of ${totalPages}`, pageWidth - marginX, pageHeight - 6, {
+      align: 'right',
+    });
+  }
+
+  const filename = `${sanitizeExportSlug(profile.storeName || 'store')}-all-invoices-${getExportDateStamp()}.pdf`;
+  doc.save(filename);
+  return { filename, count: sorted.length };
 }

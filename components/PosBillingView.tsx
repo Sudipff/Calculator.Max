@@ -38,6 +38,7 @@ import {
   Bell,
   BellOff,
   MessageCircle,
+  FileText,
 } from 'lucide-react';
 import { createClient } from '@/utils/supabase/client';
 import FrostedMenuPortal from '@/components/FrostedMenuPortal';
@@ -55,6 +56,7 @@ import {
   PaymentMode,
   ThermalPaperWidth,
   PosBusinessProfile,
+  MAX_POS_INVENTORY_ITEMS,
   getPosBusinessProfile,
   savePosBusinessProfile,
   getLocalPosProducts,
@@ -75,6 +77,8 @@ import {
   sharePosInvoiceViaWhatsAppIntent,
   getPosAdvanceInvoiceDeleteEnabled,
   exportCsvFile,
+  exportAllPosInvoicesToExcel,
+  exportAllPosInvoicesToPdf,
 } from '@/lib/posStorage';
 
 export type PosSubTab = 'pos' | 'inventory' | 'invoices' | 'reports';
@@ -1153,6 +1157,12 @@ export default function PosBillingView({
   };
 
   const openAddProductModal = () => {
+    if (products.length >= MAX_POS_INVENTORY_ITEMS) {
+      showToast(
+        `Inventory storage limit reached (${products.length}/${MAX_POS_INVENTORY_ITEMS} items). Remove an item to add a new one.`
+      );
+      return;
+    }
     setEditingProduct(null);
     setFormSku(generateNextSku(products));
     setFormName('');
@@ -1195,8 +1205,15 @@ export default function PosBillingView({
       return;
     }
 
-    const now = new Date().toISOString();
     const isEditing = Boolean(editingProduct);
+    if (!isEditing && products.length >= MAX_POS_INVENTORY_ITEMS) {
+      showToast(
+        `Inventory storage limit reached (${products.length}/${MAX_POS_INVENTORY_ITEMS} items per user).`
+      );
+      return;
+    }
+
+    const now = new Date().toISOString();
     const product: PosProduct = {
       id: editingProduct?.id || `prod_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
       sku: formSku.trim().toUpperCase(),
@@ -1213,10 +1230,29 @@ export default function PosBillingView({
       updatedAt: now,
     };
 
+    const result = upsertPosProductOptimistic(product, products, userId);
+    if (result.limitReached) {
+      showToast(
+        `Inventory storage limit reached (${MAX_POS_INVENTORY_ITEMS}/${MAX_POS_INVENTORY_ITEMS} items per user).`
+      );
+      return;
+    }
+
     // Instant optimistic UI & local persistence (0ms lag); cloud sync runs asynchronously in background
-    setProducts((prev) => upsertPosProductOptimistic(product, prev, userId).products);
+    setProducts(result.products);
     setIsProductModalOpen(false);
     showToast(isEditing ? `Updated ${product.sku}` : `Added ${product.sku} to catalog`);
+
+    if (!isEditing) {
+      void result.syncPromise.then((syncRes) => {
+        if (syncRes.limitReached) {
+          setProducts((curr) => curr.filter((p) => p.id !== product.id));
+          showToast(
+            `Inventory limit reached (${MAX_POS_INVENTORY_ITEMS}/${MAX_POS_INVENTORY_ITEMS} items per user).`
+          );
+        }
+      });
+    }
   };
 
   const handleQuickAdjustStock = (prod: PosProduct, delta: number) => {
@@ -1495,6 +1531,32 @@ export default function PosBillingView({
     exportCsvFile('pos-inventory-catalog.csv', rows);
   };
 
+  const handleExportAllInvoicesExcel = async () => {
+    if (invoices.length === 0) {
+      showToast('No invoices recorded to export');
+      return;
+    }
+    try {
+      const res = await exportAllPosInvoicesToExcel(invoices, businessProfile);
+      showToast(`Exported ${res.count} invoices to Excel`);
+    } catch {
+      showToast('Failed to generate Excel export');
+    }
+  };
+
+  const handleExportAllInvoicesPdf = async () => {
+    if (invoices.length === 0) {
+      showToast('No invoices recorded to export');
+      return;
+    }
+    try {
+      const res = await exportAllPosInvoicesToPdf(invoices, businessProfile);
+      showToast(`Exported ${res.count} invoices to PDF`);
+    } catch {
+      showToast('Failed to generate PDF export');
+    }
+  };
+
   const activeSearchValue =
     subTab === 'pos'
       ? posSearchQuery
@@ -1659,7 +1721,7 @@ export default function PosBillingView({
                 open={isHeaderMenuOpen}
                 anchorRef={headerMenuBtnRef}
                 onClose={() => setIsHeaderMenuOpen(false)}
-                widthClassName="w-60"
+                widthClassName="w-64"
                 offsetY={8}
                 zIndexClassName="z-[100030]"
                 ariaLabel="Bill sections and actions"
@@ -1805,7 +1867,49 @@ export default function PosBillingView({
                   </>
                 )}
 
-                {/* Receipt & Thermal Printer Setup */}
+                {/* Comprehensive Batch Exports in Invoices three-dot menu — placed directly above Store & Thermal Receipt Setup */}
+                {subTab === 'invoices' && (
+                  <>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setIsHeaderMenuOpen(false);
+                        void handleExportAllInvoicesExcel();
+                      }}
+                      className="w-full px-4 py-3 text-left text-sm font-semibold text-slate-700 flex items-center justify-between gap-2.5 cursor-pointer"
+                    >
+                      <span className="flex items-center gap-2.5">
+                        <FileSpreadsheet className="w-[18px] h-[18px] stroke-[2.1] text-emerald-600 shrink-0" />
+                        <span>Export All (Excel)</span>
+                      </span>
+                      {invoices.length > 0 && (
+                        <span className="text-xs font-bold text-slate-500 tabular-nums">
+                          {invoices.length}
+                        </span>
+                      )}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setIsHeaderMenuOpen(false);
+                        void handleExportAllInvoicesPdf();
+                      }}
+                      className="w-full px-4 py-3 text-left text-sm font-semibold text-slate-700 flex items-center justify-between gap-2.5 cursor-pointer"
+                    >
+                      <span className="flex items-center gap-2.5">
+                        <FileText className="w-[18px] h-[18px] stroke-[2.1] text-rose-600 shrink-0" />
+                        <span>Export All (PDF)</span>
+                      </span>
+                      {invoices.length > 0 && (
+                        <span className="text-xs font-bold text-slate-500 tabular-nums">
+                          {invoices.length}
+                        </span>
+                      )}
+                    </button>
+                  </>
+                )}
+
+                {/* Store & Thermal Receipt Setup */}
                 <button
                   type="button"
                   onClick={() => {
@@ -1816,7 +1920,7 @@ export default function PosBillingView({
                   className="w-full px-4 py-3 text-left text-sm font-semibold text-slate-700 flex items-center gap-2.5 cursor-pointer"
                 >
                   <Store className="w-[18px] h-[18px] stroke-[2.1] text-sky-600 shrink-0" />
-                  <span>Receipt &amp; Thermal Setup</span>
+                  <span>Store &amp; Thermal Receipt Setup</span>
                 </button>
               </FrostedMenuPortal>
             </div>
@@ -1959,7 +2063,7 @@ export default function PosBillingView({
             )}
           </AnimatePresence>
 
-          {/* Sticky Inventory Status Filters (All, Low, Out) + Add SKU Button */}
+          {/* Sticky Inventory Status Filters (All, Low, Out) + Add SKU Button (50-item limit) */}
           {subTab === 'inventory' && (
             <div
               data-pinned-inventory-filters="true"
@@ -1968,7 +2072,7 @@ export default function PosBillingView({
               <div className="flex items-center gap-2 shrink-0">
                 {(
                   [
-                    { id: 'all', label: `All (${products.length})` },
+                    { id: 'all', label: `All (${products.length}/${MAX_POS_INVENTORY_ITEMS})` },
                     { id: 'low', label: `Low (${lowStockProducts.length})` },
                     { id: 'out', label: `Out (${outOfStockProducts.length})` },
                   ] as const
@@ -1992,10 +2096,23 @@ export default function PosBillingView({
               <button
                 type="button"
                 onClick={openAddProductModal}
-                className="min-h-[42px] px-4 py-2 rounded-full bg-blue-600 hover:bg-blue-700 text-white text-[15px] sm:text-base font-extrabold flex items-center gap-1.5 shadow-sm whitespace-nowrap shrink-0 ml-auto transition-colors cursor-pointer"
+                title={
+                  products.length >= MAX_POS_INVENTORY_ITEMS
+                    ? `Inventory limit reached (${MAX_POS_INVENTORY_ITEMS}/${MAX_POS_INVENTORY_ITEMS})`
+                    : 'Add new product SKU'
+                }
+                className={`min-h-[42px] px-4 py-2 rounded-full text-[15px] sm:text-base font-extrabold flex items-center gap-1.5 shadow-sm whitespace-nowrap shrink-0 ml-auto transition-colors cursor-pointer ${
+                  products.length >= MAX_POS_INVENTORY_ITEMS
+                    ? 'bg-slate-600 hover:bg-slate-700 text-white'
+                    : 'bg-blue-600 hover:bg-blue-700 text-white'
+                }`}
               >
                 <Plus className="w-4 h-4 stroke-[2.5]" />
-                <span>Add SKU</span>
+                <span>
+                  {products.length >= MAX_POS_INVENTORY_ITEMS
+                    ? `Limit ${MAX_POS_INVENTORY_ITEMS}/${MAX_POS_INVENTORY_ITEMS}`
+                    : 'Add SKU'}
+                </span>
               </button>
             </div>
           )}

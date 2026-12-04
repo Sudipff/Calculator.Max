@@ -6,6 +6,16 @@ import { sanitizePlainText, validateResourceId } from '@/lib/validation';
 
 export const dynamic = 'force-dynamic';
 
+const MAX_INVENTORY_ITEMS_PER_USER = 50;
+
+function isInventoryLimitDbError(error: { code?: string; message?: string } | null | undefined): boolean {
+  if (!error) return false;
+  return (
+    error.code === 'P0001' ||
+    String(error.message || '').includes('INVENTORY_LIMIT_REACHED')
+  );
+}
+
 function clampNumber(value: unknown, min: number, max: number, fallback = 0): number {
   const num = Number(value);
   if (!Number.isFinite(num)) return fallback;
@@ -206,9 +216,48 @@ export async function POST(req: NextRequest) {
       if (!row) {
         return NextResponse.json({ error: 'Invalid product payload.' }, { status: 400 });
       }
+
+      const { data: existingRow } = await supabase
+        .from('pos_products')
+        .select('id')
+        .eq('id', row.id)
+        .eq('user_id', auth.actor.uid)
+        .maybeSingle();
+
+      if (!existingRow) {
+        const { count, error: countError } = await supabase
+          .from('pos_products')
+          .select('id', { count: 'exact', head: true })
+          .eq('user_id', auth.actor.uid);
+
+        if (!countError && typeof count === 'number' && count >= MAX_INVENTORY_ITEMS_PER_USER) {
+          return NextResponse.json(
+            {
+              success: false,
+              code: 'INVENTORY_LIMIT_REACHED',
+              limit: MAX_INVENTORY_ITEMS_PER_USER,
+              currentCount: count,
+              error: `Inventory limit reached: maximum ${MAX_INVENTORY_ITEMS_PER_USER} items allowed per user.`,
+            },
+            { status: 403 }
+          );
+        }
+      }
+
       const { error } = await supabase.from('pos_products').upsert(row);
 
       if (error) {
+        if (isInventoryLimitDbError(error)) {
+          return NextResponse.json(
+            {
+              success: false,
+              code: 'INVENTORY_LIMIT_REACHED',
+              limit: MAX_INVENTORY_ITEMS_PER_USER,
+              error: `Inventory limit reached: maximum ${MAX_INVENTORY_ITEMS_PER_USER} items allowed per user.`,
+            },
+            { status: 403 }
+          );
+        }
         return NextResponse.json({ success: false, error: error.message }, { status: 400 });
       }
       return NextResponse.json({ success: true, product: row });
@@ -224,8 +273,47 @@ export async function POST(req: NextRequest) {
         return NextResponse.json({ success: true, count: 0 });
       }
 
+      const { data: existingRows, error: existingError } = await supabase
+        .from('pos_products')
+        .select('id')
+        .eq('user_id', auth.actor.uid);
+
+      if (!existingError && Array.isArray(existingRows)) {
+        const existingIds = new Set(existingRows.map((r: { id: string }) => r.id));
+        const uniqueNewIds = new Set<string>();
+        for (const r of rows) {
+          if (!existingIds.has(r.id)) {
+            uniqueNewIds.add(r.id);
+          }
+        }
+        if (existingIds.size + uniqueNewIds.size > MAX_INVENTORY_ITEMS_PER_USER) {
+          return NextResponse.json(
+            {
+              success: false,
+              code: 'INVENTORY_LIMIT_REACHED',
+              limit: MAX_INVENTORY_ITEMS_PER_USER,
+              currentCount: existingIds.size,
+              remainingSlots: Math.max(0, MAX_INVENTORY_ITEMS_PER_USER - existingIds.size),
+              error: `Inventory limit exceeded: maximum ${MAX_INVENTORY_ITEMS_PER_USER} items allowed per user.`,
+            },
+            { status: 403 }
+          );
+        }
+      }
+
       const { error } = await supabase.from('pos_products').upsert(rows);
       if (error) {
+        if (isInventoryLimitDbError(error)) {
+          return NextResponse.json(
+            {
+              success: false,
+              code: 'INVENTORY_LIMIT_REACHED',
+              limit: MAX_INVENTORY_ITEMS_PER_USER,
+              error: `Inventory limit reached: maximum ${MAX_INVENTORY_ITEMS_PER_USER} items allowed per user.`,
+            },
+            { status: 403 }
+          );
+        }
         return NextResponse.json({ success: false, error: error.message }, { status: 400 });
       }
       return NextResponse.json({ success: true, count: rows.length });
