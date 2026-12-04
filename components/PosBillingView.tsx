@@ -1507,7 +1507,7 @@ export default function PosBillingView({
     }
     if (!storedUpiId) {
       showToast(
-        'Please add your UPI ID in Store & Thermal Receipt Setup to generate a payment QR code',
+        'Please add your UPI ID in Store Setup to generate a payment QR code',
         'error'
       );
       return;
@@ -2172,32 +2172,16 @@ export default function PosBillingView({
                 data-glass="profile-icon"
                 whileTap={{ scale: 0.92 }}
                 whileHover={{ scale: 1.04 }}
-                onClick={() => onOpenProfile?.()}
+                onClick={() => {
+                  setIsHeaderMenuOpen(false);
+                  setProfileForm(businessProfile);
+                  setIsStoreSettingsOpen(true);
+                }}
                 className="w-[44px] h-[44px] min-w-[44px] min-h-[44px] flex items-center justify-center rounded-full text-slate-700 dark:text-slate-100 transition-all cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 shrink-0"
-                aria-label="Open Profile & Account Settings"
-                title={
-                  currentUser
-                    ? `Profile: ${currentUser.user_metadata?.full_name || currentUser.email}`
-                    : 'Profile & Account Settings'
-                }
+                aria-label="Open Store Setup"
+                title="Store Setup"
               >
-                {currentUser?.user_metadata?.avatar_url ? (
-                  <img
-                    src={currentUser.user_metadata.avatar_url}
-                    alt={currentUser.user_metadata?.full_name || 'Profile'}
-                    className="w-8 h-8 rounded-full object-cover"
-                    referrerPolicy="no-referrer"
-                  />
-                ) : currentUser ? (
-                  <span className="font-extrabold text-[15px] leading-none">
-                    {(
-                      (currentUser.user_metadata?.full_name || currentUser.email || 'U')[0] ||
-                      'U'
-                    ).toUpperCase()}
-                  </span>
-                ) : (
-                  <User className="w-5 h-5 stroke-[2.2]" />
-                )}
+                <Store className="w-5 h-5 stroke-[2.2]" />
               </motion.button>
             </div>
           </div>
@@ -2437,19 +2421,6 @@ export default function PosBillingView({
                   </>
                 )}
 
-                {/* Store & Thermal Receipt Setup */}
-                <button
-                  type="button"
-                  onClick={() => {
-                    setIsHeaderMenuOpen(false);
-                    setProfileForm(businessProfile);
-                    setIsStoreSettingsOpen(true);
-                  }}
-                  className="w-full px-4 py-3 text-left text-sm font-semibold text-slate-700 flex items-center gap-2.5 cursor-pointer"
-                >
-                  <Store className="w-[18px] h-[18px] stroke-[2.1] text-sky-600 shrink-0" />
-                  <span>Store &amp; Thermal Receipt Setup</span>
-                </button>
               </FrostedMenuPortal>
             </div>
           </div>
@@ -5496,9 +5467,45 @@ export default function PosBillingView({
                         <ArrowLeft className="w-[21px] h-[21px] sm:w-[22px] sm:h-[22px] stroke-[2.25]" />
                       </button>
                       <h2 className="text-[16px] sm:text-xl font-black text-slate-900 dark:text-white tracking-tight uppercase truncate leading-tight">
-                        Store &amp; Thermal Receipt Setup
+                        Store Setup
                       </h2>
                     </div>
+
+                    <motion.button
+                      type="button"
+                      data-glass="profile-icon"
+                      whileTap={{ scale: 0.92 }}
+                      whileHover={{ scale: 1.04 }}
+                      onClick={() => {
+                        setIsStoreSettingsOpen(false);
+                        onOpenProfile?.();
+                      }}
+                      className="w-[44px] h-[44px] min-w-[44px] min-h-[44px] flex items-center justify-center rounded-full text-slate-700 dark:text-slate-100 transition-all cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 shrink-0"
+                      aria-label="Open Profile & Account Settings"
+                      title={
+                        currentUser
+                          ? `Profile: ${currentUser.user_metadata?.full_name || currentUser.email}`
+                          : 'Profile & Account Settings'
+                      }
+                    >
+                      {currentUser?.user_metadata?.avatar_url ? (
+                        <img
+                          src={currentUser.user_metadata.avatar_url}
+                          alt={currentUser.user_metadata?.full_name || 'Profile'}
+                          className="w-8 h-8 rounded-full object-cover"
+                          referrerPolicy="no-referrer"
+                        />
+                      ) : currentUser ? (
+                        <span className="font-extrabold text-[15px] leading-none">
+                          {(
+                            (currentUser.user_metadata?.full_name || currentUser.email || 'U')[0] ||
+                            'U'
+                          ).toUpperCase()}
+                        </span>
+                      ) : (
+                        <User className="w-5 h-5 stroke-[2.2]" />
+                      )}
+                    </motion.button>
                   </div>
                 </header>
 
