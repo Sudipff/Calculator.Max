@@ -1101,11 +1101,42 @@ export function printPosInvoice(
   }, 180);
 }
 
-export function downloadPosInvoicePdf(
+const ADVANCE_INVOICE_DELETE_KEY = 'calc_pos_advance_invoice_delete_v1';
+
+export function getPosAdvanceInvoiceDeleteEnabled(userId?: string | null): boolean {
+  if (typeof window === 'undefined') return false;
+  try {
+    const scoped = localStorage.getItem(getScopedKey(ADVANCE_INVOICE_DELETE_KEY, userId));
+    if (scoped !== null) return scoped === 'true';
+    return localStorage.getItem(ADVANCE_INVOICE_DELETE_KEY) === 'true';
+  } catch {
+    return false;
+  }
+}
+
+export function setPosAdvanceInvoiceDeleteEnabled(
+  enabled: boolean,
+  userId?: string | null
+): void {
+  if (typeof window === 'undefined') return;
+  try {
+    localStorage.setItem(getScopedKey(ADVANCE_INVOICE_DELETE_KEY, userId), String(enabled));
+    localStorage.setItem(ADVANCE_INVOICE_DELETE_KEY, String(enabled));
+    window.dispatchEvent(
+      new CustomEvent('calcmax:pos-advance-delete-changed', {
+        detail: { enabled },
+      })
+    );
+  } catch {
+    // ignore storage restrictions
+  }
+}
+
+export function buildPosInvoicePdfDoc(
   invoice: PosInvoice,
   profile: PosBusinessProfile,
   paperWidth: ThermalPaperWidth = '80mm'
-): void {
+): jsPDF {
   const sym = profile.currencySymbol === '₹' ? 'Rs. ' : profile.currencySymbol || '$';
   const isThermal = paperWidth === '58mm' || paperWidth === '80mm';
   const pageWidthMm = paperWidth === '58mm' ? 58 : paperWidth === '80mm' ? 80 : 210;
@@ -1232,6 +1263,31 @@ export function downloadPosInvoicePdf(
     align: 'center',
   });
 
+  return doc;
+}
+
+export function generatePosInvoicePdfFile(
+  invoice: PosInvoice,
+  profile: PosBusinessProfile,
+  paperWidth: ThermalPaperWidth = '80mm'
+): { file: File; blob: Blob; filename: string } {
+  const doc = buildPosInvoicePdfDoc(invoice, profile, paperWidth);
+  const filename = `${invoice.invoiceNumber}.pdf`;
+  const arrayBuffer = doc.output('arraybuffer');
+  const blob = new Blob([arrayBuffer], { type: 'application/pdf' });
+  const file = new File([blob], filename, {
+    type: 'application/pdf',
+    lastModified: Date.now(),
+  });
+  return { file, blob, filename };
+}
+
+export function downloadPosInvoicePdf(
+  invoice: PosInvoice,
+  profile: PosBusinessProfile,
+  paperWidth: ThermalPaperWidth = '80mm'
+): void {
+  const doc = buildPosInvoicePdfDoc(invoice, profile, paperWidth);
   doc.save(`${invoice.invoiceNumber}.pdf`);
 }
 

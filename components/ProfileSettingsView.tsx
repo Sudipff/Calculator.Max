@@ -30,6 +30,7 @@ import {
   Settings,
   Code2,
   Info,
+  Trash2,
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
 import { createClient } from '@/utils/supabase/client';
@@ -69,6 +70,10 @@ import {
   findCurrencyOption,
   type CurrencyOption,
 } from '@/lib/worldCurrencies';
+import {
+  getPosAdvanceInvoiceDeleteEnabled,
+  setPosAdvanceInvoiceDeleteEnabled,
+} from '@/lib/posStorage';
 import {
   BACKDROP_TRANSITION,
   EASE_120HZ,
@@ -174,6 +179,9 @@ export default function ProfileSettingsView({
   const [localUnitSystem, setLocalUnitSystem] = useState<'metric' | 'imperial'>('metric');
   const [notifyUpdates, setNotifyUpdates] = useState(true);
   const [notifyGoals, setNotifyGoals] = useState(true);
+  const [allowInvoiceDelete, setAllowInvoiceDelete] = useState<boolean>(() =>
+    getPosAdvanceInvoiceDeleteEnabled(currentUser?.id)
+  );
   const notifyUpdatesRef = useRef(notifyUpdates);
   notifyUpdatesRef.current = notifyUpdates;
   const notifyGoalsRef = useRef(notifyGoals);
@@ -348,9 +356,15 @@ export default function ProfileSettingsView({
     const handleStorageUpdated = () => {
       syncLocalPlanState();
     };
+    const handleAdvanceDeleteChanged = () => {
+      setAllowInvoiceDelete(getPosAdvanceInvoiceDeleteEnabled(currentUser?.id));
+    };
+    setAllowInvoiceDelete(getPosAdvanceInvoiceDeleteEnabled(currentUser?.id));
     window.addEventListener('calcmax:storage-updated', handleStorageUpdated);
+    window.addEventListener('calcmax:pos-advance-delete-changed', handleAdvanceDeleteChanged);
     return () => {
       window.removeEventListener('calcmax:storage-updated', handleStorageUpdated);
+      window.removeEventListener('calcmax:pos-advance-delete-changed', handleAdvanceDeleteChanged);
     };
   }, [currentUser]);
 
@@ -438,6 +452,20 @@ export default function ProfileSettingsView({
       window.removeEventListener('calcmax:sync-updated', handleSyncUpdated);
     };
   }, [currentUser]);
+
+  const toggleAllowInvoiceDelete = () => {
+    const next = !allowInvoiceDelete;
+    setAllowInvoiceDelete(next);
+    setPosAdvanceInvoiceDeleteEnabled(next, currentUser?.id);
+    showNotification({
+      id: 'pos-advance-delete-toggle',
+      message: next
+        ? 'Advance Invoice Deletion enabled'
+        : 'Advance Invoice Deletion disabled',
+      type: next ? 'info' : 'success',
+      duration: 2200,
+    });
+  };
 
   const toggleTheme = () => {
     const next: 'light' | 'dark' = themeMode === 'dark' ? 'light' : 'dark';
@@ -1250,6 +1278,51 @@ export default function ProfileSettingsView({
                 </button>
               </div>
 
+              {/* Advance Section: Invoice Deletion Control */}
+              <div
+                data-glass="surface"
+                className="bg-white/60 dark:bg-slate-900/75 rounded-2xl border border-white/80 dark:border-slate-700/70 shadow-[0_2px_12px_rgba(15,23,42,0.03)] px-4 py-4 sm:px-5 sm:py-4 flex items-center justify-between gap-3"
+              >
+                <div className="flex items-center gap-3 min-w-0 flex-1">
+                  <span
+                    className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 text-white shadow-sm ${
+                      allowInvoiceDelete
+                        ? 'bg-gradient-to-br from-rose-500 to-red-600 shadow-rose-500/25'
+                        : 'bg-gradient-to-br from-slate-500 to-slate-700 shadow-slate-500/25'
+                    }`}
+                  >
+                    <Trash2 className="w-[18px] h-[18px]" />
+                  </span>
+                  <div className="min-w-0 flex-1">
+                    <span className="block text-base sm:text-[17px] font-bold text-slate-900 dark:text-slate-100 truncate">
+                      Allow Invoice Deletion
+                    </span>
+                    <span className="block text-[13px] sm:text-sm text-slate-500 dark:text-slate-400">
+                      Invoices can only be deleted when this Advance Section option is enabled
+                    </span>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  role="switch"
+                  aria-checked={allowInvoiceDelete}
+                  aria-label="Allow Invoice Deletion"
+                  onClick={toggleAllowInvoiceDelete}
+                  className={`relative w-12 h-7 rounded-full transition-colors cursor-pointer shrink-0 ${
+                    allowInvoiceDelete ? 'bg-rose-600' : 'bg-slate-300 dark:bg-slate-700'
+                  }`}
+                >
+                  <motion.span
+                    data-switch-thumb="true"
+                    initial={false}
+                    animate={{ x: allowInvoiceDelete ? 20 : 0 }}
+                    transition={SPRING_SNAPPY}
+                    style={GPU_STYLE}
+                    className="block absolute top-0.5 left-0.5 w-6 h-6 rounded-full bg-white shadow-sm pointer-events-none"
+                  />
+                </button>
+              </div>
+
               {/* Relocated Glassmorphism Lab Settings */}
               <GlassmorphismLabSection />
             </div>
@@ -1987,6 +2060,63 @@ export default function ProfileSettingsView({
               </motion.button>
             )}
           </AnimatePresence>
+        </div>
+      </section>
+
+      {/* ADVANCE SECTION: INVOICE DELETION MANAGEMENT */}
+      <section aria-labelledby="profile-advance-section" className="space-y-2.5">
+        <h4
+          id="profile-advance-section"
+          className="px-1 text-[13px] sm:text-sm font-extrabold uppercase tracking-wider text-slate-700 dark:text-slate-300"
+        >
+          Advance Section
+        </h4>
+        <div
+          data-glass="surface"
+          className="bg-white/60 dark:bg-slate-900/70 rounded-2xl border border-white/80 dark:border-slate-700/70 shadow-[0_2px_12px_rgba(15,23,42,0.03)] divide-y divide-slate-200/70 dark:divide-slate-700/60 overflow-hidden"
+        >
+          <div className="px-4 py-4">
+            <div className="flex items-center justify-between gap-3">
+              <div className="flex items-center gap-3 min-w-0 flex-1">
+                <span
+                  className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 text-white shadow-sm ${
+                    allowInvoiceDelete
+                      ? 'bg-gradient-to-br from-rose-500 to-red-600 shadow-rose-500/25'
+                      : 'bg-gradient-to-br from-slate-500 to-slate-700 shadow-slate-500/25'
+                  }`}
+                >
+                  <Trash2 className="w-[18px] h-[18px]" />
+                </span>
+                <div className="min-w-0 flex-1">
+                  <span className="block text-base sm:text-[17px] font-semibold text-slate-800 dark:text-slate-100 truncate">
+                    Allow Invoice Deletion
+                  </span>
+                  <span className="block text-[13px] sm:text-sm text-slate-500 dark:text-slate-400">
+                    Invoices can only be deleted if this option is enabled
+                  </span>
+                </div>
+              </div>
+              <button
+                type="button"
+                role="switch"
+                aria-checked={allowInvoiceDelete}
+                aria-label="Allow Invoice Deletion"
+                onClick={toggleAllowInvoiceDelete}
+                className={`relative w-12 h-7 rounded-full transition-colors cursor-pointer shrink-0 ${
+                  allowInvoiceDelete ? 'bg-rose-600' : 'bg-slate-300 dark:bg-slate-700'
+                }`}
+              >
+                <motion.span
+                  data-switch-thumb="true"
+                  initial={false}
+                  animate={{ x: allowInvoiceDelete ? 20 : 0 }}
+                  transition={SPRING_SNAPPY}
+                  style={GPU_STYLE}
+                  className="block absolute top-0.5 left-0.5 w-6 h-6 rounded-full bg-white shadow-sm pointer-events-none"
+                />
+              </button>
+            </div>
+          </div>
         </div>
       </section>
 

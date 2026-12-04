@@ -70,6 +70,9 @@ import {
   formatInvoiceTextForShare,
   printPosInvoice,
   downloadPosInvoicePdf,
+  generatePosInvoicePdfFile,
+  getPosAdvanceInvoiceDeleteEnabled,
+  setPosAdvanceInvoiceDeleteEnabled,
   exportCsvFile,
 } from '@/lib/posStorage';
 
@@ -184,6 +187,43 @@ export default function PosBillingView({
   const [invoiceNotes, setInvoiceNotes] = useState('');
   const [isCheckoutOpen, setIsCheckoutOpen] = useState(false);
   const [checkoutStep, setCheckoutStep] = useState<1 | 2 | 3>(1);
+  const [checkoutStepDirection, setCheckoutStepDirection] = useState<1 | -1>(1);
+
+  const goToCheckoutStep = useCallback((nextStep: 1 | 2 | 3) => {
+    setCheckoutStep((prev) => {
+      setCheckoutStepDirection(nextStep >= prev ? 1 : -1);
+      return nextStep;
+    });
+  }, []);
+
+  // Advance Section: Allow Invoice Deletion setting
+  const [allowInvoiceDelete, setAllowInvoiceDelete] = useState<boolean>(() =>
+    getPosAdvanceInvoiceDeleteEnabled(userId)
+  );
+
+  useEffect(() => {
+    setAllowInvoiceDelete(getPosAdvanceInvoiceDeleteEnabled(userId));
+    const handleAdvanceDeleteSync = (e: Event) => {
+      const next = (e as CustomEvent)?.detail?.enabled;
+      if (typeof next === 'boolean') {
+        setAllowInvoiceDelete(next);
+      } else {
+        setAllowInvoiceDelete(getPosAdvanceInvoiceDeleteEnabled(userId));
+      }
+    };
+    window.addEventListener('calcmax:pos-advance-delete-changed', handleAdvanceDeleteSync);
+    return () => {
+      window.removeEventListener('calcmax:pos-advance-delete-changed', handleAdvanceDeleteSync);
+    };
+  }, [userId]);
+
+  const handleToggleAllowInvoiceDelete = useCallback(() => {
+    setAllowInvoiceDelete((prev) => {
+      const next = !prev;
+      setPosAdvanceInvoiceDeleteEnabled(next, userId);
+      return next;
+    });
+  }, [userId]);
 
   // Inventory stock alert push notification preference
   const stockAlertsStorageKey = `pos_stock_alerts_enabled_${userId || 'guest'}`;
@@ -419,11 +459,13 @@ export default function PosBillingView({
     isCheckoutOpen;
 
   useEffect(() => {
-    onFullScreenChange?.(isProductModalOpen || showCustomItemModal);
+    onFullScreenChange?.(
+      isProductModalOpen || showCustomItemModal || Boolean(activeInvoicePreview)
+    );
     return () => {
       onFullScreenChange?.(false);
     };
-  }, [isProductModalOpen, showCustomItemModal, onFullScreenChange]);
+  }, [isProductModalOpen, showCustomItemModal, activeInvoicePreview, onFullScreenChange]);
 
   useEffect(() => {
     onSubOverlayChange?.(hasAnyModalOpen);
@@ -435,11 +477,11 @@ export default function PosBillingView({
   useEffect(() => {
     if (cartItems.length === 0) {
       setIsCheckoutOpen(false);
-      setCheckoutStep(1);
+      goToCheckoutStep(1);
     }
-  }, [cartItems.length]);
+  }, [cartItems.length, goToCheckoutStep]);
 
-  // Dynamic visualViewport tracking so on-screen keyboards never obscure inputs in Add SKU, Custom Item, or Cart
+  // Dynamic visualViewport tracking so on-screen keyboards never obscure inputs in Add SKU, Custom Item, Invoice Details, or Cart
   const [viewportMetrics, setViewportMetrics] = useState<{
     height: number | null;
     offsetTop: number;
@@ -451,7 +493,10 @@ export default function PosBillingView({
   });
 
   const isKeyboardTrackedOverlayOpen =
-    isProductModalOpen || showCustomItemModal || isCheckoutOpen;
+    isProductModalOpen ||
+    showCustomItemModal ||
+    isCheckoutOpen ||
+    Boolean(activeInvoicePreview);
 
   useEffect(() => {
     if (!isKeyboardTrackedOverlayOpen) {
@@ -497,11 +542,12 @@ export default function PosBillingView({
 
     const handleEsc = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
-        if (showCustomItemModal) setShowCustomItemModal(false);
+        if (activeInvoicePreview) setActiveInvoicePreview(null);
+        else if (showCustomItemModal) setShowCustomItemModal(false);
         else if (isProductModalOpen) setIsProductModalOpen(false);
         else if (isCheckoutOpen) {
           if (checkoutStep > 1) {
-            setCheckoutStep((prev) => (prev === 3 ? 2 : 1));
+            goToCheckoutStep(checkoutStep === 3 ? 2 : 1);
           } else {
             setIsCheckoutOpen(false);
           }
@@ -519,10 +565,12 @@ export default function PosBillingView({
     };
   }, [
     isKeyboardTrackedOverlayOpen,
+    activeInvoicePreview,
     showCustomItemModal,
     isProductModalOpen,
     isCheckoutOpen,
     checkoutStep,
+    goToCheckoutStep,
     cartDragY,
   ]);
 
@@ -651,7 +699,7 @@ export default function PosBillingView({
     else if (showCustomItemModal) setShowCustomItemModal(false);
     else if (isCheckoutOpen) {
       if (checkoutStep > 1) {
-        setCheckoutStep((prev) => (prev === 3 ? 2 : 1));
+        goToCheckoutStep(checkoutStep === 3 ? 2 : 1);
       } else {
         setIsCheckoutOpen(false);
       }
@@ -664,6 +712,7 @@ export default function PosBillingView({
     showCustomItemModal,
     isCheckoutOpen,
     checkoutStep,
+    goToCheckoutStep,
   ]);
 
   const handleCloudSync = useCallback(
@@ -1125,21 +1174,78 @@ export default function PosBillingView({
     showToast(`Removed ${prod.sku} from catalog`);
   };
 
-  const buildWhatsAppInvoiceUrl = useCallback(
-    (invoice: PosInvoice) => {
-      const text = formatInvoiceTextForShare(invoice, businessProfile);
-      const rawDigits = (invoice.customerPhone || '').replace(/[^\d]/g, '');
-      const normalizedDigits =
-        rawDigits.length === 10 && (!businessProfile.currencySymbol || businessProfile.currencySymbol === '₹')
-          ? `91${rawDigits}`
-          : rawDigits;
-      const base = normalizedDigits ? `https://wa.me/${normalizedDigits}` : 'https://wa.me/';
-      return `${base}?text=${encodeURIComponent(text)}`;
+  const handleShareInvoiceWhatsAppPdf = useCallback(
+    async (invoice: PosInvoice, paperWidth?: ThermalPaperWidth) => {
+      const targetWidth = paperWidth || businessProfile.preferredPrintWidth || '80mm';
+      try {
+        const { file, filename } = generatePosInvoicePdfFile(
+          invoice,
+          businessProfile,
+          targetWidth
+        );
+
+        // 1. Direct PDF file sharing via Web Share API (sends actual PDF file directly to WhatsApp on mobile/PWA)
+        if (
+          typeof navigator !== 'undefined' &&
+          typeof navigator.share === 'function' &&
+          (typeof navigator.canShare !== 'function' || navigator.canShare({ files: [file] }))
+        ) {
+          await navigator.share({
+            files: [file],
+            title: `Invoice ${invoice.invoiceNumber}`,
+          });
+          return;
+        }
+
+        // 2. Desktop / browsers without file-level Web Share: save PDF immediately and open WhatsApp recipient chat (no plain text)
+        downloadPosInvoicePdf(invoice, businessProfile, targetWidth);
+        const rawDigits = (invoice.customerPhone || '').replace(/[^\d]/g, '');
+        const normalizedDigits =
+          rawDigits.length === 10 &&
+          (!businessProfile.currencySymbol || businessProfile.currencySymbol === '₹')
+            ? `91${rawDigits}`
+            : rawDigits;
+        const waUrl = normalizedDigits
+          ? `https://wa.me/${normalizedDigits}`
+          : 'https://wa.me/';
+        if (typeof document !== 'undefined') {
+          const link = document.createElement('a');
+          link.href = waUrl;
+          link.target = '_blank';
+          link.rel = 'noopener noreferrer';
+          document.body.appendChild(link);
+          link.click();
+          document.body.removeChild(link);
+        }
+        showToast(`Saved ${filename} — attach PDF in WhatsApp`);
+      } catch (err: any) {
+        if (err?.name === 'AbortError') return;
+        downloadPosInvoicePdf(invoice, businessProfile, targetWidth);
+        showToast(`Invoice ${invoice.invoiceNumber}.pdf generated for WhatsApp`);
+      }
     },
-    [businessProfile]
+    [businessProfile, showToast]
   );
 
   const handleShareInvoice = async (invoice: PosInvoice) => {
+    const targetWidth = businessProfile.preferredPrintWidth || '80mm';
+    try {
+      const { file } = generatePosInvoicePdfFile(invoice, businessProfile, targetWidth);
+      if (
+        typeof navigator !== 'undefined' &&
+        typeof navigator.share === 'function' &&
+        (typeof navigator.canShare !== 'function' || navigator.canShare({ files: [file] }))
+      ) {
+        await navigator.share({
+          files: [file],
+          title: `Invoice ${invoice.invoiceNumber}`,
+        });
+        return;
+      }
+    } catch (err: any) {
+      if (err?.name === 'AbortError') return;
+    }
+
     const text = formatInvoiceTextForShare(invoice, businessProfile);
     if (typeof navigator !== 'undefined' && navigator.share) {
       try {
@@ -1159,6 +1265,10 @@ export default function PosBillingView({
   };
 
   const handleDeleteInvoice = async (invoice: PosInvoice) => {
+    if (!allowInvoiceDelete) {
+      showToast('Enable Invoice Deletion in Settings → Advance Section first');
+      return;
+    }
     const res = await deletePosInvoiceCloudFirst(invoice.id, userId);
     setInvoices(res.invoices);
     if (activeInvoicePreview?.id === invoice.id) {
@@ -2029,29 +2139,41 @@ export default function PosBillingView({
                 </div>
 
                 <div className="px-4 sm:px-5 pb-3 pt-1 flex items-center justify-between gap-3">
-                  <div className="flex items-center gap-2.5 min-w-0">
-                    {checkoutStep > 1 && (
-                      <button
-                        type="button"
-                        data-no-drag="true"
-                        onClick={() => {
-                          setCheckoutStep((prev) => (prev === 3 ? 2 : 1));
-                          cartScrollBodyRef.current?.scrollTo({ top: 0, behavior: 'smooth' });
-                        }}
-                        aria-label="Previous checkout step"
-                        className={`w-10 h-10 rounded-xl border flex items-center justify-center shrink-0 transition-colors cursor-pointer ${
-                          isDark
-                            ? 'bg-slate-900 border-slate-700 text-slate-200 hover:bg-slate-800'
-                            : 'bg-white border-slate-200 text-slate-700 hover:bg-slate-100'
-                        }`}
-                      >
-                        <ArrowLeft className="w-4 h-4 stroke-[2.25]" />
-                      </button>
-                    )}
-                    <div className="min-w-0">
-                      <div className="flex items-center gap-2">
-                        <h2
-                          className={`text-lg sm:text-xl font-black tracking-tight uppercase truncate ${
+                  <div className="flex items-center gap-2.5 min-w-0 flex-1">
+                    <AnimatePresence initial={false}>
+                      {checkoutStep > 1 && (
+                        <motion.button
+                          key="checkout-step-back-btn"
+                          initial={{ opacity: 0, scale: 0.85, x: -6 }}
+                          animate={{ opacity: 1, scale: 1, x: 0 }}
+                          exit={{ opacity: 0, scale: 0.85, x: -6 }}
+                          transition={{ duration: 0.16, ease: [0.22, 1, 0.36, 1] }}
+                          type="button"
+                          data-no-drag="true"
+                          onClick={() => {
+                            goToCheckoutStep(checkoutStep === 3 ? 2 : 1);
+                            cartScrollBodyRef.current?.scrollTo({ top: 0, behavior: 'smooth' });
+                          }}
+                          aria-label="Previous checkout step"
+                          className={`w-10 h-10 rounded-xl border flex items-center justify-center shrink-0 transition-colors cursor-pointer ${
+                            isDark
+                              ? 'bg-slate-900 border-slate-700 text-slate-200 hover:bg-slate-800'
+                              : 'bg-white border-slate-200 text-slate-700 hover:bg-slate-100'
+                          }`}
+                        >
+                          <ArrowLeft className="w-4 h-4 stroke-[2.25]" />
+                        </motion.button>
+                      )}
+                    </AnimatePresence>
+                    <div className="min-w-0 flex-1">
+                      <AnimatePresence mode="wait" initial={false}>
+                        <motion.h2
+                          key={`checkout-title-step-${checkoutStep}`}
+                          initial={{ opacity: 0, y: 4 }}
+                          animate={{ opacity: 1, y: 0 }}
+                          exit={{ opacity: 0, y: -4 }}
+                          transition={{ duration: 0.16, ease: [0.22, 1, 0.36, 1] }}
+                          className={`text-lg sm:text-xl font-black tracking-tight uppercase whitespace-nowrap overflow-visible ${
                             isDark ? 'text-white' : 'text-slate-900'
                           }`}
                         >
@@ -2060,17 +2182,8 @@ export default function PosBillingView({
                             : checkoutStep === 2
                               ? 'Customer Details'
                               : 'Bill Adjustments'}
-                        </h2>
-                        <span
-                          className={`px-2 py-0.5 rounded-full text-[11px] font-extrabold uppercase tracking-wider shrink-0 ${
-                            isDark
-                              ? 'bg-blue-500/20 text-blue-300 border border-blue-500/30'
-                              : 'bg-blue-50 text-blue-700 border border-blue-200'
-                          }`}
-                        >
-                          Step {checkoutStep} of 3
-                        </span>
-                      </div>
+                        </motion.h2>
+                      </AnimatePresence>
                       <p className="text-[13px] font-medium text-slate-500 dark:text-slate-400 truncate tabular-nums">
                         {generateNextInvoiceNumber(invoices)} · {cartItems.length}{' '}
                         {cartItems.length === 1 ? 'item' : 'items'} ·{' '}
@@ -2098,7 +2211,7 @@ export default function PosBillingView({
                       type="button"
                       onClick={() => {
                         setCartItems([]);
-                        setCheckoutStep(1);
+                        goToCheckoutStep(1);
                         setIsCheckoutOpen(false);
                       }}
                       className="min-h-[40px] px-3 rounded-xl text-[13.5px] sm:text-sm font-bold text-rose-600 dark:text-rose-400 hover:bg-rose-500/10 whitespace-nowrap transition-colors cursor-pointer"
@@ -2109,7 +2222,7 @@ export default function PosBillingView({
                 </div>
               </header>
 
-              {/* Scrollable Cart Body (pulling down at scrollTop === 0 also closes the panel) */}
+              {/* Scrollable Cart Body with Smooth Page-to-Page Step Transitions */}
               <div
                 ref={cartScrollBodyRef}
                 onFocusCapture={handleKeyboardFocusScroll}
@@ -2123,599 +2236,646 @@ export default function PosBillingView({
                 }}
                 onTouchEnd={() => finishCartDrag()}
                 onTouchCancel={() => finishCartDrag()}
-                className="flex-1 min-h-0 overflow-y-auto overscroll-contain px-4 sm:px-5 py-4 space-y-4"
+                className="flex-1 min-h-0 overflow-y-auto overflow-x-hidden overscroll-contain px-4 sm:px-5 py-4"
               >
-                {/* STEP 1: Primary Billing Screen — Added Items List & Custom Item Option */}
-                {checkoutStep === 1 && (
-                  <div className="max-w-3xl mx-auto space-y-4">
-                    <div
-                      className={`rounded-2xl border p-4 sm:p-5 space-y-3 ${
-                        isDark
-                          ? 'bg-slate-900/90 border-slate-800'
-                          : 'bg-white border-slate-200/90 shadow-xs'
-                      }`}
+                <AnimatePresence mode="wait" initial={false}>
+                  {/* STEP 1: Primary Billing Screen — Added Items List & Custom Item Option */}
+                  {checkoutStep === 1 && (
+                    <motion.div
+                      key="checkout-step-1"
+                      initial={{ opacity: 0, x: checkoutStepDirection * 28 }}
+                      animate={{ opacity: 1, x: 0 }}
+                      exit={{ opacity: 0, x: checkoutStepDirection * -28 }}
+                      transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
+                      className="max-w-3xl mx-auto space-y-4"
                     >
-                      <div className="flex items-center justify-between gap-2">
-                        <h3 className="text-[13px] sm:text-sm font-extrabold uppercase tracking-wider text-slate-500 dark:text-slate-400">
-                          Added Items ({cartItems.length})
-                        </h3>
-                        <div className="flex items-center gap-3">
-                          <button
-                            type="button"
-                            onClick={() => setShowCustomItemModal(true)}
-                            className="text-sm font-bold text-blue-600 dark:text-blue-400 hover:underline whitespace-nowrap flex items-center gap-1 cursor-pointer"
-                          >
-                            <Plus className="w-4 h-4 stroke-[2.2]" />
-                            <span>Custom Item</span>
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => setIsCheckoutOpen(false)}
-                            className="text-sm font-bold text-slate-600 dark:text-slate-300 hover:underline whitespace-nowrap cursor-pointer"
-                          >
-                            + Catalog
-                          </button>
+                      <div
+                        className={`rounded-2xl border p-4 sm:p-5 space-y-3 ${
+                          isDark
+                            ? 'bg-slate-900/90 border-slate-800'
+                            : 'bg-white border-slate-200/90 shadow-xs'
+                        }`}
+                      >
+                        <div className="flex items-center justify-between gap-2">
+                          <h3 className="text-[13px] sm:text-sm font-extrabold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                            Added Items ({cartItems.length})
+                          </h3>
+                          <div className="flex items-center gap-3">
+                            <button
+                              type="button"
+                              onClick={() => setShowCustomItemModal(true)}
+                              className="text-sm font-bold text-blue-600 dark:text-blue-400 hover:underline whitespace-nowrap flex items-center gap-1 cursor-pointer"
+                            >
+                              <Plus className="w-4 h-4 stroke-[2.2]" />
+                              <span>Custom Item</span>
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => setIsCheckoutOpen(false)}
+                              className="text-sm font-bold text-slate-600 dark:text-slate-300 hover:underline whitespace-nowrap cursor-pointer"
+                            >
+                              + Catalog
+                            </button>
+                          </div>
+                        </div>
+
+                        <div className="divide-y divide-slate-500/15">
+                          {cartItems.map((item) => (
+                            <div
+                              key={item.id}
+                              className="py-3.5 first:pt-1 last:pb-1 flex items-center justify-between gap-2.5"
+                            >
+                              <div className="min-w-0 flex-1">
+                                <p
+                                  className={`text-[15px] sm:text-base font-bold truncate ${
+                                    isDark ? 'text-slate-100' : 'text-slate-900'
+                                  }`}
+                                >
+                                  {item.name}
+                                </p>
+                                <p className="text-[13px] font-medium text-slate-500 dark:text-slate-400 tabular-nums mt-0.5">
+                                  {item.sku} · {formatPosCurrency(item.unitPrice, currencySymbol)}/{item.unit}
+                                  {item.taxRate > 0 ? ` · GST ${item.taxRate}%` : ''}
+                                </p>
+                              </div>
+
+                              <div className="flex items-center gap-1.5 shrink-0">
+                                <button
+                                  type="button"
+                                  aria-label={`Decrease quantity for ${item.name}`}
+                                  onClick={() => updateCartItemQuantity(item.id, -1)}
+                                  className={`w-9 h-9 rounded-xl flex items-center justify-center border transition-colors cursor-pointer ${
+                                    isDark
+                                      ? 'bg-slate-800 border-slate-700 text-slate-200 hover:bg-slate-700'
+                                      : 'bg-slate-50 border-slate-200 text-slate-700 hover:bg-slate-100'
+                                  }`}
+                                >
+                                  <Minus className="w-4 h-4 stroke-[2.2]" />
+                                </button>
+                                <input
+                                  type="number"
+                                  step="any"
+                                  min="0.01"
+                                  value={item.quantity}
+                                  onChange={(e) => setCartItemQuantityDirect(item.id, e.target.value)}
+                                  className={`w-12 h-9 text-center text-sm font-bold rounded-xl border outline-none tabular-nums ${
+                                    isDark
+                                      ? 'bg-slate-950 border-slate-700 text-white focus:border-blue-500'
+                                      : 'bg-white border-slate-200 text-slate-900 focus:border-blue-500'
+                                  }`}
+                                />
+                                <button
+                                  type="button"
+                                  aria-label={`Increase quantity for ${item.name}`}
+                                  onClick={() => updateCartItemQuantity(item.id, 1)}
+                                  className={`w-9 h-9 rounded-xl flex items-center justify-center border transition-colors cursor-pointer ${
+                                    isDark
+                                      ? 'bg-slate-800 border-slate-700 text-slate-200 hover:bg-slate-700'
+                                      : 'bg-slate-50 border-slate-200 text-slate-700 hover:bg-slate-100'
+                                  }`}
+                                >
+                                  <Plus className="w-4 h-4 stroke-[2.2]" />
+                                </button>
+                              </div>
+
+                              <div className="text-right shrink-0 min-w-[80px]">
+                                <p
+                                  className={`text-[15px] sm:text-base font-extrabold tabular-nums ${
+                                    isDark ? 'text-white' : 'text-slate-900'
+                                  }`}
+                                >
+                                  {formatPosCurrency(item.lineTotal, currencySymbol)}
+                                </p>
+                                <button
+                                  type="button"
+                                  onClick={() => removeCartItem(item.id)}
+                                  className="text-[13px] font-semibold text-rose-600 dark:text-rose-400 hover:underline cursor-pointer"
+                                >
+                                  Remove
+                                </button>
+                              </div>
+                            </div>
+                          ))}
                         </div>
                       </div>
+                    </motion.div>
+                  )}
 
-                      <div className="divide-y divide-slate-500/15">
-                        {cartItems.map((item) => (
-                          <div
-                            key={item.id}
-                            className="py-3.5 first:pt-1 last:pb-1 flex items-center justify-between gap-2.5"
-                          >
-                            <div className="min-w-0 flex-1">
-                              <p
-                                className={`text-[15px] sm:text-base font-bold truncate ${
-                                  isDark ? 'text-slate-100' : 'text-slate-900'
-                                }`}
-                              >
-                                {item.name}
-                              </p>
-                              <p className="text-[13px] font-medium text-slate-500 dark:text-slate-400 tabular-nums mt-0.5">
-                                {item.sku} · {formatPosCurrency(item.unitPrice, currencySymbol)}/{item.unit}
-                                {item.taxRate > 0 ? ` · GST ${item.taxRate}%` : ''}
-                              </p>
-                            </div>
+                  {/* STEP 2: Dedicated Customer Details Screen */}
+                  {checkoutStep === 2 && (
+                    <motion.div
+                      key="checkout-step-2"
+                      initial={{ opacity: 0, x: checkoutStepDirection * 28 }}
+                      animate={{ opacity: 1, x: 0 }}
+                      exit={{ opacity: 0, x: checkoutStepDirection * -28 }}
+                      transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
+                      className="max-w-2xl mx-auto space-y-4"
+                    >
+                      <div
+                        className={`rounded-2xl border p-4 sm:p-5 space-y-4 ${
+                          isDark
+                            ? 'bg-slate-900/90 border-slate-800'
+                            : 'bg-white border-slate-200/90 shadow-xs'
+                        }`}
+                      >
+                        <div className="flex items-center justify-between gap-2">
+                          <h3 className="text-[13.5px] sm:text-sm font-extrabold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                            Customer Details
+                          </h3>
+                          <span className="text-xs font-semibold text-rose-500">
+                            * Required
+                          </span>
+                        </div>
 
-                            <div className="flex items-center gap-1.5 shrink-0">
-                              <button
-                                type="button"
-                                aria-label={`Decrease quantity for ${item.name}`}
-                                onClick={() => updateCartItemQuantity(item.id, -1)}
-                                className={`w-9 h-9 rounded-xl flex items-center justify-center border transition-colors cursor-pointer ${
-                                  isDark
-                                    ? 'bg-slate-800 border-slate-700 text-slate-200 hover:bg-slate-700'
-                                    : 'bg-slate-50 border-slate-200 text-slate-700 hover:bg-slate-100'
-                                }`}
-                              >
-                                <Minus className="w-4 h-4 stroke-[2.2]" />
-                              </button>
+                        <div className="grid grid-cols-1 gap-4">
+                          <div>
+                            <label
+                              htmlFor="checkout-customer-name"
+                              className="block text-[14px] sm:text-[15px] font-bold text-slate-700 dark:text-slate-200 mb-1.5"
+                            >
+                              Customer Name <span className="text-rose-500">*</span>
+                            </label>
+                            <div className="relative">
+                              <User className="w-[18px] h-[18px] stroke-[2.1] text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
                               <input
-                                type="number"
-                                step="any"
-                                min="0.01"
-                                value={item.quantity}
-                                onChange={(e) => setCartItemQuantityDirect(item.id, e.target.value)}
-                                className={`w-12 h-9 text-center text-sm font-bold rounded-xl border outline-none tabular-nums ${
-                                  isDark
-                                    ? 'bg-slate-950 border-slate-700 text-white focus:border-blue-500'
-                                    : 'bg-white border-slate-200 text-slate-900 focus:border-blue-500'
+                                ref={customerNameInputRef}
+                                id="checkout-customer-name"
+                                type="text"
+                                required
+                                value={customerName}
+                                onChange={(e) => setCustomerName(e.target.value)}
+                                placeholder="Enter customer name"
+                                className={`w-full min-h-[48px] pl-10 pr-3.5 py-2.5 rounded-xl text-[15px] sm:text-base font-medium border outline-none transition-colors ${
+                                  checkoutValidationAttempted && !customerName.trim()
+                                    ? 'border-rose-500 ring-2 ring-rose-500/20 bg-rose-50/40 dark:bg-rose-950/20 text-slate-900 dark:text-white'
+                                    : isDark
+                                      ? 'bg-slate-950/70 border-slate-800 text-white placeholder:text-slate-500 focus:border-blue-500'
+                                      : 'bg-slate-50 border-slate-200 text-slate-900 placeholder:text-slate-500 focus:border-blue-500'
                                 }`}
                               />
-                              <button
-                                type="button"
-                                aria-label={`Increase quantity for ${item.name}`}
-                                onClick={() => updateCartItemQuantity(item.id, 1)}
-                                className={`w-9 h-9 rounded-xl flex items-center justify-center border transition-colors cursor-pointer ${
-                                  isDark
-                                    ? 'bg-slate-800 border-slate-700 text-slate-200 hover:bg-slate-700'
-                                    : 'bg-slate-50 border-slate-200 text-slate-700 hover:bg-slate-100'
-                                }`}
-                              >
-                                <Plus className="w-4 h-4 stroke-[2.2]" />
-                              </button>
                             </div>
-
-                            <div className="text-right shrink-0 min-w-[80px]">
-                              <p
-                                className={`text-[15px] sm:text-base font-extrabold tabular-nums ${
-                                  isDark ? 'text-white' : 'text-slate-900'
-                                }`}
-                              >
-                                {formatPosCurrency(item.lineTotal, currencySymbol)}
+                            {checkoutValidationAttempted && !customerName.trim() && (
+                              <p className="text-xs font-semibold text-rose-500 mt-1">
+                                Customer name is required
                               </p>
-                              <button
-                                type="button"
-                                onClick={() => removeCartItem(item.id)}
-                                className="text-[13px] font-semibold text-rose-600 dark:text-rose-400 hover:underline cursor-pointer"
-                              >
-                                Remove
-                              </button>
-                            </div>
+                            )}
                           </div>
-                        ))}
-                      </div>
-                    </div>
-                  </div>
-                )}
 
-                {/* STEP 2: Dedicated Customer Details Screen */}
-                {checkoutStep === 2 && (
-                  <div className="max-w-2xl mx-auto space-y-4">
-                    <div
-                      className={`rounded-2xl border p-4 sm:p-5 space-y-4 ${
-                        isDark
-                          ? 'bg-slate-900/90 border-slate-800'
-                          : 'bg-white border-slate-200/90 shadow-xs'
-                      }`}
-                    >
-                      <div className="flex items-center justify-between gap-2">
-                        <h3 className="text-[13.5px] sm:text-sm font-extrabold uppercase tracking-wider text-slate-500 dark:text-slate-400">
-                          Customer Details
-                        </h3>
-                        <span className="text-xs font-semibold text-rose-500">
-                          * Required
-                        </span>
-                      </div>
+                          <div>
+                            <label
+                              htmlFor="checkout-customer-phone"
+                              className="block text-[14px] sm:text-[15px] font-bold text-slate-700 dark:text-slate-200 mb-1.5"
+                            >
+                              Phone / Mobile <span className="text-rose-500">*</span>
+                            </label>
+                            <div className="relative">
+                              <Phone className="w-[18px] h-[18px] stroke-[2.1] text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
+                              <input
+                                ref={customerPhoneInputRef}
+                                id="checkout-customer-phone"
+                                type="tel"
+                                inputMode="tel"
+                                required
+                                value={customerPhone}
+                                onChange={(e) => setCustomerPhone(e.target.value)}
+                                placeholder="Enter phone / mobile number"
+                                className={`w-full min-h-[48px] pl-10 pr-3.5 py-2.5 rounded-xl text-[15px] sm:text-base font-medium border outline-none transition-colors ${
+                                  checkoutValidationAttempted && !customerPhone.trim()
+                                    ? 'border-rose-500 ring-2 ring-rose-500/20 bg-rose-50/40 dark:bg-rose-950/20 text-slate-900 dark:text-white'
+                                    : isDark
+                                      ? 'bg-slate-950/70 border-slate-800 text-white placeholder:text-slate-500 focus:border-blue-500'
+                                      : 'bg-slate-50 border-slate-200 text-slate-900 placeholder:text-slate-500 focus:border-blue-500'
+                                }`}
+                              />
+                            </div>
+                            {checkoutValidationAttempted && !customerPhone.trim() && (
+                              <p className="text-xs font-semibold text-rose-500 mt-1">
+                                Phone / Mobile number is required
+                              </p>
+                            )}
+                          </div>
 
-                      <div className="grid grid-cols-1 gap-4">
-                        <div>
-                          <label
-                            htmlFor="checkout-customer-name"
-                            className="block text-[14px] sm:text-[15px] font-bold text-slate-700 dark:text-slate-200 mb-1.5"
-                          >
-                            Customer Name <span className="text-rose-500">*</span>
-                          </label>
-                          <div className="relative">
-                            <User className="w-[18px] h-[18px] stroke-[2.1] text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
+                          <div>
+                            <label
+                              htmlFor="checkout-invoice-notes"
+                              className="block text-[14px] sm:text-[15px] font-bold text-slate-700 dark:text-slate-200 mb-1.5"
+                            >
+                              Invoice Note (Optional)
+                            </label>
                             <input
-                              ref={customerNameInputRef}
-                              id="checkout-customer-name"
+                              id="checkout-invoice-notes"
                               type="text"
-                              required
-                              value={customerName}
-                              onChange={(e) => setCustomerName(e.target.value)}
-                              placeholder="Enter customer name"
-                              className={`w-full min-h-[48px] pl-10 pr-3.5 py-2.5 rounded-xl text-[15px] sm:text-base font-medium border outline-none transition-colors ${
-                                checkoutValidationAttempted && !customerName.trim()
-                                  ? 'border-rose-500 ring-2 ring-rose-500/20 bg-rose-50/40 dark:bg-rose-950/20 text-slate-900 dark:text-white'
-                                  : isDark
-                                    ? 'bg-slate-950/70 border-slate-800 text-white placeholder:text-slate-500 focus:border-blue-500'
-                                    : 'bg-slate-50 border-slate-200 text-slate-900 placeholder:text-slate-500 focus:border-blue-500'
+                              value={invoiceNotes}
+                              onChange={(e) => setInvoiceNotes(e.target.value)}
+                              placeholder="Add receipt note or delivery instructions..."
+                              className={`w-full min-h-[48px] px-3.5 py-2.5 rounded-xl text-[15px] sm:text-base font-medium border outline-none ${
+                                isDark
+                                  ? 'bg-slate-950/70 border-slate-800 text-white placeholder:text-slate-500 focus:border-blue-500'
+                                  : 'bg-slate-50 border-slate-200 text-slate-900 placeholder:text-slate-500 focus:border-blue-500'
                               }`}
                             />
                           </div>
-                          {checkoutValidationAttempted && !customerName.trim() && (
-                            <p className="text-xs font-semibold text-rose-500 mt-1">
-                              Customer name is required
-                            </p>
-                          )}
-                        </div>
-
-                        <div>
-                          <label
-                            htmlFor="checkout-customer-phone"
-                            className="block text-[14px] sm:text-[15px] font-bold text-slate-700 dark:text-slate-200 mb-1.5"
-                          >
-                            Phone / Mobile <span className="text-rose-500">*</span>
-                          </label>
-                          <div className="relative">
-                            <Phone className="w-[18px] h-[18px] stroke-[2.1] text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
-                            <input
-                              ref={customerPhoneInputRef}
-                              id="checkout-customer-phone"
-                              type="tel"
-                              inputMode="tel"
-                              required
-                              value={customerPhone}
-                              onChange={(e) => setCustomerPhone(e.target.value)}
-                              placeholder="Enter phone / mobile number"
-                              className={`w-full min-h-[48px] pl-10 pr-3.5 py-2.5 rounded-xl text-[15px] sm:text-base font-medium border outline-none transition-colors ${
-                                checkoutValidationAttempted && !customerPhone.trim()
-                                  ? 'border-rose-500 ring-2 ring-rose-500/20 bg-rose-50/40 dark:bg-rose-950/20 text-slate-900 dark:text-white'
-                                  : isDark
-                                    ? 'bg-slate-950/70 border-slate-800 text-white placeholder:text-slate-500 focus:border-blue-500'
-                                    : 'bg-slate-50 border-slate-200 text-slate-900 placeholder:text-slate-500 focus:border-blue-500'
-                              }`}
-                            />
-                          </div>
-                          {checkoutValidationAttempted && !customerPhone.trim() && (
-                            <p className="text-xs font-semibold text-rose-500 mt-1">
-                              Phone / Mobile number is required
-                            </p>
-                          )}
-                        </div>
-
-                        <div>
-                          <label
-                            htmlFor="checkout-invoice-notes"
-                            className="block text-[14px] sm:text-[15px] font-bold text-slate-700 dark:text-slate-200 mb-1.5"
-                          >
-                            Invoice Note (Optional)
-                          </label>
-                          <input
-                            id="checkout-invoice-notes"
-                            type="text"
-                            value={invoiceNotes}
-                            onChange={(e) => setInvoiceNotes(e.target.value)}
-                            placeholder="Add receipt note or delivery instructions..."
-                            className={`w-full min-h-[48px] px-3.5 py-2.5 rounded-xl text-[15px] sm:text-base font-medium border outline-none ${
-                              isDark
-                                ? 'bg-slate-950/70 border-slate-800 text-white placeholder:text-slate-500 focus:border-blue-500'
-                                : 'bg-slate-50 border-slate-200 text-slate-900 placeholder:text-slate-500 focus:border-blue-500'
-                            }`}
-                          />
                         </div>
                       </div>
-                    </div>
-                  </div>
-                )}
+                    </motion.div>
+                  )}
 
-                {/* STEP 3: Financial Adjustments Screen — Discounts, Extra Tax, Payment Modes & Summary */}
-                {checkoutStep === 3 && (
-                  <div className="max-w-2xl mx-auto space-y-4">
-                    <div
-                      className={`rounded-2xl border p-4 sm:p-5 space-y-4 ${
-                        isDark
-                          ? 'bg-slate-900/90 border-slate-800'
-                          : 'bg-white border-slate-200/90 shadow-xs'
-                      }`}
+                  {/* STEP 3: Financial Adjustments Screen — Discounts, Extra Tax, Payment Modes & Summary */}
+                  {checkoutStep === 3 && (
+                    <motion.div
+                      key="checkout-step-3"
+                      initial={{ opacity: 0, x: checkoutStepDirection * 28 }}
+                      animate={{ opacity: 1, x: 0 }}
+                      exit={{ opacity: 0, x: checkoutStepDirection * -28 }}
+                      transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
+                      className="max-w-2xl mx-auto space-y-4"
                     >
-                      {/* Customer summary strip with quick Edit link back to Step 2 */}
                       <div
-                        className={`px-3.5 py-2.5 rounded-xl border flex items-center justify-between gap-2 ${
+                        className={`rounded-2xl border p-4 sm:p-5 space-y-4 ${
                           isDark
-                            ? 'bg-slate-950/70 border-slate-800'
-                            : 'bg-slate-50 border-slate-200/80'
+                            ? 'bg-slate-900/90 border-slate-800'
+                            : 'bg-white border-slate-200/90 shadow-xs'
                         }`}
                       >
-                        <div className="min-w-0">
-                          <p
-                            className={`text-sm font-bold truncate ${
-                              isDark ? 'text-slate-100' : 'text-slate-900'
-                            }`}
-                          >
-                            {customerName.trim() || 'Customer'}
-                          </p>
-                          <p className="text-xs font-medium text-slate-500 dark:text-slate-400 truncate tabular-nums">
-                            {customerPhone.trim()}
-                          </p>
-                        </div>
-                        <button
-                          type="button"
-                          onClick={() => setCheckoutStep(2)}
-                          className="text-xs font-bold text-blue-600 dark:text-blue-400 hover:underline shrink-0 cursor-pointer"
+                        {/* Customer summary strip with quick Edit link back to Step 2 */}
+                        <div
+                          className={`px-3.5 py-2.5 rounded-xl border flex items-center justify-between gap-2 ${
+                            isDark
+                              ? 'bg-slate-950/70 border-slate-800'
+                              : 'bg-slate-50 border-slate-200/80'
+                          }`}
                         >
-                          Edit
-                        </button>
-                      </div>
+                          <div className="min-w-0">
+                            <p
+                              className={`text-sm font-bold truncate ${
+                                isDark ? 'text-slate-100' : 'text-slate-900'
+                              }`}
+                            >
+                              {customerName.trim() || 'Customer'}
+                            </p>
+                            <p className="text-xs font-medium text-slate-500 dark:text-slate-400 truncate tabular-nums">
+                              {customerPhone.trim()}
+                            </p>
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() => goToCheckoutStep(2)}
+                            className="text-xs font-bold text-blue-600 dark:text-blue-400 hover:underline shrink-0 cursor-pointer"
+                          >
+                            Edit
+                          </button>
+                        </div>
 
-                      {/* Discount & Extra Bill Tax */}
-                      <div className="grid grid-cols-2 gap-3">
-                        <div>
-                          <div className="flex items-center justify-between mb-1.5">
-                            <label className="text-[13px] font-bold text-slate-600 dark:text-slate-300">
-                              Discount
+                        {/* Discount & Extra Bill Tax */}
+                        <div className="grid grid-cols-2 gap-3">
+                          <div>
+                            <div className="flex items-center justify-between mb-1.5">
+                              <label className="text-[13px] font-bold text-slate-600 dark:text-slate-300">
+                                Discount
+                              </label>
+                              <div className="inline-flex rounded-lg overflow-hidden border border-slate-500/20 text-xs font-bold">
+                                <button
+                                  type="button"
+                                  onClick={() => setDiscountType('percent')}
+                                  className={`px-2 py-0.5 cursor-pointer ${
+                                    discountType === 'percent'
+                                      ? 'bg-blue-600 text-white'
+                                      : isDark
+                                        ? 'bg-slate-800 text-slate-300'
+                                        : 'bg-slate-100 text-slate-600'
+                                  }`}
+                                >
+                                  %
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => setDiscountType('flat')}
+                                  className={`px-2 py-0.5 cursor-pointer ${
+                                    discountType === 'flat'
+                                      ? 'bg-blue-600 text-white'
+                                      : isDark
+                                        ? 'bg-slate-800 text-slate-300'
+                                        : 'bg-slate-100 text-slate-600'
+                                  }`}
+                                >
+                                  {currencySymbol}
+                                </button>
+                              </div>
+                            </div>
+                            <input
+                              type="number"
+                              min="0"
+                              step="any"
+                              value={discountValue}
+                              onChange={(e) => setDiscountValue(e.target.value)}
+                              placeholder={discountType === 'percent' ? '0 %' : '0.00'}
+                              className={`w-full min-h-[44px] px-3.5 py-2.5 rounded-xl text-[15px] font-bold border outline-none tabular-nums ${
+                                isDark
+                                  ? 'bg-slate-950/70 border-slate-800 text-white focus:border-blue-500'
+                                  : 'bg-slate-50 border-slate-200 text-slate-900 focus:border-blue-500'
+                              }`}
+                            />
+                          </div>
+
+                          <div>
+                            <label className="block text-[13px] font-bold text-slate-600 dark:text-slate-300 mb-1.5">
+                              Extra Bill Tax (%)
                             </label>
-                            <div className="inline-flex rounded-lg overflow-hidden border border-slate-500/20 text-xs font-bold">
-                              <button
-                                type="button"
-                                onClick={() => setDiscountType('percent')}
-                                className={`px-2 py-0.5 cursor-pointer ${
-                                  discountType === 'percent'
-                                    ? 'bg-blue-600 text-white'
-                                    : isDark
-                                      ? 'bg-slate-800 text-slate-300'
-                                      : 'bg-slate-100 text-slate-600'
+                            <input
+                              type="number"
+                              min="0"
+                              max="100"
+                              step="any"
+                              value={billTaxRate}
+                              onChange={(e) => setBillTaxRate(e.target.value)}
+                              placeholder={
+                                businessProfile.enableItemTax ? 'Per-item active' : 'e.g. 5 or 18'
+                              }
+                              className={`w-full min-h-[44px] px-3.5 py-2.5 rounded-xl text-[15px] font-bold border outline-none tabular-nums ${
+                                isDark
+                                  ? 'bg-slate-950/70 border-slate-800 text-white focus:border-blue-500'
+                                  : 'bg-slate-50 border-slate-200 text-slate-900 focus:border-blue-500'
+                              }`}
+                            />
+                          </div>
+                        </div>
+
+                        {/* Payment Mode Selector */}
+                        <div>
+                          <label className="block text-[13px] font-bold text-slate-600 dark:text-slate-300 mb-2">
+                            Payment Mode
+                          </label>
+                          <div className="grid grid-cols-5 gap-1.5">
+                            {PAYMENT_MODES.map(({ id, label, Icon }) => {
+                              const active = paymentMode === id;
+                              return (
+                                <button
+                                  key={id}
+                                  type="button"
+                                  onClick={() => setPaymentMode(id)}
+                                  className={`min-h-[54px] py-2 px-1 rounded-xl border text-xs font-bold flex flex-col items-center justify-center gap-1 transition-all cursor-pointer ${
+                                    active
+                                      ? 'bg-blue-600 border-blue-600 text-white shadow-xs'
+                                      : isDark
+                                        ? 'bg-slate-950/60 border-slate-800 text-slate-300 hover:bg-slate-800'
+                                        : 'bg-slate-50 border-slate-200 text-slate-700 hover:bg-slate-100'
+                                  }`}
+                                >
+                                  <Icon className="w-4 h-4" />
+                                  <span className="truncate max-w-full">{label}</span>
+                                </button>
+                              );
+                            })}
+                          </div>
+                        </div>
+
+                        {/* Cash Received & Change Calculator */}
+                        {paymentMode === 'cash' && (
+                          <div className="grid grid-cols-2 gap-2.5 items-center">
+                            <div>
+                              <label className="block text-[13px] font-bold text-slate-600 dark:text-slate-300 mb-1">
+                                Cash Received ({currencySymbol})
+                              </label>
+                              <input
+                                type="number"
+                                min="0"
+                                step="any"
+                                value={cashTendered}
+                                onChange={(e) => setCashTendered(e.target.value)}
+                                placeholder={billSummary.grandTotal.toFixed(2)}
+                                className={`w-full min-h-[44px] px-3 py-2 rounded-xl text-[15px] font-bold border outline-none tabular-nums ${
+                                  isDark
+                                    ? 'bg-slate-950/70 border-slate-800 text-white focus:border-blue-500'
+                                    : 'bg-slate-50 border-slate-200 text-slate-900 focus:border-blue-500'
                                 }`}
-                              >
-                                %
-                              </button>
-                              <button
-                                type="button"
-                                onClick={() => setDiscountType('flat')}
-                                className={`px-2 py-0.5 cursor-pointer ${
-                                  discountType === 'flat'
-                                    ? 'bg-blue-600 text-white'
-                                    : isDark
-                                      ? 'bg-slate-800 text-slate-300'
-                                      : 'bg-slate-100 text-slate-600'
-                                }`}
-                              >
-                                {currencySymbol}
-                              </button>
+                              />
+                            </div>
+                            <div
+                              className={`p-3 rounded-xl border ${
+                                isDark
+                                  ? 'bg-emerald-500/10 border-emerald-500/30 text-emerald-300'
+                                  : 'bg-emerald-50 border-emerald-200 text-emerald-800'
+                              }`}
+                            >
+                              <p className="text-xs font-bold">Change to Return</p>
+                              <p className="text-base font-extrabold tabular-nums">
+                                {formatPosCurrency(billSummary.changeDue, currencySymbol)}
+                              </p>
                             </div>
                           </div>
-                          <input
-                            type="number"
-                            min="0"
-                            step="any"
-                            value={discountValue}
-                            onChange={(e) => setDiscountValue(e.target.value)}
-                            placeholder={discountType === 'percent' ? '0 %' : '0.00'}
-                            className={`w-full min-h-[44px] px-3.5 py-2.5 rounded-xl text-[15px] font-bold border outline-none tabular-nums ${
-                              isDark
-                                ? 'bg-slate-950/70 border-slate-800 text-white focus:border-blue-500'
-                                : 'bg-slate-50 border-slate-200 text-slate-900 focus:border-blue-500'
-                            }`}
-                          />
-                        </div>
+                        )}
 
-                        <div>
-                          <label className="block text-[13px] font-bold text-slate-600 dark:text-slate-300 mb-1.5">
-                            Extra Bill Tax (%)
-                          </label>
-                          <input
-                            type="number"
-                            min="0"
-                            max="100"
-                            step="any"
-                            value={billTaxRate}
-                            onChange={(e) => setBillTaxRate(e.target.value)}
-                            placeholder={
-                              businessProfile.enableItemTax ? 'Per-item active' : 'e.g. 5 or 18'
-                            }
-                            className={`w-full min-h-[44px] px-3.5 py-2.5 rounded-xl text-[15px] font-bold border outline-none tabular-nums ${
-                              isDark
-                                ? 'bg-slate-950/70 border-slate-800 text-white focus:border-blue-500'
-                                : 'bg-slate-50 border-slate-200 text-slate-900 focus:border-blue-500'
-                            }`}
-                          />
-                        </div>
-                      </div>
-
-                      {/* Payment Mode Selector */}
-                      <div>
-                        <label className="block text-[13px] font-bold text-slate-600 dark:text-slate-300 mb-2">
-                          Payment Mode
-                        </label>
-                        <div className="grid grid-cols-5 gap-1.5">
-                          {PAYMENT_MODES.map(({ id, label, Icon }) => {
-                            const active = paymentMode === id;
-                            return (
-                              <button
-                                key={id}
-                                type="button"
-                                onClick={() => setPaymentMode(id)}
-                                className={`min-h-[54px] py-2 px-1 rounded-xl border text-xs font-bold flex flex-col items-center justify-center gap-1 transition-all cursor-pointer ${
-                                  active
-                                    ? 'bg-blue-600 border-blue-600 text-white shadow-xs'
-                                    : isDark
-                                      ? 'bg-slate-950/60 border-slate-800 text-slate-300 hover:bg-slate-800'
-                                      : 'bg-slate-50 border-slate-200 text-slate-700 hover:bg-slate-100'
+                        {/* Split Payment Inputs */}
+                        {paymentMode === 'split' && (
+                          <div className="grid grid-cols-2 gap-2.5">
+                            <div>
+                              <label className="block text-[13px] font-bold text-slate-600 dark:text-slate-300 mb-1">
+                                Cash Portion ({currencySymbol})
+                              </label>
+                              <input
+                                type="number"
+                                min="0"
+                                step="any"
+                                value={splitCashAmount}
+                                onChange={(e) => {
+                                  setSplitCashAmount(e.target.value);
+                                  const cashVal = parseFloat(e.target.value) || 0;
+                                  setSplitDigitalAmount(
+                                    Math.max(0, billSummary.grandTotal - cashVal).toFixed(2)
+                                  );
+                                }}
+                                placeholder="0.00"
+                                className={`w-full min-h-[44px] px-3 py-2 rounded-xl text-[15px] font-bold border outline-none tabular-nums ${
+                                  isDark
+                                    ? 'bg-slate-950/70 border-slate-800 text-white focus:border-blue-500'
+                                    : 'bg-slate-50 border-slate-200 text-slate-900 focus:border-blue-500'
                                 }`}
-                              >
-                                <Icon className="w-4 h-4" />
-                                <span className="truncate max-w-full">{label}</span>
-                              </button>
-                            );
-                          })}
+                              />
+                            </div>
+                            <div>
+                              <label className="block text-[13px] font-bold text-slate-600 dark:text-slate-300 mb-1">
+                                UPI / Card Portion ({currencySymbol})
+                              </label>
+                              <input
+                                type="number"
+                                min="0"
+                                step="any"
+                                value={splitDigitalAmount}
+                                onChange={(e) => setSplitDigitalAmount(e.target.value)}
+                                placeholder={billSummary.grandTotal.toFixed(2)}
+                                className={`w-full min-h-[44px] px-3 py-2 rounded-xl text-[15px] font-bold border outline-none tabular-nums ${
+                                  isDark
+                                    ? 'bg-slate-950/70 border-slate-800 text-white focus:border-blue-500'
+                                    : 'bg-slate-50 border-slate-200 text-slate-900 focus:border-blue-500'
+                                }`}
+                              />
+                            </div>
+                          </div>
+                        )}
+
+                        {/* Totals Breakdown */}
+                        <div
+                          className={`p-4 rounded-xl border space-y-2.5 ${
+                            isDark
+                              ? 'bg-slate-950/80 border-slate-800'
+                              : 'bg-slate-50/90 border-slate-200/80'
+                          }`}
+                        >
+                          <div className="flex justify-between text-sm text-slate-500 dark:text-slate-400">
+                            <span>Subtotal</span>
+                            <span
+                              className={`font-semibold tabular-nums ${
+                                isDark ? 'text-slate-200' : 'text-slate-800'
+                              }`}
+                            >
+                              {formatPosCurrency(billSummary.subtotal, currencySymbol)}
+                            </span>
+                          </div>
+                          <div className="flex justify-between text-sm text-slate-500 dark:text-slate-400">
+                            <span>Discount</span>
+                            <span className="text-emerald-600 dark:text-emerald-400 font-semibold tabular-nums">
+                              -{formatPosCurrency(billSummary.discountAmount, currencySymbol)}
+                            </span>
+                          </div>
+                          <div className="flex justify-between text-sm text-slate-500 dark:text-slate-400">
+                            <span>Tax / GST</span>
+                            <span
+                              className={`font-semibold tabular-nums ${
+                                isDark ? 'text-slate-200' : 'text-slate-800'
+                              }`}
+                            >
+                              +{formatPosCurrency(billSummary.taxAmount, currencySymbol)}
+                            </span>
+                          </div>
+                          <div className="flex justify-between items-baseline pt-2.5 border-t border-slate-500/15">
+                            <span
+                              className={`text-sm font-extrabold uppercase tracking-wider ${
+                                isDark ? 'text-slate-200' : 'text-slate-800'
+                              }`}
+                            >
+                              Grand Total
+                            </span>
+                            <span className="text-2xl font-black text-blue-600 dark:text-blue-400 tabular-nums">
+                              {formatPosCurrency(billSummary.grandTotal, currencySymbol)}
+                            </span>
+                          </div>
                         </div>
                       </div>
-
-                      {/* Cash Received & Change Calculator */}
-                      {paymentMode === 'cash' && (
-                        <div className="grid grid-cols-2 gap-2.5 items-center">
-                          <div>
-                            <label className="block text-[13px] font-bold text-slate-600 dark:text-slate-300 mb-1">
-                              Cash Received ({currencySymbol})
-                            </label>
-                            <input
-                              type="number"
-                              min="0"
-                              step="any"
-                              value={cashTendered}
-                              onChange={(e) => setCashTendered(e.target.value)}
-                              placeholder={billSummary.grandTotal.toFixed(2)}
-                              className={`w-full min-h-[44px] px-3 py-2 rounded-xl text-[15px] font-bold border outline-none tabular-nums ${
-                                isDark
-                                  ? 'bg-slate-950/70 border-slate-800 text-white focus:border-blue-500'
-                                  : 'bg-slate-50 border-slate-200 text-slate-900 focus:border-blue-500'
-                              }`}
-                            />
-                          </div>
-                          <div
-                            className={`p-3 rounded-xl border ${
-                              isDark
-                                ? 'bg-emerald-500/10 border-emerald-500/30 text-emerald-300'
-                                : 'bg-emerald-50 border-emerald-200 text-emerald-800'
-                            }`}
-                          >
-                            <p className="text-xs font-bold">Change to Return</p>
-                            <p className="text-base font-extrabold tabular-nums">
-                              {formatPosCurrency(billSummary.changeDue, currencySymbol)}
-                            </p>
-                          </div>
-                        </div>
-                      )}
-
-                      {/* Split Payment Inputs */}
-                      {paymentMode === 'split' && (
-                        <div className="grid grid-cols-2 gap-2.5">
-                          <div>
-                            <label className="block text-[13px] font-bold text-slate-600 dark:text-slate-300 mb-1">
-                              Cash Portion ({currencySymbol})
-                            </label>
-                            <input
-                              type="number"
-                              min="0"
-                              step="any"
-                              value={splitCashAmount}
-                              onChange={(e) => {
-                                setSplitCashAmount(e.target.value);
-                                const cashVal = parseFloat(e.target.value) || 0;
-                                setSplitDigitalAmount(
-                                  Math.max(0, billSummary.grandTotal - cashVal).toFixed(2)
-                                );
-                              }}
-                              placeholder="0.00"
-                              className={`w-full min-h-[44px] px-3 py-2 rounded-xl text-[15px] font-bold border outline-none tabular-nums ${
-                                isDark
-                                  ? 'bg-slate-950/70 border-slate-800 text-white focus:border-blue-500'
-                                  : 'bg-slate-50 border-slate-200 text-slate-900 focus:border-blue-500'
-                              }`}
-                            />
-                          </div>
-                          <div>
-                            <label className="block text-[13px] font-bold text-slate-600 dark:text-slate-300 mb-1">
-                              UPI / Card Portion ({currencySymbol})
-                            </label>
-                            <input
-                              type="number"
-                              min="0"
-                              step="any"
-                              value={splitDigitalAmount}
-                              onChange={(e) => setSplitDigitalAmount(e.target.value)}
-                              placeholder={billSummary.grandTotal.toFixed(2)}
-                              className={`w-full min-h-[44px] px-3 py-2 rounded-xl text-[15px] font-bold border outline-none tabular-nums ${
-                                isDark
-                                  ? 'bg-slate-950/70 border-slate-800 text-white focus:border-blue-500'
-                                  : 'bg-slate-50 border-slate-200 text-slate-900 focus:border-blue-500'
-                              }`}
-                            />
-                          </div>
-                        </div>
-                      )}
-
-                      {/* Totals Breakdown */}
-                      <div
-                        className={`p-4 rounded-xl border space-y-2.5 ${
-                          isDark
-                            ? 'bg-slate-950/80 border-slate-800'
-                            : 'bg-slate-50/90 border-slate-200/80'
-                        }`}
-                      >
-                        <div className="flex justify-between text-sm text-slate-500 dark:text-slate-400">
-                          <span>Subtotal</span>
-                          <span
-                            className={`font-semibold tabular-nums ${
-                              isDark ? 'text-slate-200' : 'text-slate-800'
-                            }`}
-                          >
-                            {formatPosCurrency(billSummary.subtotal, currencySymbol)}
-                          </span>
-                        </div>
-                        <div className="flex justify-between text-sm text-slate-500 dark:text-slate-400">
-                          <span>Discount</span>
-                          <span className="text-emerald-600 dark:text-emerald-400 font-semibold tabular-nums">
-                            -{formatPosCurrency(billSummary.discountAmount, currencySymbol)}
-                          </span>
-                        </div>
-                        <div className="flex justify-between text-sm text-slate-500 dark:text-slate-400">
-                          <span>Tax / GST</span>
-                          <span
-                            className={`font-semibold tabular-nums ${
-                              isDark ? 'text-slate-200' : 'text-slate-800'
-                            }`}
-                          >
-                            +{formatPosCurrency(billSummary.taxAmount, currencySymbol)}
-                          </span>
-                        </div>
-                        <div className="flex justify-between items-baseline pt-2.5 border-t border-slate-500/15">
-                          <span
-                            className={`text-sm font-extrabold uppercase tracking-wider ${
-                              isDark ? 'text-slate-200' : 'text-slate-800'
-                            }`}
-                          >
-                            Grand Total
-                          </span>
-                          <span className="text-2xl font-black text-blue-600 dark:text-blue-400 tabular-nums">
-                            {formatPosCurrency(billSummary.grandTotal, currencySymbol)}
-                          </span>
-                        </div>
-                      </div>
-                    </div>
-                  </div>
-                )}
+                    </motion.div>
+                  )}
+                </AnimatePresence>
               </div>
 
               {/* Sticky Anchored Bottom Checkout Actions inside Cart Panel (3-Step Workflow) */}
               <div
-                className={`shrink-0 border-t backdrop-blur-md px-4 sm:px-5 pt-3 pb-[calc(0.95rem+env(safe-area-inset-bottom,0px))] space-y-2 ${
+                className={`shrink-0 border-t backdrop-blur-md px-4 sm:px-5 pt-3 pb-[calc(0.95rem+env(safe-area-inset-bottom,0px))] ${
                   isDark
                     ? 'bg-slate-950/95 border-slate-800/90'
                     : 'bg-white/95 border-slate-200/90'
                 }`}
               >
-                {checkoutStep === 1 && (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setCheckoutStep(2);
-                      cartScrollBodyRef.current?.scrollTo({ top: 0, behavior: 'smooth' });
-                    }}
-                    className="w-full min-h-[50px] py-3 px-5 rounded-2xl text-[15px] sm:text-base font-extrabold bg-blue-600 hover:bg-blue-700 text-white shadow-lg shadow-blue-600/25 flex items-center justify-center gap-2 transition-all active:scale-[0.98] cursor-pointer"
-                  >
-                    <span>Next</span>
-                    <ArrowRight className="w-4 h-4 stroke-[2.4]" />
-                  </button>
-                )}
-
-                {checkoutStep === 2 && (
-                  <>
-                    {checkoutValidationAttempted && !isCustomerInfoValid && (
-                      <p className="text-xs font-semibold text-amber-600 dark:text-amber-400 text-center">
-                        Enter Customer Name and Phone / Mobile to continue
-                      </p>
-                    )}
-                    <button
-                      type="button"
-                      onClick={() => {
-                        if (!customerName.trim() || !customerPhone.trim()) {
-                          setCheckoutValidationAttempted(true);
-                          showToast('Customer Name and Phone/Mobile are required');
-                          const missingInput = !customerName.trim()
-                            ? customerNameInputRef.current
-                            : customerPhoneInputRef.current;
-                          missingInput?.focus();
-                          return;
-                        }
-                        setCheckoutValidationAttempted(false);
-                        setCheckoutStep(3);
-                        cartScrollBodyRef.current?.scrollTo({ top: 0, behavior: 'smooth' });
-                      }}
-                      className="w-full min-h-[50px] py-3 px-5 rounded-2xl text-[15px] sm:text-base font-extrabold bg-blue-600 hover:bg-blue-700 text-white shadow-lg shadow-blue-600/25 flex items-center justify-center gap-2 transition-all active:scale-[0.98] cursor-pointer"
+                <AnimatePresence mode="wait" initial={false}>
+                  {checkoutStep === 1 && (
+                    <motion.div
+                      key="checkout-footer-step-1"
+                      initial={{ opacity: 0, y: 6 }}
+                      animate={{ opacity: 1, y: 0 }}
+                      exit={{ opacity: 0, y: -6 }}
+                      transition={{ duration: 0.16, ease: [0.22, 1, 0.36, 1] }}
                     >
-                      <span>Next</span>
-                      <ArrowRight className="w-4 h-4 stroke-[2.4]" />
-                    </button>
-                  </>
-                )}
+                      <button
+                        type="button"
+                        onClick={() => {
+                          goToCheckoutStep(2);
+                          cartScrollBodyRef.current?.scrollTo({ top: 0, behavior: 'smooth' });
+                        }}
+                        className="w-full min-h-[50px] py-3 px-5 rounded-2xl text-[15px] sm:text-base font-extrabold bg-blue-600 hover:bg-blue-700 text-white shadow-lg shadow-blue-600/25 flex items-center justify-center gap-2 transition-all active:scale-[0.98] cursor-pointer"
+                      >
+                        <span>Next</span>
+                        <ArrowRight className="w-4 h-4 stroke-[2.4]" />
+                      </button>
+                    </motion.div>
+                  )}
 
-                {checkoutStep === 3 && (
-                  <>
-                    {!isCustomerInfoValid && (
-                      <p className="text-xs font-semibold text-amber-600 dark:text-amber-400 text-center">
-                        Enter Customer Name and Phone / Mobile to save or print bill
-                      </p>
-                    )}
-                    <div className="grid grid-cols-2 gap-3">
+                  {checkoutStep === 2 && (
+                    <motion.div
+                      key="checkout-footer-step-2"
+                      initial={{ opacity: 0, y: 6 }}
+                      animate={{ opacity: 1, y: 0 }}
+                      exit={{ opacity: 0, y: -6 }}
+                      transition={{ duration: 0.16, ease: [0.22, 1, 0.36, 1] }}
+                      className="space-y-2"
+                    >
+                      {checkoutValidationAttempted && !isCustomerInfoValid && (
+                        <p className="text-xs font-semibold text-amber-600 dark:text-amber-400 text-center">
+                          Enter Customer Name and Phone / Mobile to continue
+                        </p>
+                      )}
                       <button
                         type="button"
-                        disabled={!isCustomerInfoValid}
-                        onClick={() => void handleCheckout(false)}
-                        className={`min-h-[48px] py-3 px-4 rounded-2xl text-sm font-extrabold border flex items-center justify-center gap-2 transition-all active:scale-[0.98] whitespace-nowrap cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed disabled:active:scale-100 ${
-                          isDark
-                            ? 'bg-slate-800 border-slate-700 text-white hover:bg-slate-700'
-                            : 'bg-slate-100 border-slate-200 text-slate-800 hover:bg-slate-200'
-                        }`}
+                        onClick={() => {
+                          if (!customerName.trim() || !customerPhone.trim()) {
+                            setCheckoutValidationAttempted(true);
+                            showToast('Customer Name and Phone/Mobile are required');
+                            const missingInput = !customerName.trim()
+                              ? customerNameInputRef.current
+                              : customerPhoneInputRef.current;
+                            missingInput?.focus();
+                            return;
+                          }
+                          setCheckoutValidationAttempted(false);
+                          goToCheckoutStep(3);
+                          cartScrollBodyRef.current?.scrollTo({ top: 0, behavior: 'smooth' });
+                        }}
+                        className="w-full min-h-[50px] py-3 px-5 rounded-2xl text-[15px] sm:text-base font-extrabold bg-blue-600 hover:bg-blue-700 text-white shadow-lg shadow-blue-600/25 flex items-center justify-center gap-2 transition-all active:scale-[0.98] cursor-pointer"
                       >
-                        <Check className="w-4 h-4 text-emerald-500" />
-                        <span>Save Bill</span>
+                        <span>Next</span>
+                        <ArrowRight className="w-4 h-4 stroke-[2.4]" />
                       </button>
-                      <button
-                        type="button"
-                        disabled={!isCustomerInfoValid}
-                        onClick={() => void handleCheckout(true)}
-                        className="min-h-[48px] py-3 px-4 rounded-2xl text-sm font-extrabold bg-blue-600 hover:bg-blue-700 text-white shadow-lg shadow-blue-600/25 flex items-center justify-center gap-2 transition-all active:scale-[0.98] whitespace-nowrap cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed disabled:shadow-none disabled:active:scale-100"
-                      >
-                        <Printer className="w-4 h-4" />
-                        <span>Save &amp; Print</span>
-                      </button>
-                    </div>
-                  </>
-                )}
+                    </motion.div>
+                  )}
+
+                  {checkoutStep === 3 && (
+                    <motion.div
+                      key="checkout-footer-step-3"
+                      initial={{ opacity: 0, y: 6 }}
+                      animate={{ opacity: 1, y: 0 }}
+                      exit={{ opacity: 0, y: -6 }}
+                      transition={{ duration: 0.16, ease: [0.22, 1, 0.36, 1] }}
+                      className="space-y-2"
+                    >
+                      {!isCustomerInfoValid && (
+                        <p className="text-xs font-semibold text-amber-600 dark:text-amber-400 text-center">
+                          Enter Customer Name and Phone / Mobile to save or print bill
+                        </p>
+                      )}
+                      <div className="grid grid-cols-2 gap-3">
+                        <button
+                          type="button"
+                          disabled={!isCustomerInfoValid}
+                          onClick={() => void handleCheckout(false)}
+                          className={`min-h-[48px] py-3 px-4 rounded-2xl text-sm font-extrabold border flex items-center justify-center gap-2 transition-all active:scale-[0.98] whitespace-nowrap cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed disabled:active:scale-100 ${
+                            isDark
+                              ? 'bg-slate-800 border-slate-700 text-white hover:bg-slate-700'
+                              : 'bg-slate-100 border-slate-200 text-slate-800 hover:bg-slate-200'
+                          }`}
+                        >
+                          <Check className="w-4 h-4 text-emerald-500" />
+                          <span>Save Bill</span>
+                        </button>
+                        <button
+                          type="button"
+                          disabled={!isCustomerInfoValid}
+                          onClick={() => void handleCheckout(true)}
+                          className="min-h-[48px] py-3 px-4 rounded-2xl text-sm font-extrabold bg-blue-600 hover:bg-blue-700 text-white shadow-lg shadow-blue-600/25 flex items-center justify-center gap-2 transition-all active:scale-[0.98] whitespace-nowrap cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed disabled:shadow-none disabled:active:scale-100"
+                        >
+                          <Printer className="w-4 h-4" />
+                          <span>Save &amp; Print</span>
+                        </button>
+                      </div>
+                    </motion.div>
+                  )}
+                </AnimatePresence>
               </div>
             </motion.div>
           </motion.div>
@@ -3077,20 +3237,24 @@ export default function PosBillingView({
                     </p>
 
                     <div className="flex items-center gap-2 shrink-0">
-                      <a
-                        href={buildWhatsAppInvoiceUrl(inv)}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        aria-label={`Send invoice ${inv.invoiceNumber} on WhatsApp`}
+                      <button
+                        type="button"
+                        onClick={() =>
+                          void handleShareInvoiceWhatsAppPdf(
+                            inv,
+                            businessProfile.preferredPrintWidth || '80mm'
+                          )
+                        }
+                        aria-label={`Send invoice ${inv.invoiceNumber} PDF on WhatsApp`}
                         title={
                           inv.customerPhone
-                            ? `Send on WhatsApp (${inv.customerPhone})`
-                            : 'Share on WhatsApp'
+                            ? `Send PDF on WhatsApp (${inv.customerPhone})`
+                            : 'Send PDF on WhatsApp'
                         }
                         className="w-10 h-10 rounded-xl bg-emerald-600 text-white hover:bg-emerald-700 flex items-center justify-center transition-colors cursor-pointer"
                       >
                         <MessageCircle className="w-[18px] h-[18px] stroke-[2.15]" />
-                      </a>
+                      </button>
                       <button
                         type="button"
                         onClick={() =>
@@ -3138,6 +3302,21 @@ export default function PosBillingView({
                       >
                         <Share2 className="w-[18px] h-[18px] stroke-[2.15]" />
                       </button>
+                      {allowInvoiceDelete && (
+                        <button
+                          type="button"
+                          onClick={() => void handleDeleteInvoice(inv)}
+                          aria-label={`Delete invoice ${inv.invoiceNumber}`}
+                          title="Delete Invoice"
+                          className={`w-10 h-10 rounded-xl border flex items-center justify-center transition-colors cursor-pointer ${
+                            isDark
+                              ? 'bg-rose-950/35 border-rose-500/35 text-rose-300 hover:bg-rose-900/45'
+                              : 'bg-rose-50 border-rose-200 text-rose-600 hover:bg-rose-100'
+                          }`}
+                        >
+                          <Trash2 className="w-[18px] h-[18px] stroke-[2.15]" />
+                        </button>
+                      )}
                     </div>
                   </div>
                 </div>
@@ -3980,245 +4159,371 @@ export default function PosBillingView({
           document.body
         )}
 
-      {/* MODAL 3: INVOICE PREVIEW & THERMAL PRINTER (58mm / 80mm / A4) */}
-      {activeInvoicePreview && (
-        <div
-          className="fixed inset-0 z-[110] flex items-center justify-center p-3 sm:p-4 bg-slate-950/65 backdrop-blur-md"
-          onClick={() => setActiveInvoicePreview(null)}
-        >
-          <div
-            onClick={(e) => e.stopPropagation()}
-            className={`w-full max-w-lg rounded-3xl border p-4 sm:p-5 space-y-4 max-h-[92vh] overflow-y-auto ${
-              isDark
-                ? 'bg-slate-900 border-slate-800 text-white'
-                : 'bg-white border-slate-200 text-slate-900 shadow-2xl'
-            }`}
-          >
-            <div className="flex items-center justify-between gap-2">
-              <div>
-                <h3 className="text-sm sm:text-base font-extrabold">
-                  Invoice {activeInvoicePreview.invoiceNumber}
-                </h3>
-                <p className="text-[11px] text-slate-400">
-                  Thermal Printer &amp; Standard A4 Ready
-                </p>
-              </div>
-
-              <div className="flex items-center gap-1">
-                {(['58mm', '80mm', 'a4'] as ThermalPaperWidth[]).map((w) => (
-                  <button
-                    key={w}
-                    type="button"
-                    onClick={() => setPreviewPaperWidth(w)}
-                    className={`px-2.5 py-1 rounded-lg text-[11px] font-extrabold uppercase border ${
-                      previewPaperWidth === w
-                        ? 'bg-blue-600 border-blue-600 text-white'
-                        : isDark
-                          ? 'bg-slate-800 border-slate-700 text-slate-300'
-                          : 'bg-slate-100 border-slate-200 text-slate-700'
-                    }`}
-                  >
-                    {w === 'a4' ? 'A4 Page' : `${w} Roll`}
-                  </button>
-                ))}
-                <button
-                  type="button"
-                  onClick={() => setActiveInvoicePreview(null)}
-                  className="p-1.5 rounded-xl hover:bg-slate-500/10 ml-1"
-                >
-                  <X className="w-4 h-4" />
-                </button>
-              </div>
-            </div>
-
-            <div className="flex justify-center bg-slate-950/30 p-3 rounded-2xl overflow-x-auto">
-              <div
-                className={`bg-white text-black rounded-lg shadow-md p-4 font-mono text-xs transition-all ${
-                  previewPaperWidth === '58mm'
-                    ? 'w-[240px] text-[10.5px]'
-                    : previewPaperWidth === '80mm'
-                      ? 'w-[310px] text-[11.5px]'
-                      : 'w-full max-w-[440px] font-sans text-xs'
+      {/* FULL-PAGE VIEW 3: INVOICE DETAILS & THERMAL PRINTER PREVIEW (58mm / 80mm / A4) */}
+      {typeof document !== 'undefined' &&
+        createPortal(
+          <AnimatePresence>
+            {activeInvoicePreview && (
+              <motion.div
+                key="invoice-details-fullpage"
+                initial={{ opacity: 0, x: 24 }}
+                animate={{ opacity: 1, x: 0 }}
+                exit={{ opacity: 0, x: 24 }}
+                transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
+                style={{
+                  top: viewportMetrics.offsetTop,
+                  height: viewportMetrics.height ? `${viewportMetrics.height}px` : '100dvh',
+                }}
+                className={`fixed inset-x-0 z-[100022] flex flex-col overflow-hidden ${
+                  isDark ? 'bg-slate-950 text-slate-100' : 'bg-slate-50 text-slate-900'
                 }`}
               >
-                <div className="text-center border-b border-dashed border-black/40 pb-2 mb-2">
-                  <p className="font-extrabold text-sm uppercase">
-                    {businessProfile.storeName}
-                  </p>
-                  {businessProfile.address && (
-                    <p className="text-[10px] opacity-80">{businessProfile.address}</p>
-                  )}
-                  {businessProfile.phone && (
-                    <p className="text-[10px] opacity-80">Tel: {businessProfile.phone}</p>
-                  )}
-                  {businessProfile.taxId && (
-                    <p className="text-[10px] font-bold">{businessProfile.taxId}</p>
-                  )}
-                </div>
-
-                <div className="border-b border-dashed border-black/40 pb-2 mb-2 space-y-0.5 text-[11px]">
-                  <div className="flex justify-between">
-                    <span>Invoice:</span>
-                    <span className="font-bold">{activeInvoicePreview.invoiceNumber}</span>
-                  </div>
-                  <div className="flex justify-between">
-                    <span>Date:</span>
-                    <span>
-                      {new Date(activeInvoicePreview.createdAt).toLocaleDateString()}{' '}
-                      {new Date(activeInvoicePreview.createdAt).toLocaleTimeString([], {
-                        hour: '2-digit',
-                        minute: '2-digit',
-                      })}
-                    </span>
-                  </div>
-                  {activeInvoicePreview.customerName && (
-                    <div className="flex justify-between">
-                      <span>Customer:</span>
-                      <span>{activeInvoicePreview.customerName}</span>
-                    </div>
-                  )}
-                  <div className="flex justify-between">
-                    <span>Payment:</span>
-                    <span className="font-bold uppercase">
-                      {activeInvoicePreview.paymentMode}
-                    </span>
-                  </div>
-                </div>
-
-                <div className="space-y-1.5 border-b border-dashed border-black/40 pb-2 mb-2">
-                  {activeInvoicePreview.items.map((item) => (
-                    <div key={item.id} className="flex justify-between gap-2">
+                {/* Dedicated Full-Page Top Header */}
+                <header
+                  className={`shrink-0 border-b pt-[calc(env(safe-area-inset-top,0px)+0.5rem)] pb-2.5 transition-colors ${
+                    isDark
+                      ? 'bg-slate-950 border-slate-800/90'
+                      : 'bg-white border-slate-200/90'
+                  }`}
+                >
+                  <div className="w-full max-w-3xl mx-auto px-3 sm:px-5 lg:px-6 flex flex-wrap items-center justify-between gap-2.5">
+                    <div className="flex items-center gap-2 min-w-0">
+                      <button
+                        type="button"
+                        data-glass="back-btn"
+                        onClick={() => setActiveInvoicePreview(null)}
+                        aria-label="Back to Invoices"
+                        title="Back"
+                        className="min-w-[44px] min-h-[44px] flex items-center justify-center rounded-2xl text-slate-800 dark:text-slate-100 active:scale-95 transition-all cursor-pointer shrink-0"
+                      >
+                        <ArrowLeft className="w-[22px] h-[22px] stroke-[2.25]" />
+                      </button>
                       <div className="min-w-0">
-                        <p className="font-bold leading-tight">{item.name}</p>
-                        <p className="text-[10px] opacity-75">
-                          {item.sku} • {item.quantity} {item.unit} ×{' '}
-                          {formatPosCurrency(item.unitPrice, currencySymbol)}
+                        <h2 className="text-xl sm:text-2xl font-black text-slate-900 dark:text-white tracking-tight uppercase truncate">
+                          Invoice Details
+                        </h2>
+                        <p className="text-xs sm:text-[13px] font-mono font-bold text-blue-600 dark:text-blue-400 truncate">
+                          {activeInvoicePreview.invoiceNumber}
                         </p>
                       </div>
-                      <span className="font-bold shrink-0">
-                        {formatPosCurrency(item.lineTotal, currencySymbol)}
-                      </span>
                     </div>
-                  ))}
+
+                    <div className="flex items-center gap-1.5 shrink-0">
+                      {(['58mm', '80mm', 'a4'] as ThermalPaperWidth[]).map((w) => (
+                        <button
+                          key={w}
+                          type="button"
+                          onClick={() => setPreviewPaperWidth(w)}
+                          className={`px-3 py-1.5 rounded-xl text-xs font-extrabold uppercase border transition-colors cursor-pointer ${
+                            previewPaperWidth === w
+                              ? 'bg-blue-600 border-blue-600 text-white'
+                              : isDark
+                                ? 'bg-slate-900 border-slate-700 text-slate-300 hover:bg-slate-800'
+                                : 'bg-slate-100 border-slate-200 text-slate-700 hover:bg-slate-200'
+                          }`}
+                        >
+                          {w === 'a4' ? 'A4 Page' : `${w} Roll`}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                </header>
+
+                {/* Full-Page Scrollable Invoice Details & Receipt Preview Body */}
+                <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain">
+                  <div className="w-full max-w-3xl mx-auto px-3 sm:px-5 lg:px-6 py-4 pb-8 space-y-4">
+                    {/* Customer & Transaction Summary Banner */}
+                    <section
+                      className={`rounded-2xl border p-4 sm:p-5 grid grid-cols-2 sm:grid-cols-4 gap-3 ${
+                        isDark
+                          ? 'bg-slate-900/90 border-slate-800'
+                          : 'bg-white border-slate-200/90 shadow-xs'
+                      }`}
+                    >
+                      <div className="min-w-0">
+                        <p className="text-xs font-semibold text-slate-500 dark:text-slate-400">
+                          Customer
+                        </p>
+                        <p className="text-sm sm:text-[15px] font-bold truncate mt-0.5">
+                          {activeInvoicePreview.customerName || 'Walk-in Customer'}
+                        </p>
+                        {activeInvoicePreview.customerPhone && (
+                          <p className="text-xs font-medium text-slate-500 dark:text-slate-400 tabular-nums truncate">
+                            {activeInvoicePreview.customerPhone}
+                          </p>
+                        )}
+                      </div>
+                      <div className="min-w-0">
+                        <p className="text-xs font-semibold text-slate-500 dark:text-slate-400">
+                          Date &amp; Time
+                        </p>
+                        <p className="text-sm sm:text-[15px] font-bold tabular-nums mt-0.5">
+                          {new Date(activeInvoicePreview.createdAt).toLocaleDateString()}
+                        </p>
+                        <p className="text-xs font-medium text-slate-500 dark:text-slate-400 tabular-nums">
+                          {new Date(activeInvoicePreview.createdAt).toLocaleTimeString([], {
+                            hour: '2-digit',
+                            minute: '2-digit',
+                          })}
+                        </p>
+                      </div>
+                      <div className="min-w-0">
+                        <p className="text-xs font-semibold text-slate-500 dark:text-slate-400">
+                          Payment Mode
+                        </p>
+                        <p className="text-sm sm:text-[15px] font-extrabold uppercase mt-0.5">
+                          {activeInvoicePreview.paymentMode}
+                        </p>
+                        <p className="text-xs font-semibold text-emerald-600 dark:text-emerald-400 capitalize">
+                          {activeInvoicePreview.status}
+                        </p>
+                      </div>
+                      <div className="min-w-0 text-left sm:text-right">
+                        <p className="text-xs font-semibold text-slate-500 dark:text-slate-400">
+                          Grand Total
+                        </p>
+                        <p className="text-base sm:text-lg font-black text-blue-600 dark:text-blue-400 tabular-nums mt-0.5">
+                          {formatPosCurrency(activeInvoicePreview.grandTotal, currencySymbol)}
+                        </p>
+                        <p className="text-xs font-medium text-slate-500 dark:text-slate-400 tabular-nums">
+                          {activeInvoicePreview.items.length}{' '}
+                          {activeInvoicePreview.items.length === 1 ? 'item' : 'items'}
+                        </p>
+                      </div>
+                    </section>
+
+                    {/* Live Thermal / A4 Receipt Document Preview */}
+                    <section
+                      className={`rounded-2xl border p-4 sm:p-6 flex justify-center overflow-x-auto ${
+                        isDark
+                          ? 'bg-slate-900/75 border-slate-800'
+                          : 'bg-slate-200/55 border-slate-200/90'
+                      }`}
+                    >
+                      <div
+                        className={`bg-white text-black rounded-xl shadow-lg p-5 font-mono text-xs transition-all ${
+                          previewPaperWidth === '58mm'
+                            ? 'w-[260px] text-[11px]'
+                            : previewPaperWidth === '80mm'
+                              ? 'w-[340px] text-[12px]'
+                              : 'w-full max-w-[540px] font-sans text-sm'
+                        }`}
+                      >
+                        <div className="text-center border-b border-dashed border-black/40 pb-2.5 mb-2.5">
+                          <p className="font-extrabold text-sm sm:text-base uppercase">
+                            {businessProfile.storeName || 'Calculator Max POS'}
+                          </p>
+                          {businessProfile.address && (
+                            <p className="text-[11px] opacity-80">{businessProfile.address}</p>
+                          )}
+                          {businessProfile.phone && (
+                            <p className="text-[11px] opacity-80">Tel: {businessProfile.phone}</p>
+                          )}
+                          {businessProfile.taxId && (
+                            <p className="text-[11px] font-bold">{businessProfile.taxId}</p>
+                          )}
+                        </div>
+
+                        <div className="border-b border-dashed border-black/40 pb-2.5 mb-2.5 space-y-1 text-[11.5px]">
+                          <div className="flex justify-between">
+                            <span>Invoice:</span>
+                            <span className="font-bold">{activeInvoicePreview.invoiceNumber}</span>
+                          </div>
+                          <div className="flex justify-between">
+                            <span>Date:</span>
+                            <span>
+                              {new Date(activeInvoicePreview.createdAt).toLocaleDateString()}{' '}
+                              {new Date(activeInvoicePreview.createdAt).toLocaleTimeString([], {
+                                hour: '2-digit',
+                                minute: '2-digit',
+                              })}
+                            </span>
+                          </div>
+                          {activeInvoicePreview.customerName && (
+                            <div className="flex justify-between">
+                              <span>Customer:</span>
+                              <span>{activeInvoicePreview.customerName}</span>
+                            </div>
+                          )}
+                          {activeInvoicePreview.customerPhone && (
+                            <div className="flex justify-between">
+                              <span>Phone:</span>
+                              <span>{activeInvoicePreview.customerPhone}</span>
+                            </div>
+                          )}
+                          <div className="flex justify-between">
+                            <span>Payment:</span>
+                            <span className="font-bold uppercase">
+                              {activeInvoicePreview.paymentMode}
+                            </span>
+                          </div>
+                        </div>
+
+                        <div className="space-y-2 border-b border-dashed border-black/40 pb-2.5 mb-2.5">
+                          {activeInvoicePreview.items.map((item) => (
+                            <div key={item.id} className="flex justify-between gap-2">
+                              <div className="min-w-0">
+                                <p className="font-bold leading-tight">{item.name}</p>
+                                <p className="text-[10.5px] opacity-75">
+                                  {item.sku} • {item.quantity} {item.unit} ×{' '}
+                                  {formatPosCurrency(item.unitPrice, currencySymbol)}
+                                </p>
+                              </div>
+                              <span className="font-bold shrink-0">
+                                {formatPosCurrency(item.lineTotal, currencySymbol)}
+                              </span>
+                            </div>
+                          ))}
+                        </div>
+
+                        <div className="space-y-1 text-[11.5px]">
+                          <div className="flex justify-between">
+                            <span>Subtotal</span>
+                            <span>
+                              {formatPosCurrency(activeInvoicePreview.subtotal, currencySymbol)}
+                            </span>
+                          </div>
+                          {activeInvoicePreview.discountAmount > 0 && (
+                            <div className="flex justify-between">
+                              <span>Discount</span>
+                              <span>
+                                -{formatPosCurrency(activeInvoicePreview.discountAmount, currencySymbol)}
+                              </span>
+                            </div>
+                          )}
+                          {activeInvoicePreview.taxAmount > 0 && (
+                            <div className="flex justify-between">
+                              <span>Tax / GST</span>
+                              <span>
+                                +{formatPosCurrency(activeInvoicePreview.taxAmount, currencySymbol)}
+                              </span>
+                            </div>
+                          )}
+                          <div className="flex justify-between font-extrabold text-sm border-y border-black py-1.5 my-1">
+                            <span>TOTAL</span>
+                            <span>
+                              {formatPosCurrency(activeInvoicePreview.grandTotal, currencySymbol)}
+                            </span>
+                          </div>
+                          <div className="flex justify-between">
+                            <span>Paid</span>
+                            <span>
+                              {formatPosCurrency(activeInvoicePreview.amountPaid, currencySymbol)}
+                            </span>
+                          </div>
+                          {activeInvoicePreview.changeDue > 0 && (
+                            <div className="flex justify-between">
+                              <span>Change Returned</span>
+                              <span>
+                                {formatPosCurrency(activeInvoicePreview.changeDue, currencySymbol)}
+                              </span>
+                            </div>
+                          )}
+                        </div>
+
+                        {activeInvoicePreview.notes && (
+                          <div className="mt-2.5 pt-2 border-t border-dashed border-black/30 text-[11px]">
+                            <strong>Note:</strong> {activeInvoicePreview.notes}
+                          </div>
+                        )}
+
+                        <div className="text-center border-t border-dashed border-black/40 mt-3 pt-2.5 text-[10.5px]">
+                          <p>{businessProfile.receiptFooter || 'Thank you for your business!'}</p>
+                        </div>
+                      </div>
+                    </section>
+                  </div>
                 </div>
 
-                <div className="space-y-1 text-[11px]">
-                  <div className="flex justify-between">
-                    <span>Subtotal</span>
-                    <span>
-                      {formatPosCurrency(activeInvoicePreview.subtotal, currencySymbol)}
-                    </span>
+                {/* Sticky Bottom Full-Page Action Bar */}
+                <div
+                  className={`shrink-0 border-t px-3 sm:px-5 lg:px-6 pt-3 pb-[calc(0.85rem+env(safe-area-inset-bottom,0px))] ${
+                    isDark
+                      ? 'bg-slate-950 border-slate-800/90'
+                      : 'bg-white border-slate-200/90'
+                  }`}
+                >
+                  <div
+                    className={`w-full max-w-3xl mx-auto grid gap-2.5 ${
+                      allowInvoiceDelete
+                        ? 'grid-cols-2 sm:grid-cols-5'
+                        : 'grid-cols-2 sm:grid-cols-4'
+                    }`}
+                  >
+                    <button
+                      type="button"
+                      onClick={() =>
+                        void handleShareInvoiceWhatsAppPdf(
+                          activeInvoicePreview,
+                          previewPaperWidth
+                        )
+                      }
+                      className="min-h-[46px] py-2.5 px-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs sm:text-[13px] font-extrabold flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
+                    >
+                      <MessageCircle className="w-4 h-4 shrink-0" />
+                      <span>WhatsApp PDF</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        printPosInvoice(activeInvoicePreview, businessProfile, previewPaperWidth)
+                      }
+                      className="min-h-[46px] py-2.5 px-3 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs sm:text-[13px] font-extrabold flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
+                    >
+                      <Printer className="w-4 h-4 shrink-0" />
+                      <span>Print ({previewPaperWidth.toUpperCase()})</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        downloadPosInvoicePdf(
+                          activeInvoicePreview,
+                          businessProfile,
+                          previewPaperWidth
+                        )
+                      }
+                      className={`min-h-[46px] py-2.5 px-3 rounded-xl text-xs sm:text-[13px] font-bold border flex items-center justify-center gap-1.5 transition-colors cursor-pointer ${
+                        isDark
+                          ? 'bg-slate-900 border-slate-700 text-white hover:bg-slate-800'
+                          : 'bg-slate-100 border-slate-200 text-slate-800 hover:bg-slate-200'
+                      }`}
+                    >
+                      <Download className="w-4 h-4 shrink-0" />
+                      <span>PDF Receipt</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => void handleShareInvoice(activeInvoicePreview)}
+                      className={`min-h-[46px] py-2.5 px-3 rounded-xl text-xs sm:text-[13px] font-bold border flex items-center justify-center gap-1.5 transition-colors cursor-pointer ${
+                        isDark
+                          ? 'bg-slate-900 border-slate-700 text-white hover:bg-slate-800'
+                          : 'bg-slate-100 border-slate-200 text-slate-800 hover:bg-slate-200'
+                      }`}
+                    >
+                      <Share2 className="w-4 h-4 shrink-0" />
+                      <span>Share</span>
+                    </button>
+                    {allowInvoiceDelete && (
+                      <button
+                        type="button"
+                        onClick={() => void handleDeleteInvoice(activeInvoicePreview)}
+                        className={`min-h-[46px] py-2.5 px-3 rounded-xl text-xs sm:text-[13px] font-bold border flex items-center justify-center gap-1.5 transition-colors cursor-pointer col-span-2 sm:col-span-1 ${
+                          isDark
+                            ? 'bg-rose-950/40 border-rose-500/30 text-rose-300 hover:bg-rose-900/50'
+                            : 'bg-rose-50 border-rose-200 text-rose-600 hover:bg-rose-100'
+                        }`}
+                      >
+                        <Trash2 className="w-4 h-4 shrink-0" />
+                        <span>Delete</span>
+                      </button>
+                    )}
                   </div>
-                  {activeInvoicePreview.discountAmount > 0 && (
-                    <div className="flex justify-between">
-                      <span>Discount</span>
-                      <span>
-                        -{formatPosCurrency(activeInvoicePreview.discountAmount, currencySymbol)}
-                      </span>
-                    </div>
-                  )}
-                  {activeInvoicePreview.taxAmount > 0 && (
-                    <div className="flex justify-between">
-                      <span>Tax / GST</span>
-                      <span>
-                        +{formatPosCurrency(activeInvoicePreview.taxAmount, currencySymbol)}
-                      </span>
-                    </div>
-                  )}
-                  <div className="flex justify-between font-extrabold text-sm border-y border-black py-1 my-1">
-                    <span>TOTAL</span>
-                    <span>
-                      {formatPosCurrency(activeInvoicePreview.grandTotal, currencySymbol)}
-                    </span>
-                  </div>
-                  <div className="flex justify-between">
-                    <span>Paid</span>
-                    <span>
-                      {formatPosCurrency(activeInvoicePreview.amountPaid, currencySymbol)}
-                    </span>
-                  </div>
-                  {activeInvoicePreview.changeDue > 0 && (
-                    <div className="flex justify-between">
-                      <span>Change Returned</span>
-                      <span>
-                        {formatPosCurrency(activeInvoicePreview.changeDue, currencySymbol)}
-                      </span>
-                    </div>
-                  )}
                 </div>
-
-                <div className="text-center border-t border-dashed border-black/40 mt-3 pt-2 text-[10px]">
-                  <p>{businessProfile.receiptFooter}</p>
-                </div>
-              </div>
-            </div>
-
-            <div className="grid grid-cols-2 sm:grid-cols-5 gap-2">
-              <a
-                href={buildWhatsAppInvoiceUrl(activeInvoicePreview)}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="py-2.5 px-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-extrabold flex items-center justify-center gap-1.5"
-              >
-                <MessageCircle className="w-3.5 h-3.5" />
-                <span>WhatsApp</span>
-              </a>
-              <button
-                type="button"
-                onClick={() =>
-                  printPosInvoice(activeInvoicePreview, businessProfile, previewPaperWidth)
-                }
-                className="py-2.5 px-3 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-extrabold flex items-center justify-center gap-1.5"
-              >
-                <Printer className="w-3.5 h-3.5" />
-                <span>Print ({previewPaperWidth.toUpperCase()})</span>
-              </button>
-              <button
-                type="button"
-                onClick={() =>
-                  downloadPosInvoicePdf(
-                    activeInvoicePreview,
-                    businessProfile,
-                    previewPaperWidth
-                  )
-                }
-                className={`py-2.5 px-3 rounded-xl text-xs font-bold border flex items-center justify-center gap-1.5 ${
-                  isDark
-                    ? 'bg-slate-800 border-slate-700 text-white'
-                    : 'bg-slate-100 border-slate-200 text-slate-800'
-                }`}
-              >
-                <Download className="w-3.5 h-3.5" />
-                <span>PDF Receipt</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => void handleShareInvoice(activeInvoicePreview)}
-                className={`py-2.5 px-3 rounded-xl text-xs font-bold border flex items-center justify-center gap-1.5 ${
-                  isDark
-                    ? 'bg-slate-800 border-slate-700 text-white'
-                    : 'bg-slate-100 border-slate-200 text-slate-800'
-                }`}
-              >
-                <Share2 className="w-3.5 h-3.5" />
-                <span>Share</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => void handleDeleteInvoice(activeInvoicePreview)}
-                className={`py-2.5 px-3 rounded-xl text-xs font-bold border flex items-center justify-center gap-1.5 ${
-                  isDark
-                    ? 'bg-rose-950/40 border-rose-500/30 text-rose-300'
-                    : 'bg-rose-50 border-rose-200 text-rose-600'
-                }`}
-              >
-                <Trash2 className="w-3.5 h-3.5" />
-                <span>Delete</span>
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
+              </motion.div>
+            )}
+          </AnimatePresence>,
+          document.body
+        )}
 
       {/* MODAL 4: STORE & THERMAL PRINTER SETTINGS */}
       {isStoreSettingsOpen && (
@@ -4415,6 +4720,53 @@ export default function PosBillingView({
                       : 'bg-slate-50 border-slate-200 text-slate-900'
                   }`}
                 />
+              </div>
+
+              {/* Advance Section: Invoice Delete Management Toggle */}
+              <div
+                className={`p-3.5 rounded-2xl border space-y-2 ${
+                  isDark
+                    ? 'bg-slate-950/75 border-slate-800'
+                    : 'bg-slate-50 border-slate-200/90'
+                }`}
+              >
+                <div className="flex items-center justify-between gap-3">
+                  <div className="min-w-0">
+                    <p className="text-[11px] font-extrabold uppercase tracking-wider text-rose-500">
+                      Advance Section
+                    </p>
+                    <p
+                      className={`text-xs sm:text-[13px] font-bold mt-0.5 ${
+                        isDark ? 'text-slate-100' : 'text-slate-900'
+                      }`}
+                    >
+                      Allow Invoice Deletion
+                    </p>
+                    <p className="text-[11px] text-slate-500 dark:text-slate-400 leading-snug mt-0.5">
+                      Invoices can only be deleted when this option is enabled.
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    role="switch"
+                    aria-checked={allowInvoiceDelete}
+                    aria-label="Toggle Allow Invoice Deletion"
+                    onClick={handleToggleAllowInvoiceDelete}
+                    className={`relative w-11 h-6 rounded-full transition-colors cursor-pointer shrink-0 ${
+                      allowInvoiceDelete
+                        ? 'bg-rose-600'
+                        : isDark
+                          ? 'bg-slate-700'
+                          : 'bg-slate-300'
+                    }`}
+                  >
+                    <span
+                      className={`block w-5 h-5 rounded-full bg-white shadow-xs transition-transform ${
+                        allowInvoiceDelete ? 'translate-x-5' : 'translate-x-0.5'
+                      }`}
+                    />
+                  </button>
+                </div>
               </div>
 
               <div className="flex justify-end gap-2 pt-2">
