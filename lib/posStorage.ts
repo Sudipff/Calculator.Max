@@ -100,10 +100,18 @@ export interface PosCurrentBillDraft {
 const PRODUCTS_STORAGE_PREFIX = 'calc_pos_products_v1';
 const INVOICES_STORAGE_PREFIX = 'calc_pos_invoices_v1';
 const PROFILE_STORAGE_PREFIX = 'calc_pos_store_profile_v1';
+const CUSTOMERS_STORAGE_PREFIX = 'calc_pos_customer_profiles_v1';
 const SEEDED_FLAG_PREFIX = 'calc_pos_seeded_v1';
 const OFFLINE_QUEUE_PREFIX = 'calc_pos_offline_queue_v1';
 const CURRENT_BILL_DRAFT_PREFIX = 'calc_pos_current_bill_draft_v1';
 const CURRENT_BILL_DRAFT_ACTIVE_KEY = 'calc_pos_current_bill_draft_active_v1';
+
+export interface PosCustomerProfile {
+  phoneKey: string;
+  customerPhone: string;
+  customerName: string;
+  updatedAt: string;
+}
 
 export const MAX_POS_INVENTORY_ITEMS = 50;
 
@@ -147,6 +155,7 @@ function getScopeId(userId?: string | null): string {
 const l1ProductsCache = new Map<string, PosProduct[]>();
 const l1InvoicesCache = new Map<string, PosInvoice[]>();
 const l1ProfileCache = new Map<string, PosBusinessProfile>();
+const l1CustomersDirectoryCache = new Map<string, PosCustomerProfile[]>();
 const lastSyncTimestampMap = new Map<string, string>();
 const deletedProductTombstones = new Map<string, Set<string>>();
 const deletedInvoiceTombstones = new Map<string, Set<string>>();
@@ -211,6 +220,13 @@ export type PosRealtimeMutationPayload =
       userId: string;
       profile: PosBusinessProfile;
       timestamp: number;
+    }
+  | {
+      type: 'customer_upsert';
+      senderId: string;
+      userId: string;
+      customer: PosCustomerProfile;
+      timestamp: number;
     };
 
 function getTombstoneSet(
@@ -262,7 +278,8 @@ export function emitPosRealtimeMutation(
         updatedProducts?: { id: string; stockQty: number; updatedAt: string }[];
       }
     | { type: 'invoice_delete'; invoiceId: string }
-    | { type: 'profile_upsert'; profile: PosBusinessProfile },
+    | { type: 'profile_upsert'; profile: PosBusinessProfile }
+    | { type: 'customer_upsert'; customer: PosCustomerProfile },
   userId?: string | null
 ): void {
   const scope = getScopeId(userId);
@@ -381,6 +398,14 @@ export function applyRealtimePosMutation(
       ...invoices.filter((inv) => inv.id !== incomingInv.id),
     ].sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
     saveLocalPosInvoices(invoices, targetUserId);
+    if (incomingInv.customerPhone && incomingInv.customerName) {
+      upsertLocalPosCustomerProfile(
+        incomingInv.customerPhone,
+        incomingInv.customerName,
+        targetUserId,
+        incomingInv.updatedAt || incomingInv.createdAt
+      );
+    }
     changed = true;
 
     if (Array.isArray(payload.updatedProducts) && payload.updatedProducts.length > 0) {
@@ -430,6 +455,14 @@ export function applyRealtimePosMutation(
       preserveTimestamp: true,
     });
     changed = true;
+  } else if (payload.type === 'customer_upsert' && payload.customer) {
+    upsertLocalPosCustomerProfile(
+      payload.customer.customerPhone,
+      payload.customer.customerName,
+      targetUserId,
+      payload.customer.updatedAt
+    );
+    changed = true;
   }
 
   return { products, invoices, profile, changed };
@@ -440,7 +473,7 @@ export function applyRealtimePosMutation(
  * directly into an instantaneous L1 cache + state update with zero HTTP latency.
  */
 export function applyPostgresChangePayload(
-  table: 'pos_products' | 'pos_invoices' | 'pos_store_profiles',
+  table: 'pos_products' | 'pos_invoices' | 'pos_store_profiles' | 'pos_customers',
   payload: { eventType?: string; new?: any; old?: any },
   userId?: string | null
 ): {
@@ -519,6 +552,30 @@ export function applyPostgresChangePayload(
         userId
       );
       return { ...res, handledDirectly: true };
+    }
+  } else if (table === 'pos_customers') {
+    if ((eventType === 'INSERT' || eventType === 'UPDATE') && payload?.new) {
+      const rawPhone = String(payload.new.customer_phone ?? payload.new.customerPhone ?? '').trim();
+      const rawName = String(payload.new.customer_name ?? payload.new.customerName ?? '').trim();
+      const rawKey = String(payload.new.phone_key ?? payload.new.phoneKey ?? rawPhone.replace(/\D/g, '')).trim();
+      if (rawPhone && rawName) {
+        const res = applyRealtimePosMutation(
+          {
+            type: 'customer_upsert',
+            senderId: 'postgres_wal',
+            userId: scope,
+            customer: {
+              phoneKey: rawKey || rawPhone,
+              customerPhone: rawPhone,
+              customerName: rawName,
+              updatedAt: String(payload.new.updated_at ?? payload.new.updatedAt ?? new Date().toISOString()),
+            },
+            timestamp: Date.now(),
+          },
+          userId
+        );
+        return { ...res, handledDirectly: true };
+      }
     }
   }
 
@@ -874,7 +931,8 @@ interface OfflinePosAction {
     | 'delete_product'
     | 'create_invoice'
     | 'delete_invoice'
-    | 'upsert_store_profile';
+    | 'upsert_store_profile'
+    | 'upsert_customer_profile';
   payload: any;
   timestamp: number;
 }
@@ -1292,6 +1350,34 @@ export async function syncPosDataWithCloud(
       saveLocalPosProducts(mergedProducts, userId);
       saveLocalPosInvoices(mergedInvoices, userId);
 
+      // Merge & sync customer profiles (phone -> name) across local storage, cloud pos_customers, invoices, and auth user_metadata
+      let metaCustomers: any[] = [];
+      try {
+        const supabase = createClient();
+        const {
+          data: { session },
+        } = await supabase.auth.getSession();
+        const rawDir = session?.user?.user_metadata?.pos_customer_directory;
+        if (Array.isArray(rawDir)) {
+          metaCustomers = rawDir;
+        }
+      } catch {
+        // ignore metadata read errors
+      }
+
+      const preMergeCount = getLocalPosCustomerProfiles(userId).length;
+      const mergedCustomerProfiles = mergePosCustomerProfiles(
+        userId,
+        Array.isArray(data.customers) ? data.customers : [],
+        metaCustomers,
+        mergedInvoices
+      );
+
+      const cloudCustomerCount = Array.isArray(data.customers) ? data.customers.length : 0;
+      if (mergedCustomerProfiles.length > 0 && (cloudCustomerCount < mergedCustomerProfiles.length || mergedCustomerProfiles.length > preMergeCount || metaCustomers.length < mergedCustomerProfiles.length)) {
+        void pushCustomerDirectoryToCloud(mergedCustomerProfiles, userId);
+      }
+
       return {
         products: mergedProducts,
         invoices: mergedInvoices,
@@ -1635,9 +1721,18 @@ export function createPosInvoiceOptimistic(
   const invPhoneTrimmed = String(finalizedInvoice.customerPhone || '').trim();
   const invNameTrimmed = String(finalizedInvoice.customerName || '').trim();
   if (invPhoneTrimmed && isMeaningfulCustomerName(invNameTrimmed)) {
-    const invDigits = invPhoneTrimmed.replace(/\D/g, '');
-    const cacheKey = `${getScopeId(userId)}:${invDigits.length >= 6 ? invDigits : invPhoneTrimmed}`;
-    l1CustomerPhoneCache.set(cacheKey, invNameTrimmed);
+    const entry = upsertLocalPosCustomerProfile(
+      invPhoneTrimmed,
+      invNameTrimmed,
+      userId,
+      finalizedInvoice.updatedAt
+    );
+    if (entry) {
+      emitPosRealtimeMutation({ type: 'customer_upsert', customer: entry }, userId);
+      if (userId) {
+        void syncCustomerProfileCloud(entry, userId);
+      }
+    }
   }
 
   emitPosRealtimeMutation(
@@ -1777,38 +1872,317 @@ export async function deletePosInvoiceCloudFirst(
 const l1CustomerPhoneCache = new Map<string, string>();
 
 function isMeaningfulCustomerName(name: string): boolean {
-  const trimmed = name.trim();
+  const trimmed = String(name || '').trim();
   if (!trimmed) return false;
   const lower = trimmed.toLowerCase();
   return lower !== 'walk-in' && lower !== 'walk-in customer';
 }
 
+function normalizeCustomerPhoneKey(phone: string): {
+  trimmedPhone: string;
+  digits: string;
+  phoneKey: string;
+  tail10: string;
+} {
+  const trimmedPhone = String(phone || '').trim();
+  const digits = trimmedPhone.replace(/\D/g, '');
+  const tail10 = digits.length >= 10 ? digits.slice(-10) : digits;
+  const phoneKey = digits.length >= 3 ? digits : trimmedPhone.toLowerCase();
+  return { trimmedPhone, digits, phoneKey, tail10 };
+}
+
+export function getLocalPosCustomerProfiles(userId?: string | null): PosCustomerProfile[] {
+  if (typeof window === 'undefined') return [];
+  const scope = getScopeId(userId);
+  const cached = l1CustomersDirectoryCache.get(scope);
+  if (cached) return cached;
+
+  try {
+    const raw = localStorage.getItem(getScopedKey(CUSTOMERS_STORAGE_PREFIX, userId));
+    if (!raw) {
+      l1CustomersDirectoryCache.set(scope, []);
+      return [];
+    }
+    const parsed = JSON.parse(raw);
+    if (!Array.isArray(parsed)) {
+      l1CustomersDirectoryCache.set(scope, []);
+      return [];
+    }
+    const cleaned: PosCustomerProfile[] = [];
+    for (const item of parsed) {
+      if (!item || typeof item !== 'object') continue;
+      const { trimmedPhone, phoneKey } = normalizeCustomerPhoneKey(
+        item.customerPhone ?? item.customer_phone ?? item.phone ?? ''
+      );
+      const customerName = String(item.customerName ?? item.customer_name ?? item.name ?? '').trim();
+      if (!trimmedPhone || !phoneKey || !isMeaningfulCustomerName(customerName)) continue;
+      cleaned.push({
+        phoneKey,
+        customerPhone: trimmedPhone,
+        customerName,
+        updatedAt: String(item.updatedAt ?? item.updated_at ?? new Date().toISOString()),
+      });
+    }
+    l1CustomersDirectoryCache.set(scope, cleaned);
+    return cleaned;
+  } catch {
+    return [];
+  }
+}
+
+export function saveLocalPosCustomerProfiles(
+  profiles: PosCustomerProfile[],
+  userId?: string | null
+): void {
+  const scope = getScopeId(userId);
+  const limited = profiles.slice(0, 1000);
+  l1CustomersDirectoryCache.set(scope, limited);
+  for (const prof of limited) {
+    const { trimmedPhone, digits, tail10 } = normalizeCustomerPhoneKey(prof.customerPhone);
+    l1CustomerPhoneCache.set(`${scope}:${trimmedPhone}`, prof.customerName);
+    if (digits.length >= 3) {
+      l1CustomerPhoneCache.set(`${scope}:${digits}`, prof.customerName);
+    }
+    if (tail10.length >= 10) {
+      l1CustomerPhoneCache.set(`${scope}:${tail10}`, prof.customerName);
+    }
+  }
+  if (typeof window === 'undefined') return;
+  try {
+    localStorage.setItem(
+      getScopedKey(CUSTOMERS_STORAGE_PREFIX, userId),
+      JSON.stringify(limited)
+    );
+  } catch {
+    // ignore storage errors
+  }
+}
+
+export function upsertLocalPosCustomerProfile(
+  phone: string,
+  name: string,
+  userId?: string | null,
+  updatedAt?: string
+): PosCustomerProfile | null {
+  const { trimmedPhone, phoneKey } = normalizeCustomerPhoneKey(phone);
+  const trimmedName = String(name || '').trim();
+  if (!trimmedPhone || !phoneKey || !isMeaningfulCustomerName(trimmedName)) {
+    return null;
+  }
+  const now = updatedAt && !Number.isNaN(Date.parse(updatedAt)) ? updatedAt : new Date().toISOString();
+  const existing = getLocalPosCustomerProfiles(userId);
+  const entry: PosCustomerProfile = {
+    phoneKey,
+    customerPhone: trimmedPhone,
+    customerName: trimmedName,
+    updatedAt: now,
+  };
+  const next = [entry, ...existing.filter((e) => e.phoneKey !== phoneKey)].sort(
+    (a, b) => (Date.parse(b.updatedAt) || 0) - (Date.parse(a.updatedAt) || 0)
+  );
+  saveLocalPosCustomerProfiles(next, userId);
+  return entry;
+}
+
+export function mergePosCustomerProfiles(
+  userId?: string | null,
+  cloudCustomers: any[] = [],
+  metaCustomers: any[] = [],
+  invoices: PosInvoice[] = []
+): PosCustomerProfile[] {
+  const local = getLocalPosCustomerProfiles(userId);
+  const map = new Map<string, PosCustomerProfile>();
+
+  const consider = (rawPhone: unknown, rawName: unknown, rawTime?: unknown) => {
+    const { trimmedPhone, phoneKey } = normalizeCustomerPhoneKey(String(rawPhone ?? ''));
+    const trimmedName = String(rawName ?? '').trim();
+    if (!trimmedPhone || !phoneKey || !isMeaningfulCustomerName(trimmedName)) return;
+    const timeStr =
+      typeof rawTime === 'string' && !Number.isNaN(Date.parse(rawTime))
+        ? new Date(rawTime).toISOString()
+        : new Date(0).toISOString();
+    const prev = map.get(phoneKey);
+    if (!prev || (Date.parse(timeStr) || 0) >= (Date.parse(prev.updatedAt) || 0)) {
+      map.set(phoneKey, {
+        phoneKey,
+        customerPhone: trimmedPhone,
+        customerName: trimmedName,
+        updatedAt: timeStr,
+      });
+    }
+  };
+
+  for (const inv of invoices) {
+    consider(inv.customerPhone, inv.customerName, inv.updatedAt || inv.createdAt);
+  }
+  for (const item of metaCustomers) {
+    if (!item || typeof item !== 'object') continue;
+    consider(
+      item.customerPhone ?? item.customer_phone ?? item.phone,
+      item.customerName ?? item.customer_name ?? item.name,
+      item.updatedAt ?? item.updated_at
+    );
+  }
+  for (const item of local) {
+    consider(item.customerPhone, item.customerName, item.updatedAt);
+  }
+  for (const item of cloudCustomers) {
+    if (!item || typeof item !== 'object') continue;
+    consider(
+      item.customerPhone ?? item.customer_phone ?? item.phone,
+      item.customerName ?? item.customer_name ?? item.name,
+      item.updatedAt ?? item.updated_at
+    );
+  }
+
+  const merged = Array.from(map.values()).sort(
+    (a, b) => (Date.parse(b.updatedAt) || 0) - (Date.parse(a.updatedAt) || 0)
+  );
+  saveLocalPosCustomerProfiles(merged, userId);
+  return merged;
+}
+
+export async function syncCustomerProfileCloud(
+  entry: PosCustomerProfile,
+  userId?: string | null
+): Promise<boolean> {
+  if (!userId) return false;
+  const allProfiles = getLocalPosCustomerProfiles(userId).slice(0, 250);
+  let metaSynced = false;
+  let apiSynced = false;
+
+  // Layer 1: Sync directly to Supabase Auth user_metadata.pos_customer_directory so secondary devices immediately receive it on sign-in
+  try {
+    const supabase = createClient();
+    const { error } = await supabase.auth.updateUser({
+      data: {
+        pos_customer_directory: allProfiles,
+      },
+    });
+    if (!error) metaSynced = true;
+  } catch {
+    // ignore client auth update error
+  }
+
+  // Layer 2: Upsert to /api/pos (public.pos_customers table)
+  try {
+    const headers = await getAuthHeaders();
+    if (!headers.Authorization) {
+      enqueueOfflinePosAction('upsert_customer_profile', { customer: entry }, userId);
+      return metaSynced;
+    }
+    const res = await fetch('/api/pos', {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({
+        action: 'upsert_customer_profile',
+        customer: entry,
+      }),
+    });
+    if (res.ok) {
+      apiSynced = true;
+    } else {
+      enqueueOfflinePosAction('upsert_customer_profile', { customer: entry }, userId);
+    }
+  } catch {
+    enqueueOfflinePosAction('upsert_customer_profile', { customer: entry }, userId);
+  }
+
+  return apiSynced || metaSynced;
+}
+
+async function pushCustomerDirectoryToCloud(
+  profiles: PosCustomerProfile[],
+  userId?: string | null
+): Promise<void> {
+  if (!userId || profiles.length === 0) return;
+  const batch = profiles.slice(0, 250);
+  try {
+    const supabase = createClient();
+    void supabase.auth
+      .updateUser({
+        data: {
+          pos_customer_directory: batch,
+        },
+      })
+      .catch(() => {});
+  } catch {
+    // ignore
+  }
+  try {
+    const headers = await getAuthHeaders();
+    if (!headers.Authorization) return;
+    await fetch('/api/pos', {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({
+        action: 'upsert_customer_profile',
+        customers: batch,
+      }),
+    });
+  } catch {
+    // ignore
+  }
+}
+
 /**
- * Searches local/in-memory invoice records (ordered newest first) for a matching phone number
- * and returns the most recent associated customer name.
+ * Searches local/in-memory customer directory and invoice records (ordered newest first)
+ * for a matching phone number and returns the most recent associated customer name.
  */
 export function findCustomerNameByPhoneLocal(
   phone: string,
-  invoices: PosInvoice[]
+  invoices: PosInvoice[],
+  userId?: string | null
 ): string | null {
-  const trimmed = String(phone || '').trim();
-  const digits = trimmed.replace(/\D/g, '');
-  if (!trimmed || (digits.length < 3 && trimmed.length < 3)) {
+  const { trimmedPhone, digits, phoneKey, tail10 } = normalizeCustomerPhoneKey(phone);
+  if (!trimmedPhone || (digits.length < 3 && trimmedPhone.length < 3)) {
     return null;
   }
 
-  // 1. Exact trimmed phone match (newest invoice first)
+  const scope = getScopeId(userId);
+  const cachedExact =
+    l1CustomerPhoneCache.get(`${scope}:${trimmedPhone}`) ||
+    (digits.length >= 6 ? l1CustomerPhoneCache.get(`${scope}:${digits}`) : undefined) ||
+    (tail10.length >= 10 ? l1CustomerPhoneCache.get(`${scope}:${tail10}`) : undefined);
+  if (cachedExact && isMeaningfulCustomerName(cachedExact)) {
+    return cachedExact;
+  }
+
+  const customerProfiles = getLocalPosCustomerProfiles(userId);
+
+  // 1. Exact phone / phoneKey match in synced customer directory
+  for (const prof of customerProfiles) {
+    if (
+      (prof.customerPhone === trimmedPhone || (digits.length >= 6 && prof.phoneKey === phoneKey)) &&
+      isMeaningfulCustomerName(prof.customerName)
+    ) {
+      return prof.customerName;
+    }
+  }
+
+  // 2. Exact trimmed phone match in invoices (newest invoice first)
   for (const inv of invoices) {
     const invPhone = String(inv.customerPhone || '').trim();
     const invName = String(inv.customerName || '').trim();
-    if (invPhone && invPhone === trimmed && isMeaningfulCustomerName(invName)) {
+    if (invPhone && invPhone === trimmedPhone && isMeaningfulCustomerName(invName)) {
       return invName;
     }
   }
 
-  // 2. Normalized digit match (when at least 6 digits are entered)
+  // 3. Normalized digit match (when at least 6 digits are entered) across customer directory & invoices
   if (digits.length >= 6) {
-    const tail10 = digits.length >= 10 ? digits.slice(-10) : digits;
+    for (const prof of customerProfiles) {
+      if (!isMeaningfulCustomerName(prof.customerName)) continue;
+      const profDigits = prof.customerPhone.replace(/\D/g, '') || prof.phoneKey.replace(/\D/g, '');
+      if (!profDigits) continue;
+      if (profDigits === digits) {
+        return prof.customerName;
+      }
+      if (digits.length >= 10 && profDigits.length >= 10 && profDigits.slice(-10) === tail10) {
+        return prof.customerName;
+      }
+    }
+
     for (const inv of invoices) {
       const invName = String(inv.customerName || '').trim();
       if (!isMeaningfulCustomerName(invName)) continue;
@@ -1827,24 +2201,32 @@ export function findCustomerNameByPhoneLocal(
 }
 
 /**
- * Queries the cloud database (public.pos_invoices) for the latest customer name
- * associated with the given phone number.
+ * Queries the cloud database (public.pos_customers, public.pos_invoices, and Supabase Auth metadata)
+ * for the latest customer name associated with the given phone number.
  */
 export async function lookupCustomerNameByPhoneCloud(
   phone: string,
   userId?: string | null,
   signal?: AbortSignal
 ): Promise<string | null> {
-  const trimmed = String(phone || '').trim();
-  const digits = trimmed.replace(/\D/g, '');
-  if (!userId || !trimmed || (digits.length < 3 && trimmed.length < 3)) {
+  const { trimmedPhone, digits, tail10 } = normalizeCustomerPhoneKey(phone);
+  if (!userId || !trimmedPhone || (digits.length < 3 && trimmedPhone.length < 3)) {
     return null;
   }
 
-  const cacheKey = `${getScopeId(userId)}:${digits.length >= 6 ? digits : trimmed}`;
-  const cached = l1CustomerPhoneCache.get(cacheKey);
+  const scope = getScopeId(userId);
+  const cacheKey = `${scope}:${digits.length >= 6 ? digits : trimmedPhone}`;
+  const cached =
+    l1CustomerPhoneCache.get(cacheKey) ||
+    (tail10.length >= 10 ? l1CustomerPhoneCache.get(`${scope}:${tail10}`) : undefined);
   if (cached && isMeaningfulCustomerName(cached)) {
     return cached;
+  }
+
+  const localDirMatch = findCustomerNameByPhoneLocal(trimmedPhone, getLocalPosInvoices(userId), userId);
+  if (localDirMatch && isMeaningfulCustomerName(localDirMatch)) {
+    l1CustomerPhoneCache.set(cacheKey, localDirMatch);
+    return localDirMatch;
   }
 
   try {
@@ -1852,7 +2234,7 @@ export async function lookupCustomerNameByPhoneCloud(
     if (!headers.Authorization) return null;
 
     const res = await fetch(
-      `/api/pos?lookup_phone=${encodeURIComponent(trimmed)}`,
+      `/api/pos?lookup_phone=${encodeURIComponent(trimmedPhone)}`,
       {
         method: 'GET',
         headers,
@@ -1864,8 +2246,13 @@ export async function lookupCustomerNameByPhoneCloud(
     const data = await res.json();
     if (data?.found && typeof data.customerName === 'string') {
       const matchedName = data.customerName.trim();
+      const matchedPhone =
+        typeof data.customerPhone === 'string' && data.customerPhone.trim()
+          ? data.customerPhone.trim()
+          : trimmedPhone;
       if (isMeaningfulCustomerName(matchedName)) {
         l1CustomerPhoneCache.set(cacheKey, matchedName);
+        upsertLocalPosCustomerProfile(matchedPhone, matchedName, userId);
         return matchedName;
       }
     }

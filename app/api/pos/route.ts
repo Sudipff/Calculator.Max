@@ -208,6 +208,99 @@ const INVOICE_SELECT_COLUMNS =
 const PROFILE_SELECT_COLUMNS =
   'user_id,store_name,tagline,address,phone,tax_id,upi_id,currency_symbol,default_tax_rate,enable_item_tax,receipt_footer,preferred_print_width,updated_at';
 
+const CUSTOMER_SELECT_COLUMNS =
+  'phone_key,customer_phone,customer_name,updated_at';
+
+function normalizePhoneKey(phoneRaw: unknown): {
+  trimmedPhone: string;
+  digits: string;
+  phoneKey: string;
+  tail10: string;
+} {
+  const trimmedPhone = sanitizePlainText(phoneRaw ?? '', 40).trim();
+  const digits = trimmedPhone.replace(/\D/g, '');
+  const tail10 = digits.length >= 10 ? digits.slice(-10) : digits;
+  const phoneKey = digits.length >= 3 ? digits : trimmedPhone.toLowerCase();
+  return { trimmedPhone, digits, phoneKey, tail10 };
+}
+
+function isMeaningfulCustomerNameServer(nameRaw: unknown): boolean {
+  const trimmed = sanitizePlainText(nameRaw ?? '', 120).trim();
+  if (!trimmed) return false;
+  const lower = trimmed.toLowerCase();
+  return lower !== 'walk-in' && lower !== 'walk-in customer';
+}
+
+function sanitizeCustomerProfileEntry(raw: any): {
+  phone_key: string;
+  customer_phone: string;
+  customer_name: string;
+  updated_at: string;
+} | null {
+  if (!raw || typeof raw !== 'object') return null;
+  const { trimmedPhone, phoneKey } = normalizePhoneKey(
+    raw.customerPhone ?? raw.customer_phone ?? raw.phone
+  );
+  const customerName = sanitizePlainText(
+    raw.customerName ?? raw.customer_name ?? raw.name ?? '',
+    120
+  ).trim();
+  if (!trimmedPhone || !phoneKey || !isMeaningfulCustomerNameServer(customerName)) {
+    return null;
+  }
+  const updatedAtRaw = raw.updatedAt ?? raw.updated_at;
+  const updatedAt =
+    typeof updatedAtRaw === 'string' && !Number.isNaN(Date.parse(updatedAtRaw))
+      ? new Date(updatedAtRaw).toISOString()
+      : new Date().toISOString();
+  return {
+    phone_key: phoneKey,
+    customer_phone: trimmedPhone,
+    customer_name: customerName,
+    updated_at: updatedAt,
+  };
+}
+
+function matchCustomerInDirectoryList(
+  list: any[],
+  trimmedPhone: string,
+  digits: string,
+  tail10: string
+): { customerName: string; customerPhone: string } | null {
+  if (!Array.isArray(list) || list.length === 0) return null;
+  for (const item of list) {
+    const entry = sanitizeCustomerProfileEntry(item);
+    if (!entry) continue;
+    if (entry.customer_phone === trimmedPhone || entry.phone_key === digits) {
+      return {
+        customerName: entry.customer_name,
+        customerPhone: entry.customer_phone,
+      };
+    }
+  }
+  if (digits.length >= 6) {
+    for (const item of list) {
+      const entry = sanitizeCustomerProfileEntry(item);
+      if (!entry) continue;
+      const entryDigits = entry.customer_phone.replace(/\D/g, '') || entry.phone_key.replace(/\D/g, '');
+      if (!entryDigits) continue;
+      if (entryDigits === digits) {
+        return {
+          customerName: entry.customer_name,
+          customerPhone: entry.customer_phone,
+        };
+      }
+      if (digits.length >= 10 && entryDigits.length >= 10 && entryDigits.slice(-10) === tail10) {
+        return {
+          customerName: entry.customer_name,
+          customerPhone: entry.customer_phone,
+        };
+      }
+    }
+  }
+  return null;
+}
+
 export async function GET(req: NextRequest) {
   try {
     const auth = await requireAuth(req, 'api/pos');
@@ -233,8 +326,7 @@ export async function GET(req: NextRequest) {
 
     const lookupPhoneRaw = req.nextUrl.searchParams.get('lookup_phone');
     if (lookupPhoneRaw !== null) {
-      const trimmedPhone = sanitizePlainText(lookupPhoneRaw, 40).trim();
-      const digits = trimmedPhone.replace(/\D/g, '');
+      const { trimmedPhone, digits, phoneKey, tail10 } = normalizePhoneKey(lookupPhoneRaw);
       if (!trimmedPhone || (digits.length < 3 && trimmedPhone.length < 3)) {
         return NextResponse.json({ found: false, customerName: '' });
       }
@@ -250,7 +342,7 @@ export async function GET(req: NextRequest) {
           customer_name?: string;
           customer_phone?: string;
         };
-        if (rpcData.found && rpcData.customer_name) {
+        if (rpcData.found && isMeaningfulCustomerNameServer(rpcData.customer_name)) {
           return NextResponse.json({
             found: true,
             customerName: String(rpcData.customer_name).trim(),
@@ -259,7 +351,54 @@ export async function GET(req: NextRequest) {
         }
       }
 
-      // 2. Direct indexed exact match on pos_invoices
+      // 2. Direct lookup on dedicated pos_customers table (exact phone_key or customer_phone, then tail10)
+      const { data: customerExactRows, error: customerTableErr } = await supabase
+        .from('pos_customers')
+        .select(CUSTOMER_SELECT_COLUMNS)
+        .eq('user_id', auth.actor.uid)
+        .or(`phone_key.eq.${phoneKey},customer_phone.eq.${trimmedPhone}`)
+        .order('updated_at', { ascending: false })
+        .limit(1);
+
+      if (
+        !customerTableErr &&
+        Array.isArray(customerExactRows) &&
+        customerExactRows.length > 0 &&
+        isMeaningfulCustomerNameServer(customerExactRows[0]?.customer_name)
+      ) {
+        return NextResponse.json({
+          found: true,
+          customerName: String(customerExactRows[0].customer_name).trim(),
+          customerPhone: String(customerExactRows[0].customer_phone || trimmedPhone).trim(),
+        });
+      }
+
+      if (!customerTableErr && digits.length >= 6) {
+        const { data: allCustomerRows } = await supabase
+          .from('pos_customers')
+          .select(CUSTOMER_SELECT_COLUMNS)
+          .eq('user_id', auth.actor.uid)
+          .order('updated_at', { ascending: false })
+          .limit(300);
+
+        if (Array.isArray(allCustomerRows)) {
+          const matchedCustomer = matchCustomerInDirectoryList(
+            allCustomerRows,
+            trimmedPhone,
+            digits,
+            tail10
+          );
+          if (matchedCustomer) {
+            return NextResponse.json({
+              found: true,
+              customerName: matchedCustomer.customerName,
+              customerPhone: matchedCustomer.customerPhone,
+            });
+          }
+        }
+      }
+
+      // 3. Direct indexed exact match on pos_invoices
       const { data: exactRows } = await supabase
         .from('pos_invoices')
         .select('customer_name, customer_phone, created_at')
@@ -269,37 +408,37 @@ export async function GET(req: NextRequest) {
         .order('created_at', { ascending: false })
         .limit(1);
 
-      if (Array.isArray(exactRows) && exactRows.length > 0 && exactRows[0]?.customer_name) {
-        const matchedName = String(exactRows[0].customer_name).trim();
-        if (matchedName) {
-          return NextResponse.json({
-            found: true,
-            customerName: matchedName,
-            customerPhone: String(exactRows[0].customer_phone || trimmedPhone).trim(),
-          });
-        }
+      if (
+        Array.isArray(exactRows) &&
+        exactRows.length > 0 &&
+        isMeaningfulCustomerNameServer(exactRows[0]?.customer_name)
+      ) {
+        return NextResponse.json({
+          found: true,
+          customerName: String(exactRows[0].customer_name).trim(),
+          customerPhone: String(exactRows[0].customer_phone || trimmedPhone).trim(),
+        });
       }
 
-      // 3. Normalized digit comparison (handles country code prefixes or formatting spaces/dashes)
+      // 4. Normalized digit comparison on pos_invoices (handles country code prefixes or formatting spaces/dashes)
       if (digits.length >= 6) {
-        const tailDigits = digits.length >= 10 ? digits.slice(-10) : digits;
         const { data: candidateRows } = await supabase
           .from('pos_invoices')
           .select('customer_name, customer_phone, created_at')
           .eq('user_id', auth.actor.uid)
           .neq('customer_name', '')
           .order('created_at', { ascending: false })
-          .limit(200);
+          .limit(300);
 
         if (Array.isArray(candidateRows)) {
           const matchedRow = candidateRows.find((row: any) => {
             const rowName = String(row?.customer_name || '').trim();
-            if (!rowName) return false;
+            if (!isMeaningfulCustomerNameServer(rowName)) return false;
             const rowDigits = String(row?.customer_phone || '').replace(/\D/g, '');
             if (!rowDigits) return false;
             if (rowDigits === digits) return true;
             if (digits.length >= 10 && rowDigits.length >= 10) {
-              return rowDigits.slice(-10) === tailDigits;
+              return rowDigits.slice(-10) === tail10;
             }
             return false;
           });
@@ -311,6 +450,25 @@ export async function GET(req: NextRequest) {
               customerPhone: String(matchedRow.customer_phone || trimmedPhone).trim(),
             });
           }
+        }
+      }
+
+      // 5. Fallback to Supabase Auth user_metadata.pos_customer_directory (works across devices even before SQL migration)
+      const authUserRes = await supabase.auth.getUser().catch(() => null);
+      const metaCustomerList = authUserRes?.data?.user?.user_metadata?.pos_customer_directory;
+      if (Array.isArray(metaCustomerList)) {
+        const matchedMeta = matchCustomerInDirectoryList(
+          metaCustomerList,
+          trimmedPhone,
+          digits,
+          tail10
+        );
+        if (matchedMeta) {
+          return NextResponse.json({
+            found: true,
+            customerName: matchedMeta.customerName,
+            customerPhone: matchedMeta.customerPhone,
+          });
         }
       }
 
@@ -333,12 +491,20 @@ export async function GET(req: NextRequest) {
       .order('created_at', { ascending: false })
       .limit(500);
 
+    let customersQuery = supabase
+      .from('pos_customers')
+      .select(CUSTOMER_SELECT_COLUMNS)
+      .eq('user_id', auth.actor.uid)
+      .order('updated_at', { ascending: false })
+      .limit(1000);
+
     if (sinceTimestamp) {
       productsQuery = productsQuery.gt('updated_at', sinceTimestamp);
       invoicesQuery = invoicesQuery.gt('updated_at', sinceTimestamp);
+      customersQuery = customersQuery.gt('updated_at', sinceTimestamp);
     }
 
-    const [productsRes, invoicesRes, profileRes] = await Promise.all([
+    const [productsRes, invoicesRes, profileRes, customersRes] = await Promise.all([
       productsQuery,
       invoicesQuery,
       supabase
@@ -346,6 +512,7 @@ export async function GET(req: NextRequest) {
         .select(PROFILE_SELECT_COLUMNS)
         .eq('user_id', auth.actor.uid)
         .maybeSingle(),
+      customersQuery,
     ]);
 
     const tableMissing =
@@ -354,13 +521,25 @@ export async function GET(req: NextRequest) {
       String(productsRes.error?.message || '').includes('does not exist') ||
       String(invoicesRes.error?.message || '').includes('does not exist');
 
+    const customersTableMissing =
+      customersRes.error?.code === '42P01' ||
+      String(customersRes.error?.message || '').includes('does not exist');
+
     const tableProfile = profileRes.data ? mapStoreProfileRowToCamel(profileRes.data) : null;
     let resolvedProfile = tableProfile;
 
-    // Only call GoTrue auth.getUser() when pos_store_profiles does not already have a configured profile
+    let authUserCached: any = null;
+    const ensureAuthUser = async () => {
+      if (authUserCached !== null) return authUserCached;
+      const res = await supabase.auth.getUser().catch(() => null);
+      authUserCached = res?.data?.user || undefined;
+      return authUserCached;
+    };
+
+    // Only call GoTrue auth.getUser() when pos_store_profiles does not already have a configured profile or when pos_customers is missing/empty
     if (!resolvedProfile || !hasMeaningfulStoreProfile(resolvedProfile)) {
-      const authUserRes = await supabase.auth.getUser().catch(() => null);
-      const metaRaw = authUserRes?.data?.user?.user_metadata?.pos_business_profile;
+      const userObj = await ensureAuthUser();
+      const metaRaw = userObj?.user_metadata?.pos_business_profile;
       const metaProfile = metaRaw ? mapStoreProfileRowToCamel(metaRaw) : null;
       if (metaProfile && hasMeaningfulStoreProfile(metaProfile)) {
         resolvedProfile = metaProfile;
@@ -383,9 +562,54 @@ export async function GET(req: NextRequest) {
       }
     }
 
+    // Build merged customer profiles directory (from pos_customers table + pos_invoices + auth user_metadata)
+    const customerDirectoryMap = new Map<
+      string,
+      { phone_key: string; customer_phone: string; customer_name: string; updated_at: string }
+    >();
+
+    const upsertDirEntry = (rawEntry: any) => {
+      const clean = sanitizeCustomerProfileEntry(rawEntry);
+      if (!clean) return;
+      const existing = customerDirectoryMap.get(clean.phone_key);
+      if (
+        !existing ||
+        (Date.parse(clean.updated_at) || 0) >= (Date.parse(existing.updated_at) || 0)
+      ) {
+        customerDirectoryMap.set(clean.phone_key, clean);
+      }
+    };
+
+    if (Array.isArray(invoicesRes.data)) {
+      for (const inv of invoicesRes.data) {
+        upsertDirEntry({
+          customer_phone: inv.customer_phone,
+          customer_name: inv.customer_name,
+          updated_at: inv.updated_at || inv.created_at,
+        });
+      }
+    }
+
+    if (Array.isArray(customersRes.data)) {
+      for (const cust of customersRes.data) {
+        upsertDirEntry(cust);
+      }
+    }
+
+    if (customersTableMissing || customerDirectoryMap.size === 0) {
+      const userObj = await ensureAuthUser();
+      const metaDir = userObj?.user_metadata?.pos_customer_directory;
+      if (Array.isArray(metaDir)) {
+        for (const item of metaDir) {
+          upsertDirEntry(item);
+        }
+      }
+    }
+
     return NextResponse.json({
       products: productsRes.data || [],
       invoices: invoicesRes.data || [],
+      customers: Array.from(customerDirectoryMap.values()),
       profile: resolvedProfile,
       isDelta: Boolean(sinceTimestamp),
       serverTimestamp,
@@ -394,7 +618,7 @@ export async function GET(req: NextRequest) {
     });
   } catch (err: any) {
     return NextResponse.json(
-      { products: [], invoices: [], profile: null, error: err?.message },
+      { products: [], invoices: [], customers: [], profile: null, error: err?.message },
       { status: 500 }
     );
   }
@@ -521,6 +745,26 @@ export async function POST(req: NextRequest) {
         return NextResponse.json({ error: 'Invalid invoice payload.' }, { status: 400 });
       }
 
+      // Also persist customer profile (phone -> name) in pos_customers table so it syncs reliably across devices
+      const customerEntry = sanitizeCustomerProfileEntry({
+        customer_phone: invoiceRow.customer_phone,
+        customer_name: invoiceRow.customer_name,
+        updated_at: invoiceRow.updated_at,
+      });
+
+      if (customerEntry) {
+        void supabase
+          .from('pos_customers')
+          .upsert(
+            {
+              user_id: auth.actor.uid,
+              ...customerEntry,
+            },
+            { onConflict: 'user_id,phone_key' }
+          )
+          .then(() => {}, () => {});
+      }
+
       const rpcRes = await supabase.rpc('process_pos_checkout', {
         p_invoice: invoiceRow,
       });
@@ -577,6 +821,36 @@ export async function POST(req: NextRequest) {
       }
 
       return NextResponse.json({ success: true, invoice: invoiceRow });
+    }
+
+    if (action === 'upsert_customer_profile') {
+      const rawList = Array.isArray(body.customers)
+        ? body.customers.slice(0, 300)
+        : body.customer
+          ? [body.customer]
+          : [body];
+      const validEntries = rawList
+        .map((c: any) => sanitizeCustomerProfileEntry(c))
+        .filter((e: any): e is NonNullable<typeof e> => e !== null);
+
+      if (validEntries.length === 0) {
+        return NextResponse.json({ success: true, count: 0 });
+      }
+
+      const rows = validEntries.map((entry) => ({
+        user_id: auth.actor.uid,
+        ...entry,
+      }));
+
+      const { error: custErr } = await supabase
+        .from('pos_customers')
+        .upsert(rows, { onConflict: 'user_id,phone_key' });
+
+      return NextResponse.json({
+        success: true,
+        count: rows.length,
+        storedInTable: !custErr,
+      });
     }
 
     if (action === 'delete_invoice') {

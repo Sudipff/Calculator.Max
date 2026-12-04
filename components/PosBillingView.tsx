@@ -81,6 +81,7 @@ import {
   PosRealtimeMutationPayload,
   findCustomerNameByPhoneLocal,
   lookupCustomerNameByPhoneCloud,
+  mergePosCustomerProfiles,
   generateNextInvoiceNumber,
   generateNextSku,
   formatPosCurrency,
@@ -273,7 +274,7 @@ export default function PosBillingView({
     writePersistedCartItems(cartItems);
   }, [cartItems]);
 
-  // Auto-fill Customer Name from matching previous invoice records when Phone / Mobile is entered
+  // Auto-fill Customer Name from matching previous invoice records / synced customer profiles when Phone / Mobile is entered
   useEffect(() => {
     const trimmedPhone = customerPhone.trim();
     const digits = trimmedPhone.replace(/\D/g, '');
@@ -282,7 +283,7 @@ export default function PosBillingView({
     }
 
     if (!customerNameManuallyEditedForPhoneRef.current) {
-      const localMatch = findCustomerNameByPhoneLocal(trimmedPhone, invoices);
+      const localMatch = findCustomerNameByPhoneLocal(trimmedPhone, invoices, userId);
       if (localMatch) {
         setCustomerName(localMatch);
       }
@@ -303,7 +304,7 @@ export default function PosBillingView({
           }
         }
       );
-    }, 150);
+    }, 120);
 
     return () => {
       clearTimeout(timer);
@@ -1046,6 +1047,10 @@ export default function PosBillingView({
   // Hydrate immediately from authenticated user's cloud metadata when signing in on a new device
   useEffect(() => {
     if (!userId) return;
+    const metaCustomerDir = currentUser?.user_metadata?.pos_customer_directory;
+    if (Array.isArray(metaCustomerDir) && metaCustomerDir.length > 0) {
+      mergePosCustomerProfiles(userId, [], metaCustomerDir, getLocalPosInvoices(userId));
+    }
     const metaRaw = currentUser?.user_metadata?.pos_business_profile;
     if (!metaRaw || !hasCustomPosBusinessProfile(metaRaw)) return;
     const cloudMetaProfile = normalizePosBusinessProfile(metaRaw);
@@ -1107,7 +1112,7 @@ export default function PosBillingView({
             const applied = applyRealtimePosMutation(payload, userId);
             setProducts(applied.products);
             setInvoices(applied.invoices);
-            if (payload.type === 'profile_update') {
+            if (payload.type === 'profile_upsert') {
               applySyncedBusinessProfile(applied.profile);
             }
           }
@@ -1159,6 +1164,21 @@ export default function PosBillingView({
             if (applied.handledDirectly) {
               applySyncedBusinessProfile(applied.profile);
             } else {
+              void handleCloudSync(true, true);
+            }
+          }
+        )
+        .on(
+          'postgres_changes',
+          {
+            event: '*',
+            schema: 'public',
+            table: 'pos_customers',
+            filter: `user_id=eq.${userId}`,
+          },
+          (payload: any) => {
+            const applied = applyPostgresChangePayload('pos_customers', payload, userId);
+            if (!applied.handledDirectly) {
               void handleCloudSync(true, true);
             }
           }
@@ -3184,7 +3204,7 @@ export default function PosBillingView({
                               Customer Name <span className="text-rose-500">*</span>
                             </label>
                             <div className="relative">
-                              <User className="w-[18px] h-[18px] stroke-[2.1] text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
+                              <User className="w-[18px] h-[18px] stroke-[2.1] text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
                               <input
                                 ref={customerNameInputRef}
                                 id="checkout-customer-name"
@@ -3196,7 +3216,7 @@ export default function PosBillingView({
                                   setCustomerName(e.target.value);
                                 }}
                                 placeholder="Enter customer name"
-                                className={`w-full min-h-[48px] pl-10 pr-3.5 py-2.5 rounded-xl text-[15px] sm:text-base font-medium border outline-none transition-colors ${
+                                className={`w-full min-h-[48px] pl-10 ${customerName ? 'pr-10' : 'pr-3.5'} py-2.5 rounded-xl text-[15px] sm:text-base font-medium border outline-none transition-colors ${
                                   checkoutValidationAttempted && !customerName.trim()
                                     ? 'border-rose-500 ring-2 ring-rose-500/20 bg-rose-50/40 dark:bg-rose-950/20 text-slate-900 dark:text-white'
                                     : isDark
@@ -3204,6 +3224,26 @@ export default function PosBillingView({
                                       : 'bg-slate-50 border-slate-200 text-slate-900 placeholder:text-slate-500 focus:border-blue-500'
                                 }`}
                               />
+                              {customerName.length > 0 && (
+                                <button
+                                  type="button"
+                                  aria-label="Clear Customer Name"
+                                  title="Clear Customer Name"
+                                  onMouseDown={(e) => e.preventDefault()}
+                                  onClick={() => {
+                                    customerNameManuallyEditedForPhoneRef.current = true;
+                                    setCustomerName('');
+                                    customerNameInputRef.current?.focus();
+                                  }}
+                                  className={`absolute right-2.5 top-1/2 -translate-y-1/2 w-6 h-6 rounded-full flex items-center justify-center transition-colors ${
+                                    isDark
+                                      ? 'text-slate-400 hover:text-white hover:bg-slate-800/90 active:bg-slate-700'
+                                      : 'text-slate-400 hover:text-slate-700 hover:bg-slate-200/80 active:bg-slate-300/80'
+                                  }`}
+                                >
+                                  <X className="w-3.5 h-3.5 stroke-[2.5]" />
+                                </button>
+                              )}
                             </div>
                             {checkoutValidationAttempted && !customerName.trim() && (
                               <p className="text-xs font-semibold text-rose-500 mt-1">
@@ -3220,7 +3260,7 @@ export default function PosBillingView({
                               Phone / Mobile <span className="text-rose-500">*</span>
                             </label>
                             <div className="relative">
-                              <Phone className="w-[18px] h-[18px] stroke-[2.1] text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
+                              <Phone className="w-[18px] h-[18px] stroke-[2.1] text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
                               <input
                                 ref={customerPhoneInputRef}
                                 id="checkout-customer-phone"
@@ -3234,14 +3274,15 @@ export default function PosBillingView({
                                   setCustomerPhone(nextPhone);
                                   const localMatch = findCustomerNameByPhoneLocal(
                                     nextPhone,
-                                    invoices
+                                    invoices,
+                                    userId
                                   );
                                   if (localMatch) {
                                     setCustomerName(localMatch);
                                   }
                                 }}
                                 placeholder="Enter phone / mobile number"
-                                className={`w-full min-h-[48px] pl-10 pr-3.5 py-2.5 rounded-xl text-[15px] sm:text-base font-medium border outline-none transition-colors ${
+                                className={`w-full min-h-[48px] pl-10 ${customerPhone ? 'pr-10' : 'pr-3.5'} py-2.5 rounded-xl text-[15px] sm:text-base font-medium border outline-none transition-colors ${
                                   checkoutValidationAttempted && !customerPhone.trim()
                                     ? 'border-rose-500 ring-2 ring-rose-500/20 bg-rose-50/40 dark:bg-rose-950/20 text-slate-900 dark:text-white'
                                     : isDark
@@ -3249,6 +3290,26 @@ export default function PosBillingView({
                                       : 'bg-slate-50 border-slate-200 text-slate-900 placeholder:text-slate-500 focus:border-blue-500'
                                 }`}
                               />
+                              {customerPhone.length > 0 && (
+                                <button
+                                  type="button"
+                                  aria-label="Clear Phone / Mobile"
+                                  title="Clear Phone / Mobile"
+                                  onMouseDown={(e) => e.preventDefault()}
+                                  onClick={() => {
+                                    customerNameManuallyEditedForPhoneRef.current = false;
+                                    setCustomerPhone('');
+                                    customerPhoneInputRef.current?.focus();
+                                  }}
+                                  className={`absolute right-2.5 top-1/2 -translate-y-1/2 w-6 h-6 rounded-full flex items-center justify-center transition-colors ${
+                                    isDark
+                                      ? 'text-slate-400 hover:text-white hover:bg-slate-800/90 active:bg-slate-700'
+                                      : 'text-slate-400 hover:text-slate-700 hover:bg-slate-200/80 active:bg-slate-300/80'
+                                  }`}
+                                >
+                                  <X className="w-3.5 h-3.5 stroke-[2.5]" />
+                                </button>
+                              )}
                             </div>
                             {checkoutValidationAttempted && !customerPhone.trim() && (
                               <p className="text-xs font-semibold text-rose-500 mt-1">
