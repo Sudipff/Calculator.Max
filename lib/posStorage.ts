@@ -137,10 +137,397 @@ function getScopedKey(prefix: string, userId?: string | null): string {
   return `${prefix}:${scope}`;
 }
 
+function getScopeId(userId?: string | null): string {
+  return userId && userId.trim() ? userId.trim() : 'guest';
+}
+
+// ============================================================================
+// HIGH-SPEED L1 IN-MEMORY CACHE, TOMBSTONE REGISTRY, & REAL-TIME BROADCAST BUS
+// ============================================================================
+const l1ProductsCache = new Map<string, PosProduct[]>();
+const l1InvoicesCache = new Map<string, PosInvoice[]>();
+const l1ProfileCache = new Map<string, PosBusinessProfile>();
+const lastSyncTimestampMap = new Map<string, string>();
+const deletedProductTombstones = new Map<string, Set<string>>();
+const deletedInvoiceTombstones = new Map<string, Set<string>>();
+const inFlightSyncPromises = new Map<
+  string,
+  Promise<{
+    products: PosProduct[];
+    invoices: PosInvoice[];
+    profile: PosBusinessProfile;
+    cloudConnected: boolean;
+    cloudWarning?: string;
+  }>
+>();
+
+const CLIENT_INSTANCE_ID = `pos_client_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
+let activeRealtimeChannel: any = null;
+let activeRealtimeChannelUserId: string | null = null;
+let localBroadcastChannel: BroadcastChannel | null = null;
+
+export type PosRealtimeMutationPayload =
+  | {
+      type: 'product_upsert';
+      senderId: string;
+      userId: string;
+      product: PosProduct;
+      timestamp: number;
+    }
+  | {
+      type: 'product_stock';
+      senderId: string;
+      userId: string;
+      productId: string;
+      stockQty: number;
+      updatedAt: string;
+      timestamp: number;
+    }
+  | {
+      type: 'product_delete';
+      senderId: string;
+      userId: string;
+      productId: string;
+      timestamp: number;
+    }
+  | {
+      type: 'invoice_create';
+      senderId: string;
+      userId: string;
+      invoice: PosInvoice;
+      updatedProducts?: { id: string; stockQty: number; updatedAt: string }[];
+      timestamp: number;
+    }
+  | {
+      type: 'invoice_delete';
+      senderId: string;
+      userId: string;
+      invoiceId: string;
+      timestamp: number;
+    }
+  | {
+      type: 'profile_upsert';
+      senderId: string;
+      userId: string;
+      profile: PosBusinessProfile;
+      timestamp: number;
+    };
+
+function getTombstoneSet(
+  map: Map<string, Set<string>>,
+  userId?: string | null
+): Set<string> {
+  const scope = getScopeId(userId);
+  let set = map.get(scope);
+  if (!set) {
+    set = new Set<string>();
+    map.set(scope, set);
+  }
+  return set;
+}
+
+function ensureLocalBroadcastChannel(): BroadcastChannel | null {
+  if (typeof window === 'undefined' || typeof BroadcastChannel === 'undefined') {
+    return null;
+  }
+  if (!localBroadcastChannel) {
+    try {
+      localBroadcastChannel = new BroadcastChannel('calcmax_pos_realtime_bus_v2');
+      localBroadcastChannel.onmessage = (event) => {
+        const payload = event?.data as PosRealtimeMutationPayload | undefined;
+        if (!payload || payload.senderId === CLIENT_INSTANCE_ID) return;
+        applyRealtimePosMutation(payload, payload.userId);
+      };
+    } catch {
+      localBroadcastChannel = null;
+    }
+  }
+  return localBroadcastChannel;
+}
+
+export function registerPosRealtimeChannel(channel: any, userId?: string | null): void {
+  activeRealtimeChannel = channel;
+  activeRealtimeChannelUserId = userId ? userId.trim() : null;
+  ensureLocalBroadcastChannel();
+}
+
+export function emitPosRealtimeMutation(
+  mutation:
+    | { type: 'product_upsert'; product: PosProduct }
+    | { type: 'product_stock'; productId: string; stockQty: number; updatedAt: string }
+    | { type: 'product_delete'; productId: string }
+    | {
+        type: 'invoice_create';
+        invoice: PosInvoice;
+        updatedProducts?: { id: string; stockQty: number; updatedAt: string }[];
+      }
+    | { type: 'invoice_delete'; invoiceId: string }
+    | { type: 'profile_upsert'; profile: PosBusinessProfile },
+  userId?: string | null
+): void {
+  const scope = getScopeId(userId);
+  const fullPayload: PosRealtimeMutationPayload = {
+    ...mutation,
+    senderId: CLIENT_INSTANCE_ID,
+    userId: scope,
+    timestamp: Date.now(),
+  } as PosRealtimeMutationPayload;
+
+  // 1. Instant 0ms same-device cross-tab synchronization via BroadcastChannel
+  try {
+    const bc = ensureLocalBroadcastChannel();
+    bc?.postMessage(fullPayload);
+  } catch {
+    // ignore BroadcastChannel errors
+  }
+
+  // 2. Instant sub-50ms cross-device WebSocket broadcast via Supabase Realtime Channel
+  if (
+    activeRealtimeChannel &&
+    userId &&
+    activeRealtimeChannelUserId === userId.trim() &&
+    typeof activeRealtimeChannel.send === 'function'
+  ) {
+    try {
+      void activeRealtimeChannel.send({
+        type: 'broadcast',
+        event: 'pos_mutation',
+        payload: fullPayload,
+      });
+    } catch {
+      // ignore channel broadcast errors when offline
+    }
+  }
+}
+
 export function broadcastPosUpdate() {
   if (typeof window !== 'undefined') {
     window.dispatchEvent(new CustomEvent('calcmax:pos-updated'));
   }
+}
+
+/**
+ * Directly applies a real-time mutation (either from Supabase Broadcast, BroadcastChannel,
+ * or Postgres WAL `postgres_changes` payload) into L1 cache and localStorage in 0ms
+ * without requiring a full HTTP round-trip refetch.
+ */
+export function applyRealtimePosMutation(
+  payload: PosRealtimeMutationPayload,
+  userId?: string | null
+): {
+  products: PosProduct[];
+  invoices: PosInvoice[];
+  profile: PosBusinessProfile;
+  changed: boolean;
+} {
+  const targetUserId = userId || payload.userId;
+  let products = getLocalPosProducts(targetUserId);
+  let invoices = getLocalPosInvoices(targetUserId);
+  let profile = getPosBusinessProfile(targetUserId);
+  let changed = false;
+
+  if (payload.type === 'product_upsert' && payload.product) {
+    const incoming = mapDbRowToProduct(payload.product);
+    if (!LEGACY_SAMPLE_PRODUCT_IDS.has(incoming.id)) {
+      getTombstoneSet(deletedProductTombstones, targetUserId).delete(incoming.id);
+      const idx = products.findIndex((p) => p.id === incoming.id);
+      if (idx >= 0) {
+        const existingTime = Date.parse(products[idx].updatedAt) || 0;
+        const incomingTime = Date.parse(incoming.updatedAt) || Date.now();
+        if (incomingTime >= existingTime) {
+          products = products
+            .map((p, i) => (i === idx ? incoming : p))
+            .sort((a, b) => a.name.localeCompare(b.name));
+          saveLocalPosProducts(products, targetUserId);
+          changed = true;
+        }
+      } else {
+        products = [incoming, ...products].sort((a, b) => a.name.localeCompare(b.name));
+        saveLocalPosProducts(products, targetUserId);
+        changed = true;
+      }
+    }
+  } else if (payload.type === 'product_stock' && payload.productId) {
+    const idx = products.findIndex((p) => p.id === payload.productId);
+    if (idx >= 0) {
+      const current = products[idx];
+      if (current.stockQty !== payload.stockQty) {
+        products = products.map((p, i) =>
+          i === idx
+            ? {
+                ...p,
+                stockQty: Math.max(0, Number(payload.stockQty) || 0),
+                updatedAt: payload.updatedAt || new Date().toISOString(),
+              }
+            : p
+        );
+        saveLocalPosProducts(products, targetUserId);
+        changed = true;
+      }
+    }
+  } else if (payload.type === 'product_delete' && payload.productId) {
+    getTombstoneSet(deletedProductTombstones, targetUserId).add(payload.productId);
+    if (products.some((p) => p.id === payload.productId)) {
+      products = products.filter((p) => p.id !== payload.productId);
+      saveLocalPosProducts(products, targetUserId);
+      changed = true;
+    }
+  } else if (payload.type === 'invoice_create' && payload.invoice) {
+    const incomingInv = mapDbRowToInvoice({ ...payload.invoice, syncedToCloud: true });
+    getTombstoneSet(deletedInvoiceTombstones, targetUserId).delete(incomingInv.id);
+    const exists = invoices.some((inv) => inv.id === incomingInv.id);
+    invoices = [
+      incomingInv,
+      ...invoices.filter((inv) => inv.id !== incomingInv.id),
+    ].sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
+    saveLocalPosInvoices(invoices, targetUserId);
+    changed = true;
+
+    if (Array.isArray(payload.updatedProducts) && payload.updatedProducts.length > 0) {
+      const updatesById = new Map(payload.updatedProducts.map((u) => [u.id, u]));
+      products = products.map((p) => {
+        const upd = updatesById.get(p.id);
+        return upd ? { ...p, stockQty: upd.stockQty, updatedAt: upd.updatedAt } : p;
+      });
+      saveLocalPosProducts(products, targetUserId);
+    } else if (!exists && Array.isArray(incomingInv.items) && incomingInv.items.length > 0) {
+      // If received via Postgres INSERT event without explicit updatedProducts array, deduct stock locally if not already deducted
+      const soldMap = new Map<string, number>();
+      for (const item of incomingInv.items) {
+        if (item.productId) {
+          soldMap.set(
+            item.productId,
+            (soldMap.get(item.productId) || 0) + (Number(item.quantity) || 0)
+          );
+        }
+      }
+      if (soldMap.size > 0) {
+        products = products.map((p) => {
+          const sold = soldMap.get(p.id);
+          if (!sold) return p;
+          const pTime = Date.parse(p.updatedAt) || 0;
+          const invTime = Date.parse(incomingInv.createdAt) || 0;
+          if (pTime >= invTime) return p;
+          return {
+            ...p,
+            stockQty: Math.max(0, Number((p.stockQty - sold).toFixed(3))),
+            updatedAt: incomingInv.updatedAt || new Date().toISOString(),
+          };
+        });
+        saveLocalPosProducts(products, targetUserId);
+      }
+    }
+  } else if (payload.type === 'invoice_delete' && payload.invoiceId) {
+    getTombstoneSet(deletedInvoiceTombstones, targetUserId).add(payload.invoiceId);
+    if (invoices.some((inv) => inv.id === payload.invoiceId)) {
+      invoices = invoices.filter((inv) => inv.id !== payload.invoiceId);
+      saveLocalPosInvoices(invoices, targetUserId);
+      changed = true;
+    }
+  } else if (payload.type === 'profile_upsert' && payload.profile) {
+    const incomingProf = normalizePosBusinessProfile(payload.profile);
+    profile = savePosBusinessProfile(incomingProf, targetUserId, {
+      preserveTimestamp: true,
+    });
+    changed = true;
+  }
+
+  return { products, invoices, profile, changed };
+}
+
+/**
+ * Translates a raw Supabase `postgres_changes` payload (`INSERT`, `UPDATE`, `DELETE`)
+ * directly into an instantaneous L1 cache + state update with zero HTTP latency.
+ */
+export function applyPostgresChangePayload(
+  table: 'pos_products' | 'pos_invoices' | 'pos_store_profiles',
+  payload: { eventType?: string; new?: any; old?: any },
+  userId?: string | null
+): {
+  products: PosProduct[];
+  invoices: PosInvoice[];
+  profile: PosBusinessProfile;
+  handledDirectly: boolean;
+} {
+  const eventType = String(payload?.eventType || '').toUpperCase();
+  const scope = getScopeId(userId);
+
+  if (table === 'pos_products') {
+    if ((eventType === 'INSERT' || eventType === 'UPDATE') && payload?.new?.id) {
+      const res = applyRealtimePosMutation(
+        {
+          type: 'product_upsert',
+          senderId: 'postgres_wal',
+          userId: scope,
+          product: mapDbRowToProduct(payload.new),
+          timestamp: Date.now(),
+        },
+        userId
+      );
+      return { ...res, handledDirectly: true };
+    }
+    if (eventType === 'DELETE' && payload?.old?.id) {
+      const res = applyRealtimePosMutation(
+        {
+          type: 'product_delete',
+          senderId: 'postgres_wal',
+          userId: scope,
+          productId: String(payload.old.id),
+          timestamp: Date.now(),
+        },
+        userId
+      );
+      return { ...res, handledDirectly: true };
+    }
+  } else if (table === 'pos_invoices') {
+    if ((eventType === 'INSERT' || eventType === 'UPDATE') && payload?.new?.id) {
+      const res = applyRealtimePosMutation(
+        {
+          type: 'invoice_create',
+          senderId: 'postgres_wal',
+          userId: scope,
+          invoice: mapDbRowToInvoice({ ...payload.new, syncedToCloud: true }),
+          timestamp: Date.now(),
+        },
+        userId
+      );
+      return { ...res, handledDirectly: true };
+    }
+    if (eventType === 'DELETE' && payload?.old?.id) {
+      const res = applyRealtimePosMutation(
+        {
+          type: 'invoice_delete',
+          senderId: 'postgres_wal',
+          userId: scope,
+          invoiceId: String(payload.old.id),
+          timestamp: Date.now(),
+        },
+        userId
+      );
+      return { ...res, handledDirectly: true };
+    }
+  } else if (table === 'pos_store_profiles') {
+    if ((eventType === 'INSERT' || eventType === 'UPDATE') && payload?.new) {
+      const res = applyRealtimePosMutation(
+        {
+          type: 'profile_upsert',
+          senderId: 'postgres_wal',
+          userId: scope,
+          profile: normalizePosBusinessProfile(payload.new),
+          timestamp: Date.now(),
+        },
+        userId
+      );
+      return { ...res, handledDirectly: true };
+    }
+  }
+
+  return {
+    products: getLocalPosProducts(userId),
+    invoices: getLocalPosInvoices(userId),
+    profile: getPosBusinessProfile(userId),
+    handledDirectly: false,
+  };
 }
 
 export function normalizePosBusinessProfile(raw: any): PosBusinessProfile {
@@ -206,11 +593,17 @@ export function hasCustomPosBusinessProfile(profile?: Partial<PosBusinessProfile
 
 export function getPosBusinessProfile(userId?: string | null): PosBusinessProfile {
   if (typeof window === 'undefined') return DEFAULT_BUSINESS_PROFILE;
+  const scope = getScopeId(userId);
+  const cached = l1ProfileCache.get(scope);
+  if (cached) return cached;
+
   try {
     const raw = localStorage.getItem(getScopedKey(PROFILE_STORAGE_PREFIX, userId));
     if (!raw) return DEFAULT_BUSINESS_PROFILE;
     const parsed = JSON.parse(raw);
-    return normalizePosBusinessProfile(parsed);
+    const normalized = normalizePosBusinessProfile(parsed);
+    l1ProfileCache.set(scope, normalized);
+    return normalized;
   } catch {
     return DEFAULT_BUSINESS_PROFILE;
   }
@@ -228,6 +621,9 @@ export function savePosBusinessProfile(
         ? profile.updatedAt
         : new Date().toISOString(),
   });
+  const scope = getScopeId(userId);
+  l1ProfileCache.set(scope, normalized);
+
   if (typeof window === 'undefined') return normalized;
   try {
     localStorage.setItem(getScopedKey(PROFILE_STORAGE_PREFIX, userId), JSON.stringify(normalized));
@@ -245,6 +641,7 @@ export async function savePosBusinessProfileCloudFirst(
   userId?: string | null
 ): Promise<{ profile: PosBusinessProfile; synced: boolean }> {
   const stamped = savePosBusinessProfile(profile, userId);
+  emitPosRealtimeMutation({ type: 'profile_upsert', profile: stamped }, userId);
 
   if (!userId) {
     return { profile: stamped, synced: false };
@@ -385,19 +782,28 @@ export function mapDbRowToInvoice(row: any): PosInvoice {
 
 export function getLocalPosProducts(userId?: string | null): PosProduct[] {
   if (typeof window === 'undefined') return [];
+  const scope = getScopeId(userId);
+  const cached = l1ProductsCache.get(scope);
+  if (cached) return cached;
+
   try {
     const key = getScopedKey(PRODUCTS_STORAGE_PREFIX, userId);
     const raw = localStorage.getItem(key);
     if (!raw) {
+      l1ProductsCache.set(scope, []);
       return [];
     }
     const parsed = JSON.parse(raw);
-    if (!Array.isArray(parsed)) return [];
+    if (!Array.isArray(parsed)) {
+      l1ProductsCache.set(scope, []);
+      return [];
+    }
     const mapped = parsed.map(mapDbRowToProduct);
     const cleaned = mapped.filter((p) => !LEGACY_SAMPLE_PRODUCT_IDS.has(p.id));
     if (cleaned.length !== mapped.length) {
       localStorage.setItem(key, JSON.stringify(cleaned));
     }
+    l1ProductsCache.set(scope, cleaned);
     return cleaned;
   } catch {
     return [];
@@ -405,6 +811,8 @@ export function getLocalPosProducts(userId?: string | null): PosProduct[] {
 }
 
 export function saveLocalPosProducts(products: PosProduct[], userId?: string | null): void {
+  const scope = getScopeId(userId);
+  l1ProductsCache.set(scope, products);
   if (typeof window === 'undefined') return;
   try {
     localStorage.setItem(
@@ -420,18 +828,32 @@ export function saveLocalPosProducts(products: PosProduct[], userId?: string | n
 
 export function getLocalPosInvoices(userId?: string | null): PosInvoice[] {
   if (typeof window === 'undefined') return [];
+  const scope = getScopeId(userId);
+  const cached = l1InvoicesCache.get(scope);
+  if (cached) return cached;
+
   try {
     const raw = localStorage.getItem(getScopedKey(INVOICES_STORAGE_PREFIX, userId));
-    if (!raw) return [];
+    if (!raw) {
+      l1InvoicesCache.set(scope, []);
+      return [];
+    }
     const parsed = JSON.parse(raw);
-    if (!Array.isArray(parsed)) return [];
-    return parsed.map(mapDbRowToInvoice);
+    if (!Array.isArray(parsed)) {
+      l1InvoicesCache.set(scope, []);
+      return [];
+    }
+    const mapped = parsed.map(mapDbRowToInvoice);
+    l1InvoicesCache.set(scope, mapped);
+    return mapped;
   } catch {
     return [];
   }
 }
 
 export function saveLocalPosInvoices(invoices: PosInvoice[], userId?: string | null): void {
+  const scope = getScopeId(userId);
+  l1InvoicesCache.set(scope, invoices);
   if (typeof window === 'undefined') return;
   try {
     localStorage.setItem(
@@ -457,6 +879,35 @@ interface OfflinePosAction {
   timestamp: number;
 }
 
+function getPendingOfflineIds(userId?: string | null): {
+  pendingProductIds: Set<string>;
+  pendingInvoiceIds: Set<string>;
+} {
+  const pendingProductIds = new Set<string>();
+  const pendingInvoiceIds = new Set<string>();
+  if (typeof window === 'undefined' || !userId) {
+    return { pendingProductIds, pendingInvoiceIds };
+  }
+  try {
+    const key = getScopedKey(OFFLINE_QUEUE_PREFIX, userId);
+    const queue: OfflinePosAction[] = JSON.parse(localStorage.getItem(key) || '[]');
+    if (Array.isArray(queue)) {
+      for (const item of queue) {
+        if (item.action === 'upsert_product' && item.payload?.product?.id) {
+          pendingProductIds.add(String(item.payload.product.id));
+        } else if (item.action === 'update_stock' && item.payload?.id) {
+          pendingProductIds.add(String(item.payload.id));
+        } else if (item.action === 'create_invoice' && item.payload?.invoice?.id) {
+          pendingInvoiceIds.add(String(item.payload.invoice.id));
+        }
+      }
+    }
+  } catch {
+    // ignore
+  }
+  return { pendingProductIds, pendingInvoiceIds };
+}
+
 function enqueueOfflinePosAction(
   action: OfflinePosAction['action'],
   payload: any,
@@ -480,17 +931,24 @@ function enqueueOfflinePosAction(
     }
 
     const targetProductId =
-      action === 'update_stock'
+      action === 'update_stock' || action === 'delete_product'
         ? payload?.id
         : action === 'upsert_product'
           ? payload?.product?.id
           : null;
     const filtered = targetProductId
       ? existing.filter((entry) => {
+          if (action === 'delete_product') {
+            const entryPid = entry.payload?.product?.id ?? entry.payload?.id;
+            return entryPid !== targetProductId;
+          }
           if (action === 'update_stock' && entry.action === 'update_stock') {
             return entry.payload?.id !== targetProductId;
           }
-          if (action === 'upsert_product' && (entry.action === 'upsert_product' || entry.action === 'update_stock')) {
+          if (
+            action === 'upsert_product' &&
+            (entry.action === 'upsert_product' || entry.action === 'update_stock')
+          ) {
             const entryPid = entry.payload?.product?.id ?? entry.payload?.id;
             return entryPid !== targetProductId;
           }
@@ -593,7 +1051,10 @@ export async function flushPosOfflineQueue(userId?: string | null): Promise<void
   }
 }
 
-export async function syncPosDataWithCloud(userId?: string | null): Promise<{
+export async function syncPosDataWithCloud(
+  userId?: string | null,
+  options?: { delta?: boolean }
+): Promise<{
   products: PosProduct[];
   invoices: PosInvoice[];
   profile: PosBusinessProfile;
@@ -613,159 +1074,246 @@ export async function syncPosDataWithCloud(userId?: string | null): Promise<{
     };
   }
 
-  try {
-    await flushPosOfflineQueue(userId);
-    const headers = await getAuthHeaders();
-    if (!headers.Authorization) {
-      return {
-        products: localProducts,
-        invoices: localInvoices,
-        profile: localProfile,
-        cloudConnected: false,
-      };
-    }
+  const scope = getScopeId(userId);
+  const dedupeKey = `${scope}:${options?.delta ? 'delta' : 'full'}`;
+  const existingInFlight = inFlightSyncPromises.get(dedupeKey);
+  if (existingInFlight) {
+    return existingInFlight;
+  }
 
-    const res = await fetch('/api/pos', {
-      method: 'GET',
-      headers,
-      cache: 'no-store',
-    });
-
-    if (!res.ok) {
-      return {
-        products: localProducts,
-        invoices: localInvoices,
-        profile: localProfile,
-        cloudConnected: false,
-      };
-    }
-
-    const data = await res.json();
-    const rawCloudProducts: PosProduct[] = Array.isArray(data.products)
-      ? data.products.map(mapDbRowToProduct)
-      : [];
-    const cloudProducts = rawCloudProducts.filter((p) => !LEGACY_SAMPLE_PRODUCT_IDS.has(p.id));
-    const legacyInCloud = rawCloudProducts.filter((p) => LEGACY_SAMPLE_PRODUCT_IDS.has(p.id));
-    if (legacyInCloud.length > 0 && !data.tableMissing) {
-      for (const sampleProd of legacyInCloud) {
-        void fetch('/api/pos', {
-          method: 'POST',
-          headers,
-          body: JSON.stringify({ action: 'delete_product', id: sampleProd.id }),
-        }).catch(() => {});
+  const syncTask = (async () => {
+    try {
+      await flushPosOfflineQueue(userId);
+      const headers = await getAuthHeaders();
+      if (!headers.Authorization) {
+        return {
+          products: getLocalPosProducts(userId),
+          invoices: getLocalPosInvoices(userId),
+          profile: getPosBusinessProfile(userId),
+          cloudConnected: false,
+        };
       }
-    }
-    const cloudInvoices: PosInvoice[] = Array.isArray(data.invoices)
-      ? data.invoices.map(mapDbRowToInvoice)
-      : [];
 
-    if (cloudProducts.length === 0 && localProducts.length > 0 && !data.tableMissing) {
-      try {
-        await fetch('/api/pos', {
-          method: 'POST',
-          headers,
-          body: JSON.stringify({
-            action: 'batch_upsert_products',
-            products: localProducts.slice(0, MAX_POS_INVENTORY_ITEMS),
-          }),
-        });
-      } catch {
-        // ignore seed failure
+      const lastSince = options?.delta ? lastSyncTimestampMap.get(scope) : null;
+      const endpoint = lastSince
+        ? `/api/pos?since=${encodeURIComponent(lastSince)}`
+        : '/api/pos';
+
+      const res = await fetch(endpoint, {
+        method: 'GET',
+        headers,
+        cache: 'no-store',
+      });
+
+      if (!res.ok) {
+        return {
+          products: getLocalPosProducts(userId),
+          invoices: getLocalPosInvoices(userId),
+          profile: getPosBusinessProfile(userId),
+          cloudConnected: false,
+        };
       }
-    }
 
-    const productMap = new Map<string, PosProduct>();
-    for (const p of localProducts) {
-      productMap.set(p.id, p);
-    }
-    for (const cp of cloudProducts) {
-      const existing = productMap.get(cp.id);
-      if (
-        !existing ||
-        new Date(cp.updatedAt).getTime() >= new Date(existing.updatedAt).getTime()
-      ) {
-        productMap.set(cp.id, cp);
+      const data = await res.json();
+      if (typeof data.serverTimestamp === 'string' && data.serverTimestamp) {
+        lastSyncTimestampMap.set(scope, data.serverTimestamp);
       }
-    }
-    const mergedProducts = Array.from(productMap.values()).sort((a, b) =>
-      a.name.localeCompare(b.name)
-    );
 
-    const invoiceMap = new Map<string, PosInvoice>();
-    for (const inv of localInvoices) {
-      invoiceMap.set(inv.id, inv);
-    }
-    for (const cinv of cloudInvoices) {
-      invoiceMap.set(cinv.id, { ...cinv, syncedToCloud: true });
-    }
-    const mergedInvoices = Array.from(invoiceMap.values()).sort(
-      (a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()
-    );
+      const isDeltaResponse = Boolean(data.isDelta && lastSince);
+      const currentLocalProducts = getLocalPosProducts(userId);
+      const currentLocalInvoices = getLocalPosInvoices(userId);
+      const currentLocalProfile = getPosBusinessProfile(userId);
+      const prodTombstones = getTombstoneSet(deletedProductTombstones, userId);
+      const invTombstones = getTombstoneSet(deletedInvoiceTombstones, userId);
+      const { pendingProductIds, pendingInvoiceIds } = getPendingOfflineIds(userId);
+      const nowMs = Date.now();
 
-    // Resolve Store & Thermal Receipt Setup profile between local and cloud
-    let cloudProfile = data.profile ? normalizePosBusinessProfile(data.profile) : null;
-    if (!cloudProfile || !hasCustomPosBusinessProfile(cloudProfile)) {
-      try {
-        const supabase = createClient();
-        const {
-          data: { user },
-        } = await supabase.auth.getUser();
-        const metaProfile = user?.user_metadata?.pos_business_profile;
-        if (metaProfile && hasCustomPosBusinessProfile(metaProfile)) {
-          cloudProfile = normalizePosBusinessProfile(metaProfile);
+      const rawCloudProducts: PosProduct[] = Array.isArray(data.products)
+        ? data.products.map(mapDbRowToProduct)
+        : [];
+      const cloudProducts = rawCloudProducts.filter(
+        (p) => !LEGACY_SAMPLE_PRODUCT_IDS.has(p.id) && !prodTombstones.has(p.id)
+      );
+      const legacyInCloud = rawCloudProducts.filter((p) => LEGACY_SAMPLE_PRODUCT_IDS.has(p.id));
+      if (legacyInCloud.length > 0 && !data.tableMissing) {
+        for (const sampleProd of legacyInCloud) {
+          void fetch('/api/pos', {
+            method: 'POST',
+            headers,
+            body: JSON.stringify({ action: 'delete_product', id: sampleProd.id }),
+          }).catch(() => {});
         }
-      } catch {
-        // ignore auth metadata read error
       }
-    }
 
-    let resolvedProfile = localProfile;
-    const localHasCustom = hasCustomPosBusinessProfile(localProfile);
-    const cloudHasCustom = Boolean(cloudProfile && hasCustomPosBusinessProfile(cloudProfile));
+      const cloudInvoices: PosInvoice[] = Array.isArray(data.invoices)
+        ? data.invoices.map(mapDbRowToInvoice).filter((inv) => !invTombstones.has(inv.id))
+        : [];
 
-    if (cloudHasCustom && cloudProfile) {
-      if (!localHasCustom) {
-        resolvedProfile = savePosBusinessProfile(cloudProfile, userId, {
-          preserveTimestamp: true,
-          silent: true,
-        });
+      const wasSeeded =
+        typeof window !== 'undefined' &&
+        localStorage.getItem(getScopedKey(SEEDED_FLAG_PREFIX, userId)) === 'true';
+
+      if (
+        !isDeltaResponse &&
+        cloudProducts.length === 0 &&
+        currentLocalProducts.length > 0 &&
+        !data.tableMissing &&
+        !wasSeeded
+      ) {
+        try {
+          await fetch('/api/pos', {
+            method: 'POST',
+            headers,
+            body: JSON.stringify({
+              action: 'batch_upsert_products',
+              products: currentLocalProducts.slice(0, MAX_POS_INVENTORY_ITEMS),
+            }),
+          });
+        } catch {
+          // ignore seed failure
+        }
+      }
+
+      const productMap = new Map<string, PosProduct>();
+      if (isDeltaResponse || data.tableMissing) {
+        for (const p of currentLocalProducts) {
+          if (!prodTombstones.has(p.id)) {
+            productMap.set(p.id, p);
+          }
+        }
       } else {
-        const localTime = localProfile.updatedAt ? Date.parse(localProfile.updatedAt) : 0;
-        const cloudTime = cloudProfile.updatedAt ? Date.parse(cloudProfile.updatedAt) : 0;
-        if (cloudTime >= localTime) {
+        // Full authoritative cloud sync: retain local products only if they are still in flight (<8s old) or in offline queue
+        const cloudProductIds = new Set(cloudProducts.map((cp) => cp.id));
+        for (const p of currentLocalProducts) {
+          if (prodTombstones.has(p.id)) continue;
+          const isInFlight = nowMs - (Date.parse(p.updatedAt) || 0) < 8_000;
+          if (
+            cloudProductIds.has(p.id) ||
+            pendingProductIds.has(p.id) ||
+            pendingStockSyncTimers.has(p.id) ||
+            isInFlight
+          ) {
+            productMap.set(p.id, p);
+          }
+        }
+      }
+
+      for (const cp of cloudProducts) {
+        const existing = productMap.get(cp.id);
+        if (
+          !existing ||
+          new Date(cp.updatedAt).getTime() >= new Date(existing.updatedAt).getTime()
+        ) {
+          productMap.set(cp.id, cp);
+        }
+      }
+      const mergedProducts = Array.from(productMap.values()).sort((a, b) =>
+        a.name.localeCompare(b.name)
+      );
+
+      const invoiceMap = new Map<string, PosInvoice>();
+      if (isDeltaResponse || data.tableMissing) {
+        for (const inv of currentLocalInvoices) {
+          if (!invTombstones.has(inv.id)) {
+            invoiceMap.set(inv.id, inv);
+          }
+        }
+      } else {
+        // Full authoritative cloud sync: retain local invoices only if unsynced/in-flight or present in cloud
+        const cloudInvoiceIds = new Set(cloudInvoices.map((cinv) => cinv.id));
+        for (const inv of currentLocalInvoices) {
+          if (invTombstones.has(inv.id)) continue;
+          const isInFlight = nowMs - (Date.parse(inv.updatedAt) || 0) < 8_000;
+          if (
+            cloudInvoiceIds.has(inv.id) ||
+            pendingInvoiceIds.has(inv.id) ||
+            inv.syncedToCloud === false ||
+            isInFlight
+          ) {
+            invoiceMap.set(inv.id, inv);
+          }
+        }
+      }
+
+      for (const cinv of cloudInvoices) {
+        invoiceMap.set(cinv.id, { ...cinv, syncedToCloud: true });
+      }
+      const mergedInvoices = Array.from(invoiceMap.values()).sort(
+        (a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()
+      );
+
+      // Resolve Store & Thermal Receipt Setup profile between local and cloud
+      let cloudProfile = data.profile ? normalizePosBusinessProfile(data.profile) : null;
+      if (!cloudProfile || !hasCustomPosBusinessProfile(cloudProfile)) {
+        try {
+          const supabase = createClient();
+          const {
+            data: { session },
+          } = await supabase.auth.getSession();
+          const metaProfile = session?.user?.user_metadata?.pos_business_profile;
+          if (metaProfile && hasCustomPosBusinessProfile(metaProfile)) {
+            cloudProfile = normalizePosBusinessProfile(metaProfile);
+          }
+        } catch {
+          // ignore auth metadata read error
+        }
+      }
+
+      let resolvedProfile = currentLocalProfile;
+      const localHasCustom = hasCustomPosBusinessProfile(currentLocalProfile);
+      const cloudHasCustom = Boolean(cloudProfile && hasCustomPosBusinessProfile(cloudProfile));
+
+      if (cloudHasCustom && cloudProfile) {
+        if (!localHasCustom) {
           resolvedProfile = savePosBusinessProfile(cloudProfile, userId, {
             preserveTimestamp: true,
             silent: true,
           });
         } else {
-          // Local has newer unsynced profile changes -> push local to cloud
-          void savePosBusinessProfileCloudFirst(localProfile, userId);
+          const localTime = currentLocalProfile.updatedAt
+            ? Date.parse(currentLocalProfile.updatedAt)
+            : 0;
+          const cloudTime = cloudProfile.updatedAt ? Date.parse(cloudProfile.updatedAt) : 0;
+          if (cloudTime >= localTime) {
+            resolvedProfile = savePosBusinessProfile(cloudProfile, userId, {
+              preserveTimestamp: true,
+              silent: true,
+            });
+          } else {
+            // Local has newer unsynced profile changes -> push local to cloud
+            void savePosBusinessProfileCloudFirst(currentLocalProfile, userId);
+          }
         }
+      } else if (localHasCustom) {
+        // Local device has store profile configured, but cloud does not have it yet -> push to cloud automatically
+        void savePosBusinessProfileCloudFirst(currentLocalProfile, userId);
       }
-    } else if (localHasCustom) {
-      // Local device has store profile configured, but cloud does not have it yet -> push to cloud automatically
-      void savePosBusinessProfileCloudFirst(localProfile, userId);
+
+      saveLocalPosProducts(mergedProducts, userId);
+      saveLocalPosInvoices(mergedInvoices, userId);
+
+      return {
+        products: mergedProducts,
+        invoices: mergedInvoices,
+        profile: resolvedProfile,
+        cloudConnected: !data.tableMissing,
+        cloudWarning: data.warning,
+      };
+    } catch (err: any) {
+      return {
+        products: getLocalPosProducts(userId),
+        invoices: getLocalPosInvoices(userId),
+        profile: getPosBusinessProfile(userId),
+        cloudConnected: false,
+        cloudWarning: err?.message,
+      };
+    } finally {
+      inFlightSyncPromises.delete(dedupeKey);
     }
+  })();
 
-    saveLocalPosProducts(mergedProducts, userId);
-    saveLocalPosInvoices(mergedInvoices, userId);
-
-    return {
-      products: mergedProducts,
-      invoices: mergedInvoices,
-      profile: resolvedProfile,
-      cloudConnected: !data.tableMissing,
-      cloudWarning: data.warning,
-    };
-  } catch (err: any) {
-    return {
-      products: localProducts,
-      invoices: localInvoices,
-      profile: localProfile,
-      cloudConnected: false,
-      cloudWarning: err?.message,
-    };
-  }
+  inFlightSyncPromises.set(dedupeKey, syncTask);
+  return syncTask;
 }
 
 export async function upsertPosProductCloudFirst(
@@ -773,63 +1321,16 @@ export async function upsertPosProductCloudFirst(
   userId?: string | null
 ): Promise<{ products: PosProduct[]; synced: boolean; limitReached?: boolean }> {
   const existing = getLocalPosProducts(userId);
-  const now = new Date().toISOString();
-  const normalized: PosProduct = {
-    ...product,
-    sku: product.sku.trim().toUpperCase(),
-    name: product.name.trim(),
-    category: (product.category || 'General').trim(),
-    price: Math.max(0, Number(product.price) || 0),
-    costPrice: Math.max(0, Number(product.costPrice) || 0),
-    taxRate: Math.min(100, Math.max(0, Number(product.taxRate) || 0)),
-    stockQty: Number(product.stockQty) || 0,
-    lowStockThreshold: Math.max(0, Number(product.lowStockThreshold) || 0),
-    updatedAt: now,
+  const res = upsertPosProductOptimistic(product, existing, userId);
+  if (res.limitReached) {
+    return { products: res.products, synced: false, limitReached: true };
+  }
+  const syncRes = await res.syncPromise;
+  return {
+    products: getLocalPosProducts(userId),
+    synced: syncRes.ok,
+    limitReached: syncRes.limitReached,
   };
-
-  const idx = existing.findIndex((p) => p.id === normalized.id);
-  if (idx < 0 && existing.length >= MAX_POS_INVENTORY_ITEMS) {
-    return { products: existing, synced: false, limitReached: true };
-  }
-
-  const next =
-    idx >= 0
-      ? existing.map((p, i) => (i === idx ? normalized : p))
-      : [normalized, ...existing];
-  saveLocalPosProducts(next, userId);
-
-  if (!userId) {
-    return { products: next, synced: false };
-  }
-
-  try {
-    const headers = await getAuthHeaders();
-    if (!headers.Authorization) {
-      enqueueOfflinePosAction('upsert_product', { product: normalized }, userId);
-      return { products: next, synced: false };
-    }
-    const res = await fetch('/api/pos', {
-      method: 'POST',
-      headers,
-      body: JSON.stringify({
-        action: 'upsert_product',
-        product: normalized,
-      }),
-    });
-    if (res.status === 403) {
-      const reverted = idx >= 0 ? existing : existing.filter((p) => p.id !== normalized.id);
-      saveLocalPosProducts(reverted, userId);
-      return { products: reverted, synced: false, limitReached: true };
-    }
-    if (!res.ok) {
-      enqueueOfflinePosAction('upsert_product', { product: normalized }, userId);
-      return { products: next, synced: false };
-    }
-    return { products: next, synced: true };
-  } catch {
-    enqueueOfflinePosAction('upsert_product', { product: normalized }, userId);
-    return { products: next, synced: false };
-  }
 }
 
 export async function deletePosProductCloudFirst(
@@ -837,36 +1338,9 @@ export async function deletePosProductCloudFirst(
   userId?: string | null
 ): Promise<{ products: PosProduct[]; synced: boolean }> {
   const existing = getLocalPosProducts(userId);
-  const next = existing.filter((p) => p.id !== productId);
-  saveLocalPosProducts(next, userId);
-
-  if (!userId) {
-    return { products: next, synced: false };
-  }
-
-  try {
-    const headers = await getAuthHeaders();
-    if (!headers.Authorization) {
-      enqueueOfflinePosAction('delete_product', { id: productId }, userId);
-      return { products: next, synced: false };
-    }
-    const res = await fetch('/api/pos', {
-      method: 'POST',
-      headers,
-      body: JSON.stringify({
-        action: 'delete_product',
-        id: productId,
-      }),
-    });
-    if (!res.ok) {
-      enqueueOfflinePosAction('delete_product', { id: productId }, userId);
-      return { products: next, synced: false };
-    }
-    return { products: next, synced: true };
-  } catch {
-    enqueueOfflinePosAction('delete_product', { id: productId }, userId);
-    return { products: next, synced: false };
-  }
+  const res = deletePosProductOptimistic(productId, existing, userId);
+  const synced = await res.syncPromise;
+  return { products: res.products, synced };
 }
 
 const pendingStockSyncTimers = new Map<string, ReturnType<typeof setTimeout>>();
@@ -888,8 +1362,9 @@ function normalizePosProductForWrite(product: PosProduct): PosProduct {
 }
 
 /**
- * Optimistic, zero-lag SKU upsert: updates in-memory array & local storage synchronously
- * and dispatches the backend upsert asynchronously so editing/adding SKUs feels instantaneous.
+ * Optimistic, zero-lag SKU upsert: updates L1 in-memory cache & localStorage synchronously,
+ * broadcasts immediately to all connected devices/tabs, and dispatches the lean single-trip
+ * backend upsert asynchronously so editing/adding SKUs feels instantaneous.
  */
 export function upsertPosProductOptimistic(
   product: PosProduct,
@@ -918,12 +1393,16 @@ export function upsertPosProductOptimistic(
     };
   }
 
-  const next =
+  getTombstoneSet(deletedProductTombstones, userId).delete(normalized.id);
+
+  const next = (
     idx >= 0
       ? currentProducts.map((p, i) => (i === idx ? normalized : p))
-      : [normalized, ...currentProducts];
+      : [normalized, ...currentProducts]
+  ).sort((a, b) => a.name.localeCompare(b.name));
 
   saveLocalPosProducts(next, userId);
+  emitPosRealtimeMutation({ type: 'product_upsert', product: normalized }, userId);
 
   if (!userId) {
     return {
@@ -969,8 +1448,8 @@ export function upsertPosProductOptimistic(
 }
 
 /**
- * Optimistic, coalesced stock-level update: updates local state immediately (0ms lag)
- * and debounces rapid +/- taps per SKU into a single lightweight `update_stock` API call.
+ * Optimistic, coalesced stock-level update: updates L1 state immediately (0ms lag),
+ * broadcasts across devices immediately, and coalesces rapid +/- taps into a single lean DB update.
  */
 export function adjustPosProductStockOptimistic(
   productId: string,
@@ -997,6 +1476,10 @@ export function adjustPosProductStockOptimistic(
   }
 
   saveLocalPosProducts(next, userId);
+  emitPosRealtimeMutation(
+    { type: 'product_stock', productId, stockQty: safeQty, updatedAt: now },
+    userId
+  );
 
   if (userId) {
     const existingTimer = pendingStockSyncTimers.get(productId);
@@ -1028,7 +1511,7 @@ export function adjustPosProductStockOptimistic(
           enqueueOfflinePosAction('update_stock', { id: productId, stockQty: safeQty }, userId);
         }
       })();
-    }, 260);
+    }, 180);
     pendingStockSyncTimers.set(productId, timer);
   }
 
@@ -1036,7 +1519,8 @@ export function adjustPosProductStockOptimistic(
 }
 
 /**
- * Optimistic SKU removal: removes from local state immediately and deletes in background.
+ * Optimistic SKU removal: records tombstone, removes from L1 cache immediately,
+ * broadcasts deletion to all connected devices, and deletes from cloud in background.
  */
 export function deletePosProductOptimistic(
   productId: string,
@@ -1049,8 +1533,10 @@ export function deletePosProductOptimistic(
     pendingStockSyncTimers.delete(productId);
   }
 
+  getTombstoneSet(deletedProductTombstones, userId).add(productId);
   const next = currentProducts.filter((p) => p.id !== productId);
   saveLocalPosProducts(next, userId);
+  emitPosRealtimeMutation({ type: 'product_delete', productId }, userId);
 
   if (!userId) {
     return { products: next, syncPromise: Promise.resolve(false) };
@@ -1087,8 +1573,8 @@ export function deletePosProductOptimistic(
 
 /**
  * Optimistic, zero-lag bill save: computes stock deductions and appends the invoice
- * synchronously from in-memory state, persists locally immediately, and dispatches
- * the backend cloud sync asynchronously so Save Bill / Save & Print respond instantly.
+ * synchronously from L1 state, broadcasts to all connected devices immediately, and
+ * dispatches the atomic backend checkout asynchronously.
  */
 export function createPosInvoiceOptimistic(
   invoice: PosInvoice,
@@ -1112,14 +1598,18 @@ export function createPosInvoiceOptimistic(
     }
   }
 
+  const updatedProductSnapshots: { id: string; stockQty: number; updatedAt: string }[] = [];
+
   const updatedProducts =
     soldByProductId.size > 0
       ? currentProducts.map((prod) => {
           const totalSold = soldByProductId.get(prod.id);
           if (!totalSold) return prod;
+          const nextQty = Math.max(0, Number((prod.stockQty - totalSold).toFixed(3)));
+          updatedProductSnapshots.push({ id: prod.id, stockQty: nextQty, updatedAt: now });
           return {
             ...prod,
-            stockQty: Math.max(0, Number((prod.stockQty - totalSold).toFixed(3))),
+            stockQty: nextQty,
             updatedAt: now,
           };
         })
@@ -1132,6 +1622,8 @@ export function createPosInvoiceOptimistic(
     syncedToCloud: false,
   };
 
+  getTombstoneSet(deletedInvoiceTombstones, userId).delete(finalizedInvoice.id);
+
   const nextInvoices = [
     finalizedInvoice,
     ...currentInvoices.filter((inv) => inv.id !== finalizedInvoice.id),
@@ -1139,6 +1631,23 @@ export function createPosInvoiceOptimistic(
 
   saveLocalPosProducts(updatedProducts, userId);
   saveLocalPosInvoices(nextInvoices, userId);
+
+  const invPhoneTrimmed = String(finalizedInvoice.customerPhone || '').trim();
+  const invNameTrimmed = String(finalizedInvoice.customerName || '').trim();
+  if (invPhoneTrimmed && isMeaningfulCustomerName(invNameTrimmed)) {
+    const invDigits = invPhoneTrimmed.replace(/\D/g, '');
+    const cacheKey = `${getScopeId(userId)}:${invDigits.length >= 6 ? invDigits : invPhoneTrimmed}`;
+    l1CustomerPhoneCache.set(cacheKey, invNameTrimmed);
+  }
+
+  emitPosRealtimeMutation(
+    {
+      type: 'invoice_create',
+      invoice: finalizedInvoice,
+      updatedProducts: updatedProductSnapshots,
+    },
+    userId
+  );
 
   if (!userId) {
     return {
@@ -1197,93 +1706,62 @@ export async function createPosInvoiceCloudFirst(
   synced: boolean;
 }> {
   const currentProducts = getLocalPosProducts(userId);
-  const now = new Date().toISOString();
-  const updatedProducts = currentProducts.map((prod) => {
-    const matchingLines = invoice.items.filter((item) => item.productId === prod.id);
-    if (matchingLines.length === 0) return prod;
-    const totalSold = matchingLines.reduce((sum, item) => sum + (Number(item.quantity) || 0), 0);
-    return {
-      ...prod,
-      stockQty: Math.max(0, Number((prod.stockQty - totalSold).toFixed(3))),
-      updatedAt: now,
-    };
-  });
-  saveLocalPosProducts(updatedProducts, userId);
-
   const currentInvoices = getLocalPosInvoices(userId);
-  const finalizedInvoice: PosInvoice = {
-    ...invoice,
-    createdAt: invoice.createdAt || now,
-    updatedAt: now,
-    syncedToCloud: false,
+  const res = createPosInvoiceOptimistic(invoice, currentProducts, currentInvoices, userId);
+  const synced = await res.syncPromise;
+  return {
+    invoice: synced ? { ...res.invoice, syncedToCloud: true } : res.invoice,
+    products: res.products,
+    invoices: getLocalPosInvoices(userId),
+    synced,
   };
-  const nextInvoices = [
-    finalizedInvoice,
-    ...currentInvoices.filter((inv) => inv.id !== finalizedInvoice.id),
-  ];
-  saveLocalPosInvoices(nextInvoices, userId);
+}
+
+/**
+ * Optimistic, zero-lag invoice deletion: records tombstone, updates L1 cache immediately,
+ * broadcasts across all connected devices, and deletes from cloud in background.
+ */
+export function deletePosInvoiceOptimistic(
+  invoiceId: string,
+  currentInvoices: PosInvoice[],
+  userId?: string | null
+): { invoices: PosInvoice[]; syncPromise: Promise<boolean> } {
+  getTombstoneSet(deletedInvoiceTombstones, userId).add(invoiceId);
+  const next = currentInvoices.filter((inv) => inv.id !== invoiceId);
+  saveLocalPosInvoices(next, userId);
+  emitPosRealtimeMutation({ type: 'invoice_delete', invoiceId }, userId);
 
   if (!userId) {
-    return {
-      invoice: finalizedInvoice,
-      products: updatedProducts,
-      invoices: nextInvoices,
-      synced: false,
-    };
+    return { invoices: next, syncPromise: Promise.resolve(false) };
   }
 
-  try {
-    const headers = await getAuthHeaders();
-    if (!headers.Authorization) {
-      enqueueOfflinePosAction('create_invoice', { invoice: finalizedInvoice }, userId);
-      return {
-        invoice: finalizedInvoice,
-        products: updatedProducts,
-        invoices: nextInvoices,
-        synced: false,
-      };
+  const syncPromise = (async () => {
+    try {
+      const headers = await getAuthHeaders();
+      if (!headers.Authorization) {
+        enqueueOfflinePosAction('delete_invoice', { id: invoiceId }, userId);
+        return false;
+      }
+      const res = await fetch('/api/pos', {
+        method: 'POST',
+        headers,
+        body: JSON.stringify({
+          action: 'delete_invoice',
+          id: invoiceId,
+        }),
+      });
+      if (!res.ok) {
+        enqueueOfflinePosAction('delete_invoice', { id: invoiceId }, userId);
+        return false;
+      }
+      return true;
+    } catch {
+      enqueueOfflinePosAction('delete_invoice', { id: invoiceId }, userId);
+      return false;
     }
+  })();
 
-    const res = await fetch('/api/pos', {
-      method: 'POST',
-      headers,
-      body: JSON.stringify({
-        action: 'create_invoice',
-        invoice: finalizedInvoice,
-      }),
-    });
-
-    if (!res.ok) {
-      enqueueOfflinePosAction('create_invoice', { invoice: finalizedInvoice }, userId);
-      return {
-        invoice: finalizedInvoice,
-        products: updatedProducts,
-        invoices: nextInvoices,
-        synced: false,
-      };
-    }
-
-    const syncedInvoice: PosInvoice = { ...finalizedInvoice, syncedToCloud: true };
-    const updatedInvoices = nextInvoices.map((inv) =>
-      inv.id === syncedInvoice.id ? syncedInvoice : inv
-    );
-    saveLocalPosInvoices(updatedInvoices, userId);
-
-    return {
-      invoice: syncedInvoice,
-      products: updatedProducts,
-      invoices: updatedInvoices,
-      synced: true,
-    };
-  } catch {
-    enqueueOfflinePosAction('create_invoice', { invoice: finalizedInvoice }, userId);
-    return {
-      invoice: finalizedInvoice,
-      products: updatedProducts,
-      invoices: nextInvoices,
-      synced: false,
-    };
-  }
+  return { invoices: next, syncPromise };
 }
 
 export async function deletePosInvoiceCloudFirst(
@@ -1291,36 +1769,111 @@ export async function deletePosInvoiceCloudFirst(
   userId?: string | null
 ): Promise<{ invoices: PosInvoice[]; synced: boolean }> {
   const existing = getLocalPosInvoices(userId);
-  const next = existing.filter((inv) => inv.id !== invoiceId);
-  saveLocalPosInvoices(next, userId);
+  const res = deletePosInvoiceOptimistic(invoiceId, existing, userId);
+  const synced = await res.syncPromise;
+  return { invoices: res.invoices, synced };
+}
 
-  if (!userId) {
-    return { invoices: next, synced: false };
+const l1CustomerPhoneCache = new Map<string, string>();
+
+function isMeaningfulCustomerName(name: string): boolean {
+  const trimmed = name.trim();
+  if (!trimmed) return false;
+  const lower = trimmed.toLowerCase();
+  return lower !== 'walk-in' && lower !== 'walk-in customer';
+}
+
+/**
+ * Searches local/in-memory invoice records (ordered newest first) for a matching phone number
+ * and returns the most recent associated customer name.
+ */
+export function findCustomerNameByPhoneLocal(
+  phone: string,
+  invoices: PosInvoice[]
+): string | null {
+  const trimmed = String(phone || '').trim();
+  const digits = trimmed.replace(/\D/g, '');
+  if (!trimmed || (digits.length < 3 && trimmed.length < 3)) {
+    return null;
+  }
+
+  // 1. Exact trimmed phone match (newest invoice first)
+  for (const inv of invoices) {
+    const invPhone = String(inv.customerPhone || '').trim();
+    const invName = String(inv.customerName || '').trim();
+    if (invPhone && invPhone === trimmed && isMeaningfulCustomerName(invName)) {
+      return invName;
+    }
+  }
+
+  // 2. Normalized digit match (when at least 6 digits are entered)
+  if (digits.length >= 6) {
+    const tail10 = digits.length >= 10 ? digits.slice(-10) : digits;
+    for (const inv of invoices) {
+      const invName = String(inv.customerName || '').trim();
+      if (!isMeaningfulCustomerName(invName)) continue;
+      const invDigits = String(inv.customerPhone || '').replace(/\D/g, '');
+      if (!invDigits) continue;
+      if (invDigits === digits) {
+        return invName;
+      }
+      if (digits.length >= 10 && invDigits.length >= 10 && invDigits.slice(-10) === tail10) {
+        return invName;
+      }
+    }
+  }
+
+  return null;
+}
+
+/**
+ * Queries the cloud database (public.pos_invoices) for the latest customer name
+ * associated with the given phone number.
+ */
+export async function lookupCustomerNameByPhoneCloud(
+  phone: string,
+  userId?: string | null,
+  signal?: AbortSignal
+): Promise<string | null> {
+  const trimmed = String(phone || '').trim();
+  const digits = trimmed.replace(/\D/g, '');
+  if (!userId || !trimmed || (digits.length < 3 && trimmed.length < 3)) {
+    return null;
+  }
+
+  const cacheKey = `${getScopeId(userId)}:${digits.length >= 6 ? digits : trimmed}`;
+  const cached = l1CustomerPhoneCache.get(cacheKey);
+  if (cached && isMeaningfulCustomerName(cached)) {
+    return cached;
   }
 
   try {
     const headers = await getAuthHeaders();
-    if (!headers.Authorization) {
-      enqueueOfflinePosAction('delete_invoice', { id: invoiceId }, userId);
-      return { invoices: next, synced: false };
+    if (!headers.Authorization) return null;
+
+    const res = await fetch(
+      `/api/pos?lookup_phone=${encodeURIComponent(trimmed)}`,
+      {
+        method: 'GET',
+        headers,
+        cache: 'no-store',
+        signal,
+      }
+    );
+    if (!res.ok) return null;
+    const data = await res.json();
+    if (data?.found && typeof data.customerName === 'string') {
+      const matchedName = data.customerName.trim();
+      if (isMeaningfulCustomerName(matchedName)) {
+        l1CustomerPhoneCache.set(cacheKey, matchedName);
+        return matchedName;
+      }
     }
-    const res = await fetch('/api/pos', {
-      method: 'POST',
-      headers,
-      body: JSON.stringify({
-        action: 'delete_invoice',
-        id: invoiceId,
-      }),
-    });
-    if (!res.ok) {
-      enqueueOfflinePosAction('delete_invoice', { id: invoiceId }, userId);
-      return { invoices: next, synced: false };
-    }
-    return { invoices: next, synced: true };
   } catch {
-    enqueueOfflinePosAction('delete_invoice', { id: invoiceId }, userId);
-    return { invoices: next, synced: false };
+    // ignore abort or offline errors
   }
+
+  return null;
 }
 
 export function generateNextInvoiceNumber(existingInvoices: PosInvoice[]): string {

@@ -199,15 +199,30 @@ function hasMeaningfulStoreProfile(profile: any): boolean {
   );
 }
 
+const PRODUCT_SELECT_COLUMNS =
+  'id,sku,name,category,price,cost_price,tax_rate,unit,stock_qty,low_stock_threshold,barcode,is_active,created_at,updated_at';
+
+const INVOICE_SELECT_COLUMNS =
+  'id,invoice_number,customer_name,customer_phone,items,subtotal,discount_type,discount_value,discount_amount,tax_rate,tax_amount,grand_total,payment_mode,payment_splits,amount_paid,change_due,notes,store_snapshot,status,created_at,updated_at';
+
+const PROFILE_SELECT_COLUMNS =
+  'user_id,store_name,tagline,address,phone,tax_id,upi_id,currency_symbol,default_tax_rate,enable_item_tax,receipt_footer,preferred_print_width,updated_at';
+
 export async function GET(req: NextRequest) {
   try {
     const auth = await requireAuth(req, 'api/pos');
     if (!auth.ok) return auth.response;
 
-    const rate = checkRateLimit(`pos:get:${auth.actor.uid}`, 120, 60_000);
+    const rate = checkRateLimit(`pos:get:${auth.actor.uid}`, 180, 60_000);
     if (!rate.allowed) {
       return NextResponse.json({ error: 'Rate limit exceeded.' }, { status: 429 });
     }
+
+    const sinceParam = req.nextUrl.searchParams.get('since');
+    const sinceTimestamp =
+      sinceParam && !Number.isNaN(Date.parse(sinceParam))
+        ? new Date(sinceParam).toISOString()
+        : null;
 
     const { url, key } = getSupabaseConfig();
     const supabase = createClient(url, key, {
@@ -216,24 +231,121 @@ export async function GET(req: NextRequest) {
         : undefined,
     });
 
-    const [productsRes, invoicesRes, profileRes, authUserRes] = await Promise.all([
-      supabase
-        .from('pos_products')
-        .select('*')
-        .eq('user_id', auth.actor.uid)
-        .order('name', { ascending: true }),
-      supabase
+    const lookupPhoneRaw = req.nextUrl.searchParams.get('lookup_phone');
+    if (lookupPhoneRaw !== null) {
+      const trimmedPhone = sanitizePlainText(lookupPhoneRaw, 40).trim();
+      const digits = trimmedPhone.replace(/\D/g, '');
+      if (!trimmedPhone || (digits.length < 3 && trimmedPhone.length < 3)) {
+        return NextResponse.json({ found: false, customerName: '' });
+      }
+
+      // 1. Try RPC lookup_pos_customer_by_phone if provisioned
+      const rpcLookup = await supabase.rpc('lookup_pos_customer_by_phone', {
+        p_phone: trimmedPhone,
+      });
+
+      if (!rpcLookup.error && rpcLookup.data && typeof rpcLookup.data === 'object') {
+        const rpcData = rpcLookup.data as {
+          found?: boolean;
+          customer_name?: string;
+          customer_phone?: string;
+        };
+        if (rpcData.found && rpcData.customer_name) {
+          return NextResponse.json({
+            found: true,
+            customerName: String(rpcData.customer_name).trim(),
+            customerPhone: String(rpcData.customer_phone || trimmedPhone).trim(),
+          });
+        }
+      }
+
+      // 2. Direct indexed exact match on pos_invoices
+      const { data: exactRows } = await supabase
         .from('pos_invoices')
-        .select('*')
+        .select('customer_name, customer_phone, created_at')
         .eq('user_id', auth.actor.uid)
+        .eq('customer_phone', trimmedPhone)
+        .neq('customer_name', '')
         .order('created_at', { ascending: false })
-        .limit(500),
+        .limit(1);
+
+      if (Array.isArray(exactRows) && exactRows.length > 0 && exactRows[0]?.customer_name) {
+        const matchedName = String(exactRows[0].customer_name).trim();
+        if (matchedName) {
+          return NextResponse.json({
+            found: true,
+            customerName: matchedName,
+            customerPhone: String(exactRows[0].customer_phone || trimmedPhone).trim(),
+          });
+        }
+      }
+
+      // 3. Normalized digit comparison (handles country code prefixes or formatting spaces/dashes)
+      if (digits.length >= 6) {
+        const tailDigits = digits.length >= 10 ? digits.slice(-10) : digits;
+        const { data: candidateRows } = await supabase
+          .from('pos_invoices')
+          .select('customer_name, customer_phone, created_at')
+          .eq('user_id', auth.actor.uid)
+          .neq('customer_name', '')
+          .order('created_at', { ascending: false })
+          .limit(200);
+
+        if (Array.isArray(candidateRows)) {
+          const matchedRow = candidateRows.find((row: any) => {
+            const rowName = String(row?.customer_name || '').trim();
+            if (!rowName) return false;
+            const rowDigits = String(row?.customer_phone || '').replace(/\D/g, '');
+            if (!rowDigits) return false;
+            if (rowDigits === digits) return true;
+            if (digits.length >= 10 && rowDigits.length >= 10) {
+              return rowDigits.slice(-10) === tailDigits;
+            }
+            return false;
+          });
+
+          if (matchedRow?.customer_name) {
+            return NextResponse.json({
+              found: true,
+              customerName: String(matchedRow.customer_name).trim(),
+              customerPhone: String(matchedRow.customer_phone || trimmedPhone).trim(),
+            });
+          }
+        }
+      }
+
+      return NextResponse.json({ found: false, customerName: '' });
+    }
+
+    const serverTimestamp = new Date().toISOString();
+
+    let productsQuery = supabase
+      .from('pos_products')
+      .select(PRODUCT_SELECT_COLUMNS)
+      .eq('user_id', auth.actor.uid)
+      .order('name', { ascending: true })
+      .limit(MAX_INVENTORY_ITEMS_PER_USER);
+
+    let invoicesQuery = supabase
+      .from('pos_invoices')
+      .select(INVOICE_SELECT_COLUMNS)
+      .eq('user_id', auth.actor.uid)
+      .order('created_at', { ascending: false })
+      .limit(500);
+
+    if (sinceTimestamp) {
+      productsQuery = productsQuery.gt('updated_at', sinceTimestamp);
+      invoicesQuery = invoicesQuery.gt('updated_at', sinceTimestamp);
+    }
+
+    const [productsRes, invoicesRes, profileRes] = await Promise.all([
+      productsQuery,
+      invoicesQuery,
       supabase
         .from('pos_store_profiles')
-        .select('*')
+        .select(PROFILE_SELECT_COLUMNS)
         .eq('user_id', auth.actor.uid)
         .maybeSingle(),
-      supabase.auth.getUser(),
     ]);
 
     const tableMissing =
@@ -243,19 +355,15 @@ export async function GET(req: NextRequest) {
       String(invoicesRes.error?.message || '').includes('does not exist');
 
     const tableProfile = profileRes.data ? mapStoreProfileRowToCamel(profileRes.data) : null;
-    const metaRaw = authUserRes.data?.user?.user_metadata?.pos_business_profile;
-    const metaProfile = metaRaw ? mapStoreProfileRowToCamel(metaRaw) : null;
-
     let resolvedProfile = tableProfile;
-    if (metaProfile && hasMeaningfulStoreProfile(metaProfile)) {
-      if (!resolvedProfile || !hasMeaningfulStoreProfile(resolvedProfile)) {
+
+    // Only call GoTrue auth.getUser() when pos_store_profiles does not already have a configured profile
+    if (!resolvedProfile || !hasMeaningfulStoreProfile(resolvedProfile)) {
+      const authUserRes = await supabase.auth.getUser().catch(() => null);
+      const metaRaw = authUserRes?.data?.user?.user_metadata?.pos_business_profile;
+      const metaProfile = metaRaw ? mapStoreProfileRowToCamel(metaRaw) : null;
+      if (metaProfile && hasMeaningfulStoreProfile(metaProfile)) {
         resolvedProfile = metaProfile;
-      } else {
-        const tableTime = resolvedProfile.updatedAt ? Date.parse(resolvedProfile.updatedAt) : 0;
-        const metaTime = metaProfile.updatedAt ? Date.parse(metaProfile.updatedAt) : 0;
-        if (metaTime > tableTime) {
-          resolvedProfile = metaProfile;
-        }
       }
     }
 
@@ -279,6 +387,8 @@ export async function GET(req: NextRequest) {
       products: productsRes.data || [],
       invoices: invoicesRes.data || [],
       profile: resolvedProfile,
+      isDelta: Boolean(sinceTimestamp),
+      serverTimestamp,
       tableMissing,
       warning: productsRes.error?.message || invoicesRes.error?.message || undefined,
     });
@@ -295,7 +405,7 @@ export async function POST(req: NextRequest) {
     const auth = await requireAuth(req, 'api/pos');
     if (!auth.ok) return auth.response;
 
-    const rate = checkRateLimit(`pos:post:${auth.actor.uid}`, 300, 60_000);
+    const rate = checkRateLimit(`pos:post:${auth.actor.uid}`, 360, 60_000);
     if (!rate.allowed) {
       return NextResponse.json({ error: 'Rate limit exceeded.' }, { status: 429 });
     }
@@ -338,34 +448,8 @@ export async function POST(req: NextRequest) {
         return NextResponse.json({ error: 'Invalid product payload.' }, { status: 400 });
       }
 
-      const { data: existingRow } = await supabase
-        .from('pos_products')
-        .select('id')
-        .eq('id', row.id)
-        .eq('user_id', auth.actor.uid)
-        .maybeSingle();
-
-      if (!existingRow) {
-        const { count, error: countError } = await supabase
-          .from('pos_products')
-          .select('id', { count: 'exact', head: true })
-          .eq('user_id', auth.actor.uid);
-
-        if (!countError && typeof count === 'number' && count >= MAX_INVENTORY_ITEMS_PER_USER) {
-          return NextResponse.json(
-            {
-              success: false,
-              code: 'INVENTORY_LIMIT_REACHED',
-              limit: MAX_INVENTORY_ITEMS_PER_USER,
-              currentCount: count,
-              error: `Inventory limit reached: maximum ${MAX_INVENTORY_ITEMS_PER_USER} items allowed per user.`,
-            },
-            { status: 403 }
-          );
-        }
-      }
-
-      const { error } = await supabase.from('pos_products').upsert(row);
+      // Fast single-round-trip upsert; DB trigger trg_pos_products_limit_50 enforces the 50-item cap atomically
+      const { error } = await supabase.from('pos_products').upsert(row, { onConflict: 'id' });
 
       if (error) {
         if (isInventoryLimitDbError(error)) {
@@ -385,7 +469,9 @@ export async function POST(req: NextRequest) {
     }
 
     if (action === 'batch_upsert_products') {
-      const list = Array.isArray(body.products) ? body.products.slice(0, 100) : [];
+      const list = Array.isArray(body.products)
+        ? body.products.slice(0, MAX_INVENTORY_ITEMS_PER_USER)
+        : [];
       const rows = list
         .map((p: any) => sanitizeProductRow(p, auth.actor.uid))
         .filter((r: any): r is NonNullable<typeof r> => r !== null);
@@ -394,35 +480,7 @@ export async function POST(req: NextRequest) {
         return NextResponse.json({ success: true, count: 0 });
       }
 
-      const { data: existingRows, error: existingError } = await supabase
-        .from('pos_products')
-        .select('id')
-        .eq('user_id', auth.actor.uid);
-
-      if (!existingError && Array.isArray(existingRows)) {
-        const existingIds = new Set(existingRows.map((r: { id: string }) => r.id));
-        const uniqueNewIds = new Set<string>();
-        for (const r of rows) {
-          if (!existingIds.has(r.id)) {
-            uniqueNewIds.add(r.id);
-          }
-        }
-        if (existingIds.size + uniqueNewIds.size > MAX_INVENTORY_ITEMS_PER_USER) {
-          return NextResponse.json(
-            {
-              success: false,
-              code: 'INVENTORY_LIMIT_REACHED',
-              limit: MAX_INVENTORY_ITEMS_PER_USER,
-              currentCount: existingIds.size,
-              remainingSlots: Math.max(0, MAX_INVENTORY_ITEMS_PER_USER - existingIds.size),
-              error: `Inventory limit exceeded: maximum ${MAX_INVENTORY_ITEMS_PER_USER} items allowed per user.`,
-            },
-            { status: 403 }
-          );
-        }
-      }
-
-      const { error } = await supabase.from('pos_products').upsert(rows);
+      const { error } = await supabase.from('pos_products').upsert(rows, { onConflict: 'id' });
       if (error) {
         if (isInventoryLimitDbError(error)) {
           return NextResponse.json(

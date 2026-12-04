@@ -73,7 +73,14 @@ import {
   adjustPosProductStockOptimistic,
   deletePosProductOptimistic,
   createPosInvoiceOptimistic,
+  deletePosInvoiceOptimistic,
   deletePosInvoiceCloudFirst,
+  registerPosRealtimeChannel,
+  applyRealtimePosMutation,
+  applyPostgresChangePayload,
+  PosRealtimeMutationPayload,
+  findCustomerNameByPhoneLocal,
+  lookupCustomerNameByPhoneCloud,
   generateNextInvoiceNumber,
   generateNextSku,
   formatPosCurrency,
@@ -240,6 +247,7 @@ export default function PosBillingView({
   const [checkoutValidationAttempted, setCheckoutValidationAttempted] = useState(false);
   const customerNameInputRef = useRef<HTMLInputElement | null>(null);
   const customerPhoneInputRef = useRef<HTMLInputElement | null>(null);
+  const customerNameManuallyEditedForPhoneRef = useRef<boolean>(false);
   const [discountType, setDiscountType] = useState<'percent' | 'flat'>('percent');
   const [discountValue, setDiscountValue] = useState<string>('');
   const [billTaxRate, setBillTaxRate] = useState<string>('');
@@ -264,6 +272,44 @@ export default function PosBillingView({
   useEffect(() => {
     writePersistedCartItems(cartItems);
   }, [cartItems]);
+
+  // Auto-fill Customer Name from matching previous invoice records when Phone / Mobile is entered
+  useEffect(() => {
+    const trimmedPhone = customerPhone.trim();
+    const digits = trimmedPhone.replace(/\D/g, '');
+    if (!trimmedPhone || (digits.length < 3 && trimmedPhone.length < 3)) {
+      return;
+    }
+
+    if (!customerNameManuallyEditedForPhoneRef.current) {
+      const localMatch = findCustomerNameByPhoneLocal(trimmedPhone, invoices);
+      if (localMatch) {
+        setCustomerName(localMatch);
+      }
+    }
+
+    if (!userId) return;
+
+    const controller = new AbortController();
+    const timer = setTimeout(() => {
+      void lookupCustomerNameByPhoneCloud(trimmedPhone, userId, controller.signal).then(
+        (cloudMatch) => {
+          if (
+            cloudMatch &&
+            !controller.signal.aborted &&
+            !customerNameManuallyEditedForPhoneRef.current
+          ) {
+            setCustomerName(cloudMatch);
+          }
+        }
+      );
+    }, 150);
+
+    return () => {
+      clearTimeout(timer);
+      controller.abort();
+    };
+  }, [customerPhone, invoices, userId]);
 
   // Advance Section: Allow Invoice Deletion setting
   const [allowInvoiceDelete, setAllowInvoiceDelete] = useState<boolean>(() =>
@@ -977,8 +1023,8 @@ export default function PosBillingView({
   }, []);
 
   const handleCloudSync = useCallback(
-    async (silent = false) => {
-      const res = await syncPosDataWithCloud(userId);
+    async (silent = false, delta = false) => {
+      const res = await syncPosDataWithCloud(userId, { delta });
       setProducts(res.products);
       setInvoices(res.invoices);
       if (res.profile) {
@@ -1028,12 +1074,44 @@ export default function PosBillingView({
   }, [userId, refreshSignal, handleCloudSync]);
 
   useEffect(() => {
+    const handleCrossTabPosUpdate = (evt: Event) => {
+      const customEvt = evt as CustomEvent<{ source?: string }>;
+      if (customEvt?.detail?.source === 'broadcast') {
+        setProducts(getLocalPosProducts(userId));
+        setInvoices(getLocalPosInvoices(userId));
+        applySyncedBusinessProfile(getPosBusinessProfile(userId));
+      }
+    };
+    window.addEventListener('calcmax:pos-updated', handleCrossTabPosUpdate);
+    return () => {
+      window.removeEventListener('calcmax:pos-updated', handleCrossTabPosUpdate);
+    };
+  }, [userId, applySyncedBusinessProfile]);
+
+  useEffect(() => {
     if (!userId) return;
     let channel: any = null;
     try {
       const supabase = createClient();
       channel = supabase
-        .channel(`pos_realtime_${userId}`)
+        .channel(`pos_realtime_${userId}`, {
+          config: {
+            broadcast: { self: false },
+          },
+        })
+        .on(
+          'broadcast',
+          { event: 'pos_mutation' },
+          ({ payload }: { payload: PosRealtimeMutationPayload }) => {
+            if (!payload) return;
+            const applied = applyRealtimePosMutation(payload, userId);
+            setProducts(applied.products);
+            setInvoices(applied.invoices);
+            if (payload.type === 'profile_update') {
+              applySyncedBusinessProfile(applied.profile);
+            }
+          }
+        )
         .on(
           'postgres_changes',
           {
@@ -1042,8 +1120,13 @@ export default function PosBillingView({
             table: 'pos_products',
             filter: `user_id=eq.${userId}`,
           },
-          () => {
-            void handleCloudSync(true);
+          (payload: any) => {
+            const applied = applyPostgresChangePayload('pos_products', payload, userId);
+            if (applied.handledDirectly) {
+              setProducts(applied.products);
+            } else {
+              void handleCloudSync(true, true);
+            }
           }
         )
         .on(
@@ -1054,8 +1137,13 @@ export default function PosBillingView({
             table: 'pos_invoices',
             filter: `user_id=eq.${userId}`,
           },
-          () => {
-            void handleCloudSync(true);
+          (payload: any) => {
+            const applied = applyPostgresChangePayload('pos_invoices', payload, userId);
+            if (applied.handledDirectly) {
+              setInvoices(applied.invoices);
+            } else {
+              void handleCloudSync(true, true);
+            }
           }
         )
         .on(
@@ -1066,16 +1154,26 @@ export default function PosBillingView({
             table: 'pos_store_profiles',
             filter: `user_id=eq.${userId}`,
           },
-          () => {
-            void handleCloudSync(true);
+          (payload: any) => {
+            const applied = applyPostgresChangePayload('pos_store_profiles', payload, userId);
+            if (applied.handledDirectly) {
+              applySyncedBusinessProfile(applied.profile);
+            } else {
+              void handleCloudSync(true, true);
+            }
           }
         )
-        .subscribe();
+        .subscribe((status: string) => {
+          if (status === 'SUBSCRIBED') {
+            registerPosRealtimeChannel(channel, userId);
+          }
+        });
     } catch {
       // ignore realtime subscription errors when offline
     }
 
     return () => {
+      registerPosRealtimeChannel(null, null);
       if (channel) {
         try {
           const supabase = createClient();
@@ -1085,7 +1183,7 @@ export default function PosBillingView({
         }
       }
     };
-  }, [userId, handleCloudSync]);
+  }, [userId, handleCloudSync, applySyncedBusinessProfile]);
 
   const currencySymbol = businessProfile.currencySymbol || '₹';
 
@@ -1718,13 +1816,12 @@ export default function PosBillingView({
     [businessProfile, showToast]
   );
 
-  const handleDeleteInvoice = async (invoice: PosInvoice) => {
+  const handleDeleteInvoice = (invoice: PosInvoice) => {
     if (!allowInvoiceDelete) {
       showToast('Enable Invoice Deletion in Settings → Advanced Options first');
       return;
     }
-    const res = await deletePosInvoiceCloudFirst(invoice.id, userId);
-    setInvoices(res.invoices);
+    setInvoices((prev) => deletePosInvoiceOptimistic(invoice.id, prev, userId).invoices);
     if (activeInvoicePreview?.id === invoice.id) {
       setActiveInvoicePreview(null);
     }
@@ -3094,7 +3191,10 @@ export default function PosBillingView({
                                 type="text"
                                 required
                                 value={customerName}
-                                onChange={(e) => setCustomerName(e.target.value)}
+                                onChange={(e) => {
+                                  customerNameManuallyEditedForPhoneRef.current = true;
+                                  setCustomerName(e.target.value);
+                                }}
                                 placeholder="Enter customer name"
                                 className={`w-full min-h-[48px] pl-10 pr-3.5 py-2.5 rounded-xl text-[15px] sm:text-base font-medium border outline-none transition-colors ${
                                   checkoutValidationAttempted && !customerName.trim()
@@ -3128,7 +3228,18 @@ export default function PosBillingView({
                                 inputMode="tel"
                                 required
                                 value={customerPhone}
-                                onChange={(e) => setCustomerPhone(e.target.value)}
+                                onChange={(e) => {
+                                  const nextPhone = e.target.value;
+                                  customerNameManuallyEditedForPhoneRef.current = false;
+                                  setCustomerPhone(nextPhone);
+                                  const localMatch = findCustomerNameByPhoneLocal(
+                                    nextPhone,
+                                    invoices
+                                  );
+                                  if (localMatch) {
+                                    setCustomerName(localMatch);
+                                  }
+                                }}
                                 placeholder="Enter phone / mobile number"
                                 className={`w-full min-h-[48px] pl-10 pr-3.5 py-2.5 rounded-xl text-[15px] sm:text-base font-medium border outline-none transition-colors ${
                                   checkoutValidationAttempted && !customerPhone.trim()

@@ -27,6 +27,7 @@ CREATE TABLE IF NOT EXISTS public.pos_products (
 CREATE INDEX IF NOT EXISTS idx_pos_products_user_id ON public.pos_products(user_id);
 CREATE INDEX IF NOT EXISTS idx_pos_products_user_sku ON public.pos_products(user_id, sku);
 CREATE INDEX IF NOT EXISTS idx_pos_products_user_updated ON public.pos_products(user_id, updated_at DESC);
+CREATE INDEX IF NOT EXISTS idx_pos_products_user_active_name ON public.pos_products(user_id, is_active, name);
 
 CREATE TABLE IF NOT EXISTS public.pos_invoices (
   id TEXT PRIMARY KEY,
@@ -55,7 +56,72 @@ CREATE TABLE IF NOT EXISTS public.pos_invoices (
 
 CREATE INDEX IF NOT EXISTS idx_pos_invoices_user_id ON public.pos_invoices(user_id);
 CREATE INDEX IF NOT EXISTS idx_pos_invoices_user_created ON public.pos_invoices(user_id, created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_pos_invoices_user_updated ON public.pos_invoices(user_id, updated_at DESC);
+CREATE INDEX IF NOT EXISTS idx_pos_invoices_user_mode_created ON public.pos_invoices(user_id, payment_mode, created_at DESC);
 CREATE INDEX IF NOT EXISTS idx_pos_invoices_number ON public.pos_invoices(user_id, invoice_number);
+CREATE INDEX IF NOT EXISTS idx_pos_invoices_user_phone_created ON public.pos_invoices(user_id, customer_phone, created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_pos_invoices_user_phone_digits_created
+  ON public.pos_invoices(user_id, (regexp_replace(customer_phone, '\D', '', 'g')), created_at DESC);
+
+CREATE OR REPLACE FUNCTION public.lookup_pos_customer_by_phone(
+  p_phone TEXT
+)
+RETURNS JSONB
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+DECLARE
+  v_uid UUID := auth.uid();
+  v_trimmed TEXT := btrim(COALESCE(p_phone, ''));
+  v_digits TEXT := regexp_replace(v_trimmed, '\D', '', 'g');
+  v_tail10 TEXT := CASE WHEN length(v_digits) >= 10 THEN right(v_digits, 10) ELSE v_digits END;
+  v_name TEXT;
+  v_matched_phone TEXT;
+BEGIN
+  IF v_uid IS NULL OR v_trimmed = '' THEN
+    RETURN jsonb_build_object('found', false, 'customer_name', '');
+  END IF;
+
+  -- 1. Fast exact match using idx_pos_invoices_user_phone_created
+  SELECT customer_name, customer_phone
+  INTO v_name, v_matched_phone
+  FROM public.pos_invoices
+  WHERE user_id = v_uid
+    AND customer_phone = v_trimmed
+    AND btrim(customer_name) <> ''
+  ORDER BY created_at DESC
+  LIMIT 1;
+
+  -- 2. Normalized digits match (handles spaces, dashes, or country codes like +91)
+  IF v_name IS NULL AND length(v_digits) >= 6 THEN
+    SELECT customer_name, customer_phone
+    INTO v_name, v_matched_phone
+    FROM public.pos_invoices
+    WHERE user_id = v_uid
+      AND btrim(customer_name) <> ''
+      AND (
+        regexp_replace(customer_phone, '\D', '', 'g') = v_digits
+        OR (
+          length(v_digits) >= 10
+          AND right(regexp_replace(customer_phone, '\D', '', 'g'), 10) = v_tail10
+        )
+      )
+    ORDER BY created_at DESC
+    LIMIT 1;
+  END IF;
+
+  IF v_name IS NOT NULL AND btrim(v_name) <> '' THEN
+    RETURN jsonb_build_object(
+      'found', true,
+      'customer_name', btrim(v_name),
+      'customer_phone', COALESCE(v_matched_phone, v_trimmed)
+    );
+  END IF;
+
+  RETURN jsonb_build_object('found', false, 'customer_name', '');
+END;
+$$;
 
 CREATE OR REPLACE FUNCTION public.set_pos_updated_at()
 RETURNS TRIGGER
@@ -287,6 +353,12 @@ CREATE POLICY "Users can delete own pos_store_profiles"
   ON public.pos_store_profiles FOR DELETE
   USING (auth.uid() = user_id);
 
+-- REPLICA IDENTITY FULL ensures DELETE and UPDATE WAL events include user_id and full row payloads
+-- for instantaneous filtered Supabase Realtime synchronization across all connected devices.
+ALTER TABLE public.pos_products REPLICA IDENTITY FULL;
+ALTER TABLE public.pos_invoices REPLICA IDENTITY FULL;
+ALTER TABLE public.pos_store_profiles REPLICA IDENTITY FULL;
+
 DO $$
 BEGIN
   IF EXISTS (SELECT 1 FROM pg_publication WHERE pubname = 'supabase_realtime') THEN
@@ -304,3 +376,4 @@ BEGIN
     END;
   END IF;
 END $$;
+
