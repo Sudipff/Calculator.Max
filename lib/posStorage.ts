@@ -1827,7 +1827,14 @@ export interface WhatsAppPdfIntentResult {
   filename: string;
   normalizedDigits: string;
   intentUri: string;
+  contentUri: string | null;
+  grantReadUriPermission: boolean;
 }
+
+const FLAG_GRANT_READ_URI_PERMISSION = 0x00000001;
+const FLAG_ACTIVITY_NEW_TASK = 0x10000000;
+const DEFAULT_FILE_PROVIDER_AUTHORITY = 'com.calculatormax.app.fileprovider';
+const FILE_PROVIDER_INVOICE_SUBDIR = 'invoices';
 
 function arrayBufferToBase64(buffer: ArrayBuffer): string {
   const bytes = new Uint8Array(buffer);
@@ -1842,15 +1849,16 @@ function arrayBufferToBase64(buffer: ArrayBuffer): string {
 
 /**
  * Generates the invoice PDF in memory and invokes WhatsApp directly using an explicit
- * package intent (com.whatsapp) / native intent bridge, bypassing intermediary file
- * downloads and OS share sheets.
+ * package intent (com.whatsapp) / FileProvider content:// URI with FLAG_GRANT_READ_URI_PERMISSION,
+ * bypassing intermediary file downloads and OS share sheets.
  */
 export function sharePosInvoiceViaWhatsAppIntent(
   invoice: PosInvoice,
   profile: PosBusinessProfile,
   paperWidth: ThermalPaperWidth = '80mm'
 ): WhatsAppPdfIntentResult {
-  const filename = `${invoice.invoiceNumber}.pdf`;
+  const safeInvoiceNum = (invoice.invoiceNumber || 'Invoice').replace(/[^a-zA-Z0-9._-]/g, '_');
+  const filename = `${safeInvoiceNum}.pdf`;
   const directPdfUrl = buildPosInvoiceDirectPdfUrl(invoice, profile, paperWidth);
 
   // Normalize stored customer mobile number for direct WhatsApp JID & intent routing
@@ -1887,40 +1895,122 @@ export function sharePosInvoiceViaWhatsAppIntent(
     ? `send?phone=${normalizedDigits}&text=${encodedPdfUrl}`
     : `send?text=${encodedPdfUrl}`;
 
-  // Explicit Android Intent URI targeting com.whatsapp directly with PDF metadata and clean fallback
-  const androidIntentUrl = [
-    `intent://${androidIntentPath}#Intent`,
-    'scheme=whatsapp',
-    'action=android.intent.action.VIEW',
-    'package=com.whatsapp',
-    jid ? `S.jid=${encodeURIComponent(jid)}` : '',
-    `S.pdf_filename=${encodeURIComponent(filename)}`,
-    `S.pdf_mime=${encodeURIComponent('application/pdf')}`,
-    `S.pdf_url=${encodedPdfUrl}`,
-    `S.browser_fallback_url=${encodeURIComponent(waWebUrl)}`,
-    'end',
-  ]
-    .filter(Boolean)
-    .join(';');
-
   if (typeof window === 'undefined' || typeof document === 'undefined') {
     return {
       method: 'direct-link',
       filename,
       normalizedDigits,
       intentUri: waWebUrl,
+      contentUri: null,
+      grantReadUriPermission: true,
     };
   }
 
+  type AndroidHostBridge = {
+    getFileProviderAuthority?: () => string;
+    createPdfContentUri?: (filename: string, pdfBase64: string, subdir?: string) => string | null;
+    getPdfContentUri?: (filename: string, pdfBase64: string, subdir?: string) => string | null;
+    sharePdfToWhatsApp?: (
+      phone: string,
+      filename: string,
+      pdfBase64: string,
+      pdfUrl: string
+    ) => boolean | void;
+    sendWhatsAppPdfIntent?: (payloadJson: string) => boolean | void;
+    shareWhatsAppPdf?: (payloadJson: string) => boolean | void;
+  };
+
+  const host = window as Window & {
+    Android?: AndroidHostBridge;
+    webkit?: {
+      messageHandlers?: {
+        shareWhatsAppPdf?: { postMessage?: (payload: unknown) => void };
+      };
+    };
+  };
+
+  let fileProviderAuthority = DEFAULT_FILE_PROVIDER_AUTHORITY;
+  let resolvedContentUri: string | null = null;
+
+  try {
+    const hostAuthority = host.Android?.getFileProviderAuthority?.();
+    if (typeof hostAuthority === 'string' && hostAuthority.trim()) {
+      fileProviderAuthority = hostAuthority.trim();
+    }
+
+    const uriFromHost =
+      host.Android?.createPdfContentUri?.(filename, pdfBase64, FILE_PROVIDER_INVOICE_SUBDIR) ??
+      host.Android?.getPdfContentUri?.(filename, pdfBase64, FILE_PROVIDER_INVOICE_SUBDIR) ??
+      null;
+
+    if (typeof uriFromHost === 'string' && uriFromHost.startsWith('content://')) {
+      resolvedContentUri = uriFromHost;
+    }
+  } catch {
+    // Fall back gracefully if host bridge does not expose synchronous FileProvider URI lookup
+  }
+
+  // Explicit Android Intent URI targeting com.whatsapp directly.
+  // When a FileProvider content:// URI is resolved, construct an ACTION_SEND intent with EXTRA_STREAM + FLAG_GRANT_READ_URI_PERMISSION.
+  const androidIntentUrl = resolvedContentUri
+    ? [
+        'intent:#Intent',
+        'action=android.intent.action.SEND',
+        'type=application/pdf',
+        'package=com.whatsapp',
+        `launchFlags=${FLAG_GRANT_READ_URI_PERMISSION | FLAG_ACTIVITY_NEW_TASK}`,
+        `S.android.intent.extra.STREAM=${encodeURIComponent(resolvedContentUri)}`,
+        `S.clip_data_uri=${encodeURIComponent(resolvedContentUri)}`,
+        `S.file_provider_authority=${encodeURIComponent(fileProviderAuthority)}`,
+        'B.grant_read_uri_permission=true',
+        jid ? `S.jid=${encodeURIComponent(jid)}` : '',
+        `S.android.intent.extra.SUBJECT=${encodeURIComponent(`Invoice ${invoice.invoiceNumber}`)}`,
+        `S.browser_fallback_url=${encodeURIComponent(waWebUrl)}`,
+        'end',
+      ]
+        .filter(Boolean)
+        .join(';')
+    : [
+        `intent://${androidIntentPath}#Intent`,
+        'scheme=whatsapp',
+        'action=android.intent.action.VIEW',
+        'package=com.whatsapp',
+        `launchFlags=${FLAG_GRANT_READ_URI_PERMISSION | FLAG_ACTIVITY_NEW_TASK}`,
+        'B.grant_read_uri_permission=true',
+        `S.file_provider_authority=${encodeURIComponent(fileProviderAuthority)}`,
+        `S.file_provider_subdir=${encodeURIComponent(FILE_PROVIDER_INVOICE_SUBDIR)}`,
+        jid ? `S.jid=${encodeURIComponent(jid)}` : '',
+        `S.pdf_filename=${encodeURIComponent(filename)}`,
+        `S.pdf_mime=${encodeURIComponent('application/pdf')}`,
+        `S.pdf_url=${encodedPdfUrl}`,
+        `S.browser_fallback_url=${encodeURIComponent(waWebUrl)}`,
+        'end',
+      ]
+        .filter(Boolean)
+        .join(';');
+
   // 1. Explicit Native Intent Bridge (Android WebView / TWA / Capacitor / iOS WKWebView)
-  // Allows host container to fire Intent(Intent.ACTION_SEND).setPackage("com.whatsapp") with PDF FileProvider URI
+  // Allows host container to save PDF inside cacheDir/invoices, resolve FileProvider content:// URI,
+  // set ClipData + EXTRA_STREAM, and fire Intent(Intent.ACTION_SEND).setPackage("com.whatsapp")
+  // with Intent.FLAG_GRANT_READ_URI_PERMISSION.
   const intentPayload = {
     action: 'android.intent.action.SEND',
     packageName: 'com.whatsapp',
+    fallbackPackages: ['com.whatsapp.w4b'],
     mimeType: 'application/pdf',
     phone: normalizedDigits,
     jid,
     filename,
+    cacheSubdir: FILE_PROVIDER_INVOICE_SUBDIR,
+    fileProviderAuthority,
+    fileProviderXmlResource: 'res/xml/file_paths.xml',
+    contentUri: resolvedContentUri,
+    clipDataUri: resolvedContentUri,
+    extraStreamUri: resolvedContentUri,
+    grantReadUriPermission: true,
+    intentFlags: ['FLAG_GRANT_READ_URI_PERMISSION', 'FLAG_ACTIVITY_NEW_TASK'],
+    flagGrantReadUriPermission: FLAG_GRANT_READ_URI_PERMISSION,
+    flagActivityNewTask: FLAG_ACTIVITY_NEW_TASK,
     pdfBase64,
     pdfUrl: directPdfUrl,
     invoiceNumber: invoice.invoiceNumber,
@@ -1938,53 +2028,54 @@ export function sharePosInvoiceViaWhatsAppIntent(
         filename,
         normalizedDigits,
         intentUri: androidIntentUrl,
+        contentUri: resolvedContentUri,
+        grantReadUriPermission: true,
       };
     }
-
-    const host = window as Window & {
-      Android?: {
-        sharePdfToWhatsApp?: (
-          phone: string,
-          filename: string,
-          pdfBase64: string,
-          pdfUrl: string
-        ) => boolean | void;
-        sendWhatsAppPdfIntent?: (payloadJson: string) => boolean | void;
-        shareWhatsAppPdf?: (payloadJson: string) => boolean | void;
-      };
-      webkit?: {
-        messageHandlers?: {
-          shareWhatsAppPdf?: { postMessage?: (payload: unknown) => void };
-        };
-      };
-    };
 
     if (typeof host.Android?.sendWhatsAppPdfIntent === 'function') {
-      host.Android.sendWhatsAppPdfIntent(JSON.stringify(intentPayload));
-      return {
-        method: 'native-intent',
-        filename,
-        normalizedDigits,
-        intentUri: androidIntentUrl,
-      };
+      const handled = host.Android.sendWhatsAppPdfIntent(JSON.stringify(intentPayload));
+      if (handled !== false) {
+        return {
+          method: 'native-intent',
+          filename,
+          normalizedDigits,
+          intentUri: androidIntentUrl,
+          contentUri: resolvedContentUri,
+          grantReadUriPermission: true,
+        };
+      }
     }
     if (typeof host.Android?.sharePdfToWhatsApp === 'function') {
-      host.Android.sharePdfToWhatsApp(normalizedDigits, filename, pdfBase64, directPdfUrl);
-      return {
-        method: 'native-intent',
-        filename,
+      const handled = host.Android.sharePdfToWhatsApp(
         normalizedDigits,
-        intentUri: androidIntentUrl,
-      };
+        filename,
+        pdfBase64,
+        directPdfUrl
+      );
+      if (handled !== false) {
+        return {
+          method: 'native-intent',
+          filename,
+          normalizedDigits,
+          intentUri: androidIntentUrl,
+          contentUri: resolvedContentUri,
+          grantReadUriPermission: true,
+        };
+      }
     }
     if (typeof host.Android?.shareWhatsAppPdf === 'function') {
-      host.Android.shareWhatsAppPdf(JSON.stringify(intentPayload));
-      return {
-        method: 'native-intent',
-        filename,
-        normalizedDigits,
-        intentUri: androidIntentUrl,
-      };
+      const handled = host.Android.shareWhatsAppPdf(JSON.stringify(intentPayload));
+      if (handled !== false) {
+        return {
+          method: 'native-intent',
+          filename,
+          normalizedDigits,
+          intentUri: androidIntentUrl,
+          contentUri: resolvedContentUri,
+          grantReadUriPermission: true,
+        };
+      }
     }
     if (typeof host.webkit?.messageHandlers?.shareWhatsAppPdf?.postMessage === 'function') {
       host.webkit.messageHandlers.shareWhatsAppPdf.postMessage(intentPayload);
@@ -1993,6 +2084,8 @@ export function sharePosInvoiceViaWhatsAppIntent(
         filename,
         normalizedDigits,
         intentUri: whatsappSchemeUrl,
+        contentUri: resolvedContentUri,
+        grantReadUriPermission: true,
       };
     }
   } catch {
@@ -2026,6 +2119,8 @@ export function sharePosInvoiceViaWhatsAppIntent(
       filename,
       normalizedDigits,
       intentUri: androidIntentUrl,
+      contentUri: resolvedContentUri,
+      grantReadUriPermission: true,
     };
   }
 
@@ -2045,6 +2140,8 @@ export function sharePosInvoiceViaWhatsAppIntent(
       filename,
       normalizedDigits,
       intentUri: whatsappSchemeUrl,
+      contentUri: null,
+      grantReadUriPermission: false,
     };
   }
 
@@ -2061,6 +2158,8 @@ export function sharePosInvoiceViaWhatsAppIntent(
     filename,
     normalizedDigits,
     intentUri: waWebUrl,
+    contentUri: null,
+    grantReadUriPermission: false,
   };
 }
 

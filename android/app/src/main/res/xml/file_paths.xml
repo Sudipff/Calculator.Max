@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<paths xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- Primary cache directory for generated PDF invoices shared via WhatsApp -->
+    <cache-path
+        name="invoices_cache"
+        path="invoices/" />
+
+    <!-- Fallback root cache path -->
+    <cache-path
+        name="shared_pdfs"
+        path="." />
+
+    <!-- Internal files directory for persisted PDF invoices -->
+    <files-path
+        name="invoices_files"
+        path="invoices/" />
+
+    <!-- External cache directory fallback -->
+    <external-cache-path
+        name="external_invoices_cache"
+        path="invoices/" />
+</paths>
