@@ -8,6 +8,7 @@ const nextConfig = {
     webpackBuildWorker: false,
     cpus: 1,
     workerThreads: false,
+    optimizePackageImports: ['lucide-react', 'recharts'],
   },
   allowedDevOrigins: [
     'ais-dev-e6ozjhcsj3jcjn2wushno5-901334434410.asia-southeast1.run.app',
