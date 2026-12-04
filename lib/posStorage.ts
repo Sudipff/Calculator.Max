@@ -1291,6 +1291,166 @@ export function downloadPosInvoicePdf(
   doc.save(`${invoice.invoiceNumber}.pdf`);
 }
 
+interface CompactInvoicePdfPayload {
+  s: string;
+  a: string;
+  p: string;
+  t: string;
+  c: string;
+  f: string;
+  w: ThermalPaperWidth;
+  n: string;
+  d: string;
+  cn?: string;
+  cp?: string;
+  pm: PaymentMode;
+  st: number;
+  da: number;
+  ta: number;
+  gt: number;
+  ap: number;
+  cd: number;
+  no?: string;
+  i: Array<[string, string, number, string, number, number, number]>;
+}
+
+export function encodePosInvoicePdfPayload(
+  invoice: PosInvoice,
+  profile: PosBusinessProfile,
+  paperWidth: ThermalPaperWidth = '80mm'
+): string {
+  const compact: CompactInvoicePdfPayload = {
+    s: profile.storeName || 'Calculator Max POS',
+    a: profile.address || '',
+    p: profile.phone || '',
+    t: profile.taxId || '',
+    c: profile.currencySymbol || '₹',
+    f: profile.receiptFooter || 'Thank you for your business!',
+    w: paperWidth,
+    n: invoice.invoiceNumber,
+    d: invoice.createdAt,
+    cn: invoice.customerName || undefined,
+    cp: invoice.customerPhone || undefined,
+    pm: invoice.paymentMode,
+    st: invoice.subtotal,
+    da: invoice.discountAmount,
+    ta: invoice.taxAmount,
+    gt: invoice.grandTotal,
+    ap: invoice.amountPaid,
+    cd: invoice.changeDue,
+    no: invoice.notes || undefined,
+    i: invoice.items.map((item) => [
+      item.name,
+      item.sku,
+      item.quantity,
+      item.unit,
+      item.unitPrice,
+      item.taxRate,
+      item.lineTotal,
+    ]),
+  };
+  const json = JSON.stringify(compact);
+  if (typeof Buffer !== 'undefined') {
+    return Buffer.from(json, 'utf-8').toString('base64url');
+  }
+  const bytes = new TextEncoder().encode(json);
+  let binary = '';
+  for (let idx = 0; idx < bytes.length; idx++) {
+    binary += String.fromCharCode(bytes[idx]);
+  }
+  return btoa(binary).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+}
+
+export function decodePosInvoicePdfPayload(token: string): {
+  invoice: PosInvoice;
+  profile: PosBusinessProfile;
+  paperWidth: ThermalPaperWidth;
+} | null {
+  try {
+    let json = '';
+    if (typeof Buffer !== 'undefined') {
+      json = Buffer.from(token, 'base64url').toString('utf-8');
+    } else {
+      const base64 = token.replace(/-/g, '+').replace(/_/g, '/');
+      const padded = base64 + '==='.slice((base64.length + 3) % 4);
+      const binary = atob(padded);
+      const bytes = new Uint8Array(binary.length);
+      for (let idx = 0; idx < binary.length; idx++) {
+        bytes[idx] = binary.charCodeAt(idx);
+      }
+      json = new TextDecoder().decode(bytes);
+    }
+    const parsed = JSON.parse(json) as CompactInvoicePdfPayload;
+    if (!parsed || !parsed.n || !Array.isArray(parsed.i)) return null;
+
+    const profile: PosBusinessProfile = {
+      storeName: parsed.s || 'Calculator Max POS',
+      tagline: '',
+      address: parsed.a || '',
+      phone: parsed.p || '',
+      taxId: parsed.t || '',
+      currencySymbol: parsed.c || '₹',
+      defaultTaxRate: 0,
+      receiptFooter: parsed.f || 'Thank you for your business!',
+      preferredPrintWidth: parsed.w || '80mm',
+    };
+
+    const invoice: PosInvoice = {
+      id: parsed.n,
+      invoiceNumber: parsed.n,
+      items: parsed.i.map((tuple, idx) => ({
+        id: `item_${idx}`,
+        productId: null,
+        sku: tuple[1] || 'SKU',
+        name: tuple[0] || 'Item',
+        quantity: Number(tuple[2]) || 1,
+        unit: tuple[3] || 'pcs',
+        unitPrice: Number(tuple[4]) || 0,
+        discountPercent: 0,
+        taxRate: Number(tuple[5]) || 0,
+        lineSubtotal: (Number(tuple[2]) || 1) * (Number(tuple[4]) || 0),
+        lineDiscount: 0,
+        lineTax: 0,
+        lineTotal: Number(tuple[6]) || 0,
+      })),
+      subtotal: Number(parsed.st) || 0,
+      discountAmount: Number(parsed.da) || 0,
+      extraDiscountPercent: 0,
+      taxAmount: Number(parsed.ta) || 0,
+      grandTotal: Number(parsed.gt) || 0,
+      paymentMode: parsed.pm || 'cash',
+      amountPaid: Number(parsed.ap) || 0,
+      changeDue: Number(parsed.cd) || 0,
+      customerName: parsed.cn,
+      customerPhone: parsed.cp,
+      notes: parsed.no,
+      createdAt: parsed.d || new Date().toISOString(),
+    };
+
+    return {
+      invoice,
+      profile,
+      paperWidth: parsed.w || '80mm',
+    };
+  } catch {
+    return null;
+  }
+}
+
+export function buildPosInvoiceDirectPdfUrl(
+  invoice: PosInvoice,
+  profile: PosBusinessProfile,
+  paperWidth: ThermalPaperWidth = '80mm'
+): string {
+  const filename = `${invoice.invoiceNumber}.pdf`;
+  const token = encodePosInvoicePdfPayload(invoice, profile, paperWidth);
+  const origin =
+    typeof window !== 'undefined' && window.location?.origin
+      ? window.location.origin
+      : '';
+  return `${origin}/api/pos/invoice-pdf/${encodeURIComponent(filename)}?d=${encodeURIComponent(token)}`;
+}
+
 export function exportCsvFile(filename: string, rows: string[][]): void {
   if (typeof document === 'undefined') return;
   const csvContent = rows

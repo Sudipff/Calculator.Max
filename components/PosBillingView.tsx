@@ -71,6 +71,7 @@ import {
   printPosInvoice,
   downloadPosInvoicePdf,
   generatePosInvoicePdfFile,
+  buildPosInvoiceDirectPdfUrl,
   getPosAdvanceInvoiceDeleteEnabled,
   setPosAdvanceInvoiceDeleteEnabled,
   exportCsvFile,
@@ -1232,18 +1233,15 @@ export default function PosBillingView({
   };
 
   const handleShareInvoiceWhatsAppPdf = useCallback(
-    async (invoice: PosInvoice, paperWidth?: ThermalPaperWidth) => {
+    (invoice: PosInvoice, paperWidth?: ThermalPaperWidth) => {
       const targetWidth = paperWidth || businessProfile.preferredPrintWidth || '80mm';
+      const filename = `${invoice.invoiceNumber}.pdf`;
       try {
-        const { filename } = generatePosInvoicePdfFile(
+        const directPdfUrl = buildPosInvoiceDirectPdfUrl(
           invoice,
           businessProfile,
           targetWidth
         );
-
-        // Bypass the intermediate OS/browser share sheet (navigator.share) so tapping WhatsApp
-        // saves the PDF invoice and jumps directly into the customer's WhatsApp chat.
-        downloadPosInvoicePdf(invoice, businessProfile, targetWidth);
 
         const rawDigits = (invoice.customerPhone || '').replace(/[^\d]/g, '');
         const normalizedDigits =
@@ -1252,16 +1250,11 @@ export default function PosBillingView({
             ? `91${rawDigits}`
             : rawDigits;
 
-        const storeTitle = (businessProfile.storeName || 'Calculator Max POS').trim();
-        const totalFormatted = formatPosCurrency(
-          invoice.grandTotal,
-          businessProfile.currencySymbol || '₹'
-        );
-        const directPdfMessage = `*${storeTitle}*\nInvoice PDF: *${filename}*\nInvoice No: *${invoice.invoiceNumber}*\nCustomer: ${invoice.customerName || 'Walk-in Customer'}\nTotal: *${totalFormatted}*`;
-
+        // Open the customer's WhatsApp chat directly with the hosted .pdf document attachment
+        // (bypasses the intermediate OS share sheet and avoids plain-text receipt summaries)
         const waUrl = normalizedDigits
-          ? `https://wa.me/${normalizedDigits}?text=${encodeURIComponent(directPdfMessage)}`
-          : `https://wa.me/?text=${encodeURIComponent(directPdfMessage)}`;
+          ? `https://wa.me/${normalizedDigits}?text=${encodeURIComponent(directPdfUrl)}`
+          : `https://wa.me/?text=${encodeURIComponent(directPdfUrl)}`;
 
         if (typeof document !== 'undefined') {
           const link = document.createElement('a');
@@ -1272,10 +1265,22 @@ export default function PosBillingView({
           link.click();
           document.body.removeChild(link);
         }
-        showToast(`Sending ${filename} directly to WhatsApp chat`);
+
+        // Also save the PDF locally after the WhatsApp navigation is dispatched so the two anchor clicks never conflict
+        if (typeof window !== 'undefined') {
+          window.setTimeout(() => {
+            try {
+              downloadPosInvoicePdf(invoice, businessProfile, targetWidth);
+            } catch {
+              // ignore background save errors
+            }
+          }, 350);
+        }
+
+        showToast(`Opened customer WhatsApp chat with ${filename}`);
       } catch {
         downloadPosInvoicePdf(invoice, businessProfile, targetWidth);
-        showToast(`Invoice ${invoice.invoiceNumber}.pdf generated for WhatsApp`);
+        showToast(`Invoice ${filename} generated for WhatsApp`);
       }
     },
     [businessProfile, showToast]
