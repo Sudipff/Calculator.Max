@@ -239,9 +239,10 @@ export default function EmiCalculator({ currency, triggerVibration, onSaveHistor
                 <input
                   type="text"
                   inputMode="decimal"
+                  enterKeyHint="next"
                   value={totalPrice}
                   onChange={(e) => setTotalPrice(e.target.value)}
-                  className={`w-full border rounded-2xl py-3 pl-9 pr-4 font-bold text-slate-800 focus:ring-2 transition-all outline-none ${
+                  className={`w-full border rounded-2xl py-3 pl-9 pr-4 font-bold text-slate-800 focus:ring-2 transition-all outline-none scroll-mt-24 scroll-mb-40 ${
                     isPriceError
                       ? 'bg-red-50/50 border-red-300 focus:border-red-400 focus:ring-red-100 text-red-900'
                       : 'bg-slate-50 border-slate-200/80 focus:border-blue-400 focus:ring-blue-100'
@@ -274,9 +275,10 @@ export default function EmiCalculator({ currency, triggerVibration, onSaveHistor
                 <input
                   type="text"
                   inputMode="decimal"
+                  enterKeyHint="next"
                   value={downPayment}
                   onChange={(e) => setDownPayment(e.target.value)}
-                  className={`w-full border rounded-2xl py-3 pl-9 pr-4 font-bold text-slate-800 focus:ring-2 transition-all outline-none ${
+                  className={`w-full border rounded-2xl py-3 pl-9 pr-4 font-bold text-slate-800 focus:ring-2 transition-all outline-none scroll-mt-24 scroll-mb-40 ${
                     isDpError
                       ? 'bg-red-50/50 border-red-300 focus:border-red-400 focus:ring-red-100 text-red-900'
                       : 'bg-slate-50 border-slate-200/80 focus:border-blue-400 focus:ring-blue-100'
@@ -310,9 +312,10 @@ export default function EmiCalculator({ currency, triggerVibration, onSaveHistor
               <input
                 type="text"
                 inputMode="decimal"
+                enterKeyHint="next"
                 value={interestRate}
                 onChange={(e) => setInterestRate(e.target.value)}
-                className={`w-full border rounded-2xl py-3 pl-4 pr-10 font-bold text-slate-800 focus:ring-2 transition-all outline-none ${
+                className={`w-full border rounded-2xl py-3 pl-4 pr-10 font-bold text-slate-800 focus:ring-2 transition-all outline-none scroll-mt-24 scroll-mb-40 ${
                   isRateError
                     ? 'bg-red-50/50 border-red-300 focus:border-red-400 focus:ring-red-100 text-red-900'
                     : 'bg-slate-50 border-slate-200/80 focus:border-blue-400 focus:ring-blue-100'
@@ -392,9 +395,10 @@ export default function EmiCalculator({ currency, triggerVibration, onSaveHistor
               <input
                 type="text"
                 inputMode="numeric"
+                enterKeyHint="done"
                 value={tenure}
                 onChange={(e) => setTenure(e.target.value)}
-                className={`w-full border rounded-2xl py-3 pl-4 pr-16 font-bold text-slate-800 focus:ring-2 transition-all outline-none ${
+                className={`w-full border rounded-2xl py-3 pl-4 pr-16 font-bold text-slate-800 focus:ring-2 transition-all outline-none scroll-mt-24 scroll-mb-40 ${
                   isTenureError
                     ? 'bg-red-50/50 border-red-300 focus:border-red-400 focus:ring-red-100 text-red-900'
                     : 'bg-slate-50 border-slate-200/80 focus:border-blue-400 focus:ring-blue-100'

@@ -103,6 +103,218 @@ export default function ScrollGlassController() {
     window.addEventListener('popstate', scheduleSync);
     window.addEventListener('calcmax:navigation-start', handleNavigationStart);
 
+    // Global On-Screen Keyboard Scroll & Clearance Controller:
+    // Automatically scrolls the active input/select/textarea into the visible area
+    // above the soft keyboard on focus, typing, and keyboard resize across all views
+    // (Store & Thermal Receipt Setup, Add SKU, Custom Bill Item, EMI Calculator, Wishlist Savings Planner, etc.).
+    let baselineHeight = Math.max(
+      window.innerHeight || 0,
+      window.visualViewport?.height ? Math.round(window.visualViewport.height) : 0
+    );
+    const kbTimers: number[] = [];
+
+    const clearKbTimers = () => {
+      while (kbTimers.length > 0) {
+        const id = kbTimers.pop();
+        if (id !== undefined) window.clearTimeout(id);
+      }
+    };
+
+    const isEditableField = (el: Element | null): el is HTMLElement => {
+      if (!(el instanceof HTMLElement)) return false;
+      const tag = el.tagName;
+      if (tag === 'TEXTAREA' || tag === 'SELECT') return true;
+      if (tag === 'INPUT') {
+        const type = ((el as HTMLInputElement).type || 'text').toLowerCase();
+        return !['button', 'checkbox', 'radio', 'submit', 'reset', 'file', 'hidden', 'range', 'color'].includes(
+          type
+        );
+      }
+      return el.isContentEditable;
+    };
+
+    const findScrollableContainer = (target: HTMLElement): HTMLElement | null => {
+      const explicitContainer = target.closest(
+        '[data-keyboard-scroll-container="true"]'
+      ) as HTMLElement | null;
+      if (explicitContainer) return explicitContainer;
+
+      let node: HTMLElement | null = target.parentElement;
+      while (node && node !== document.body && node !== document.documentElement) {
+        const style = window.getComputedStyle(node);
+        const overflowY = style.overflowY;
+        if (
+          (overflowY === 'auto' || overflowY === 'scroll') &&
+          node.scrollHeight > node.clientHeight + 4
+        ) {
+          return node;
+        }
+        node = node.parentElement;
+      }
+      return null;
+    };
+
+    const syncKeyboardStateAndScroll = (targetEl?: HTMLElement | null, immediate = false) => {
+      const vv = window.visualViewport;
+      const innerH = window.innerHeight || document.documentElement.clientHeight || 0;
+      const vvH = vv ? Math.round(vv.height) : innerH;
+      const vvTop = vv ? Math.max(0, Math.round(vv.offsetTop)) : 0;
+
+      const activeEl =
+        targetEl && document.contains(targetEl)
+          ? targetEl
+          : isEditableField(document.activeElement)
+          ? document.activeElement
+          : null;
+
+      if (!activeEl && vvH > baselineHeight) {
+        baselineHeight = vvH;
+      } else if (baselineHeight === 0) {
+        baselineHeight = Math.max(innerH, vvH);
+      }
+
+      const refHeight = Math.max(innerH, baselineHeight);
+      const kbInset = Math.max(0, refHeight - (vvH + vvTop));
+      const isKbOpen = Boolean(activeEl) && (kbInset > 80 || refHeight - vvH > 80);
+
+      if (isKbOpen) {
+        document.documentElement.dataset.keyboardOpen = 'true';
+        rootStyle.setProperty('--keyboard-inset-height', `${Math.max(kbInset, 280)}px`);
+      } else if (!activeEl) {
+        delete document.documentElement.dataset.keyboardOpen;
+        rootStyle.setProperty('--keyboard-inset-height', '0px');
+      }
+
+      if (!activeEl) return;
+
+      const scrollContainer = findScrollableContainer(activeEl);
+      if (scrollContainer) {
+        const containerRect = scrollContainer.getBoundingClientRect();
+        const targetRect = activeEl.getBoundingClientRect();
+
+        // Visible top and bottom of the scroll container clamped to visualViewport
+        const visibleTop = Math.max(containerRect.top, vvTop);
+        const visibleBottom = Math.min(containerRect.bottom, vvTop + vvH);
+        const visibleHeight = visibleBottom - visibleTop;
+        if (visibleHeight <= 0) return;
+
+        const topSafeMargin = Math.min(52, Math.max(12, Math.floor(visibleHeight * 0.16)));
+        const bottomSafeMargin = Math.min(44, Math.max(16, Math.floor(visibleHeight * 0.14)));
+
+        const safeTopEdge = visibleTop + topSafeMargin;
+        const safeBottomEdge = visibleBottom - bottomSafeMargin;
+
+        if (targetRect.bottom > safeBottomEdge || targetRect.top < safeTopEdge) {
+          const desiredTop = Math.max(
+            safeTopEdge,
+            Math.min(
+              visibleTop + Math.round((visibleHeight - targetRect.height) * 0.34),
+              Math.max(safeTopEdge, safeBottomEdge - targetRect.height)
+            )
+          );
+          const delta = targetRect.top - desiredTop;
+          if (Math.abs(delta) > 2) {
+            const nextScrollTop = Math.max(0, scrollContainer.scrollTop + delta);
+            if (immediate) {
+              scrollContainer.scrollTop = nextScrollTop;
+            } else {
+              scrollContainer.scrollTo({ top: nextScrollTop, behavior: 'smooth' });
+            }
+          }
+        }
+        return;
+      }
+
+      // Window/document-level scrolling (e.g. EMI Calculator, Wishlist Savings Planner, etc.)
+      const stickyHeader = document.querySelector(
+        '[data-sticky-secondary-header], [data-sticky-home-header]'
+      ) as HTMLElement | null;
+      const headerBottom = stickyHeader
+        ? Math.max(0, stickyHeader.getBoundingClientRect().bottom)
+        : vvTop;
+
+      const visibleTop = Math.max(vvTop, headerBottom) + 18;
+      // Reserve clearance above the bottom of the visual viewport so the input and its error/helper text stay clearly visible
+      const visibleBottom = vvTop + vvH - 28;
+      const visibleSpan = visibleBottom - visibleTop;
+      const targetRect = activeEl.getBoundingClientRect();
+
+      if (visibleSpan <= 20) return;
+
+      if (targetRect.bottom > visibleBottom || targetRect.top < visibleTop) {
+        const desiredTop = Math.max(
+          visibleTop,
+          Math.min(
+            visibleTop + Math.round((visibleSpan - targetRect.height) * 0.3),
+            Math.max(visibleTop, visibleBottom - targetRect.height)
+          )
+        );
+        const delta = targetRect.top - desiredTop;
+        if (Math.abs(delta) > 2) {
+          const currentScrollY =
+            window.scrollY || window.pageYOffset || document.documentElement.scrollTop || 0;
+          const nextScrollY = Math.max(0, currentScrollY + delta);
+          window.scrollTo({
+            top: nextScrollY,
+            behavior: immediate ? 'auto' : 'smooth',
+          });
+        }
+      }
+    };
+
+    const scheduleKeyboardScrollPasses = (target: HTMLElement) => {
+      clearKbTimers();
+      window.requestAnimationFrame(() => syncKeyboardStateAndScroll(target, false));
+      for (const delay of [100, 240, 420, 620]) {
+        kbTimers.push(
+          window.setTimeout(() => {
+            syncKeyboardStateAndScroll(target, false);
+          }, delay)
+        );
+      }
+    };
+
+    const handleGlobalFocusIn = (e: FocusEvent) => {
+      const target = e.target as Element | null;
+      if (!isEditableField(target)) return;
+      document.documentElement.dataset.keyboardOpen = 'true';
+      scheduleKeyboardScrollPasses(target);
+    };
+
+    const handleGlobalFocusOut = () => {
+      clearKbTimers();
+      kbTimers.push(
+        window.setTimeout(() => {
+          if (!isEditableField(document.activeElement)) {
+            delete document.documentElement.dataset.keyboardOpen;
+            rootStyle.setProperty('--keyboard-inset-height', '0px');
+          }
+        }, 120)
+      );
+    };
+
+    const handleGlobalInput = (e: Event) => {
+      const target = e.target as Element | null;
+      if (!isEditableField(target)) return;
+      window.requestAnimationFrame(() => syncKeyboardStateAndScroll(target, true));
+    };
+
+    const handleVisualViewportChange = () => {
+      scheduleSync();
+      if (isEditableField(document.activeElement)) {
+        const active = document.activeElement;
+        window.requestAnimationFrame(() => syncKeyboardStateAndScroll(active, true));
+      } else {
+        syncKeyboardStateAndScroll(null, true);
+      }
+    };
+
+    document.addEventListener('focusin', handleGlobalFocusIn, true);
+    document.addEventListener('focusout', handleGlobalFocusOut, true);
+    document.addEventListener('input', handleGlobalInput, true);
+    window.visualViewport?.addEventListener('resize', handleVisualViewportChange);
+    window.visualViewport?.addEventListener('scroll', handleVisualViewportChange);
+
     let resizeObserver: ResizeObserver | null = null;
     if (typeof ResizeObserver !== 'undefined' && document.body) {
       resizeObserver = new ResizeObserver(scheduleSync);
@@ -116,12 +328,19 @@ export default function ScrollGlassController() {
       if (navTransitionTimer !== null) {
         window.clearTimeout(navTransitionTimer);
       }
+      clearKbTimers();
       delete document.documentElement.dataset.navTransitioning;
+      delete document.documentElement.dataset.keyboardOpen;
       window.removeEventListener('scroll', scheduleSync);
       window.removeEventListener('resize', scheduleSync);
       window.removeEventListener('orientationchange', scheduleSync);
       window.removeEventListener('popstate', scheduleSync);
       window.removeEventListener('calcmax:navigation-start', handleNavigationStart);
+      document.removeEventListener('focusin', handleGlobalFocusIn, true);
+      document.removeEventListener('focusout', handleGlobalFocusOut, true);
+      document.removeEventListener('input', handleGlobalInput, true);
+      window.visualViewport?.removeEventListener('resize', handleVisualViewportChange);
+      window.visualViewport?.removeEventListener('scroll', handleVisualViewportChange);
       resizeObserver?.disconnect();
     };
   }, []);

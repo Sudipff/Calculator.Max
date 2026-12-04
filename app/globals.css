@@ -195,6 +195,23 @@ body {
   padding-bottom: calc(var(--safe-inset-bottom) + var(--bottom-nav-clearance)) !important;
 }
 
+/* On-Screen Keyboard Clearance: ensure pages can always scroll bottom inputs above the soft keyboard and hide the floating bottom nav while typing on touch screens */
+@media (max-width: 1023.98px) {
+  html[data-keyboard-open="true"] [data-main-layout="true"] {
+    padding-bottom: calc(
+      var(--safe-inset-bottom) + var(--bottom-nav-clearance) +
+        var(--keyboard-inset-height, 300px)
+    ) !important;
+  }
+
+  html[data-keyboard-open="true"] [data-floating-bottom-nav-wrapper="true"] {
+    opacity: 0 !important;
+    pointer-events: none !important;
+    transform: translateY(115%) !important;
+    transition: opacity 0.14s ease, transform 0.16s ease !important;
+  }
+}
+
 .mobile-edge-header {
   width: 100% !important;
   max-width: 100% !important;

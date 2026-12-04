@@ -307,9 +307,10 @@ export default function WishlistPlanner({ currency, triggerVibration, onSaveHist
               <div className="relative">
                 <input
                   type="text"
+                  enterKeyHint="next"
                   value={itemName}
                   onChange={(e) => setItemName(e.target.value)}
-                  className="w-full bg-slate-50 border border-slate-200/80 focus:border-emerald-400 rounded-2xl py-3 pl-10 pr-4 font-bold text-slate-800 focus:ring-2 focus:ring-emerald-100 transition-all outline-none"
+                  className="w-full bg-slate-50 border border-slate-200/80 focus:border-emerald-400 rounded-2xl py-3 pl-10 pr-4 font-bold text-slate-800 focus:ring-2 focus:ring-emerald-100 transition-all outline-none scroll-mt-24 scroll-mb-40"
                   placeholder="Enter item name"
                 />
                 <ShoppingBag className="w-4 h-4 text-emerald-600 absolute left-3.5 top-1/2 -translate-y-1/2" />
@@ -338,9 +339,10 @@ export default function WishlistPlanner({ currency, triggerVibration, onSaveHist
                   <input
                     type="text"
                     inputMode="decimal"
+                    enterKeyHint="next"
                     value={targetPrice}
                     onChange={(e) => setTargetPrice(e.target.value)}
-                    className={`w-full border rounded-2xl py-3 pl-9 pr-4 font-bold text-slate-800 focus:ring-2 transition-all outline-none ${
+                    className={`w-full border rounded-2xl py-3 pl-9 pr-4 font-bold text-slate-800 focus:ring-2 transition-all outline-none scroll-mt-24 scroll-mb-40 ${
                       isTargetError
                         ? 'bg-red-50/50 border-red-300 focus:border-red-400 focus:ring-red-100 text-red-900'
                         : 'bg-slate-50 border-slate-200/80 focus:border-emerald-400 focus:ring-emerald-100'
@@ -375,9 +377,10 @@ export default function WishlistPlanner({ currency, triggerVibration, onSaveHist
                   <input
                     type="text"
                     inputMode="decimal"
+                    enterKeyHint="next"
                     value={savedAmount}
                     onChange={(e) => setSavedAmount(e.target.value)}
-                    className={`w-full border rounded-2xl py-3 pl-9 pr-4 font-bold text-slate-800 focus:ring-2 transition-all outline-none ${
+                    className={`w-full border rounded-2xl py-3 pl-9 pr-4 font-bold text-slate-800 focus:ring-2 transition-all outline-none scroll-mt-24 scroll-mb-40 ${
                       isSavedError
                         ? 'bg-red-50/50 border-red-300 focus:border-red-400 focus:ring-red-100 text-red-900'
                         : 'bg-slate-50 border-slate-200/80 focus:border-emerald-400 focus:ring-emerald-100'
@@ -434,9 +437,10 @@ export default function WishlistPlanner({ currency, triggerVibration, onSaveHist
                       <input
                         type="text"
                         inputMode="numeric"
+                        enterKeyHint="done"
                         value={durationValue}
                         onChange={(e) => setDurationValue(e.target.value)}
-                        className={`w-full border rounded-2xl py-3 px-4 font-bold text-slate-800 focus:ring-2 transition-all outline-none ${
+                        className={`w-full border rounded-2xl py-3 px-4 font-bold text-slate-800 focus:ring-2 transition-all outline-none scroll-mt-24 scroll-mb-40 ${
                           isDurationError
                             ? 'bg-red-50/50 border-red-300 focus:border-red-400 focus:ring-red-100'
                             : 'bg-slate-50 border-slate-200/80 focus:border-emerald-400 focus:ring-emerald-100'
@@ -448,7 +452,7 @@ export default function WishlistPlanner({ currency, triggerVibration, onSaveHist
                       <select
                         value={durationUnit}
                         onChange={(e) => setDurationUnit(e.target.value as any)}
-                        className="w-full bg-slate-50 border border-slate-200/80 focus:border-emerald-400 rounded-2xl py-3 px-3 font-bold text-slate-800 focus:ring-2 focus:ring-emerald-100 transition-all outline-none"
+                        className="w-full bg-slate-50 border border-slate-200/80 focus:border-emerald-400 rounded-2xl py-3 px-3 font-bold text-slate-800 focus:ring-2 focus:ring-emerald-100 transition-all outline-none scroll-mt-24 scroll-mb-40"
                       >
                         <option value="months">Months</option>
                         <option value="weeks">Weeks</option>
@@ -468,7 +472,7 @@ export default function WishlistPlanner({ currency, triggerVibration, onSaveHist
                     type="date"
                     value={targetDate}
                     onChange={(e) => setTargetDate(e.target.value)}
-                    className="w-full bg-slate-50 border border-slate-200/80 focus:border-emerald-400 rounded-2xl py-3 px-4 font-bold text-slate-800 focus:ring-2 focus:ring-emerald-100 transition-all outline-none"
+                    className="w-full bg-slate-50 border border-slate-200/80 focus:border-emerald-400 rounded-2xl py-3 px-4 font-bold text-slate-800 focus:ring-2 focus:ring-emerald-100 transition-all outline-none scroll-mt-24 scroll-mb-40"
                   />
                 </div>
               )}
@@ -773,12 +777,13 @@ export default function WishlistPlanner({ currency, triggerVibration, onSaveHist
                         <input
                           type="text"
                           inputMode="decimal"
+                          enterKeyHint="done"
                           value={depositAmountMap[item.id] || ''}
                           onChange={(e) =>
                             setDepositAmountMap({ ...depositAmountMap, [item.id]: e.target.value })
                           }
                           placeholder="+ Deposit"
-                          className="w-24 bg-slate-50 border border-slate-200 rounded-xl px-2.5 py-1 text-xs font-bold text-slate-800 focus:outline-none focus:ring-1 focus:ring-emerald-400"
+                          className="w-24 bg-slate-50 border border-slate-200 rounded-xl px-2.5 py-1 text-xs font-bold text-slate-800 focus:outline-none focus:ring-1 focus:ring-emerald-400 scroll-mt-24 scroll-mb-40"
                         />
                         <button
                           type="button"

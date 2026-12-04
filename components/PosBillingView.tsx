@@ -546,31 +546,36 @@ export default function PosBillingView({
       ) as HTMLElement | null;
 
       if (scrollContainer) {
+        const vv = window.visualViewport;
+        const vvTop = vv ? Math.max(0, Math.round(vv.offsetTop)) : 0;
+        const vvHeight = vv ? Math.round(vv.height) : window.innerHeight;
+
         const containerRect = scrollContainer.getBoundingClientRect();
         const targetRect = target.getBoundingClientRect();
-        const visibleHeight = containerRect.height;
+
+        // Clamp the visible region of the scroll container to the active visualViewport above the keyboard
+        const visibleTop = Math.max(containerRect.top, vvTop);
+        const visibleBottom = Math.min(containerRect.bottom, vvTop + vvHeight);
+        const visibleHeight = visibleBottom - visibleTop;
         if (visibleHeight <= 0) return;
 
         // Keep the field's label above it visible while clearing the sticky bottom action bar
-        const maxTopOffset = Math.max(8, Math.floor((visibleHeight - targetRect.height) * 0.45));
-        const topSafeOffset = Math.min(46, maxTopOffset);
-        const bottomSafeOffset = Math.min(20, Math.max(8, Math.floor(visibleHeight * 0.08)));
+        const maxTopOffset = Math.max(10, Math.floor((visibleHeight - targetRect.height) * 0.42));
+        const topSafeOffset = Math.min(48, maxTopOffset);
+        const bottomSafeOffset = Math.min(36, Math.max(14, Math.floor(visibleHeight * 0.14)));
 
-        const currentTopRel = targetRect.top - containerRect.top;
-        const currentBottomRel = targetRect.bottom - containerRect.top;
+        const safeTopEdge = visibleTop + topSafeOffset;
+        const safeBottomEdge = visibleBottom - bottomSafeOffset;
 
-        if (
-          currentBottomRel > visibleHeight - bottomSafeOffset ||
-          currentTopRel < topSafeOffset
-        ) {
-          const preferredTopRel = Math.max(
-            topSafeOffset,
+        if (targetRect.bottom > safeBottomEdge || targetRect.top < safeTopEdge) {
+          const preferredTop = Math.max(
+            safeTopEdge,
             Math.min(
-              Math.round((visibleHeight - targetRect.height) * 0.36),
-              Math.max(topSafeOffset, visibleHeight - targetRect.height - bottomSafeOffset)
+              visibleTop + Math.round((visibleHeight - targetRect.height) * 0.34),
+              Math.max(safeTopEdge, safeBottomEdge - targetRect.height)
             )
           );
-          const delta = currentTopRel - preferredTopRel;
+          const delta = targetRect.top - preferredTop;
           if (Math.abs(delta) > 2) {
             const nextTop = Math.max(0, scrollContainer.scrollTop + delta);
             if (immediate) {
@@ -653,7 +658,7 @@ export default function PosBillingView({
       }
 
       const referenceHeight = Math.max(window.innerHeight, baselineViewportHeightRef.current);
-      const kbOpen = referenceHeight - effectiveHeight > 90;
+      const kbOpen = isFieldFocused || referenceHeight - effectiveHeight > 80;
 
       setViewportMetrics((prev) =>
         prev.height === effectiveHeight &&
@@ -743,10 +748,22 @@ export default function PosBillingView({
       if (!target || !target.matches('input, select, textarea')) return;
 
       activeFocusedFieldRef.current = target;
+      setViewportMetrics((prev) => (prev.keyboardOpen ? prev : { ...prev, keyboardOpen: true }));
       window.requestAnimationFrame(() => scrollFocusedFieldIntoView(target, false));
-      window.setTimeout(() => scrollFocusedFieldIntoView(target, false), 160);
-      window.setTimeout(() => scrollFocusedFieldIntoView(target, false), 360);
-      window.setTimeout(() => scrollFocusedFieldIntoView(target, false), 480);
+      window.setTimeout(() => scrollFocusedFieldIntoView(target, false), 120);
+      window.setTimeout(() => scrollFocusedFieldIntoView(target, false), 260);
+      window.setTimeout(() => scrollFocusedFieldIntoView(target, false), 440);
+      window.setTimeout(() => scrollFocusedFieldIntoView(target, false), 620);
+    },
+    [scrollFocusedFieldIntoView]
+  );
+
+  const handleKeyboardInputScroll = useCallback(
+    (e: React.FormEvent<HTMLElement>) => {
+      const target = e.target as HTMLElement | null;
+      if (!target || !target.matches('input, select, textarea')) return;
+      activeFocusedFieldRef.current = target;
+      window.requestAnimationFrame(() => scrollFocusedFieldIntoView(target, true));
     },
     [scrollFocusedFieldIntoView]
   );
@@ -756,6 +773,9 @@ export default function PosBillingView({
       const activeEl = document.activeElement as HTMLElement | null;
       if (!activeEl || !activeEl.matches('input, select, textarea')) {
         activeFocusedFieldRef.current = null;
+        setViewportMetrics((prev) =>
+          !prev.keyboardOpen ? prev : { ...prev, keyboardOpen: false }
+        );
       }
     });
   }, []);
@@ -4016,6 +4036,7 @@ export default function PosBillingView({
                   id="pos-sku-fullpage-form"
                   onSubmit={(e) => void handleSaveProductForm(e)}
                   onFocusCapture={handleKeyboardFocusScroll}
+                  onInputCapture={handleKeyboardInputScroll}
                   onBlurCapture={handleKeyboardBlur}
                   className="flex-1 min-h-0 flex flex-col overflow-hidden"
                 >
@@ -4025,7 +4046,7 @@ export default function PosBillingView({
                   >
                     <div
                       className={`w-full max-w-3xl mx-auto px-3 sm:px-5 lg:px-6 py-3 sm:py-4 space-y-3 sm:space-y-4 ${
-                        viewportMetrics.keyboardOpen ? 'pb-24 sm:pb-12' : 'pb-8'
+                        viewportMetrics.keyboardOpen ? 'pb-48 sm:pb-24' : 'pb-12'
                       }`}
                     >
                   {/* Section 1: Product Identity & Mandatory Category */}
@@ -4407,6 +4428,7 @@ export default function PosBillingView({
                 <form
                   onSubmit={handleAddCustomLineItem}
                   onFocusCapture={handleKeyboardFocusScroll}
+                  onInputCapture={handleKeyboardInputScroll}
                   onBlurCapture={handleKeyboardBlur}
                   className="flex-1 min-h-0 flex flex-col overflow-hidden"
                 >
@@ -4416,7 +4438,7 @@ export default function PosBillingView({
                   >
                     <div
                       className={`w-full max-w-3xl mx-auto px-3 sm:px-5 lg:px-6 py-3 sm:py-4 space-y-3 sm:space-y-4 ${
-                        viewportMetrics.keyboardOpen ? 'pb-24 sm:pb-12' : 'pb-8'
+                        viewportMetrics.keyboardOpen ? 'pb-48 sm:pb-24' : 'pb-12'
                       }`}
                     >
                       <section
@@ -5024,6 +5046,7 @@ export default function PosBillingView({
                     showToast('Store & thermal printer settings saved');
                   }}
                   onFocusCapture={handleKeyboardFocusScroll}
+                  onInputCapture={handleKeyboardInputScroll}
                   onBlurCapture={handleKeyboardBlur}
                   className="flex-1 min-h-0 flex flex-col overflow-hidden"
                 >
@@ -5033,7 +5056,7 @@ export default function PosBillingView({
                   >
                     <div
                       className={`w-full max-w-3xl mx-auto px-3 sm:px-5 lg:px-6 py-3 sm:py-4 space-y-3 sm:space-y-4 ${
-                        viewportMetrics.keyboardOpen ? 'pb-24 sm:pb-12' : 'pb-8'
+                        viewportMetrics.keyboardOpen ? 'pb-48 sm:pb-24' : 'pb-12'
                       }`}
                     >
                       {/* Section 1: Store & Business Identity */}
