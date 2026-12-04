@@ -40,7 +40,9 @@ import {
   BellOff,
   MessageCircle,
   FileText,
+  QrCode,
 } from 'lucide-react';
+import QRCode from 'qrcode';
 import { createClient } from '@/utils/supabase/client';
 import FrostedMenuPortal from '@/components/FrostedMenuPortal';
 import HorizontalFadeBar from '@/components/HorizontalFadeBar';
@@ -209,6 +211,8 @@ export default function PosBillingView({
   const [isCheckoutOpen, setIsCheckoutOpen] = useState(false);
   const [checkoutStep, setCheckoutStep] = useState<1 | 2 | 3>(1);
   const [checkoutStepDirection, setCheckoutStepDirection] = useState<1 | -1>(1);
+  const [isUpiQrOpen, setIsUpiQrOpen] = useState(false);
+  const [upiQrDataUrl, setUpiQrDataUrl] = useState<string | null>(null);
 
   const goToCheckoutStep = useCallback((nextStep: 1 | 2 | 3) => {
     setCheckoutStep((prev) => {
@@ -515,6 +519,7 @@ export default function PosBillingView({
   useEffect(() => {
     if (cartItems.length === 0) {
       setIsCheckoutOpen(false);
+      setIsUpiQrOpen(false);
       goToCheckoutStep(1);
     }
   }, [cartItems.length, goToCheckoutStep]);
@@ -691,7 +696,8 @@ export default function PosBillingView({
 
     const handleEsc = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
-        if (activeInvoicePreview) setActiveInvoicePreview(null);
+        if (isUpiQrOpen) setIsUpiQrOpen(false);
+        else if (activeInvoicePreview) setActiveInvoicePreview(null);
         else if (isStoreSettingsOpen) setIsStoreSettingsOpen(false);
         else if (showCustomItemModal) setShowCustomItemModal(false);
         else if (isProductModalOpen) setIsProductModalOpen(false);
@@ -717,6 +723,7 @@ export default function PosBillingView({
     };
   }, [
     isKeyboardTrackedOverlayOpen,
+    isUpiQrOpen,
     activeInvoicePreview,
     isStoreSettingsOpen,
     showCustomItemModal,
@@ -882,7 +889,8 @@ export default function PosBillingView({
     if (closeSubViewSignal === prevCloseSignalRef.current) return;
     prevCloseSignalRef.current = closeSubViewSignal;
 
-    if (activeInvoicePreview) setActiveInvoicePreview(null);
+    if (isUpiQrOpen) setIsUpiQrOpen(false);
+    else if (activeInvoicePreview) setActiveInvoicePreview(null);
     else if (isProductModalOpen) setIsProductModalOpen(false);
     else if (isStoreSettingsOpen) setIsStoreSettingsOpen(false);
     else if (showCustomItemModal) setShowCustomItemModal(false);
@@ -895,6 +903,7 @@ export default function PosBillingView({
     }
   }, [
     closeSubViewSignal,
+    isUpiQrOpen,
     activeInvoicePreview,
     isProductModalOpen,
     isStoreSettingsOpen,
@@ -1210,6 +1219,85 @@ export default function PosBillingView({
   const isCustomerInfoValid =
     customerName.trim().length > 0 && customerPhone.trim().length > 0;
 
+  const storedUpiId = (businessProfile.upiId || '').trim();
+
+  const upiPayableAmount = useMemo(() => {
+    if (paymentMode === 'split') {
+      const cashVal = parseFloat(splitCashAmount) || 0;
+      const rawDigital = parseFloat(splitDigitalAmount);
+      const digitalVal = !Number.isNaN(rawDigital)
+        ? rawDigital
+        : Math.max(0, billSummary.grandTotal - cashVal);
+      return Number(Math.max(0, digitalVal).toFixed(2));
+    }
+    return Number(Math.max(0, billSummary.grandTotal).toFixed(2));
+  }, [paymentMode, splitCashAmount, splitDigitalAmount, billSummary.grandTotal]);
+
+  const nextInvoiceNumForQr = useMemo(
+    () => generateNextInvoiceNumber(invoices),
+    [invoices]
+  );
+
+  const upiDeepLinkUri = useMemo(() => {
+    if (!storedUpiId) return '';
+    const payeeName = (businessProfile.storeName || 'Store').trim();
+    const params = new URLSearchParams();
+    params.set('pa', storedUpiId);
+    params.set('pn', payeeName);
+    if (upiPayableAmount > 0) {
+      params.set('am', upiPayableAmount.toFixed(2));
+    }
+    params.set('cu', 'INR');
+    params.set('tn', `Bill ${nextInvoiceNumForQr}`);
+    return `upi://pay?${params.toString()}`;
+  }, [storedUpiId, businessProfile.storeName, upiPayableAmount, nextInvoiceNumForQr]);
+
+  useEffect(() => {
+    let active = true;
+    if (!isUpiQrOpen || !upiDeepLinkUri) {
+      setUpiQrDataUrl(null);
+      return;
+    }
+    QRCode.toDataURL(upiDeepLinkUri, {
+      width: 280,
+      margin: 2,
+      color: {
+        dark: '#020617',
+        light: '#ffffff',
+      },
+    })
+      .then((url) => {
+        if (active) setUpiQrDataUrl(url);
+      })
+      .catch(() => {
+        if (active) setUpiQrDataUrl(null);
+      });
+    return () => {
+      active = false;
+    };
+  }, [isUpiQrOpen, upiDeepLinkUri]);
+
+  const handleOpenGetPaymentQr = () => {
+    if (cartItems.length === 0) {
+      showToast('Add at least one item to generate a bill');
+      return;
+    }
+    if (!customerName.trim() || !customerPhone.trim()) {
+      setCheckoutValidationAttempted(true);
+      showToast('Customer Name and Phone/Mobile are required', 'error');
+      goToCheckoutStep(2);
+      return;
+    }
+    if (!storedUpiId) {
+      showToast(
+        'Please add your UPI ID in Store & Thermal Receipt Setup to generate a payment QR code',
+        'error'
+      );
+      return;
+    }
+    setIsUpiQrOpen(true);
+  };
+
   const handleCheckout = (shouldPrintAfter: boolean) => {
     if (cartItems.length === 0) {
       showToast('Add at least one item to generate a bill');
@@ -1285,6 +1373,7 @@ export default function PosBillingView({
     setSplitDigitalAmount('');
     setInvoiceNotes('');
     setCheckoutStep(1);
+    setIsUpiQrOpen(false);
     setIsCheckoutOpen(false);
 
     setActiveInvoicePreview(result.invoice);
@@ -2976,42 +3065,27 @@ export default function PosBillingView({
                     </motion.div>
                   )}
 
-                  {/* STEP 3: Financial Adjustments Screen — Discounts, Extra Tax, Payment Modes & Summary */}
+                  {/* STEP 3: Financial Adjustments Screen — Distinct Aligned Cards for Customer Details, Adjustment Controls, Payment Methods & Financial Summary */}
                   {checkoutStep === 3 && (
                     <motion.div
                       key="checkout-step-3"
                       initial={{ opacity: 0.72, x: checkoutStepDirection * 12 }}
                       animate={{ opacity: 1, x: 0 }}
                       transition={{ duration: 0.1, ease: [0.22, 1, 0.36, 1] }}
-                      className="max-w-2xl mx-auto space-y-4"
+                      className="w-full max-w-2xl mx-auto space-y-3 min-w-0 overflow-x-hidden"
                     >
-                      <div
-                        className={`rounded-2xl border p-4 sm:p-5 space-y-4 ${
+                      {/* Card 1: Customer Details Summary Card */}
+                      <section
+                        className={`w-full min-w-0 rounded-2xl border p-3.5 sm:p-4 ${
                           isDark
                             ? 'bg-slate-900/90 border-slate-800'
                             : 'bg-white border-slate-200/90 shadow-xs'
                         }`}
                       >
-                        {/* Customer summary strip with quick Edit link back to Step 2 */}
-                        <div
-                          className={`px-3.5 py-2.5 rounded-xl border flex items-center justify-between gap-2 ${
-                            isDark
-                              ? 'bg-slate-950/70 border-slate-800'
-                              : 'bg-slate-50 border-slate-200/80'
-                          }`}
-                        >
-                          <div className="min-w-0">
-                            <p
-                              className={`text-sm font-bold truncate ${
-                                isDark ? 'text-slate-100' : 'text-slate-900'
-                              }`}
-                            >
-                              {customerName.trim() || 'Customer'}
-                            </p>
-                            <p className="text-xs font-medium text-slate-500 dark:text-slate-400 truncate tabular-nums">
-                              {customerPhone.trim()}
-                            </p>
-                          </div>
+                        <div className="flex items-center justify-between gap-2 mb-2">
+                          <h3 className="text-[13px] font-extrabold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                            Customer Details
+                          </h3>
                           <button
                             type="button"
                             onClick={() => goToCheckoutStep(2)}
@@ -3021,14 +3095,48 @@ export default function PosBillingView({
                           </button>
                         </div>
 
-                        {/* Discount & Extra Bill Tax */}
-                        <div className="grid grid-cols-2 gap-3">
-                          <div>
-                            <div className="flex items-center justify-between mb-1.5">
-                              <label className="text-[13px] font-bold text-slate-600 dark:text-slate-300">
+                        <div
+                          className={`px-3.5 py-2.5 rounded-xl border flex items-center justify-between gap-3 min-w-0 ${
+                            isDark
+                              ? 'bg-slate-950/70 border-slate-800'
+                              : 'bg-slate-50 border-slate-200/80'
+                          }`}
+                        >
+                          <div className="min-w-0 flex-1">
+                            <p
+                              className={`text-sm font-bold truncate ${
+                                isDark ? 'text-slate-100' : 'text-slate-900'
+                              }`}
+                            >
+                              {customerName.trim() || 'Customer'}
+                            </p>
+                            <p className="text-xs font-medium text-slate-500 dark:text-slate-400 truncate tabular-nums mt-0.5">
+                              {customerPhone.trim()}
+                              {invoiceNotes.trim() ? ` · ${invoiceNotes.trim()}` : ''}
+                            </p>
+                          </div>
+                        </div>
+                      </section>
+
+                      {/* Card 2: Adjustment Controls Card (Discount & Extra Bill Tax) */}
+                      <section
+                        className={`w-full min-w-0 rounded-2xl border p-3.5 sm:p-4 space-y-3 ${
+                          isDark
+                            ? 'bg-slate-900/90 border-slate-800'
+                            : 'bg-white border-slate-200/90 shadow-xs'
+                        }`}
+                      >
+                        <h3 className="text-[13px] font-extrabold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                          Adjustment Controls
+                        </h3>
+
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 min-w-0">
+                          <div className="min-w-0">
+                            <div className="flex items-center justify-between gap-2 mb-1.5 min-w-0">
+                              <label className="text-[13px] font-bold text-slate-600 dark:text-slate-300 truncate">
                                 Discount
                               </label>
-                              <div className="inline-flex rounded-lg overflow-hidden border border-slate-500/20 text-xs font-bold">
+                              <div className="inline-flex rounded-lg overflow-hidden border border-slate-500/20 text-xs font-bold shrink-0">
                                 <button
                                   type="button"
                                   onClick={() => setDiscountType('percent')}
@@ -3059,12 +3167,13 @@ export default function PosBillingView({
                             </div>
                             <input
                               type="number"
+                              inputMode="decimal"
                               min="0"
                               step="any"
                               value={discountValue}
                               onChange={(e) => setDiscountValue(e.target.value)}
                               placeholder={discountType === 'percent' ? '0 %' : '0.00'}
-                              className={`w-full min-h-[44px] px-3.5 py-2.5 rounded-xl text-[15px] font-bold border outline-none tabular-nums ${
+                              className={`w-full min-w-0 min-h-[44px] px-3.5 py-2.5 rounded-xl text-[15px] font-bold border outline-none tabular-nums ${
                                 isDark
                                   ? 'bg-slate-950/70 border-slate-800 text-white focus:border-blue-500'
                                   : 'bg-slate-50 border-slate-200 text-slate-900 focus:border-blue-500'
@@ -3072,12 +3181,13 @@ export default function PosBillingView({
                             />
                           </div>
 
-                          <div>
-                            <label className="block text-[13px] font-bold text-slate-600 dark:text-slate-300 mb-1.5">
+                          <div className="min-w-0 flex flex-col justify-end">
+                            <label className="block text-[13px] font-bold text-slate-600 dark:text-slate-300 mb-1.5 truncate">
                               Extra Bill Tax (%)
                             </label>
                             <input
                               type="number"
+                              inputMode="decimal"
                               min="0"
                               max="100"
                               step="any"
@@ -3086,7 +3196,7 @@ export default function PosBillingView({
                               placeholder={
                                 businessProfile.enableItemTax ? 'Per-item active' : 'e.g. 5 or 18'
                               }
-                              className={`w-full min-h-[44px] px-3.5 py-2.5 rounded-xl text-[15px] font-bold border outline-none tabular-nums ${
+                              className={`w-full min-w-0 min-h-[44px] px-3.5 py-2.5 rounded-xl text-[15px] font-bold border outline-none tabular-nums ${
                                 isDark
                                   ? 'bg-slate-950/70 border-slate-800 text-white focus:border-blue-500'
                                   : 'bg-slate-50 border-slate-200 text-slate-900 focus:border-blue-500'
@@ -3094,51 +3204,72 @@ export default function PosBillingView({
                             />
                           </div>
                         </div>
+                      </section>
 
-                        {/* Payment Mode Selector */}
-                        <div>
-                          <label className="block text-[13px] font-bold text-slate-600 dark:text-slate-300 mb-2">
+                      {/* Card 3: Payment Methods Card */}
+                      <section
+                        className={`w-full min-w-0 rounded-2xl border p-3.5 sm:p-4 space-y-3 ${
+                          isDark
+                            ? 'bg-slate-900/90 border-slate-800'
+                            : 'bg-white border-slate-200/90 shadow-xs'
+                        }`}
+                      >
+                        <div className="flex items-center justify-between gap-2 min-w-0">
+                          <label className="block text-[13px] font-extrabold uppercase tracking-wider text-slate-500 dark:text-slate-400 truncate">
                             Payment Mode
                           </label>
-                          <div className="grid grid-cols-5 gap-1.5">
-                            {PAYMENT_MODES.map(({ id, label, Icon }) => {
-                              const active = paymentMode === id;
-                              return (
-                                <button
-                                  key={id}
-                                  type="button"
-                                  onClick={() => setPaymentMode(id)}
-                                  className={`min-h-[54px] py-2 px-1 rounded-xl border text-xs font-bold flex flex-col items-center justify-center gap-1 transition-all cursor-pointer ${
-                                    active
-                                      ? 'bg-blue-600 border-blue-600 text-white shadow-xs'
-                                      : isDark
-                                        ? 'bg-slate-950/60 border-slate-800 text-slate-300 hover:bg-slate-800'
-                                        : 'bg-slate-50 border-slate-200 text-slate-700 hover:bg-slate-100'
-                                  }`}
-                                >
-                                  <Icon className="w-4 h-4" />
-                                  <span className="truncate max-w-full">{label}</span>
-                                </button>
-                              );
-                            })}
-                          </div>
+                          {(paymentMode === 'upi' || paymentMode === 'split') && (
+                            <span
+                              className={`text-xs font-bold truncate ${
+                                storedUpiId
+                                  ? 'text-emerald-600 dark:text-emerald-400'
+                                  : 'text-amber-600 dark:text-amber-400'
+                              }`}
+                            >
+                              {storedUpiId ? `UPI: ${storedUpiId}` : 'No UPI ID configured'}
+                            </span>
+                          )}
+                        </div>
+
+                        <div className="grid grid-cols-5 gap-1.5 min-w-0">
+                          {PAYMENT_MODES.map(({ id, label, Icon }) => {
+                            const active = paymentMode === id;
+                            return (
+                              <button
+                                key={id}
+                                type="button"
+                                onClick={() => setPaymentMode(id)}
+                                className={`min-w-0 min-h-[54px] py-2 px-1 rounded-xl border text-xs font-bold flex flex-col items-center justify-center gap-1 transition-all cursor-pointer ${
+                                  active
+                                    ? 'bg-blue-600 border-blue-600 text-white shadow-xs'
+                                    : isDark
+                                      ? 'bg-slate-950/60 border-slate-800 text-slate-300 hover:bg-slate-800'
+                                      : 'bg-slate-50 border-slate-200 text-slate-700 hover:bg-slate-100'
+                                }`}
+                              >
+                                <Icon className="w-4 h-4 shrink-0" />
+                                <span className="truncate max-w-full leading-tight">{label}</span>
+                              </button>
+                            );
+                          })}
                         </div>
 
                         {/* Cash Received & Change Calculator */}
                         {paymentMode === 'cash' && (
-                          <div className="grid grid-cols-2 gap-2.5 items-center">
-                            <div>
-                              <label className="block text-[13px] font-bold text-slate-600 dark:text-slate-300 mb-1">
+                          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 items-stretch pt-1 min-w-0">
+                            <div className="min-w-0">
+                              <label className="block text-[13px] font-bold text-slate-600 dark:text-slate-300 mb-1 truncate">
                                 Cash Received ({currencySymbol})
                               </label>
                               <input
                                 type="number"
+                                inputMode="decimal"
                                 min="0"
                                 step="any"
                                 value={cashTendered}
                                 onChange={(e) => setCashTendered(e.target.value)}
                                 placeholder={billSummary.grandTotal.toFixed(2)}
-                                className={`w-full min-h-[44px] px-3 py-2 rounded-xl text-[15px] font-bold border outline-none tabular-nums ${
+                                className={`w-full min-w-0 min-h-[44px] px-3 py-2 rounded-xl text-[15px] font-bold border outline-none tabular-nums ${
                                   isDark
                                     ? 'bg-slate-950/70 border-slate-800 text-white focus:border-blue-500'
                                     : 'bg-slate-50 border-slate-200 text-slate-900 focus:border-blue-500'
@@ -3146,14 +3277,14 @@ export default function PosBillingView({
                               />
                             </div>
                             <div
-                              className={`p-3 rounded-xl border ${
+                              className={`p-3 rounded-xl border flex flex-col justify-center min-w-0 ${
                                 isDark
                                   ? 'bg-emerald-500/10 border-emerald-500/30 text-emerald-300'
                                   : 'bg-emerald-50 border-emerald-200 text-emerald-800'
                               }`}
                             >
-                              <p className="text-xs font-bold">Change to Return</p>
-                              <p className="text-base font-extrabold tabular-nums">
+                              <p className="text-xs font-bold truncate">Change to Return</p>
+                              <p className="text-base font-extrabold tabular-nums truncate">
                                 {formatPosCurrency(billSummary.changeDue, currencySymbol)}
                               </p>
                             </div>
@@ -3162,13 +3293,14 @@ export default function PosBillingView({
 
                         {/* Split Payment Inputs */}
                         {paymentMode === 'split' && (
-                          <div className="grid grid-cols-2 gap-2.5">
-                            <div>
-                              <label className="block text-[13px] font-bold text-slate-600 dark:text-slate-300 mb-1">
+                          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 pt-1 min-w-0">
+                            <div className="min-w-0">
+                              <label className="block text-[13px] font-bold text-slate-600 dark:text-slate-300 mb-1 truncate">
                                 Cash Portion ({currencySymbol})
                               </label>
                               <input
                                 type="number"
+                                inputMode="decimal"
                                 min="0"
                                 step="any"
                                 value={splitCashAmount}
@@ -3180,25 +3312,26 @@ export default function PosBillingView({
                                   );
                                 }}
                                 placeholder="0.00"
-                                className={`w-full min-h-[44px] px-3 py-2 rounded-xl text-[15px] font-bold border outline-none tabular-nums ${
+                                className={`w-full min-w-0 min-h-[44px] px-3 py-2 rounded-xl text-[15px] font-bold border outline-none tabular-nums ${
                                   isDark
                                     ? 'bg-slate-950/70 border-slate-800 text-white focus:border-blue-500'
                                     : 'bg-slate-50 border-slate-200 text-slate-900 focus:border-blue-500'
                                 }`}
                               />
                             </div>
-                            <div>
-                              <label className="block text-[13px] font-bold text-slate-600 dark:text-slate-300 mb-1">
+                            <div className="min-w-0">
+                              <label className="block text-[13px] font-bold text-slate-600 dark:text-slate-300 mb-1 truncate">
                                 UPI / Card Portion ({currencySymbol})
                               </label>
                               <input
                                 type="number"
+                                inputMode="decimal"
                                 min="0"
                                 step="any"
                                 value={splitDigitalAmount}
                                 onChange={(e) => setSplitDigitalAmount(e.target.value)}
                                 placeholder={billSummary.grandTotal.toFixed(2)}
-                                className={`w-full min-h-[44px] px-3 py-2 rounded-xl text-[15px] font-bold border outline-none tabular-nums ${
+                                className={`w-full min-w-0 min-h-[44px] px-3 py-2 rounded-xl text-[15px] font-bold border outline-none tabular-nums ${
                                   isDark
                                     ? 'bg-slate-950/70 border-slate-800 text-white focus:border-blue-500'
                                     : 'bg-slate-50 border-slate-200 text-slate-900 focus:border-blue-500'
@@ -3207,55 +3340,67 @@ export default function PosBillingView({
                             </div>
                           </div>
                         )}
+                      </section>
 
-                        {/* Totals Breakdown */}
+                      {/* Card 4: Financial Summary Card */}
+                      <section
+                        className={`w-full min-w-0 rounded-2xl border p-3.5 sm:p-4 space-y-2.5 ${
+                          isDark
+                            ? 'bg-slate-900/90 border-slate-800'
+                            : 'bg-white border-slate-200/90 shadow-xs'
+                        }`}
+                      >
+                        <h3 className="text-[13px] font-extrabold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                          Financial Summary
+                        </h3>
+
                         <div
-                          className={`p-4 rounded-xl border space-y-2.5 ${
+                          className={`p-3.5 sm:p-4 rounded-xl border space-y-2.5 min-w-0 ${
                             isDark
                               ? 'bg-slate-950/80 border-slate-800'
                               : 'bg-slate-50/90 border-slate-200/80'
                           }`}
                         >
-                          <div className="flex justify-between text-sm text-slate-500 dark:text-slate-400">
-                            <span>Subtotal</span>
+                          <div className="flex items-center justify-between gap-2 text-sm text-slate-500 dark:text-slate-400 min-w-0">
+                            <span className="truncate">Subtotal</span>
                             <span
-                              className={`font-semibold tabular-nums ${
+                              className={`font-semibold tabular-nums shrink-0 ${
                                 isDark ? 'text-slate-200' : 'text-slate-800'
                               }`}
                             >
                               {formatPosCurrency(billSummary.subtotal, currencySymbol)}
                             </span>
                           </div>
-                          <div className="flex justify-between text-sm text-slate-500 dark:text-slate-400">
-                            <span>Discount</span>
-                            <span className="text-emerald-600 dark:text-emerald-400 font-semibold tabular-nums">
+                          <div className="flex items-center justify-between gap-2 text-sm text-slate-500 dark:text-slate-400 min-w-0">
+                            <span className="truncate">Discount</span>
+                            <span className="text-emerald-600 dark:text-emerald-400 font-semibold tabular-nums shrink-0">
                               -{formatPosCurrency(billSummary.discountAmount, currencySymbol)}
                             </span>
                           </div>
-                          <div className="flex justify-between text-sm text-slate-500 dark:text-slate-400">
-                            <span>Tax / GST</span>
+                          <div className="flex items-center justify-between gap-2 text-sm text-slate-500 dark:text-slate-400 min-w-0">
+                            <span className="truncate">Tax / GST</span>
                             <span
-                              className={`font-semibold tabular-nums ${
+                              className={`font-semibold tabular-nums shrink-0 ${
                                 isDark ? 'text-slate-200' : 'text-slate-800'
                               }`}
                             >
                               +{formatPosCurrency(billSummary.taxAmount, currencySymbol)}
                             </span>
                           </div>
-                          <div className="flex justify-between items-baseline pt-2.5 border-t border-slate-500/15">
+                          <div className="flex items-baseline justify-between gap-2 pt-2.5 border-t border-slate-500/15 min-w-0">
                             <span
-                              className={`text-sm font-extrabold uppercase tracking-wider ${
+                              className={`text-sm font-extrabold uppercase tracking-wider truncate ${
                                 isDark ? 'text-slate-200' : 'text-slate-800'
                               }`}
                             >
                               Grand Total
                             </span>
-                            <span className="text-2xl font-black text-blue-600 dark:text-blue-400 tabular-nums">
+                            <span className="text-2xl font-black text-blue-600 dark:text-blue-400 tabular-nums shrink-0">
                               {formatPosCurrency(billSummary.grandTotal, currencySymbol)}
                             </span>
                           </div>
                         </div>
-                      </div>
+                      </section>
                     </motion.div>
                   )}
               </div>
@@ -3314,34 +3459,51 @@ export default function PosBillingView({
                 )}
 
                 {checkoutStep === 3 && (
-                  <div className="space-y-2">
+                  <div className="space-y-2 min-w-0">
                     {!isCustomerInfoValid && (
                       <p className="text-xs font-semibold text-amber-600 dark:text-amber-400 text-center">
                         Enter Customer Name and Phone / Mobile to save or print bill
                       </p>
                     )}
-                    <div className="grid grid-cols-2 gap-3">
+                    <div
+                      className={`grid gap-2 sm:gap-2.5 min-w-0 ${
+                        paymentMode === 'upi' || paymentMode === 'split'
+                          ? 'grid-cols-3'
+                          : 'grid-cols-2'
+                      }`}
+                    >
+                      {(paymentMode === 'upi' || paymentMode === 'split') && (
+                        <button
+                          type="button"
+                          disabled={!isCustomerInfoValid}
+                          onClick={handleOpenGetPaymentQr}
+                          className="min-w-0 min-h-[48px] py-2.5 px-2 sm:px-3.5 rounded-2xl text-xs sm:text-sm font-extrabold bg-emerald-600 hover:bg-emerald-700 text-white shadow-lg shadow-emerald-600/25 flex items-center justify-center gap-1.5 transition-all active:scale-[0.98] whitespace-nowrap cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed disabled:shadow-none disabled:active:scale-100"
+                        >
+                          <QrCode className="w-4 h-4 shrink-0" />
+                          <span className="truncate">Get Payment</span>
+                        </button>
+                      )}
                       <button
                         type="button"
                         disabled={!isCustomerInfoValid}
                         onClick={() => handleCheckout(false)}
-                        className={`min-h-[48px] py-3 px-4 rounded-2xl text-sm font-extrabold border flex items-center justify-center gap-2 transition-all active:scale-[0.98] whitespace-nowrap cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed disabled:active:scale-100 ${
+                        className={`min-w-0 min-h-[48px] py-2.5 px-2 sm:px-3.5 rounded-2xl text-xs sm:text-sm font-extrabold border flex items-center justify-center gap-1.5 transition-all active:scale-[0.98] whitespace-nowrap cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed disabled:active:scale-100 ${
                           isDark
                             ? 'bg-slate-800 border-slate-700 text-white hover:bg-slate-700'
                             : 'bg-slate-100 border-slate-200 text-slate-800 hover:bg-slate-200'
                         }`}
                       >
-                        <Check className="w-4 h-4 text-emerald-500" />
-                        <span>Save Bill</span>
+                        <Check className="w-4 h-4 text-emerald-500 shrink-0" />
+                        <span className="truncate">Save Bill</span>
                       </button>
                       <button
                         type="button"
                         disabled={!isCustomerInfoValid}
                         onClick={() => handleCheckout(true)}
-                        className="min-h-[48px] py-3 px-4 rounded-2xl text-sm font-extrabold bg-blue-600 hover:bg-blue-700 text-white shadow-lg shadow-blue-600/25 flex items-center justify-center gap-2 transition-all active:scale-[0.98] whitespace-nowrap cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed disabled:shadow-none disabled:active:scale-100"
+                        className="min-w-0 min-h-[48px] py-2.5 px-2 sm:px-3.5 rounded-2xl text-xs sm:text-sm font-extrabold bg-blue-600 hover:bg-blue-700 text-white shadow-lg shadow-blue-600/25 flex items-center justify-center gap-1.5 transition-all active:scale-[0.98] whitespace-nowrap cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed disabled:shadow-none disabled:active:scale-100"
                       >
-                        <Printer className="w-4 h-4" />
-                        <span>Save &amp; Print</span>
+                        <Printer className="w-4 h-4 shrink-0" />
+                        <span className="truncate">Save &amp; Print</span>
                       </button>
                     </div>
                   </div>
@@ -5149,6 +5311,37 @@ export default function PosBillingView({
 
                         <div>
                           <label
+                            htmlFor="store-setup-upi-id"
+                            className="block text-[14px] sm:text-base font-bold text-slate-800 dark:text-slate-100 mb-1.5 sm:mb-2"
+                          >
+                            Add UPI ID
+                          </label>
+                          <input
+                            id="store-setup-upi-id"
+                            type="text"
+                            inputMode="email"
+                            autoCapitalize="none"
+                            autoCorrect="off"
+                            spellCheck={false}
+                            enterKeyHint="next"
+                            value={profileForm.upiId || ''}
+                            onChange={(e) =>
+                              setProfileForm({
+                                ...profileForm,
+                                upiId: e.target.value.trim(),
+                              })
+                            }
+                            placeholder="e.g. merchant@upi or 9876543210@ybl"
+                            className={`w-full min-h-[46px] sm:min-h-[52px] px-3.5 sm:px-4 py-2.5 sm:py-3 rounded-2xl text-[15px] sm:text-base font-semibold border outline-none transition-all focus:ring-2 focus:ring-blue-500/25 focus:border-blue-600 ${
+                              isDark
+                                ? 'bg-slate-950 border-slate-800 text-white placeholder:text-slate-500'
+                                : 'bg-slate-50 border-slate-300/80 text-slate-950 placeholder:text-slate-400'
+                            }`}
+                          />
+                        </div>
+
+                        <div>
+                          <label
                             htmlFor="store-setup-address"
                             className="block text-[14px] sm:text-base font-bold text-slate-800 dark:text-slate-100 mb-1.5 sm:mb-2"
                           >
@@ -5337,6 +5530,133 @@ export default function PosBillingView({
                     </div>
                   </div>
                 </form>
+              </motion.div>
+            )}
+          </AnimatePresence>,
+          document.body
+        )}
+
+      {/* UPI QR CODE PAYMENT OVERLAY (Portaled above Cart Panel when 'Get Payment' is clicked in UPI/QR or Split mode) */}
+      {typeof document !== 'undefined' &&
+        createPortal(
+          <AnimatePresence>
+            {isUpiQrOpen && (
+              <motion.div
+                key="upi-qr-payment-overlay"
+                initial={{ opacity: 0 }}
+                animate={{ opacity: 1 }}
+                exit={{ opacity: 0 }}
+                transition={{ duration: 0.16 }}
+                onClick={() => setIsUpiQrOpen(false)}
+                className="fixed inset-0 z-[100040] flex items-center justify-center p-4 bg-slate-950/65 backdrop-blur-md"
+              >
+                <motion.div
+                  initial={{ opacity: 0, scale: 0.94, y: 12 }}
+                  animate={{ opacity: 1, scale: 1, y: 0 }}
+                  exit={{ opacity: 0, scale: 0.94, y: 12 }}
+                  transition={{ duration: 0.18, ease: [0.16, 1, 0.3, 1] }}
+                  onClick={(e) => e.stopPropagation()}
+                  className={`w-full max-w-sm rounded-3xl border p-5 sm:p-6 shadow-2xl space-y-4 ${
+                    isDark
+                      ? 'bg-slate-900 border-slate-800 text-slate-100'
+                      : 'bg-white border-slate-200 text-slate-900'
+                  }`}
+                >
+                  <div className="flex items-start justify-between gap-3">
+                    <div className="min-w-0">
+                      <span className="inline-flex items-center gap-1.5 text-xs font-extrabold uppercase tracking-wider text-emerald-600 dark:text-emerald-400">
+                        <QrCode className="w-4 h-4 shrink-0" />
+                        <span>{paymentMode === 'split' ? 'Split UPI Payment' : 'UPI / QR Payment'}</span>
+                      </span>
+                      <h3
+                        className={`text-lg sm:text-xl font-black tracking-tight truncate mt-0.5 ${
+                          isDark ? 'text-white' : 'text-slate-900'
+                        }`}
+                      >
+                        {businessProfile.storeName || 'Store Payment'}
+                      </h3>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => setIsUpiQrOpen(false)}
+                      aria-label="Close QR Payment Overlay"
+                      className={`w-9 h-9 rounded-xl border flex items-center justify-center shrink-0 transition-colors cursor-pointer ${
+                        isDark
+                          ? 'bg-slate-800 border-slate-700 text-slate-300 hover:bg-slate-700'
+                          : 'bg-slate-100 border-slate-200 text-slate-700 hover:bg-slate-200'
+                      }`}
+                    >
+                      <X className="w-4 h-4 stroke-[2.25]" />
+                    </button>
+                  </div>
+
+                  {/* Dynamic QR Code Box */}
+                  <div
+                    className={`rounded-2xl border p-4 flex flex-col items-center justify-center text-center space-y-3 ${
+                      isDark
+                        ? 'bg-slate-950/90 border-slate-800'
+                        : 'bg-slate-50 border-slate-200/90'
+                    }`}
+                  >
+                    <div className="bg-white p-3 rounded-2xl shadow-sm border border-slate-200/80 flex items-center justify-center">
+                      {upiQrDataUrl ? (
+                        <img
+                          src={upiQrDataUrl}
+                          alt={`UPI QR code for ${storedUpiId}`}
+                          className="w-52 h-52 sm:w-56 sm:h-56 object-contain select-none"
+                        />
+                      ) : (
+                        <div className="w-52 h-52 sm:w-56 sm:h-56 flex items-center justify-center text-xs font-bold text-slate-400">
+                          Generating QR Code...
+                        </div>
+                      )}
+                    </div>
+
+                    <div className="space-y-1 min-w-0 max-w-full">
+                      <p className="text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                        Amount to Pay
+                      </p>
+                      <p className="text-2xl sm:text-3xl font-black text-emerald-600 dark:text-emerald-400 tabular-nums">
+                        {formatPosCurrency(upiPayableAmount, currencySymbol)}
+                      </p>
+                      <p className="text-xs font-mono font-bold text-slate-600 dark:text-slate-300 truncate px-2">
+                        UPI ID: {storedUpiId}
+                      </p>
+                      {paymentMode === 'split' && (
+                        <p className="text-[11px] font-semibold text-slate-500 dark:text-slate-400 tabular-nums">
+                          Total Bill: {formatPosCurrency(billSummary.grandTotal, currencySymbol)} (Cash:{' '}
+                          {formatPosCurrency(parseFloat(splitCashAmount) || 0, currencySymbol)})
+                        </p>
+                      )}
+                    </div>
+                  </div>
+
+                  {/* Confirm Payment & Cancel Actions */}
+                  <div className="space-y-2 pt-1">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setIsUpiQrOpen(false);
+                        handleCheckout(false);
+                      }}
+                      className="w-full min-h-[48px] py-3 px-4 rounded-2xl text-sm sm:text-[15px] font-extrabold bg-emerald-600 hover:bg-emerald-700 text-white shadow-lg shadow-emerald-600/25 flex items-center justify-center gap-2 transition-all active:scale-[0.98] cursor-pointer"
+                    >
+                      <CheckCircle2 className="w-4 h-4 shrink-0" />
+                      <span>Confirm Payment</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setIsUpiQrOpen(false)}
+                      className={`w-full min-h-[44px] py-2.5 px-4 rounded-2xl text-xs sm:text-sm font-bold border transition-colors cursor-pointer ${
+                        isDark
+                          ? 'bg-slate-800 border-slate-700 text-slate-300 hover:bg-slate-700'
+                          : 'bg-slate-100 border-slate-200 text-slate-700 hover:bg-slate-200'
+                      }`}
+                    >
+                      Back to Bill Adjustments
+                    </button>
+                  </div>
+                </motion.div>
               </motion.div>
             )}
           </AnimatePresence>,

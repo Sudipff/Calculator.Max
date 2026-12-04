@@ -48,6 +48,7 @@ export interface PosBusinessProfile {
   address: string;
   phone: string;
   taxId: string;
+  upiId: string;
   currencySymbol: string;
   defaultTaxRate: number;
   enableItemTax: boolean;
@@ -105,6 +106,7 @@ export const DEFAULT_BUSINESS_PROFILE: PosBusinessProfile = {
   address: '',
   phone: '',
   taxId: '',
+  upiId: '',
   currencySymbol: '₹',
   defaultTaxRate: 0,
   enableItemTax: true,
@@ -1760,6 +1762,7 @@ export function decodePosInvoicePdfPayload(token: string): {
       address: parsed.a || '',
       phone: parsed.p || '',
       taxId: parsed.t || '',
+      upiId: '',
       currencySymbol: parsed.c || '₹',
       defaultTaxRate: 0,
       enableItemTax: false,
