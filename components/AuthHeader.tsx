@@ -2250,13 +2250,14 @@ export default function AuthHeader({
           {showSignOutConfirm && (
             <motion.div
               key="auth-fallback-signout-backdrop"
+              data-glass="backdrop"
               data-logout-confirm-backdrop="true"
               initial={{ opacity: 0 }}
               animate={{ opacity: 1 }}
               exit={{ opacity: 0 }}
               transition={BACKDROP_TRANSITION}
               style={{ willChange: 'opacity' }}
-              className="fixed inset-0 z-[100001] flex items-center justify-center p-4 bg-transparent"
+              className="fixed inset-0 z-[100001] flex items-center justify-center p-4 bg-slate-950/40 backdrop-blur-xl"
               onClick={() => {
                 if (!isConfirmingSignOut) setShowSignOutConfirm(false);
               }}

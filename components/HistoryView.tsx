@@ -51,6 +51,7 @@ import {
 import type { NoteItem, TaskItem } from '../lib/types/notes-tasks';
 import { OfflineWifiIndicator } from '@/components/PwaRuntime';
 import FrostedMenuPortal from '@/components/FrostedMenuPortal';
+import DownloadConfirmModal, { DownloadConfirmConfig } from '@/components/DownloadConfirmModal';
 import { showNotification, suppressOfflineSyncNotifications } from '@/lib/notifications';
 import { getBackupPermissions } from '../lib/backupPermissions';
 
@@ -288,6 +289,7 @@ export default function HistoryView({
   const [isHeaderMenuOpen, setIsHeaderMenuOpen] = useState(false);
   const [openCardMenuId, setOpenCardMenuId] = useState<string | null>(null);
   const [copiedId, setCopiedId] = useState<string | null>(null);
+  const [pendingDownload, setPendingDownload] = useState<DownloadConfirmConfig | null>(null);
   const [transferringState, setTransferringState] = useState<{
     itemId: string;
     kind: 'note' | 'task';
@@ -1004,7 +1006,21 @@ export default function HistoryView({
                     type="button"
                     onClick={() => {
                       setIsHeaderMenuOpen(false);
-                      onDownloadAllPDF(filteredHistory);
+                      const count = filteredHistory.length;
+                      const today = new Date().toISOString().split('T')[0];
+                      setPendingDownload({
+                        title: 'Download PDF Report?',
+                        subtitle: 'Confirm export of your calculation history to PDF',
+                        fileKind: 'pdf',
+                        fileName: `calculator-max-history-${today}.pdf`,
+                        summary: `${count} ${count === 1 ? 'record' : 'records'}`,
+                        description:
+                          'Are you sure you want to download this PDF report to your device?',
+                        confirmLabel: 'Download PDF',
+                        onConfirm: () => {
+                          onDownloadAllPDF(filteredHistory);
+                        },
+                      });
                     }}
                     className="w-full px-4 py-3 text-left text-sm font-semibold text-slate-700 flex items-center gap-2.5 cursor-pointer"
                   >
@@ -1016,7 +1032,21 @@ export default function HistoryView({
                     type="button"
                     onClick={() => {
                       setIsHeaderMenuOpen(false);
-                      onExportCSV(filteredHistory);
+                      const count = filteredHistory.length;
+                      const today = new Date().toISOString().split('T')[0];
+                      setPendingDownload({
+                        title: 'Export CSV Spreadsheet?',
+                        subtitle: 'Confirm export of your calculation history to CSV',
+                        fileKind: 'csv',
+                        fileName: `retail_calculations_history_${today}.csv`,
+                        summary: `${count} ${count === 1 ? 'record' : 'records'}`,
+                        description:
+                          'Are you sure you want to download this CSV spreadsheet to your device?',
+                        confirmLabel: 'Download CSV',
+                        onConfirm: () => {
+                          onExportCSV(filteredHistory);
+                        },
+                      });
                     }}
                     className="w-full px-4 py-3 text-left text-sm font-semibold text-slate-700 flex items-center gap-2.5 cursor-pointer"
                   >
@@ -1319,7 +1349,19 @@ export default function HistoryView({
                               type="button"
                               onClick={() => {
                                 setOpenCardMenuId(null);
-                                onDownloadSinglePDF(item);
+                                setPendingDownload({
+                                  title: 'Download Calculation PDF?',
+                                  subtitle: 'Confirm download of this calculation entry',
+                                  fileKind: 'pdf',
+                                  fileName: `${visual.label} · ${cleanResult}`,
+                                  summary: formatCardTimestamp(item.timestamp),
+                                  description:
+                                    'Are you sure you want to download this calculation as a PDF file?',
+                                  confirmLabel: 'Download PDF',
+                                  onConfirm: () => {
+                                    onDownloadSinglePDF(item);
+                                  },
+                                });
                               }}
                               className="w-full px-4 py-2.5 text-left text-sm font-semibold text-slate-700 flex items-center gap-2.5 cursor-pointer"
                             >
@@ -1443,6 +1485,11 @@ export default function HistoryView({
         </p>
       </div>
       </div>
+
+      <DownloadConfirmModal
+        config={pendingDownload}
+        onClose={() => setPendingDownload(null)}
+      />
     </div>
   );
 }

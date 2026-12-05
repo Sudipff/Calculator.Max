@@ -2444,13 +2444,19 @@ html[data-theme='dark'] [data-glass="toast"] {
     inset 0 1px 1.5px rgba(255, 255, 255, 0.22) !important;
 }
 
-/* 7. LOGOUT CONFIRMATION DIALOG (Solid, heavily blurred surface to completely block underlying text while keeping outer screen clear) */
-[data-logout-confirm-backdrop="true"],
+/* 7. LOGOUT CONFIRMATION DIALOG (Matches Delete Confirmation frosted backdrop blur) */
+[data-logout-confirm-backdrop="true"] {
+  background: rgba(2, 6, 23, 0.4) !important;
+  background-color: rgba(2, 6, 23, 0.4) !important;
+  backdrop-filter: blur(24px) saturate(140%) !important;
+  -webkit-backdrop-filter: blur(24px) saturate(140%) !important;
+}
+
 html[data-theme='dark'] [data-logout-confirm-backdrop="true"] {
-  background: transparent !important;
-  background-color: transparent !important;
-  backdrop-filter: none !important;
-  -webkit-backdrop-filter: none !important;
+  background: rgba(2, 6, 23, 0.54) !important;
+  background-color: rgba(2, 6, 23, 0.54) !important;
+  backdrop-filter: blur(24px) saturate(140%) !important;
+  -webkit-backdrop-filter: blur(24px) saturate(140%) !important;
 }
 
 [data-logout-confirm-overlay="true"] {

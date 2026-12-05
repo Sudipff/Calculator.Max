@@ -3932,8 +3932,9 @@ export default function RetailCalc() {
             exit={{ opacity: 0 }}
             transition={BACKDROP_TRANSITION}
             style={{ willChange: 'opacity' }}
+            data-glass="backdrop"
             data-logout-confirm-backdrop="true"
-            className="fixed inset-0 z-[100001] flex items-center justify-center p-4 bg-transparent"
+            className="fixed inset-0 z-[100001] flex items-center justify-center p-4 bg-slate-950/40 backdrop-blur-xl"
             onClick={() => {
               if (!isConfirmingSignOut) setShowSignOutConfirm(false);
             }}
@@ -3949,14 +3950,14 @@ export default function RetailCalc() {
               className="rounded-3xl shadow-2xl max-w-sm w-full p-6 space-y-4"
             >
               <div className="flex items-start gap-3.5">
-                <div className="w-11 h-11 rounded-2xl bg-rose-500/12 text-rose-600 flex items-center justify-center shrink-0 border border-rose-500/20">
+                <div className="w-11 h-11 rounded-2xl bg-rose-500/12 text-rose-600 dark:text-rose-400 flex items-center justify-center shrink-0 border border-rose-500/20">
                   <LogOut className="w-5 h-5" />
                 </div>
                 <div className="flex-1 min-w-0">
-                  <h3 className="text-base font-extrabold text-slate-900 leading-tight">
+                  <h3 className="text-base font-extrabold text-slate-900 dark:text-white leading-tight">
                     Sign Out of Calculator Max?
                   </h3>
-                  <p className="text-xs text-slate-600 mt-1 leading-relaxed">
+                  <p className="text-xs text-slate-600 dark:text-slate-300 mt-1 leading-relaxed">
                     Your locally saved notes, tasks, and calculation history will remain on this device. Cloud sync will pause until you sign back in.
                   </p>
                 </div>

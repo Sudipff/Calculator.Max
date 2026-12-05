@@ -29,17 +29,75 @@ interface ActiveDevicesPanelProps {
   onRemoteRevokedCurrent?: () => Promise<void> | void;
 }
 
+interface CachedActiveDevices {
+  sessions: ActiveDeviceSession[];
+  updatedAt: string;
+}
+
+const CACHE_KEY_PREFIX = 'calcmax_active_devices_cache_v1:';
 const MANUAL_REFRESH_COOLDOWN_MS = 2500;
-const SILENT_FETCH_MIN_GAP_MS = 4000;
-const REALTIME_FETCH_DEBOUNCE_MS = 900;
 const ACTION_DEBOUNCE_MS = 250;
-const FALLBACK_POLL_BASE_MS = 90_000;
-const FALLBACK_POLL_MAX_MS = 300_000;
+
+// In-memory cache prevents any flicker or reload when toggling the accordion
+const memorySessionsCache = new Map<string, CachedActiveDevices>();
+
+function readCachedSessions(uid?: string | null): CachedActiveDevices | null {
+  if (!uid || uid === 'demo-user-pro') return null;
+
+  const mem = memorySessionsCache.get(uid);
+  if (mem) return mem;
+
+  if (typeof window === 'undefined') return null;
+  try {
+    const raw = window.localStorage.getItem(`${CACHE_KEY_PREFIX}${uid}`);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as Partial<CachedActiveDevices>;
+    if (!Array.isArray(parsed?.sessions)) return null;
+    const entry: CachedActiveDevices = {
+      sessions: parsed.sessions,
+      updatedAt:
+        typeof parsed.updatedAt === 'string' ? parsed.updatedAt : new Date().toISOString(),
+    };
+    memorySessionsCache.set(uid, entry);
+    return entry;
+  } catch {
+    return null;
+  }
+}
+
+function writeCachedSessions(uid: string | null | undefined, sessions: ActiveDeviceSession[]): string {
+  const updatedAt = new Date().toISOString();
+  if (!uid || uid === 'demo-user-pro') return updatedAt;
+
+  const entry: CachedActiveDevices = { sessions, updatedAt };
+  memorySessionsCache.set(uid, entry);
+
+  if (typeof window !== 'undefined') {
+    try {
+      window.localStorage.setItem(`${CACHE_KEY_PREFIX}${uid}`, JSON.stringify(entry));
+    } catch {
+      // Ignore storage quota or private mode restrictions
+    }
+  }
+  return updatedAt;
+}
+
+function clearCachedSessions(uid?: string | null): void {
+  if (!uid) return;
+  memorySessionsCache.delete(uid);
+  if (typeof window !== 'undefined') {
+    try {
+      window.localStorage.removeItem(`${CACHE_KEY_PREFIX}${uid}`);
+    } catch {
+      // Ignore storage errors
+    }
+  }
+}
 
 function DeviceTypeIcon({ type, isCurrent }: { type: DeviceCategory; isCurrent: boolean }) {
   const iconClass = isCurrent
-    ? 'w-4 h-4 text-emerald-600 dark:text-emerald-400'
-    : 'w-4 h-4 text-slate-600 dark:text-slate-300';
+    ? 'w-5 h-5 text-emerald-600 dark:text-emerald-400'
+    : 'w-5 h-5 text-slate-600 dark:text-slate-300';
   if (type === 'mobile') return <Smartphone className={iconClass} />;
   if (type === 'tablet') return <Tablet className={iconClass} />;
   return <Laptop className={iconClass} />;
@@ -50,8 +108,18 @@ export default function ActiveDevicesPanel({
   onRemoteRevokedCurrent,
 }: ActiveDevicesPanelProps) {
   const supabase = useMemo(() => createClient(), []);
-  const [sessions, setSessions] = useState<ActiveDeviceSession[]>([]);
-  const [loading, setLoading] = useState(true);
+  const uid: string | null = currentUser?.id ?? null;
+  const isDemoUser = !uid || uid === 'demo-user-pro';
+
+  const initialCache = !isDemoUser ? readCachedSessions(uid) : null;
+
+  const [sessions, setSessions] = useState<ActiveDeviceSession[]>(
+    () => initialCache?.sessions ?? []
+  );
+  const [lastUpdatedAt, setLastUpdatedAt] = useState<string | null>(
+    () => initialCache?.updatedAt ?? null
+  );
+  const [loading, setLoading] = useState<boolean>(() => !isDemoUser && initialCache === null);
   const [refreshing, setRefreshing] = useState(false);
   const [revokingId, setRevokingId] = useState<string | null>(null);
   const [revokingOthers, setRevokingOthers] = useState(false);
@@ -59,17 +127,11 @@ export default function ActiveDevicesPanel({
   const [error, setError] = useState<string | null>(null);
   const [cooldownUntilMs, setCooldownUntilMs] = useState<number>(0);
 
-  const isDemoUser = !currentUser?.id || currentUser.id === 'demo-user-pro';
-
   // Request coordination refs (prevent overlapping requests, rapid double-clicks, and rate limiting)
   const mountedRef = useRef(true);
   const fetchInFlightRef = useRef<Promise<void> | null>(null);
-  const lastFetchAtRef = useRef<number>(0);
   const debouncedFetchTimerRef = useRef<number | null>(null);
-  const fallbackPollTimerRef = useRef<number | null>(null);
-  const fallbackPollDelayRef = useRef<number>(FALLBACK_POLL_BASE_MS);
   const rateLimitUntilRef = useRef<number>(0);
-  const realtimeConnectedRef = useRef<boolean>(false);
   const revokeTimersRef = useRef<Map<string, number>>(new Map());
   const pendingRevokeIdsRef = useRef<Set<string>>(new Set());
   const revokeOthersTimerRef = useRef<number | null>(null);
@@ -82,9 +144,6 @@ export default function ActiveDevicesPanel({
       mountedRef.current = false;
       if (debouncedFetchTimerRef.current !== null) {
         window.clearTimeout(debouncedFetchTimerRef.current);
-      }
-      if (fallbackPollTimerRef.current !== null) {
-        window.clearTimeout(fallbackPollTimerRef.current);
       }
       if (revokeOthersTimerRef.current !== null) {
         window.clearTimeout(revokeOthersTimerRef.current);
@@ -110,7 +169,6 @@ export default function ActiveDevicesPanel({
     const waitSec = Math.max(5, Math.min(300, Math.ceil(Math.max(headerSec, bodySec, 15))));
     const until = Date.now() + waitSec * 1000;
     rateLimitUntilRef.current = until;
-    fallbackPollDelayRef.current = Math.min(FALLBACK_POLL_MAX_MS, fallbackPollDelayRef.current * 2);
     if (mountedRef.current) {
       setCooldownUntilMs(until);
     }
@@ -137,12 +195,12 @@ export default function ActiveDevicesPanel({
   }, [supabase]);
 
   const fetchSessions = useCallback(
-    async (options?: { silent?: boolean; force?: boolean }) => {
+    async (options?: { silent?: boolean }) => {
       const silent = options?.silent ?? false;
-      const force = options?.force ?? false;
 
-      if (isDemoUser) {
+      if (isDemoUser || !uid) {
         setSessions([]);
+        setLastUpdatedAt(null);
         setLoading(false);
         return;
       }
@@ -156,19 +214,12 @@ export default function ActiveDevicesPanel({
         return;
       }
 
-      // Deduplicate concurrent fetches
       if (fetchInFlightRef.current) {
         return fetchInFlightRef.current;
       }
 
-      const minGap = silent ? SILENT_FETCH_MIN_GAP_MS : MANUAL_REFRESH_COOLDOWN_MS;
-      if (!force && lastFetchAtRef.current > 0 && now - lastFetchAtRef.current < minGap) {
-        return;
-      }
-
       const run = (async () => {
         try {
-          lastFetchAtRef.current = Date.now();
           if (!silent) {
             setRefreshing(true);
             setCooldownUntilMs(Date.now() + MANUAL_REFRESH_COOLDOWN_MS);
@@ -185,12 +236,13 @@ export default function ActiveDevicesPanel({
 
           if (res.status === 429) {
             const waitSec = applyRateLimitBackoff(res, data);
-            setError(`Too many requests. Automatic sync paused for ${waitSec}s.`);
+            setError(`Too many requests. Please wait ${waitSec}s before refreshing.`);
             return;
           }
 
           if (res.status === 401 && data?.revoked) {
             setSessions([]);
+            clearCachedSessions(uid);
             if (onRemoteRevokedCurrent) {
               await onRemoteRevokedCurrent();
             }
@@ -198,21 +250,15 @@ export default function ActiveDevicesPanel({
           }
 
           if (!res.ok) {
-            fallbackPollDelayRef.current = Math.min(
-              FALLBACK_POLL_MAX_MS,
-              Math.round(fallbackPollDelayRef.current * 1.5)
-            );
             setError(data?.error || 'Could not load active device sessions.');
             return;
           }
 
-          fallbackPollDelayRef.current = FALLBACK_POLL_BASE_MS;
-          setSessions(Array.isArray(data?.sessions) ? data.sessions : []);
+          const nextSessions = Array.isArray(data?.sessions) ? data.sessions : [];
+          const syncedAt = writeCachedSessions(uid, nextSessions);
+          setSessions(nextSessions);
+          setLastUpdatedAt(syncedAt);
         } catch {
-          fallbackPollDelayRef.current = Math.min(
-            FALLBACK_POLL_MAX_MS,
-            Math.round(fallbackPollDelayRef.current * 1.5)
-          );
           if (mountedRef.current && !silent) {
             setError('Unable to reach the session service right now.');
           }
@@ -228,135 +274,30 @@ export default function ActiveDevicesPanel({
       fetchInFlightRef.current = run;
       return run;
     },
-    [applyRateLimitBackoff, getAuthHeaders, isDemoUser, onRemoteRevokedCurrent]
+    [applyRateLimitBackoff, getAuthHeaders, isDemoUser, onRemoteRevokedCurrent, uid]
   );
 
-  const scheduleDebouncedFetch = useCallback(
-    (delayMs: number, silent = true) => {
-      if (debouncedFetchTimerRef.current !== null) {
-        window.clearTimeout(debouncedFetchTimerRef.current);
-      }
-      debouncedFetchTimerRef.current = window.setTimeout(() => {
-        debouncedFetchTimerRef.current = null;
-        void fetchSessions({ silent });
-      }, delayMs);
-    },
-    [fetchSessions]
-  );
-
-  // Initial load on mount
+  // Hydrate strictly from local cache; only fetch automatically if no cache exists yet.
+  // Once cached, updates happen ONLY when the user manually triggers Refresh or signs out a device.
   useEffect(() => {
-    void fetchSessions({ silent: true, force: true });
-  }, [fetchSessions]);
+    if (isDemoUser || !uid) {
+      setSessions([]);
+      setLastUpdatedAt(null);
+      setLoading(false);
+      return;
+    }
 
-  // Live updates via Supabase Realtime (with in-place heartbeat updates & debounced structural refetches)
-  // Plus efficient fallback polling ONLY when Realtime is disconnected and tab is visible.
-  useEffect(() => {
-    if (isDemoUser || !currentUser?.id) return;
-    const currentDeviceId = getOrCreateClientDeviceId();
+    const cached = readCachedSessions(uid);
+    if (cached !== null) {
+      setSessions(cached.sessions);
+      setLastUpdatedAt(cached.updatedAt);
+      setLoading(false);
+      return;
+    }
 
-    const scheduleNextFallbackPoll = () => {
-      if (fallbackPollTimerRef.current !== null) {
-        window.clearTimeout(fallbackPollTimerRef.current);
-      }
-      fallbackPollTimerRef.current = window.setTimeout(async () => {
-        fallbackPollTimerRef.current = null;
-        if (!mountedRef.current) return;
-        if (
-          document.visibilityState === 'visible' &&
-          !realtimeConnectedRef.current &&
-          Date.now() >= rateLimitUntilRef.current
-        ) {
-          await fetchSessions({ silent: true });
-        }
-        if (mountedRef.current) {
-          scheduleNextFallbackPoll();
-        }
-      }, fallbackPollDelayRef.current);
-    };
-
-    scheduleNextFallbackPoll();
-
-    const channel = supabase
-      .channel(`active-devices-panel-${currentUser.id}`)
-      .on(
-        'postgres_changes',
-        {
-          event: '*',
-          schema: 'public',
-          table: 'user_active_sessions',
-          filter: `user_id=eq.${currentUser.id}`,
-        },
-        (payload: any) => {
-          const eventType = payload?.eventType;
-          const nextRow = payload?.new;
-          const prevRow = payload?.old;
-
-          // 1. Heartbeat-only UPDATE (active session still active): patch in-place with ZERO API calls
-          if (eventType === 'UPDATE' && nextRow && !nextRow.revoked_at) {
-            const rowId = String(nextRow.id || '');
-            const rowDeviceId = String(nextRow.device_id || '');
-            setSessions((prev) => {
-              const exists = prev.some((s) => s.id === rowId || s.deviceId === rowDeviceId);
-              if (!exists) {
-                scheduleDebouncedFetch(REALTIME_FETCH_DEBOUNCE_MS, true);
-                return prev;
-              }
-              return prev.map((item) =>
-                item.id === rowId || item.deviceId === rowDeviceId
-                  ? {
-                      ...item,
-                      lastActiveAt: String(nextRow.last_active_at || item.lastActiveAt),
-                      ipAddress: String(nextRow.ip_address || item.ipAddress),
-                      deviceName: String(nextRow.device_name || item.deviceName),
-                    }
-                  : item
-              );
-            });
-            return;
-          }
-
-          // 2. Revocation or DELETE: update state immediately without unnecessary GET storms
-          if (eventType === 'DELETE' || Boolean(nextRow?.revoked_at)) {
-            const revokedRow = nextRow || prevRow;
-            const revokedId = String(revokedRow?.id || '');
-            const revokedDeviceId = String(revokedRow?.device_id || '');
-            if (revokedDeviceId && revokedDeviceId === currentDeviceId) {
-              setSessions([]);
-              if (onRemoteRevokedCurrent) {
-                void onRemoteRevokedCurrent();
-              }
-              return;
-            }
-            if (revokedId || revokedDeviceId) {
-              setSessions((prev) =>
-                prev.filter(
-                  (item) =>
-                    (revokedId ? item.id !== revokedId : true) &&
-                    (revokedDeviceId ? item.deviceId !== revokedDeviceId : true)
-                )
-              );
-            }
-            return;
-          }
-
-          // 3. New device INSERT: single debounced silent refresh
-          scheduleDebouncedFetch(REALTIME_FETCH_DEBOUNCE_MS, true);
-        }
-      )
-      .subscribe((status) => {
-        realtimeConnectedRef.current = status === 'SUBSCRIBED';
-      });
-
-    return () => {
-      realtimeConnectedRef.current = false;
-      if (fallbackPollTimerRef.current !== null) {
-        window.clearTimeout(fallbackPollTimerRef.current);
-        fallbackPollTimerRef.current = null;
-      }
-      void supabase.removeChannel(channel);
-    };
-  }, [currentUser?.id, isDemoUser, supabase, fetchSessions, scheduleDebouncedFetch, onRemoteRevokedCurrent]);
+    setLoading(true);
+    void fetchSessions({ silent: true });
+  }, [isDemoUser, uid, fetchSessions]);
 
   const executeRevokeSession = useCallback(
     async (target: ActiveDeviceSession) => {
@@ -396,10 +337,16 @@ export default function ActiveDevicesPanel({
           return;
         }
 
-        setSessions((prev) => prev.filter((item) => item.id !== target.id));
+        setSessions((prev) => {
+          const next = prev.filter((item) => item.id !== target.id);
+          const syncedAt = writeCachedSessions(uid, next);
+          setLastUpdatedAt(syncedAt);
+          return next;
+        });
         showNotification(`Signed out ${target.deviceName}.`, 'success');
 
         if (data?.revokedCurrentDevice && onRemoteRevokedCurrent) {
+          clearCachedSessions(uid);
           await onRemoteRevokedCurrent();
         }
       } catch {
@@ -413,7 +360,7 @@ export default function ActiveDevicesPanel({
         }
       }
     },
-    [applyRateLimitBackoff, getAuthHeaders, onRemoteRevokedCurrent]
+    [applyRateLimitBackoff, getAuthHeaders, onRemoteRevokedCurrent, uid]
   );
 
   const handleRevokeSession = (target: ActiveDeviceSession) => {
@@ -467,7 +414,12 @@ export default function ActiveDevicesPanel({
         return;
       }
 
-      setSessions((prev) => prev.filter((item) => item.isCurrent));
+      setSessions((prev) => {
+        const next = prev.filter((item) => item.isCurrent);
+        const syncedAt = writeCachedSessions(uid, next);
+        setLastUpdatedAt(syncedAt);
+        return next;
+      });
       setConfirmRevokeOthers(false);
       const count = Number(data?.revokedCount || 0);
       showNotification(
@@ -486,7 +438,7 @@ export default function ActiveDevicesPanel({
         setRevokingOthers(false);
       }
     }
-  }, [applyRateLimitBackoff, getAuthHeaders]);
+  }, [applyRateLimitBackoff, getAuthHeaders, uid]);
 
   const handleRevokeAllOtherSessions = () => {
     if (revokeOthersInFlightRef.current) return;
@@ -502,18 +454,24 @@ export default function ActiveDevicesPanel({
 
   const handleManualRefresh = () => {
     if (refreshing || cooldownUntilMs > Date.now()) return;
+    if (debouncedFetchTimerRef.current !== null) {
+      window.clearTimeout(debouncedFetchTimerRef.current);
+    }
     setRefreshing(true);
-    scheduleDebouncedFetch(ACTION_DEBOUNCE_MS, false);
+    debouncedFetchTimerRef.current = window.setTimeout(() => {
+      debouncedFetchTimerRef.current = null;
+      void fetchSessions({ silent: false });
+    }, ACTION_DEBOUNCE_MS);
   };
 
   if (isDemoUser) {
     return (
-      <div className="pt-3 border-t border-slate-200/80 dark:border-slate-800">
-        <div className="flex items-center gap-2 text-[13px] font-bold text-slate-700 dark:text-slate-200">
-          <Laptop className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
+      <div className="pt-3.5 border-t border-slate-200/80 dark:border-slate-800">
+        <div className="flex items-center gap-2 text-base sm:text-[17px] font-bold text-slate-800 dark:text-slate-100">
+          <Laptop className="w-5 h-5 text-emerald-600 dark:text-emerald-400" />
           <span>Active Devices</span>
         </div>
-        <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
+        <p className="mt-1.5 text-sm sm:text-[15px] text-slate-500 dark:text-slate-400 leading-relaxed">
           Sign in with your account to stay logged in across multiple devices simultaneously and manage active sessions remotely.
         </p>
       </div>
@@ -524,20 +482,25 @@ export default function ActiveDevicesPanel({
   const isRefreshDisabled = refreshing || cooldownUntilMs > Date.now();
 
   return (
-    <div className="pt-3.5 border-t border-slate-200/80 dark:border-slate-800 space-y-3">
+    <div className="pt-4 border-t border-slate-200/80 dark:border-slate-800 space-y-3.5">
       {/* Header row */}
-      <div className="flex items-center justify-between gap-2">
+      <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">
-          <div className="flex items-center gap-2">
-            <h5 className="text-[13.5px] sm:text-sm font-bold text-slate-800 dark:text-slate-100">
+          <div className="flex items-center gap-2 flex-wrap">
+            <h5 className="text-base sm:text-[17px] font-bold text-slate-800 dark:text-slate-100">
               Active Devices
             </h5>
-            <span className="inline-flex items-center px-2 py-0.5 rounded-md text-[11px] font-bold bg-emerald-500/12 text-emerald-700 dark:text-emerald-300 border border-emerald-500/20">
+            <span className="inline-flex items-center px-2.5 py-0.5 rounded-md text-xs sm:text-[13px] font-bold bg-emerald-500/12 text-emerald-700 dark:text-emerald-300 border border-emerald-500/20">
               {loading ? '...' : `${sessions.length} ${sessions.length === 1 ? 'device' : 'devices'}`}
             </span>
           </div>
-          <p className="text-[12px] text-slate-500 dark:text-slate-400 mt-0.5">
-            Stay signed in across multiple devices at once. Remotely sign out any device below.
+          <p className="text-sm sm:text-[15px] text-slate-500 dark:text-slate-400 mt-1 leading-relaxed">
+            Stay signed in across multiple devices at once. Tap Refresh to check for new sessions.
+            {lastUpdatedAt && (
+              <span className="ml-1.5 text-slate-400 dark:text-slate-500">
+                · Updated {formatRelativeSessionTime(lastUpdatedAt)}
+              </span>
+            )}
           </p>
         </div>
 
@@ -546,9 +509,10 @@ export default function ActiveDevicesPanel({
           onClick={handleManualRefresh}
           disabled={isRefreshDisabled}
           aria-label="Refresh active devices"
-          className="inline-flex items-center justify-center w-8 h-8 rounded-xl bg-white dark:bg-slate-800 hover:bg-slate-100 dark:hover:bg-slate-700 border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed shrink-0"
+          className="inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl bg-white dark:bg-slate-800 hover:bg-slate-100 dark:hover:bg-slate-700 border border-slate-200 dark:border-slate-700 text-xs sm:text-sm font-bold text-slate-700 dark:text-slate-200 transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed shrink-0"
         >
-          <RefreshCw className={`w-3.5 h-3.5 ${refreshing ? 'animate-spin' : ''}`} />
+          <RefreshCw className={`w-4 h-4 ${refreshing ? 'animate-spin' : ''}`} />
+          <span className="hidden sm:inline">{refreshing ? 'Refreshing...' : 'Refresh'}</span>
         </button>
       </div>
 
@@ -562,9 +526,9 @@ export default function ActiveDevicesPanel({
             exit={{ opacity: 0, y: -4 }}
             transition={FAST_FADE_TRANSITION}
             style={GPU_STYLE}
-            className="flex items-start gap-2 px-3 py-2 rounded-xl bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-800/60 text-xs text-rose-700 dark:text-rose-300"
+            className="flex items-start gap-2.5 px-3.5 py-2.5 rounded-xl bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-800/60 text-sm text-rose-700 dark:text-rose-300"
           >
-            <AlertCircle className="w-3.5 h-3.5 mt-0.5 shrink-0" />
+            <AlertCircle className="w-4 h-4 mt-0.5 shrink-0" />
             <span>{error}</span>
           </motion.div>
         )}
@@ -572,16 +536,16 @@ export default function ActiveDevicesPanel({
 
       {/* Sessions list */}
       {loading ? (
-        <div className="space-y-2">
-          <div className="h-14 rounded-xl bg-slate-200/60 dark:bg-slate-800/70 animate-pulse" />
+        <div className="space-y-2.5">
+          <div className="h-16 rounded-xl bg-slate-200/60 dark:bg-slate-800/70 animate-pulse" />
         </div>
       ) : sessions.length === 0 ? (
-        <div className="px-3.5 py-3 rounded-xl bg-white dark:bg-slate-800/70 border border-slate-200/80 dark:border-slate-700/80 text-xs text-slate-500 dark:text-slate-400 flex items-center gap-2">
-          <ShieldCheck className="w-4 h-4 text-emerald-500 shrink-0" />
-          <span>No other active device sessions found.</span>
+        <div className="px-4 py-3.5 rounded-xl bg-white dark:bg-slate-800/70 border border-slate-200/80 dark:border-slate-700/80 text-sm sm:text-[15px] text-slate-500 dark:text-slate-400 flex items-center gap-2.5">
+          <ShieldCheck className="w-5 h-5 text-emerald-500 shrink-0" />
+          <span>No active device sessions cached. Tap Refresh to check.</span>
         </div>
       ) : (
-        <div className="space-y-2">
+        <div className="space-y-2.5">
           <AnimatePresence initial={false}>
             {sessions.map((session) => {
               const isBusy = revokingId === session.id;
@@ -603,15 +567,15 @@ export default function ActiveDevicesPanel({
                   exit={{ opacity: 0, scale: 0.97 }}
                   transition={FAST_FADE_TRANSITION}
                   style={GPU_STYLE}
-                  className={`flex items-center justify-between gap-3 px-3 py-2.5 rounded-xl border transition-colors ${
+                  className={`flex items-center justify-between gap-3 px-3.5 py-3 rounded-xl border transition-colors ${
                     session.isCurrent
                       ? 'bg-emerald-50/70 dark:bg-emerald-950/25 border-emerald-200/90 dark:border-emerald-800/60'
                       : 'bg-white dark:bg-slate-800/80 border-slate-200/90 dark:border-slate-700/80'
                   }`}
                 >
-                  <div className="flex items-center gap-2.5 min-w-0 flex-1">
+                  <div className="flex items-center gap-3 min-w-0 flex-1">
                     <div
-                      className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 border ${
+                      className={`w-10 h-10 rounded-xl flex items-center justify-center shrink-0 border ${
                         session.isCurrent
                           ? 'bg-emerald-500/12 border-emerald-500/25'
                           : 'bg-slate-100 dark:bg-slate-700/70 border-slate-200/80 dark:border-slate-600/60'
@@ -621,28 +585,28 @@ export default function ActiveDevicesPanel({
                     </div>
 
                     <div className="min-w-0 flex-1">
-                      <div className="flex items-center gap-1.5 flex-wrap">
-                        <span className="text-[13px] font-bold text-slate-800 dark:text-slate-100 truncate">
+                      <div className="flex items-center gap-2 flex-wrap">
+                        <span className="text-[15px] sm:text-base font-bold text-slate-800 dark:text-slate-100 truncate">
                           {session.deviceName}
                         </span>
                         {session.isCurrent && (
-                          <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md text-[10.5px] font-bold bg-emerald-600 text-white shrink-0">
-                            <CheckCircle2 className="w-2.5 h-2.5" />
+                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-xs font-bold bg-emerald-600 text-white shrink-0">
+                            <CheckCircle2 className="w-3 h-3" />
                             This device
                           </span>
                         )}
                       </div>
 
-                      <div className="flex items-center gap-2 flex-wrap text-[11.5px] text-slate-500 dark:text-slate-400 mt-0.5">
+                      <div className="flex items-center gap-2.5 flex-wrap text-[13px] sm:text-sm text-slate-500 dark:text-slate-400 mt-0.5">
                         <span className="inline-flex items-center gap-1">
-                          <Clock className="w-3 h-3 opacity-75" />
+                          <Clock className="w-3.5 h-3.5 opacity-75" />
                           {session.isCurrent
                             ? 'Active now'
                             : formatRelativeSessionTime(session.lastActiveAt)}
                         </span>
                         {session.ipAddress && session.ipAddress !== 'unknown' && (
                           <span className="inline-flex items-center gap-1">
-                            <Globe className="w-3 h-3 opacity-75" />
+                            <Globe className="w-3.5 h-3.5 opacity-75" />
                             {session.ipAddress}
                           </span>
                         )}
@@ -658,14 +622,14 @@ export default function ActiveDevicesPanel({
                   {!session.isCurrent && (
                     <button
                       type="button"
-                      onClick={() => void handleRevokeSession(session)}
+                      onClick={() => handleRevokeSession(session)}
                       disabled={isBusy || revokingOthers}
-                      className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-rose-50 dark:bg-rose-950/40 hover:bg-rose-100 dark:hover:bg-rose-900/50 border border-rose-200 dark:border-rose-800/70 text-[12px] font-bold text-rose-700 dark:text-rose-300 transition-colors cursor-pointer disabled:opacity-50 shrink-0"
+                      className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-rose-50 dark:bg-rose-950/40 hover:bg-rose-100 dark:hover:bg-rose-900/50 border border-rose-200 dark:border-rose-800/70 text-[13.5px] sm:text-sm font-bold text-rose-700 dark:text-rose-300 transition-colors cursor-pointer disabled:opacity-50 shrink-0"
                     >
                       {isBusy ? (
-                        <RefreshCw className="w-3.5 h-3.5 animate-spin" />
+                        <RefreshCw className="w-4 h-4 animate-spin" />
                       ) : (
-                        <LogOut className="w-3.5 h-3.5" />
+                        <LogOut className="w-4 h-4" />
                       )}
                       <span>{isBusy ? 'Ending...' : 'Sign Out'}</span>
                     </button>
@@ -685,16 +649,16 @@ export default function ActiveDevicesPanel({
               type="button"
               onClick={() => setConfirmRevokeOthers(true)}
               disabled={revokingOthers}
-              className="w-full sm:w-auto inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-xl bg-white dark:bg-slate-800 hover:bg-rose-50 dark:hover:bg-rose-950/30 border border-slate-200 dark:border-slate-700 hover:border-rose-200 dark:hover:border-rose-800 text-xs font-bold text-rose-600 dark:text-rose-400 transition-colors cursor-pointer"
+              className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-white dark:bg-slate-800 hover:bg-rose-50 dark:hover:bg-rose-950/30 border border-slate-200 dark:border-slate-700 hover:border-rose-200 dark:hover:border-rose-800 text-sm sm:text-[15px] font-bold text-rose-600 dark:text-rose-400 transition-colors cursor-pointer"
             >
-              <LogOut className="w-3.5 h-3.5" />
+              <LogOut className="w-4 h-4" />
               <span>
                 Sign Out All Other {otherDevicesCount === 1 ? 'Device' : `Devices (${otherDevicesCount})`}
               </span>
             </button>
           ) : (
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 p-3 rounded-xl bg-rose-50/90 dark:bg-rose-950/35 border border-rose-200 dark:border-rose-800/70">
-              <p className="text-xs font-semibold text-rose-800 dark:text-rose-200">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-3.5 rounded-xl bg-rose-50/90 dark:bg-rose-950/35 border border-rose-200 dark:border-rose-800/70">
+              <p className="text-sm sm:text-[15px] font-semibold text-rose-800 dark:text-rose-200">
                 Sign out {otherDevicesCount} other {otherDevicesCount === 1 ? 'device' : 'devices'}? This device will stay signed in.
               </p>
               <div className="flex items-center gap-2 shrink-0">
@@ -702,17 +666,17 @@ export default function ActiveDevicesPanel({
                   type="button"
                   onClick={() => setConfirmRevokeOthers(false)}
                   disabled={revokingOthers}
-                  className="px-3 py-1.5 rounded-lg bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs font-bold text-slate-700 dark:text-slate-200 cursor-pointer"
+                  className="px-3.5 py-2 rounded-lg bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-sm font-bold text-slate-700 dark:text-slate-200 cursor-pointer"
                 >
                   Cancel
                 </button>
                 <button
                   type="button"
-                  onClick={() => void handleRevokeAllOtherSessions()}
+                  onClick={handleRevokeAllOtherSessions}
                   disabled={revokingOthers}
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold cursor-pointer disabled:opacity-50"
+                  className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-rose-600 hover:bg-rose-700 text-white text-sm font-bold cursor-pointer disabled:opacity-50"
                 >
-                  {revokingOthers && <RefreshCw className="w-3 h-3 animate-spin" />}
+                  {revokingOthers && <RefreshCw className="w-3.5 h-3.5 animate-spin" />}
                   <span>Confirm</span>
                 </button>
               </div>

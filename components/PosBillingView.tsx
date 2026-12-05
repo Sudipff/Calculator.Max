@@ -46,6 +46,7 @@ import {
 import QRCode from 'qrcode';
 import { createClient } from '@/utils/supabase/client';
 import FrostedMenuPortal from '@/components/FrostedMenuPortal';
+import DownloadConfirmModal, { DownloadConfirmConfig } from '@/components/DownloadConfirmModal';
 import HorizontalFadeBar from '@/components/HorizontalFadeBar';
 import AnimatedDeleteButton from '@/components/AnimatedDeleteButton';
 import { OfflineWifiIndicator } from '@/components/PwaRuntime';
@@ -447,6 +448,7 @@ export default function PosBillingView({
   const [editingProduct, setEditingProduct] = useState<PosProduct | null>(null);
   const [isProductModalOpen, setIsProductModalOpen] = useState(false);
   const [confirmDeleteProduct, setConfirmDeleteProduct] = useState<PosProduct | null>(null);
+  const [pendingDownload, setPendingDownload] = useState<DownloadConfirmConfig | null>(null);
 
   // Product Form fields
   const [formSku, setFormSku] = useState('');
@@ -640,7 +642,8 @@ export default function PosBillingView({
     isStoreSettingsOpen ||
     showCustomItemModal ||
     isCheckoutOpen ||
-    Boolean(confirmDeleteProduct);
+    Boolean(confirmDeleteProduct) ||
+    Boolean(pendingDownload);
 
   useEffect(() => {
     onFullScreenChange?.(
@@ -856,7 +859,8 @@ export default function PosBillingView({
 
     const handleEsc = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
-        if (confirmDeleteProduct) setConfirmDeleteProduct(null);
+        if (pendingDownload) setPendingDownload(null);
+        else if (confirmDeleteProduct) setConfirmDeleteProduct(null);
         else if (isUpiQrOpen) setIsUpiQrOpen(false);
         else if (activeInvoicePreview) setActiveInvoicePreview(null);
         else if (isStoreSettingsOpen) setIsStoreSettingsOpen(false);
@@ -885,6 +889,7 @@ export default function PosBillingView({
     };
   }, [
     isKeyboardTrackedOverlayOpen,
+    pendingDownload,
     confirmDeleteProduct,
     isUpiQrOpen,
     activeInvoicePreview,
@@ -2288,6 +2293,87 @@ export default function PosBillingView({
     }
   };
 
+  const requestExportSalesCsv = () => {
+    const count = reportsData.scopedInvoices.length;
+    setPendingDownload({
+      title: 'Download Sales CSV Report?',
+      subtitle: 'Confirm export of your POS sales report',
+      fileKind: 'csv',
+      fileName: `pos-sales-report-${reportRange}.csv`,
+      summary: `${count} ${count === 1 ? 'invoice' : 'invoices'} (${reportRange})`,
+      description: 'Are you sure you want to download this sales CSV file to your device?',
+      confirmLabel: 'Download CSV',
+      onConfirm: () => {
+        handleExportSalesCsv();
+      },
+    });
+  };
+
+  const requestExportInventoryCsv = () => {
+    const count = products.length;
+    setPendingDownload({
+      title: 'Download Inventory CSV?',
+      subtitle: 'Confirm export of your inventory product catalog',
+      fileKind: 'csv',
+      fileName: 'pos-inventory-catalog.csv',
+      summary: `${count} ${count === 1 ? 'product' : 'products'}`,
+      description: 'Are you sure you want to download this inventory CSV file to your device?',
+      confirmLabel: 'Download CSV',
+      onConfirm: () => {
+        handleExportInventoryCsv();
+      },
+    });
+  };
+
+  const requestExportAllInvoicesExcel = () => {
+    if (invoices.length === 0) {
+      showToast('No invoices recorded to export');
+      return;
+    }
+    setPendingDownload({
+      title: 'Export All Invoices (Excel)?',
+      subtitle: 'Confirm download of all recorded bills as an Excel workbook',
+      fileKind: 'excel',
+      fileName: `pos-invoices-export-${new Date().toISOString().split('T')[0]}.xlsx`,
+      summary: `${invoices.length} ${invoices.length === 1 ? 'invoice' : 'invoices'}`,
+      description: 'Are you sure you want to download all invoices as an Excel spreadsheet?',
+      confirmLabel: 'Download Excel',
+      onConfirm: () => handleExportAllInvoicesExcel(),
+    });
+  };
+
+  const requestExportAllInvoicesPdf = () => {
+    if (invoices.length === 0) {
+      showToast('No invoices recorded to export');
+      return;
+    }
+    setPendingDownload({
+      title: 'Export All Invoices (PDF)?',
+      subtitle: 'Confirm download of all recorded bills as a PDF report',
+      fileKind: 'pdf',
+      fileName: `pos-invoices-report-${new Date().toISOString().split('T')[0]}.pdf`,
+      summary: `${invoices.length} ${invoices.length === 1 ? 'invoice' : 'invoices'}`,
+      description: 'Are you sure you want to download all invoices as a PDF document?',
+      confirmLabel: 'Download PDF',
+      onConfirm: () => handleExportAllInvoicesPdf(),
+    });
+  };
+
+  const requestDownloadInvoicePdf = (invoice: PosInvoice, width: PrintPaperWidth) => {
+    setPendingDownload({
+      title: 'Download Invoice PDF?',
+      subtitle: `Confirm download of receipt (${width.toUpperCase()})`,
+      fileKind: 'pdf',
+      fileName: `${invoice.invoiceNumber}.pdf`,
+      summary: `${invoice.customerName || 'Walk-in'} · ${formatPosCurrency(invoice.grandTotal, currencySymbol)}`,
+      description: 'Are you sure you want to download this PDF invoice to your device?',
+      confirmLabel: 'Download PDF',
+      onConfirm: () => {
+        downloadPosInvoicePdf(invoice, businessProfile, width);
+      },
+    });
+  };
+
   const activeSearchValue =
     subTab === 'pos'
       ? posSearchQuery
@@ -2599,7 +2685,7 @@ export default function PosBillingView({
                       type="button"
                       onClick={() => {
                         setIsHeaderMenuOpen(false);
-                        handleExportSalesCsv();
+                        requestExportSalesCsv();
                       }}
                       className="w-full px-4 py-3 text-left text-sm font-semibold text-slate-700 flex items-center gap-2.5 cursor-pointer"
                     >
@@ -2610,7 +2696,7 @@ export default function PosBillingView({
                       type="button"
                       onClick={() => {
                         setIsHeaderMenuOpen(false);
-                        handleExportInventoryCsv();
+                        requestExportInventoryCsv();
                       }}
                       className="w-full px-4 py-3 text-left text-sm font-semibold text-slate-700 flex items-center gap-2.5 cursor-pointer"
                     >
@@ -2627,7 +2713,7 @@ export default function PosBillingView({
                       type="button"
                       onClick={() => {
                         setIsHeaderMenuOpen(false);
-                        void handleExportAllInvoicesExcel();
+                        requestExportAllInvoicesExcel();
                       }}
                       className="w-full px-4 py-3 text-left text-sm font-semibold text-slate-700 flex items-center justify-between gap-2.5 cursor-pointer"
                     >
@@ -2645,7 +2731,7 @@ export default function PosBillingView({
                       type="button"
                       onClick={() => {
                         setIsHeaderMenuOpen(false);
-                        void handleExportAllInvoicesPdf();
+                        requestExportAllInvoicesPdf();
                       }}
                       className="w-full px-4 py-3 text-left text-sm font-semibold text-slate-700 flex items-center justify-between gap-2.5 cursor-pointer"
                     >
@@ -4618,9 +4704,8 @@ export default function PosBillingView({
                       <button
                         type="button"
                         onClick={() =>
-                          downloadPosInvoicePdf(
+                          requestDownloadInvoicePdf(
                             inv,
-                            businessProfile,
                             businessProfile.preferredPrintWidth || '80mm'
                           )
                         }
@@ -5942,11 +6027,7 @@ export default function PosBillingView({
                     <button
                       type="button"
                       onClick={() =>
-                        downloadPosInvoicePdf(
-                          activeInvoicePreview,
-                          businessProfile,
-                          previewPaperWidth
-                        )
+                        requestDownloadInvoicePdf(activeInvoicePreview, previewPaperWidth)
                       }
                       className={`min-h-[46px] py-2.5 px-3 rounded-xl text-xs sm:text-[13px] font-bold border flex items-center justify-center gap-1.5 transition-colors cursor-pointer ${
                         isDark
@@ -6779,6 +6860,11 @@ export default function PosBillingView({
           </AnimatePresence>,
           document.body
         )}
+
+      <DownloadConfirmModal
+        config={pendingDownload}
+        onClose={() => setPendingDownload(null)}
+      />
     </div>
   );
 }

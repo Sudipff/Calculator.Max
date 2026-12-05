@@ -1673,26 +1673,26 @@ export default function ProfileSettingsView({
               className="w-full px-4 py-4 flex items-center justify-between gap-3 hover:bg-slate-50/80 dark:hover:bg-slate-800/50 transition-colors cursor-pointer text-left"
             >
               <div className="flex items-center gap-3 min-w-0 flex-1">
-                <span className="w-9 h-9 rounded-xl bg-gradient-to-br from-emerald-500 to-teal-600 text-white shadow-sm shadow-emerald-500/25 flex items-center justify-center shrink-0">
-                  <ShieldCheck className="w-[18px] h-[18px]" />
+                <span className="w-10 h-10 rounded-xl bg-gradient-to-br from-emerald-500 to-teal-600 text-white shadow-sm shadow-emerald-500/25 flex items-center justify-center shrink-0">
+                  <ShieldCheck className="w-5 h-5" />
                 </span>
                 <div className="min-w-0 flex-1">
-                  <span className="block text-base sm:text-[17px] font-semibold text-slate-800 dark:text-slate-100 truncate">
+                  <span className="block text-[17px] sm:text-lg font-bold text-slate-800 dark:text-slate-100 truncate">
                     Security &amp; Password
                   </span>
-                  <span className="block text-[12.5px] sm:text-xs text-slate-500 dark:text-slate-400 truncate">
+                  <span className="block text-sm sm:text-[15px] text-slate-500 dark:text-slate-400 truncate">
                     Password &amp; active devices
                   </span>
                 </div>
               </div>
-              <div className="flex items-center gap-1.5 text-[13.5px] sm:text-sm font-semibold text-emerald-700 dark:text-emerald-400 shrink-0">
+              <div className="flex items-center gap-1.5 text-sm sm:text-[15px] font-semibold text-emerald-700 dark:text-emerald-400 shrink-0">
                 <span className="hidden sm:inline">Encrypted</span>
                 <motion.span
                   animate={{ rotate: expandedAccount === 'security' ? 90 : 0 }}
                   transition={SPRING_SNAPPY}
                   className="inline-flex items-center justify-center"
                 >
-                  <ChevronRight className="w-[18px] h-[18px] text-slate-400" />
+                  <ChevronRight className="w-5 h-5 text-slate-400" />
                 </motion.span>
               </div>
             </button>
@@ -1707,19 +1707,19 @@ export default function ProfileSettingsView({
                   transition={{ duration: 0.2, ease: EASE_120HZ }}
                   className="overflow-hidden"
                 >
-                  <div className="px-4 pb-4 pt-3 bg-slate-50/60 dark:bg-slate-900/50 border-t border-slate-100 dark:border-slate-800 space-y-3.5">
+                  <div className="px-4 pb-5 pt-3.5 bg-slate-50/60 dark:bg-slate-900/50 border-t border-slate-100 dark:border-slate-800 space-y-4">
                     {currentUser ? (
                       authProvider.isEmailPassword ? (
                         <button
                           type="button"
                           onClick={() => onOpenAuthModal('update_password')}
-                          className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-white dark:bg-slate-800 hover:bg-slate-100 dark:hover:bg-slate-700 border border-slate-200 dark:border-slate-700 text-[13.5px] sm:text-sm font-bold text-slate-800 dark:text-slate-100 transition-colors cursor-pointer"
+                          className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-white dark:bg-slate-800 hover:bg-slate-100 dark:hover:bg-slate-700 border border-slate-200 dark:border-slate-700 text-[15px] sm:text-base font-bold text-slate-800 dark:text-slate-100 transition-colors cursor-pointer"
                         >
-                          <KeyRound className="w-4 h-4 text-indigo-600 dark:text-indigo-400" />
+                          <KeyRound className="w-[18px] h-[18px] text-indigo-600 dark:text-indigo-400" />
                           <span>Change Account Password</span>
                         </button>
                       ) : (
-                        <p className="text-[13px] sm:text-sm font-medium text-slate-500 dark:text-slate-400">
+                        <p className="text-[15px] sm:text-base font-medium text-slate-600 dark:text-slate-300 leading-relaxed">
                           {authProvider.isGoogle
                             ? 'Signed in with Google · Password management is handled by your Google Account.'
                             : 'Demo session · Sign in with email and password to manage an account password.'}
@@ -1730,9 +1730,9 @@ export default function ProfileSettingsView({
                         type="button"
                         data-glass="signin-btn"
                         onClick={() => onOpenAuthModal('signin')}
-                        className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-extrabold transition-all cursor-pointer active:scale-95"
+                        className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl text-sm sm:text-[15px] font-extrabold transition-all cursor-pointer active:scale-95"
                       >
-                        <LogIn className="w-3.5 h-3.5" />
+                        <LogIn className="w-4 h-4" />
                         <span>Sign In to Manage Password</span>
                       </button>
                     )}

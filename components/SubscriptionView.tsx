@@ -704,8 +704,8 @@ export default function SubscriptionView({
           </div>
         </div>
 
-        {/* Dynamic Active Plan & Storage Usage Indicators */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 sm:gap-3">
+        {/* Dynamic Active Plan Indicator */}
+        <div>
           <div
             data-glass="panel"
             className={`rounded-xl border px-3.5 py-2.5 flex items-center justify-between gap-3 min-w-0 ${
@@ -744,39 +744,6 @@ export default function SubscriptionView({
             <span className="text-xs sm:text-[13px] font-extrabold text-slate-700 dark:text-slate-200 tabular-nums shrink-0 whitespace-nowrap">
               {limitShortLabel}
             </span>
-          </div>
-
-          <div
-            data-glass="panel"
-            className="rounded-xl bg-slate-50/75 dark:bg-slate-800/75 border border-slate-200/80 dark:border-slate-700/75 px-3.5 py-2.5 flex flex-col justify-center gap-1.5 min-w-0"
-          >
-            <div className="flex items-center justify-between gap-2 min-w-0">
-              <span className="inline-flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-300 truncate">
-                <HardDrive className="w-3.5 h-3.5 text-blue-600 dark:text-sky-400 shrink-0" />
-                <span>Storage Usage</span>
-              </span>
-              <span className="text-xs sm:text-[13px] font-extrabold text-blue-700 dark:text-sky-400 tabular-nums shrink-0">
-                {totalPercentLabel}
-              </span>
-            </div>
-            <div className="flex items-center justify-between gap-2.5 min-w-0">
-              <span className="text-xs sm:text-[13.5px] font-extrabold text-slate-900 dark:text-white tabular-nums truncate">
-                {usedShortLabel} <span className="font-semibold text-slate-500 dark:text-slate-300">/ {limitShortLabel}</span>
-              </span>
-              <div className="w-20 sm:w-24 h-2 rounded-full bg-slate-200/90 dark:bg-slate-900/90 overflow-hidden shrink-0">
-                <motion.div
-                  initial={false}
-                  animate={{ width: `${progressBarPercent}%` }}
-                  transition={{ duration: 0.35, ease: [0.22, 1, 0.36, 1] }}
-                  style={{ minWidth: usedBytes > 0 ? '3px' : '0px' }}
-                  className={`h-full rounded-full ${
-                    rawPercent >= 90
-                      ? 'bg-gradient-to-r from-rose-600 to-amber-500'
-                      : 'bg-gradient-to-r from-blue-600 to-sky-400'
-                  }`}
-                />
-              </div>
-            </div>
           </div>
         </div>
       </section>
