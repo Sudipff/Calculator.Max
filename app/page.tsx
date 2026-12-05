@@ -96,6 +96,7 @@ import {
   scheduleBackgroundSync,
 } from '../lib/cacheFirst';
 import {
+  createPreloadedDynamic,
   preloadSectionChunk,
   startDeferredSecondaryPreload,
   waitForHomeInteractive,
@@ -139,55 +140,68 @@ const TabChunkFallback = () => (
   </div>
 );
 
-const EmiCalculator = dynamic(() => import('../components/EmiCalculator'), {
-  ssr: false,
-  loading: TabChunkFallback,
-});
-const WishlistPlanner = dynamic(() => import('../components/WishlistPlanner'), {
-  ssr: false,
-  loading: TabChunkFallback,
-});
-const AgeCalculator = dynamic(() => import('../components/AgeCalculator'), {
-  ssr: false,
-  loading: TabChunkFallback,
-});
-const ScientificCalculator = dynamic(() => import('../components/ScientificCalculator'), {
-  ssr: false,
-  loading: TabChunkFallback,
-});
-const CalculatorErrorBoundary = dynamic(() => import('../components/CalculatorErrorBoundary'), {
-  ssr: false,
-});
-const CurrencyExchange = dynamic(() => import('../components/CurrencyExchange'), {
-  ssr: false,
-  loading: TabChunkFallback,
-});
-const NotesView = dynamic(() => import('../components/NotesManager/NotesView'), {
-  ssr: false,
-  loading: TabChunkFallback,
-});
-const TasksView = dynamic(() => import('../components/NotesManager/TasksView'), {
-  ssr: false,
-  loading: TabChunkFallback,
-});
-const HistoryView = dynamic(() => import('../components/HistoryView'), {
-  ssr: false,
-  loading: TabChunkFallback,
-});
-const ProfileSettingsView = dynamic(() => import('../components/ProfileSettingsView'), {
-  ssr: false,
-  loading: TabChunkFallback,
-});
-const PosBillingView = dynamic(() => import('../components/PosBillingView'), {
-  ssr: false,
-  loading: TabChunkFallback,
-});
-const HistoryPreviewModal = dynamic(() => import('../components/HistoryPreviewModal'), {
-  ssr: false,
-});
-const StorageFullModal = dynamic(() => import('../components/StorageFullModal'), {
-  ssr: false,
-});
+const EmiCalculator = createPreloadedDynamic(
+  'emi',
+  () => import('../components/EmiCalculator'),
+  TabChunkFallback
+);
+const WishlistPlanner = createPreloadedDynamic(
+  'wishlist',
+  () => import('../components/WishlistPlanner'),
+  TabChunkFallback
+);
+const AgeCalculator = createPreloadedDynamic(
+  'age',
+  () => import('../components/AgeCalculator'),
+  TabChunkFallback
+);
+const ScientificCalculator = createPreloadedDynamic(
+  'calculator',
+  () => import('../components/ScientificCalculator'),
+  TabChunkFallback
+);
+const CalculatorErrorBoundary = createPreloadedDynamic(
+  'calculator-boundary',
+  () => import('../components/CalculatorErrorBoundary')
+);
+const CurrencyExchange = createPreloadedDynamic(
+  'currency',
+  () => import('../components/CurrencyExchange'),
+  TabChunkFallback
+);
+const NotesView = createPreloadedDynamic(
+  'notes',
+  () => import('../components/NotesManager/NotesView'),
+  TabChunkFallback
+);
+const TasksView = createPreloadedDynamic(
+  'tasks',
+  () => import('../components/NotesManager/TasksView'),
+  TabChunkFallback
+);
+const HistoryView = createPreloadedDynamic(
+  'history',
+  () => import('../components/HistoryView'),
+  TabChunkFallback
+);
+const ProfileSettingsView = createPreloadedDynamic(
+  'profile',
+  () => import('../components/ProfileSettingsView'),
+  TabChunkFallback
+);
+const PosBillingView = createPreloadedDynamic(
+  'bill',
+  () => import('../components/PosBillingView'),
+  TabChunkFallback
+);
+const HistoryPreviewModal = createPreloadedDynamic(
+  'history-preview',
+  () => import('../components/HistoryPreviewModal')
+);
+const StorageFullModal = createPreloadedDynamic(
+  'storage-modal',
+  () => import('../components/StorageFullModal')
+);
 const AnimatedLogoutButton = dynamic(() => import('../components/AnimatedLogoutButton'), {
   ssr: false,
 });
@@ -201,6 +215,8 @@ function prefetchTabChunk(tab: string): void {
 }
 
 type ActiveTab = 'home' | 'age' | 'calculator' | 'emi' | 'wishlist' | 'discount' | 'weight' | 'unit' | 'currency' | 'quick' | 'bill' | 'notes' | 'tasks' | 'history' | 'profile';
+type KeepAliveTab = 'history' | 'bill' | 'notes' | 'tasks' | 'profile';
+const KEEP_ALIVE_TAB_SET = new Set<ActiveTab>(['history', 'bill', 'notes', 'tasks', 'profile']);
 type TabTransitionMode = 'slide' | 'zoom' | 'zoom-out' | 'settings' | 'settings-exit';
 export type { VibrationType };
 
@@ -454,8 +470,10 @@ const CALCULATOR_TOOLS_INFO: ToolInfoItem[] = [
 ];
 
 function TabScrollRestore({
+  activeTab,
   onMountApply,
 }: {
+  activeTab: ActiveTab;
   onMountApply: () => number | null;
 }) {
   useLayoutEffect(() => {
@@ -464,7 +482,7 @@ function TabScrollRestore({
     if (targetY === null) return;
     const clampedY = Math.max(0, targetY);
     window.scrollTo({ top: clampedY, behavior: 'auto' });
-  }, [onMountApply]);
+  }, [activeTab, onMountApply]);
 
   return null;
 }
@@ -479,6 +497,7 @@ export default function RetailCalc() {
   const [isHomeInteractive, setIsHomeInteractive] = useState(false);
   const [showStartupSplash, setShowStartupSplash] = useState(false);
   const [activeTab, setActiveTab] = useState<ActiveTab>('home');
+  const [warmTabs, setWarmTabs] = useState<KeepAliveTab[]>([]);
   const [direction, setDirection] = useState<number>(1);
   const [tabTransitionMode, setTabTransitionMode] = useState<TabTransitionMode>('slide');
   const [hasNavigated, setHasNavigated] = useState(false);
@@ -1023,6 +1042,30 @@ export default function RetailCalc() {
       }
     };
 
+    const warmQueue: KeepAliveTab[] = [];
+    let warmFlushScheduled = false;
+    const enqueueWarmTab = (tabKey: KeepAliveTab) => {
+      if (isCancelled) return;
+      if (!warmQueue.includes(tabKey)) {
+        warmQueue.push(tabKey);
+      }
+      if (warmFlushScheduled) return;
+      warmFlushScheduled = true;
+      const flushNextWarmTab = () => {
+        warmFlushScheduled = false;
+        if (isCancelled) return;
+        const nextTab = warmQueue.shift();
+        if (nextTab) {
+          setWarmTabs((prev) => (prev.includes(nextTab) ? prev : [...prev, nextTab]));
+        }
+        if (warmQueue.length > 0 && !isCancelled) {
+          warmFlushScheduled = true;
+          idleCancelFns.push(scheduleBackgroundSync(flushNextWarmTab, 160));
+        }
+      };
+      idleCancelFns.push(scheduleBackgroundSync(flushNextWarmTab, 140));
+    };
+
     const launchDeferredPreloadForUser = (userObj: any) => {
       if (isCancelled) return;
       if (userObj?.id) {
@@ -1039,6 +1082,18 @@ export default function RetailCalc() {
         onTasksCountLoaded: (count) => {
           if (!isCancelled) {
             setDashboardTasksCount(count);
+          }
+        },
+        onSectionReady: (sectionKey) => {
+          if (
+            !isCancelled &&
+            (sectionKey === 'history' ||
+              sectionKey === 'bill' ||
+              sectionKey === 'notes' ||
+              sectionKey === 'tasks' ||
+              sectionKey === 'profile')
+          ) {
+            enqueueWarmTab(sectionKey);
           }
         },
         isCancelled: () => isCancelled,
@@ -1275,6 +1330,10 @@ export default function RetailCalc() {
         pushHistoryGuard(`tab:${newTab}`);
       }
 
+      if (KEEP_ALIVE_TAB_SET.has(newTab)) {
+        const keepTab = newTab as KeepAliveTab;
+        setWarmTabs((prev) => (prev.includes(keepTab) ? prev : [...prev, keepTab]));
+      }
       setHasNavigated(true);
       setActiveTab(newTab);
     },
@@ -1349,6 +1408,10 @@ export default function RetailCalc() {
       setTabTransitionMode(
         isLeavingSettings ? 'settings-exit' : isPoppingToolToHome ? 'zoom-out' : 'slide'
       );
+      if (KEEP_ALIVE_TAB_SET.has(targetTab)) {
+        const keepTab = targetTab as KeepAliveTab;
+        setWarmTabs((prev) => (prev.includes(keepTab) ? prev : [...prev, keepTab]));
+      }
       setHasNavigated(true);
       setActiveTab(targetTab);
       return true;
@@ -3614,25 +3677,31 @@ export default function RetailCalc() {
             </header>
           )}
 
-          {/* Zero-stall GPU-composited view container (no mode="wait" collapse, sticky/fixed headers unaffected) */}
+          {/* Zero-stall GPU-composited view container (keep-alive pool keeps cached sections primed in RAM) */}
+          {(() => {
+            const activeViewTransitionClass = !hasNavigated
+              ? ''
+              : tabTransitionMode === 'settings' || activeTab === 'profile'
+              ? 'calcmax-view-enter-settings'
+              : tabTransitionMode === 'settings-exit'
+              ? 'calcmax-view-enter-settings-exit'
+              : tabTransitionMode === 'zoom'
+              ? 'calcmax-view-enter-zoom'
+              : tabTransitionMode === 'zoom-out'
+              ? 'calcmax-view-enter-zoom-out'
+              : direction > 0
+              ? 'calcmax-view-enter-slide-next'
+              : 'calcmax-view-enter-slide-prev';
+
+            const effectiveWarmTabs =
+              KEEP_ALIVE_TAB_SET.has(activeTab) && !warmTabs.includes(activeTab as KeepAliveTab)
+                ? [...warmTabs, activeTab as KeepAliveTab]
+                : warmTabs;
+
+            return (
           <div
-            key={activeTab}
             data-tab-transition-surface="true"
             className={`w-full max-w-full min-w-0 flex-1 flex flex-col m-0 p-0 overflow-visible space-y-0 ${
-              !hasNavigated
-                ? ''
-                : tabTransitionMode === 'settings' || activeTab === 'profile'
-                ? 'calcmax-view-enter-settings'
-                : tabTransitionMode === 'settings-exit'
-                ? 'calcmax-view-enter-settings-exit'
-                : tabTransitionMode === 'zoom'
-                ? 'calcmax-view-enter-zoom'
-                : tabTransitionMode === 'zoom-out'
-                ? 'calcmax-view-enter-zoom-out'
-                : direction > 0
-                ? 'calcmax-view-enter-slide-next'
-                : 'calcmax-view-enter-slide-prev'
-            } ${
               activeTab === 'calculator'
                 ? 'min-h-0 h-[calc(100dvh-var(--safe-inset-top)-var(--safe-inset-bottom))] max-h-[calc(100dvh-var(--safe-inset-top)-var(--safe-inset-bottom))]'
                 : showFloatingBottomNav
@@ -3640,9 +3709,16 @@ export default function RetailCalc() {
                 : 'min-h-[calc(100dvh-var(--safe-inset-top)-var(--safe-inset-bottom))]'
             }`}
           >
-            <TabScrollRestore onMountApply={applyPendingTabScroll} />
-            {/* TAB: CALCULATOR MAX HOME DASHBOARD */}
-            {activeTab === 'home' && (
+            <TabScrollRestore activeTab={activeTab} onMountApply={applyPendingTabScroll} />
+            {/* TAB: CALCULATOR MAX HOME DASHBOARD (kept mounted in memory) */}
+            <div
+              className={
+                activeTab === 'home'
+                  ? `w-full flex-1 flex flex-col m-0 p-0 overflow-visible ${activeViewTransitionClass}`
+                  : 'hidden'
+              }
+              aria-hidden={activeTab !== 'home'}
+            >
               <DashboardHome
                 searchQuery={dashboardSearch}
                 onSearchChange={setDashboardSearch}
@@ -3651,7 +3727,14 @@ export default function RetailCalc() {
                 notes={dashboardNotes}
                 tasksCount={dashboardTasksCount}
               />
-            )}
+            </div>
+
+            {/* On-demand Home Calculator Sub-Tools (chunks preloaded in background) */}
+            {!KEEP_ALIVE_TAB_SET.has(activeTab) && activeTab !== 'home' && (
+              <div
+                key={activeTab}
+                className={`w-full flex-1 flex flex-col m-0 p-0 overflow-visible ${activeViewTransitionClass}`}
+              >
 
               {/* TAB: AGE CALCULATOR */}
               {activeTab === 'age' && (
@@ -3750,10 +3833,20 @@ export default function RetailCalc() {
                   />
                 </section>
               )}
+              </div>
+            )}
 
-              {/* TAB: NOTES (Google Keep-style) */}
-              {activeTab === 'notes' && (
-                <section className="w-full m-0 p-0 overflow-visible">
+              {/* TAB: NOTES (Google Keep-style · Warm-mounted Keep-Alive) */}
+              {effectiveWarmTabs.includes('notes') && (
+                <section
+                  aria-label="Notes Manager"
+                  className={
+                    activeTab === 'notes'
+                      ? `w-full m-0 p-0 overflow-visible ${activeViewTransitionClass}`
+                      : 'hidden'
+                  }
+                  aria-hidden={activeTab !== 'notes'}
+                >
                   <NotesView
                     currentUser={currentUser}
                     triggerVibration={triggerVibration}
@@ -3768,13 +3861,22 @@ export default function RetailCalc() {
                       }
                     }}
                     onReturnToHistory={(source) => handleRestoreToHistory(source)}
+                    isActive={activeTab === 'notes'}
                   />
                 </section>
               )}
 
-              {/* TAB: TASKS (Google Tasks-style) */}
-              {activeTab === 'tasks' && (
-                <section className="w-full m-0 p-0 overflow-visible">
+              {/* TAB: TASKS (Google Tasks-style · Warm-mounted Keep-Alive) */}
+              {effectiveWarmTabs.includes('tasks') && (
+                <section
+                  aria-label="Tasks Manager"
+                  className={
+                    activeTab === 'tasks'
+                      ? `w-full m-0 p-0 overflow-visible ${activeViewTransitionClass}`
+                      : 'hidden'
+                  }
+                  aria-hidden={activeTab !== 'tasks'}
+                >
                   <TasksView
                     currentUser={currentUser}
                     triggerVibration={triggerVibration}
@@ -3789,13 +3891,22 @@ export default function RetailCalc() {
                       }
                     }}
                     onReturnToHistory={(source) => handleRestoreToHistory(source)}
+                    isActive={activeTab === 'tasks'}
                   />
                 </section>
               )}
 
-              {/* TAB 4: REDESIGNED DATE-GROUPED CALCULATOR HISTORY */}
-              {activeTab === 'history' && (
-                <section className="w-full m-0 p-0 overflow-visible">
+              {/* TAB 4: REDESIGNED DATE-GROUPED CALCULATOR HISTORY (Warm-mounted Keep-Alive) */}
+              {effectiveWarmTabs.includes('history') && (
+                <section
+                  aria-label="Calculation History"
+                  className={
+                    activeTab === 'history'
+                      ? `w-full m-0 p-0 overflow-visible ${activeViewTransitionClass}`
+                      : 'hidden'
+                  }
+                  aria-hidden={activeTab !== 'history'}
+                >
                   <HistoryView
                     history={history}
                     currency={currency}
@@ -3815,13 +3926,22 @@ export default function RetailCalc() {
                     onRetrySyncItem={retrySyncItem}
                     onRemoveItemSilent={(item) => executeDeleteHistoryItem(item, true)}
                     onOpenProfile={() => handleTabChange('profile')}
+                    isActive={activeTab === 'history'}
                   />
                 </section>
               )}
 
-              {/* TAB 5: COMPREHENSIVE PROFILE & ACCOUNT SETTINGS */}
-              {activeTab === 'profile' && (
-                <section aria-label="Profile and Account Settings" className="w-full m-0 p-0 overflow-visible">
+              {/* TAB 5: COMPREHENSIVE PROFILE & ACCOUNT SETTINGS (Warm-mounted Keep-Alive) */}
+              {effectiveWarmTabs.includes('profile') && (
+                <section
+                  aria-label="Profile and Account Settings"
+                  className={
+                    activeTab === 'profile'
+                      ? `w-full m-0 p-0 overflow-visible ${activeViewTransitionClass}`
+                      : 'hidden'
+                  }
+                  aria-hidden={activeTab !== 'profile'}
+                >
                   <ProfileSettingsView
                     currentUser={currentUser}
                     currency={currency}
@@ -3922,13 +4042,22 @@ export default function RetailCalc() {
                     refreshSignal={profileRefreshSignal}
                     onBack={() => handleStepBackHierarchy()}
                     isSignOutConfirmOpen={showSignOutConfirm}
+                    isActive={activeTab === 'profile'}
                   />
                 </section>
               )}
 
-              {/* 14. POS BILLING & INVENTORY TAB */}
-              {activeTab === 'bill' && (
-                <section aria-label="POS Billing and Inventory System" className="w-full m-0 p-0 overflow-visible">
+              {/* 14. POS BILLING & INVENTORY TAB (Warm-mounted Keep-Alive) */}
+              {effectiveWarmTabs.includes('bill') && (
+                <section
+                  aria-label="POS Billing and Inventory System"
+                  className={
+                    activeTab === 'bill'
+                      ? `w-full m-0 p-0 overflow-visible ${activeViewTransitionClass}`
+                      : 'hidden'
+                  }
+                  aria-hidden={activeTab !== 'bill'}
+                >
                   <PosBillingView
                     currentUser={currentUser}
                     userId={currentUser?.id}
@@ -3944,10 +4073,13 @@ export default function RetailCalc() {
                     onFullScreenChange={(isFull) => setIsNoteFullScreen(isFull)}
                     onSubOverlayChange={(hasOverlay) => setIsManagerSubOverlayOpen(hasOverlay)}
                     closeSubViewSignal={noteEditorCloseSignal}
+                    isActive={activeTab === 'bill'}
                   />
                 </section>
               )}
           </div>
+            );
+          })()}
         </main>
 
         {/* Floating Pill Bottom Navigation Bar with Fluid 120Hz Sliding Indicator */}

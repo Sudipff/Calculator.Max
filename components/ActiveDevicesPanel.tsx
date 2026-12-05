@@ -23,76 +23,19 @@ import {
 } from '@/lib/deviceSession';
 import { showNotification } from '@/lib/notifications';
 import { FAST_FADE_TRANSITION, GPU_STYLE } from '@/lib/motion';
+import {
+  clearCachedSessions,
+  readCachedSessions,
+  writeCachedSessions,
+} from '@/lib/activeDevicesCache';
 
 interface ActiveDevicesPanelProps {
   currentUser: any;
   onRemoteRevokedCurrent?: () => Promise<void> | void;
 }
 
-interface CachedActiveDevices {
-  sessions: ActiveDeviceSession[];
-  updatedAt: string;
-}
-
-const CACHE_KEY_PREFIX = 'calcmax_active_devices_cache_v1:';
 const MANUAL_REFRESH_COOLDOWN_MS = 2500;
 const ACTION_DEBOUNCE_MS = 250;
-
-// In-memory cache prevents any flicker or reload when toggling the accordion
-const memorySessionsCache = new Map<string, CachedActiveDevices>();
-
-function readCachedSessions(uid?: string | null): CachedActiveDevices | null {
-  if (!uid || uid === 'demo-user-pro') return null;
-
-  const mem = memorySessionsCache.get(uid);
-  if (mem) return mem;
-
-  if (typeof window === 'undefined') return null;
-  try {
-    const raw = window.localStorage.getItem(`${CACHE_KEY_PREFIX}${uid}`);
-    if (!raw) return null;
-    const parsed = JSON.parse(raw) as Partial<CachedActiveDevices>;
-    if (!Array.isArray(parsed?.sessions)) return null;
-    const entry: CachedActiveDevices = {
-      sessions: parsed.sessions,
-      updatedAt:
-        typeof parsed.updatedAt === 'string' ? parsed.updatedAt : new Date().toISOString(),
-    };
-    memorySessionsCache.set(uid, entry);
-    return entry;
-  } catch {
-    return null;
-  }
-}
-
-function writeCachedSessions(uid: string | null | undefined, sessions: ActiveDeviceSession[]): string {
-  const updatedAt = new Date().toISOString();
-  if (!uid || uid === 'demo-user-pro') return updatedAt;
-
-  const entry: CachedActiveDevices = { sessions, updatedAt };
-  memorySessionsCache.set(uid, entry);
-
-  if (typeof window !== 'undefined') {
-    try {
-      window.localStorage.setItem(`${CACHE_KEY_PREFIX}${uid}`, JSON.stringify(entry));
-    } catch {
-      // Ignore storage quota or private mode restrictions
-    }
-  }
-  return updatedAt;
-}
-
-function clearCachedSessions(uid?: string | null): void {
-  if (!uid) return;
-  memorySessionsCache.delete(uid);
-  if (typeof window !== 'undefined') {
-    try {
-      window.localStorage.removeItem(`${CACHE_KEY_PREFIX}${uid}`);
-    } catch {
-      // Ignore storage errors
-    }
-  }
-}
 
 function DeviceTypeIcon({ type, isCurrent }: { type: DeviceCategory; isCurrent: boolean }) {
   const iconClass = isCurrent

@@ -20,6 +20,7 @@ interface BackupSettingsViewProps {
   currentUser: any;
   onBack: () => void;
   backLabel?: string;
+  isActive?: boolean;
 }
 
 interface BackupToggleSpec {
@@ -62,6 +63,7 @@ export default function BackupSettingsView({
   currentUser,
   onBack,
   backLabel = 'Back',
+  isActive = true,
 }: BackupSettingsViewProps) {
   const userId = currentUser?.id || null;
   const [permissions, setPermissions] = useState<BackupPermissions>(() =>
@@ -93,6 +95,7 @@ export default function BackupSettingsView({
   }, [userId]);
 
   useEffect(() => {
+    if (!isActive) return;
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
         onBack();
@@ -100,7 +103,7 @@ export default function BackupSettingsView({
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [onBack]);
+  }, [isActive, onBack]);
 
   const handleToggle = async (key: keyof BackupPermissions) => {
     if (pendingKeys[key]) return;

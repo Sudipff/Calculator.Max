@@ -127,6 +127,7 @@ interface PosBillingViewProps {
   onFullScreenChange?: (isFullScreen: boolean) => void;
   onSubOverlayChange?: (isOpen: boolean) => void;
   closeSubViewSignal?: number;
+  isActive?: boolean;
 }
 
 const PAYMENT_MODES: {
@@ -224,6 +225,7 @@ export default function PosBillingView({
   onFullScreenChange,
   onSubOverlayChange,
   closeSubViewSignal = 0,
+  isActive = true,
 }: PosBillingViewProps) {
   const { isDark: themeContextIsDark } = useTheme();
   const isDark = isDarkProp !== undefined ? isDarkProp : themeContextIsDark;
@@ -649,15 +651,17 @@ export default function PosBillingView({
 
   useEffect(() => {
     onFullScreenChange?.(
-      isProductModalOpen ||
-        showCustomItemModal ||
-        Boolean(activeInvoicePreview) ||
-        isStoreSettingsOpen
+      isActive &&
+        (isProductModalOpen ||
+          showCustomItemModal ||
+          Boolean(activeInvoicePreview) ||
+          isStoreSettingsOpen)
     );
     return () => {
       onFullScreenChange?.(false);
     };
   }, [
+    isActive,
     isProductModalOpen,
     showCustomItemModal,
     activeInvoicePreview,
@@ -666,11 +670,11 @@ export default function PosBillingView({
   ]);
 
   useEffect(() => {
-    onSubOverlayChange?.(hasAnyModalOpen);
+    onSubOverlayChange?.(isActive && hasAnyModalOpen);
     return () => {
       onSubOverlayChange?.(false);
     };
-  }, [hasAnyModalOpen, onSubOverlayChange]);
+  }, [isActive, hasAnyModalOpen, onSubOverlayChange]);
 
   useEffect(() => {
     if (cartItems.length === 0) {
@@ -767,11 +771,12 @@ export default function PosBillingView({
   );
 
   const isKeyboardTrackedOverlayOpen =
-    isProductModalOpen ||
-    showCustomItemModal ||
-    isCheckoutOpen ||
-    Boolean(activeInvoicePreview) ||
-    isStoreSettingsOpen;
+    isActive &&
+    (isProductModalOpen ||
+      showCustomItemModal ||
+      isCheckoutOpen ||
+      Boolean(activeInvoicePreview) ||
+      isStoreSettingsOpen);
 
   // Preserve & restore underlying page scroll when opening/closing full-screen overlays
   useEffect(() => {

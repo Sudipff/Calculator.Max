@@ -86,6 +86,7 @@ interface NotesViewProps {
   onOpenProfile?: () => void;
   onBack?: () => void;
   onReturnToHistory?: (source: SourceHistoryMeta, note: NoteItem) => Promise<void> | void;
+  isActive?: boolean;
 }
 
 function getCompactNoteSurface(
@@ -242,6 +243,7 @@ export default function NotesView({
   onOpenProfile,
   onBack,
   onReturnToHistory,
+  isActive = true,
 }: NotesViewProps) {
   const { isDark } = useTheme();
   const [isMounted, setIsMounted] = useState(false);
@@ -305,7 +307,7 @@ export default function NotesView({
   // Depend strictly on primitive `isEditingNoteOpen` so typing in the note never toggles overflow or resets scroll.
   const isEditingNoteOpen = Boolean(editingNote);
   useEffect(() => {
-    if (isEditingNoteOpen) {
+    if (isActive && isEditingNoteOpen) {
       onFullScreenChangeRef.current?.(true);
       const originalBodyOverflow = document.body.style.overflow;
       const originalHtmlOverflow = document.documentElement.style.overflow;
@@ -327,17 +329,17 @@ export default function NotesView({
     } else {
       onFullScreenChangeRef.current?.(false);
     }
-  }, [isEditingNoteOpen]);
+  }, [isActive, isEditingNoteOpen]);
 
-  // Keep dynamic timestamp fresh while full-page note editor is open
+  // Keep dynamic timestamp fresh while full-page note editor is open and active
   useEffect(() => {
-    if (!isEditingNoteOpen) return;
+    if (!isActive || !isEditingNoteOpen) return;
     setLiveClockMs(Date.now());
     const interval = setInterval(() => {
       setLiveClockMs(Date.now());
     }, 15000);
     return () => clearInterval(interval);
-  }, [isEditingNoteOpen]);
+  }, [isActive, isEditingNoteOpen]);
 
   // Scroll-preserving auto-resize for note title & body textareas (prevents jump-to-top on long edits)
   const editingNoteTitleValue = editingNote?.title ?? '';
@@ -365,11 +367,11 @@ export default function NotesView({
 
   const hasOpenSubOverlay = Boolean(editingNote || confirmDeleteTarget || selectedNoteIds.length > 0);
   useEffect(() => {
-    onSubOverlayChange?.(hasOpenSubOverlay);
+    onSubOverlayChange?.(isActive && hasOpenSubOverlay);
     return () => {
       onSubOverlayChange?.(false);
     };
-  }, [hasOpenSubOverlay, onSubOverlayChange]);
+  }, [isActive, hasOpenSubOverlay, onSubOverlayChange]);
 
   const lastCloseSignalRef = useRef(closeEditorSignal);
   const handleCloseEditorRef = useRef<(() => void) | null>(null);

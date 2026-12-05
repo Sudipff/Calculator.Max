@@ -207,6 +207,10 @@ export interface StorageSnapshot {
 const SNAPSHOT_KEY_PREFIX = 'calculator-max-storage-snapshot-';
 const PLAN_KEY_PREFIX = 'calculator-max-plan-';
 
+// L1 in-memory caches keep plan and storage snapshots primed in RAM for 0ms reads
+const l1PlanCache = new Map<string, SubscriptionPlanId>();
+const l1SnapshotCache = new Map<string, StorageSnapshot>();
+
 // Track initial app launch sync per browser session/runtime so navigating
 // to SubscriptionView does not re-trigger the Cloud Sync animation.
 let initialLaunchStorageSynced = false;
@@ -221,9 +225,15 @@ export function markInitialCloudSyncCompleted(): void {
 
 export function getSavedPlanId(uid?: string | null): SubscriptionPlanId {
   if (typeof window === 'undefined') return 'starter';
+  const scope = uid || 'guest';
+  const mem = l1PlanCache.get(scope);
+  if (mem) return mem;
   try {
-    const raw = localStorage.getItem(`${PLAN_KEY_PREFIX}${uid || 'guest'}`);
-    if (isValidPlanId(raw)) return raw;
+    const raw = localStorage.getItem(`${PLAN_KEY_PREFIX}${scope}`);
+    if (isValidPlanId(raw)) {
+      l1PlanCache.set(scope, raw);
+      return raw;
+    }
   } catch {
     // ignore storage errors
   }
@@ -232,8 +242,10 @@ export function getSavedPlanId(uid?: string | null): SubscriptionPlanId {
 
 export function savePlanId(uid: string | null | undefined, planId: SubscriptionPlanId): void {
   if (typeof window === 'undefined') return;
+  const scope = uid || 'guest';
+  l1PlanCache.set(scope, planId);
   try {
-    localStorage.setItem(`${PLAN_KEY_PREFIX}${uid || 'guest'}`, planId);
+    localStorage.setItem(`${PLAN_KEY_PREFIX}${scope}`, planId);
   } catch {
     // ignore storage errors
   }
@@ -241,8 +253,11 @@ export function savePlanId(uid: string | null | undefined, planId: SubscriptionP
 
 export function getCachedStorageSnapshot(uid?: string | null): StorageSnapshot | null {
   if (typeof window === 'undefined') return null;
+  const scope = uid || 'guest';
+  const mem = l1SnapshotCache.get(scope);
+  if (mem) return mem;
   try {
-    const raw = localStorage.getItem(`${SNAPSHOT_KEY_PREFIX}${uid || 'guest'}`);
+    const raw = localStorage.getItem(`${SNAPSHOT_KEY_PREFIX}${scope}`);
     if (!raw) return null;
     const parsed = JSON.parse(raw) as Partial<StorageSnapshot>;
     const planId: SubscriptionPlanId = isValidPlanId(parsed.planId) ? parsed.planId : 'starter';
@@ -250,7 +265,7 @@ export function getCachedStorageSnapshot(uid?: string | null): StorageSnapshot |
       typeof parsed.limitBytes === 'number' && parsed.limitBytes > 0
         ? parsed.limitBytes
         : getPlanLimitBytes(planId);
-    return {
+    const snapshot: StorageSnapshot = {
       planId,
       usedBytes: Number(parsed.usedBytes) || 0,
       limitBytes,
@@ -266,6 +281,8 @@ export function getCachedStorageSnapshot(uid?: string | null): StorageSnapshot |
       },
       syncedAt: typeof parsed.syncedAt === 'string' ? parsed.syncedAt : null,
     };
+    l1SnapshotCache.set(scope, snapshot);
+    return snapshot;
   } catch {
     return null;
   }
@@ -276,12 +293,14 @@ export function saveCachedStorageSnapshot(
   snapshot: StorageSnapshot
 ): void {
   if (typeof window === 'undefined') return;
+  const scope = uid || 'guest';
+  l1SnapshotCache.set(scope, snapshot);
   try {
     savePlanId(uid, snapshot.planId);
-    localStorage.setItem(`${SNAPSHOT_KEY_PREFIX}${uid || 'guest'}`, JSON.stringify(snapshot));
+    localStorage.setItem(`${SNAPSHOT_KEY_PREFIX}${scope}`, JSON.stringify(snapshot));
     window.dispatchEvent(
       new CustomEvent('calcmax:storage-updated', {
-        detail: { uid: uid || 'guest', snapshot },
+        detail: { uid: scope, snapshot },
       })
     );
   } catch {

@@ -3,7 +3,6 @@
 import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal, flushSync } from 'react-dom';
 import Image from 'next/image';
-import dynamic from 'next/dynamic';
 import {
   ArrowLeft,
   User,
@@ -76,7 +75,13 @@ import {
 } from '@/lib/posPrefs';
 
 import { scheduleBackgroundSync } from '@/lib/cacheFirst';
-import { preloadSectionChunk } from '@/lib/sectionPreloader';
+import {
+  createPreloadedDynamic,
+  isSectionChunkPreloaded,
+  preloadSectionChunk,
+  subscribeSectionChunkReady,
+} from '@/lib/sectionPreloader';
+import { preloadActiveDevicesCache } from '@/lib/activeDevicesCache';
 
 function prefetchProfileSubView(name: 'subscription' | 'backup' | 'devices' | 'currency'): void {
   if (typeof window === 'undefined') return;
@@ -103,34 +108,37 @@ const SettingsSubViewFallback = () => (
   </div>
 );
 
-const SubscriptionView = dynamic(() => import('./SubscriptionView'), {
-  ssr: false,
-  loading: SettingsSubViewFallback,
-});
+const ActiveDevicesFallback = () => (
+  <div className="h-24 rounded-2xl bg-slate-200/45 dark:bg-slate-800/45 animate-pulse" />
+);
 
-const BackupSettingsView = dynamic(() => import('./BackupSettingsView'), {
-  ssr: false,
-  loading: SettingsSubViewFallback,
-});
+const SubscriptionView = createPreloadedDynamic(
+  'settings-subscription',
+  () => import('./SubscriptionView'),
+  SettingsSubViewFallback
+);
 
-const ActiveDevicesPanel = dynamic(() => import('./ActiveDevicesPanel'), {
-  ssr: false,
-  loading: () => (
-    <div className="h-24 rounded-2xl bg-slate-200/45 dark:bg-slate-800/45 animate-pulse" />
-  ),
-});
+const BackupSettingsView = createPreloadedDynamic(
+  'settings-backup',
+  () => import('./BackupSettingsView'),
+  SettingsSubViewFallback
+);
 
-const CurrencySelectionModal = dynamic(() => import('./CurrencySelectionModal'), {
-  ssr: false,
-});
+const ActiveDevicesPanel = createPreloadedDynamic(
+  'settings-devices',
+  () => import('./ActiveDevicesPanel'),
+  ActiveDevicesFallback
+);
+
+const CurrencySelectionModal = createPreloadedDynamic(
+  'settings-currency',
+  () => import('./CurrencySelectionModal')
+);
 import {
   BACKDROP_TRANSITION,
   EASE_120HZ,
   GPU_STYLE,
-  SCREEN_ENTER_TRANSITION,
-  SCREEN_EXIT_TRANSITION,
   SPRING_MODAL,
-  SPRING_SCREEN,
   SPRING_SNAPPY,
 } from '../lib/motion';
 
@@ -164,17 +172,20 @@ interface ProfileSettingsViewProps {
   refreshSignal?: number;
   onBack?: () => void;
   isSignOutConfirmOpen?: boolean;
+  isActive?: boolean;
 }
 
 type ExpandedAccountPanel = 'profile_info' | 'security' | 'subscriptions' | null;
 
 function SubViewScrollManager({
   onMountEffect,
+  isActive = true,
 }: {
   onMountEffect: () => number | null;
+  isActive?: boolean;
 }) {
   useLayoutEffect(() => {
-    if (typeof window === 'undefined') return;
+    if (typeof window === 'undefined' || !isActive) return;
     const targetY = onMountEffect();
     if (targetY === null) return;
     const clampedY = Math.max(0, targetY);
@@ -184,7 +195,7 @@ function SubViewScrollManager({
       window.dispatchEvent(new Event('scroll'));
     });
     return () => window.cancelAnimationFrame(raf);
-  }, [onMountEffect]);
+  }, [isActive, onMountEffect]);
 
   return null;
 }
@@ -207,11 +218,20 @@ export default function ProfileSettingsView({
   refreshSignal = 0,
   onBack,
   isSignOutConfirmOpen = false,
+  isActive = true,
 }: ProfileSettingsViewProps) {
   const [expandedAccount, setExpandedAccount] = useState<ExpandedAccountPanel>(null);
   const [showSubscriptionView, setShowSubscriptionView] = useState(false);
   const [showBackupSettingsView, setShowBackupSettingsView] = useState(false);
   const [showAdvancedOptionsView, setShowAdvancedOptionsView] = useState(false);
+  const [warmSubViews, setWarmSubViews] = useState<{
+    subscription: boolean;
+    backup: boolean;
+  }>(() => ({
+    subscription: isSectionChunkPreloaded('settings-subscription'),
+    backup: isSectionChunkPreloaded('settings-backup'),
+  }));
+  const hasVisitedSubViewRef = useRef(false);
   const [isDeveloperMode, setIsDeveloperMode] = useState(false);
   const [installedAppVersion, setInstalledAppVersion] = useState('v2.5.0');
   const [showCurrencyModal, setShowCurrencyModal] = useState(false);
@@ -271,6 +291,7 @@ export default function ProfileSettingsView({
         window.scrollY || window.pageYOffset || document.documentElement.scrollTop || 0
       );
     }
+    hasVisitedSubViewRef.current = true;
     shouldRestoreMainScrollRef.current = true;
     openFn();
   }, []);
@@ -283,6 +304,43 @@ export default function ProfileSettingsView({
 
   const handleSubMenuMountScroll = useCallback((): number | null => 0, []);
 
+  // Warm-mount SubscriptionView & BackupSettingsView cleanly once their preloaded chunks are in memory
+  useEffect(() => {
+    if (showSubscriptionView) {
+      setWarmSubViews((prev) => (prev.subscription ? prev : { ...prev, subscription: true }));
+    }
+    if (!showSubscriptionView && showBackupSettingsView) {
+      setWarmSubViews((prev) => (prev.backup ? prev : { ...prev, backup: true }));
+    }
+  }, [showSubscriptionView, showBackupSettingsView]);
+
+  useEffect(() => {
+    const syncPreloadedSubViews = () => {
+      const subReady = isSectionChunkPreloaded('settings-subscription');
+      const backupReady = isSectionChunkPreloaded('settings-backup');
+      if (subReady || backupReady) {
+        setWarmSubViews((prev) => {
+          const nextSub = prev.subscription || subReady;
+          const nextBackup = prev.backup || backupReady;
+          if (nextSub === prev.subscription && nextBackup === prev.backup) return prev;
+          return { subscription: nextSub, backup: nextBackup };
+        });
+      }
+    };
+
+    const cancelIdleWarm = scheduleBackgroundSync(syncPreloadedSubViews, 220);
+    const unsub = subscribeSectionChunkReady((key) => {
+      if (key === 'settings-subscription' || key === 'settings-backup') {
+        scheduleBackgroundSync(syncPreloadedSubViews, 160);
+      }
+    });
+
+    return () => {
+      cancelIdleWarm();
+      unsub();
+    };
+  }, []);
+
   const hasSubOverlay = Boolean(
     showSubscriptionView ||
       showBackupSettingsView ||
@@ -293,15 +351,16 @@ export default function ProfileSettingsView({
   );
 
   useEffect(() => {
-    onSubOverlayChange?.(hasSubOverlay);
+    onSubOverlayChange?.(isActive && hasSubOverlay);
     return () => {
       onSubOverlayChange?.(false);
     };
-  }, [hasSubOverlay, onSubOverlayChange]);
+  }, [hasSubOverlay, isActive, onSubOverlayChange]);
 
   useEffect(() => {
     if (closeSubViewSignal === prevCloseSignalRef.current) return;
     prevCloseSignalRef.current = closeSubViewSignal;
+    if (!isActive) return;
 
     if (showCurrencyModal) {
       setShowCurrencyModal(false);
@@ -335,6 +394,7 @@ export default function ProfileSettingsView({
   }, [
     closeSubViewSignal,
     expandedAccount,
+    isActive,
     isInstallingUpdate,
     pendingUpdateModal,
     showAdvancedOptionsView,
@@ -345,7 +405,7 @@ export default function ProfileSettingsView({
 
   // Allow Escape key to close active modals or developer sub-views cleanly on desktop
   useEffect(() => {
-    if (typeof window === 'undefined') return;
+    if (typeof window === 'undefined' || !isActive) return;
     if (!showAdvancedOptionsView && !pendingUpdateModal && !(notificationPermission === 'denied' && !skipBlockedPushPopup)) {
       return;
     }
@@ -369,6 +429,7 @@ export default function ProfileSettingsView({
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, [
+    isActive,
     isInstallingUpdate,
     notificationPermission,
     pendingUpdateModal,
@@ -442,17 +503,24 @@ export default function ProfileSettingsView({
       notifyGoalsRef.current = enabled;
       setNotifyGoals(enabled);
     }
-    if ('Notification' in window) {
-      setNotificationPermission(Notification.permission);
-    } else {
-      setNotificationPermission('unsupported');
-    }
+    return () => {
+      if (versionTapResetTimerRef.current !== null) {
+        window.clearTimeout(versionTapResetTimerRef.current);
+      }
+    };
+  }, []);
 
+  // Poll Notification.permission only while Settings view is visible & active
+  useEffect(() => {
+    if (typeof window === 'undefined' || !isActive) return;
     const checkPerm = () => {
       if ('Notification' in window) {
         setNotificationPermission(Notification.permission);
+      } else {
+        setNotificationPermission('unsupported');
       }
     };
+    checkPerm();
     window.addEventListener('focus', checkPerm);
     document.addEventListener('visibilitychange', checkPerm);
 
@@ -475,14 +543,11 @@ export default function ProfileSettingsView({
       window.removeEventListener('focus', checkPerm);
       document.removeEventListener('visibilitychange', checkPerm);
       window.clearInterval(permInterval);
-      if (versionTapResetTimerRef.current !== null) {
-        window.clearTimeout(versionTapResetTimerRef.current);
-      }
       if (permStatus) {
         permStatus.onchange = null;
       }
     };
-  }, []);
+  }, [isActive]);
 
   useEffect(() => {
     if (typeof window === 'undefined') return;
@@ -890,14 +955,16 @@ export default function ProfileSettingsView({
       prefetchProfileSubView('devices');
       prefetchProfileSubView('subscription');
       prefetchProfileSubView('backup');
-    }, 500);
+      prefetchProfileSubView('currency');
+      void preloadActiveDevicesCache(currentUser?.id);
+    }, 180);
 
     return () => {
       cancelled = true;
       cancelProbe();
       cancelPrewarm();
     };
-  }, [refreshSignal]);
+  }, [refreshSignal, currentUser?.id]);
 
   const handleManualAppUpdate = async () => {
     if (isUpdatingApp || isInstallingUpdate) return;
@@ -1299,64 +1366,84 @@ export default function ProfileSettingsView({
     activeCurrencyList
   );
 
+  const isSubscriptionActive = isActive && showSubscriptionView;
+  const isDirectBackupActive = isActive && !showSubscriptionView && showBackupSettingsView;
+  const isAdvancedActive =
+    isActive && !showSubscriptionView && !showBackupSettingsView && showAdvancedOptionsView;
+  const isMainSettingsActive =
+    isActive && !showSubscriptionView && !showBackupSettingsView && !showAdvancedOptionsView;
+  const shouldRenderSubscription = warmSubViews.subscription || showSubscriptionView;
+  const shouldRenderDirectBackup =
+    warmSubViews.backup || (!showSubscriptionView && showBackupSettingsView);
+
   return (
     <div className="relative w-full">
-      <AnimatePresence
-        mode="wait"
-        initial={false}
-      >
-        {showSubscriptionView ? (
-          <motion.div
-            key="profile-subscription-subview"
-            initial={{ opacity: 0, x: 18 }}
-            animate={{ opacity: 1, x: 0, transition: SCREEN_ENTER_TRANSITION }}
-            exit={{ opacity: 0, x: 14, transition: SCREEN_EXIT_TRANSITION }}
-            className="w-full overflow-visible"
-          >
-            <SubViewScrollManager onMountEffect={handleSubMenuMountScroll} />
-            <SubscriptionView
-              currentUser={currentUser}
-              currency={currency}
-              currencies={activeCurrencyList}
-              onCurrencyChange={onCurrencyChange}
-              onClose={() => {
-                setShowBackupSettingsView(false);
-                setShowSubscriptionView(false);
-              }}
-              onOpenAuthModal={onOpenAuthModal}
-              onStorageSynced={(_used, limit, planId) => {
-                setActivePlanLabel(planId);
-                setActiveLimitBytes(limit);
-              }}
-              onBackupViewChange={(isOpen) => setShowBackupSettingsView(isOpen)}
-              closeBackupSignal={closeBackupSignal}
-              refreshSignal={refreshSignal}
-            />
-          </motion.div>
-        ) : showBackupSettingsView ? (
-          <motion.div
-            key="profile-backup-subview"
-            initial={{ opacity: 0, x: 18 }}
-            animate={{ opacity: 1, x: 0, transition: SCREEN_ENTER_TRANSITION }}
-            exit={{ opacity: 0, x: 14, transition: SCREEN_EXIT_TRANSITION }}
-            className="w-full overflow-visible"
-          >
-            <SubViewScrollManager onMountEffect={handleSubMenuMountScroll} />
-            <BackupSettingsView
-              currentUser={currentUser}
-              backLabel="Back to Settings"
-              onBack={() => setShowBackupSettingsView(false)}
-            />
-          </motion.div>
-        ) : showAdvancedOptionsView ? (
-          <motion.div
-            key="profile-advanced-options-subview"
-            initial={{ opacity: 0, x: 18 }}
-            animate={{ opacity: 1, x: 0, transition: SCREEN_ENTER_TRANSITION }}
-            exit={{ opacity: 0, x: 14, transition: SCREEN_EXIT_TRANSITION }}
-            className="w-full pb-10 space-y-5 overflow-visible"
-          >
-            <SubViewScrollManager onMountEffect={handleSubMenuMountScroll} />
+      {/* Keep-alive warmed Subscription Sub-View (zero frame delay & no mode="wait" gap) */}
+      {shouldRenderSubscription && (
+        <div
+          className={
+            showSubscriptionView
+              ? 'w-full overflow-visible calcmax-view-enter-slide-next'
+              : 'hidden'
+          }
+          aria-hidden={!showSubscriptionView}
+        >
+          <SubViewScrollManager
+            onMountEffect={handleSubMenuMountScroll}
+            isActive={isSubscriptionActive}
+          />
+          <SubscriptionView
+            currentUser={currentUser}
+            currency={currency}
+            currencies={activeCurrencyList}
+            onCurrencyChange={onCurrencyChange}
+            onClose={() => {
+              setShowBackupSettingsView(false);
+              setShowSubscriptionView(false);
+            }}
+            onOpenAuthModal={onOpenAuthModal}
+            onStorageSynced={(_used, limit, planId) => {
+              setActivePlanLabel(planId);
+              setActiveLimitBytes(limit);
+            }}
+            onBackupViewChange={(isOpen) => setShowBackupSettingsView(isOpen)}
+            closeBackupSignal={closeBackupSignal}
+            refreshSignal={refreshSignal}
+            isActive={isSubscriptionActive}
+          />
+        </div>
+      )}
+
+      {/* Keep-alive warmed Backup Settings Sub-View */}
+      {shouldRenderDirectBackup && (
+        <div
+          className={
+            !showSubscriptionView && showBackupSettingsView
+              ? 'w-full overflow-visible calcmax-view-enter-slide-next'
+              : 'hidden'
+          }
+          aria-hidden={showSubscriptionView || !showBackupSettingsView}
+        >
+          <SubViewScrollManager
+            onMountEffect={handleSubMenuMountScroll}
+            isActive={isDirectBackupActive}
+          />
+          <BackupSettingsView
+            currentUser={currentUser}
+            backLabel="Back to Settings"
+            onBack={() => setShowBackupSettingsView(false)}
+            isActive={isDirectBackupActive}
+          />
+        </div>
+      )}
+
+      {/* Developer Advanced Options Sub-View */}
+      {!showSubscriptionView && !showBackupSettingsView && showAdvancedOptionsView && (
+        <div className="w-full pb-10 space-y-5 overflow-visible calcmax-view-enter-slide-next">
+          <SubViewScrollManager
+            onMountEffect={handleSubMenuMountScroll}
+            isActive={isAdvancedActive}
+          />
             {/* Top Sticky Header for Advanced Options */}
             <div
               data-sticky-secondary-header="advanced-options"
@@ -1519,16 +1606,24 @@ export default function ProfileSettingsView({
               </div>
               </div>
             </div>
-          </motion.div>
-        ) : (
-          <motion.div
-            key="profile-main-settings"
-            initial={{ opacity: 0, x: -16 }}
-            animate={{ opacity: 1, x: 0, transition: SCREEN_ENTER_TRANSITION }}
-            exit={{ opacity: 0, x: -12, transition: SCREEN_EXIT_TRANSITION }}
-            className="w-full pb-8 space-y-5"
-          >
-            <SubViewScrollManager onMountEffect={handleMainSettingsMountScroll} />
+          </div>
+      )}
+
+      {/* Main Profile Settings Surface (kept warm in memory for instant back navigation) */}
+      <div
+        className={
+          showSubscriptionView || showBackupSettingsView || showAdvancedOptionsView
+            ? 'hidden'
+            : `w-full pb-8 space-y-5 ${
+                hasVisitedSubViewRef.current ? 'calcmax-view-enter-slide-prev' : ''
+              }`
+        }
+        aria-hidden={showSubscriptionView || showBackupSettingsView || showAdvancedOptionsView}
+      >
+        <SubViewScrollManager
+          onMountEffect={handleMainSettingsMountScroll}
+          isActive={isMainSettingsActive}
+        />
       {/* Top Settings Title & Quick Session Control — Sticky flush header prevents status bar overlap */}
       <div
         data-sticky-secondary-header="profile"
@@ -1739,6 +1834,14 @@ export default function ProfileSettingsView({
           <div>
             <button
               type="button"
+              onPointerEnter={() => {
+                prefetchProfileSubView('devices');
+                void preloadActiveDevicesCache(currentUser?.id);
+              }}
+              onPointerDown={() => {
+                prefetchProfileSubView('devices');
+                void preloadActiveDevicesCache(currentUser?.id);
+              }}
               onClick={() =>
                 setExpandedAccount((prev) => (prev === 'security' ? null : 'security'))
               }
@@ -1914,6 +2017,9 @@ export default function ProfileSettingsView({
           <button
             type="button"
             onClick={() => setShowCurrencyModal(true)}
+            onPointerEnter={() => prefetchProfileSubView('currency')}
+            onPointerDown={() => prefetchProfileSubView('currency')}
+            onFocus={() => prefetchProfileSubView('currency')}
             aria-label="Open Currency Selection"
             className="w-full px-4 py-4 min-h-[56px] flex items-center justify-between gap-3 hover:bg-slate-50/80 dark:hover:bg-slate-800/50 active:bg-slate-100/70 transition-colors cursor-pointer text-left"
           >
@@ -2624,9 +2730,7 @@ export default function ProfileSettingsView({
           </AnimatePresence>,
           document.body
         )}
-          </motion.div>
-        )}
-      </AnimatePresence>
+      </div>
 
       {/* Smooth GPU-Composited Full-Screen Update Loading Screen (Synchronously mounted via flushSync on Confirm Update) */}
       {showUpdateLoadingScreen &&

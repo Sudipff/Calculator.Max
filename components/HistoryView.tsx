@@ -82,6 +82,7 @@ interface HistoryViewProps {
   onRetrySyncItem: (item: HistoryItem) => void;
   onRemoveItemSilent?: (item: HistoryItem) => Promise<void> | void;
   onOpenProfile?: () => void;
+  isActive?: boolean;
 }
 
 interface CategoryVisual {
@@ -284,6 +285,7 @@ export default function HistoryView({
   onRetrySyncItem,
   onRemoveItemSilent,
   onOpenProfile,
+  isActive = true,
 }: HistoryViewProps) {
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedCategory, setSelectedCategory] = useState<HistoryCategoryFilter>('all');
@@ -563,8 +565,13 @@ export default function HistoryView({
     });
   }, [history]);
 
-  // Clear batch selection on Escape (menu outside-click & Escape handled by FrostedMenuPortal)
+  // Close transient menus and stop Escape handling when hidden in keep-alive pool
   useEffect(() => {
+    if (!isActive) {
+      setIsHeaderMenuOpen(false);
+      setOpenCardMenuId(null);
+      return;
+    }
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
         setSelectedItemIds([]);
@@ -575,7 +582,7 @@ export default function HistoryView({
     return () => {
       document.removeEventListener('keydown', handleKeyDown);
     };
-  }, []);
+  }, [isActive]);
 
   // Long-press detection helpers for touch and mouse
   const handleStartLongPress = (id: string, clientX?: number, clientY?: number) => {

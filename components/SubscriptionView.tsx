@@ -52,10 +52,7 @@ import {
 import {
   BACKDROP_TRANSITION,
   GPU_STYLE,
-  SCREEN_ENTER_TRANSITION,
-  SCREEN_EXIT_TRANSITION,
   SPRING_MODAL,
-  SPRING_SCREEN,
 } from '@/lib/motion';
 
 export type { SubscriptionPlanId };
@@ -86,6 +83,7 @@ interface SubscriptionViewProps {
   onBackupViewChange?: (isOpen: boolean) => void;
   closeBackupSignal?: number;
   refreshSignal?: number;
+  isActive?: boolean;
 }
 
 function formatCardNumberSpacing(raw: string): string {
@@ -110,11 +108,15 @@ function formatQuotaPercentLabel(percent: number, bytes: number): string {
 
 function SubscriptionScrollManager({
   onMountEffect,
+  triggerKey,
+  isActive = true,
 }: {
   onMountEffect: () => number | null;
+  triggerKey: string | number | boolean;
+  isActive?: boolean;
 }) {
   useLayoutEffect(() => {
-    if (typeof window === 'undefined') return;
+    if (typeof window === 'undefined' || !isActive) return;
     const targetY = onMountEffect();
     if (targetY === null) return;
     const clampedY = Math.max(0, targetY);
@@ -124,7 +126,7 @@ function SubscriptionScrollManager({
       window.dispatchEvent(new Event('scroll'));
     });
     return () => window.cancelAnimationFrame(raf);
-  }, [onMountEffect]);
+  }, [isActive, onMountEffect, triggerKey]);
 
   return null;
 }
@@ -139,6 +141,7 @@ export default function SubscriptionView({
   onBackupViewChange,
   closeBackupSignal = 0,
   refreshSignal = 0,
+  isActive = true,
 }: SubscriptionViewProps) {
   const { isDark } = useTheme();
   const scrollContainerRef = useRef<HTMLDivElement | null>(null);
@@ -208,15 +211,16 @@ export default function SubscriptionView({
   }, []);
 
   useEffect(() => {
-    onBackupViewChange?.(showBackupSettings);
+    onBackupViewChange?.(isActive && showBackupSettings);
     return () => {
       onBackupViewChange?.(false);
     };
-  }, [onBackupViewChange, showBackupSettings]);
+  }, [isActive, onBackupViewChange, showBackupSettings]);
 
   useEffect(() => {
     if (closeBackupSignal === prevCloseBackupSignalRef.current) return;
     prevCloseBackupSignalRef.current = closeBackupSignal;
+    if (!isActive) return;
     if (checkoutPlan) {
       if (!isProcessingPayment) {
         setCheckoutPlan(null);
@@ -228,9 +232,10 @@ export default function SubscriptionView({
     if (showBackupSettings) {
       setShowBackupSettings(false);
     }
-  }, [checkoutPlan, closeBackupSignal, isProcessingPayment, showBackupSettings]);
+  }, [checkoutPlan, closeBackupSignal, isActive, isProcessingPayment, showBackupSettings]);
 
   useEffect(() => {
+    if (!isActive) return;
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
         if (checkoutPlan && !isProcessingPayment) {
@@ -246,7 +251,7 @@ export default function SubscriptionView({
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [checkoutPlan, isProcessingPayment, onClose, showBackupSettings]);
+  }, [checkoutPlan, isActive, isProcessingPayment, onClose, showBackupSettings]);
 
   const activeCurrencyObj = useMemo(
     () => currencies.find((c) => c.symbol === currency) || currencies[0],
@@ -330,8 +335,9 @@ export default function SubscriptionView({
   useEffect(() => {
     if (refreshSignal === prevRefreshSignalRef.current) return;
     prevRefreshSignalRef.current = refreshSignal;
+    if (!isActive) return;
     void syncStorageWithCloud(true);
-  }, [refreshSignal, syncStorageWithCloud]);
+  }, [isActive, refreshSignal, syncStorageWithCloud]);
 
   const openPaymentGateway = (plan: SubscriptionPlanSpec) => {
     if (!currentUser) {
@@ -610,35 +616,34 @@ export default function SubscriptionView({
 
   return (
     <div className="relative w-full">
-      <AnimatePresence
-        mode="wait"
-        initial={false}
+      {showBackupSettings && (
+        <div className="w-full overflow-visible calcmax-view-enter-slide-next">
+          <SubscriptionScrollManager
+            onMountEffect={handleSubMenuMountScroll}
+            triggerKey={`sub-backup-${isActive}`}
+            isActive={isActive && showBackupSettings}
+          />
+          <BackupSettingsView
+            currentUser={currentUser}
+            isActive={isActive && showBackupSettings}
+            onBack={() => {
+              setShowBackupSettings(false);
+            }}
+          />
+        </div>
+      )}
+
+      <div
+        className={`w-full min-w-0 pb-8 space-y-4 sm:space-y-5 overflow-x-clip overflow-y-visible ${
+          showBackupSettings ? 'hidden' : 'calcmax-view-enter-slide-prev'
+        }`}
+        aria-hidden={showBackupSettings}
       >
-        {showBackupSettings ? (
-          <motion.div
-            key="subscription-backup-subview"
-            initial={{ opacity: 0, x: 18 }}
-            animate={{ opacity: 1, x: 0, transition: SCREEN_ENTER_TRANSITION }}
-            exit={{ opacity: 0, x: 14, transition: SCREEN_EXIT_TRANSITION }}
-            className="w-full overflow-visible"
-          >
-            <SubscriptionScrollManager onMountEffect={handleSubMenuMountScroll} />
-            <BackupSettingsView
-              currentUser={currentUser}
-              onBack={() => {
-                setShowBackupSettings(false);
-              }}
-            />
-          </motion.div>
-        ) : (
-          <motion.div
-            key="subscription-main-view"
-            initial={{ opacity: 0, x: -16 }}
-            animate={{ opacity: 1, x: 0, transition: SCREEN_ENTER_TRANSITION }}
-            exit={{ opacity: 0, x: -12, transition: SCREEN_EXIT_TRANSITION }}
-            className="w-full min-w-0 pb-8 space-y-4 sm:space-y-5 overflow-x-clip overflow-y-visible"
-          >
-            <SubscriptionScrollManager onMountEffect={handleMainMountScroll} />
+        <SubscriptionScrollManager
+          onMountEffect={handleMainMountScroll}
+          triggerKey={`sub-main-${isActive}-${showBackupSettings}`}
+          isActive={isActive && !showBackupSettings}
+        />
       {/* Top Header Bar: Back Button + "Subscription" Title */}
       <div
         data-sticky-secondary-header="subscription"
@@ -1492,9 +1497,7 @@ export default function SubscriptionView({
           </AnimatePresence>,
           document.body
         )}
-          </motion.div>
-        )}
-      </AnimatePresence>
+      </div>
     </div>
   );
 }

@@ -97,6 +97,7 @@ interface TasksViewProps {
   onOpenProfile?: () => void;
   onBack?: () => void;
   onReturnToHistory?: (source: SourceHistoryMeta, task: TaskItem) => Promise<void> | void;
+  isActive?: boolean;
 }
 
 type TaskFilterTab = 'all' | 'active' | 'completed' | 'priority';
@@ -205,6 +206,7 @@ export default function TasksView({
   onOpenProfile,
   onBack,
   onReturnToHistory,
+  isActive = true,
 }: TasksViewProps) {
   const { isDark } = useTheme();
   const [isMounted, setIsMounted] = useState(false);
@@ -291,7 +293,7 @@ export default function TasksView({
   // Depend strictly on primitive `isDetailTaskOpen` so editing never toggles body overflow or jumps scroll.
   const isDetailTaskOpen = Boolean(detailTask);
   useEffect(() => {
-    if (isDetailTaskOpen) {
+    if (isActive && isDetailTaskOpen) {
       onFullScreenChangeRef.current?.(true);
       const originalBodyOverflow = document.body.style.overflow;
       const originalHtmlOverflow = document.documentElement.style.overflow;
@@ -306,17 +308,17 @@ export default function TasksView({
     } else {
       onFullScreenChangeRef.current?.(false);
     }
-  }, [isDetailTaskOpen]);
+  }, [isActive, isDetailTaskOpen]);
 
-  // Keep dynamic timestamp fresh while full-page task detail/edit view is open
+  // Keep dynamic timestamp fresh while full-page task detail/edit view is open and active
   useEffect(() => {
-    if (!isDetailTaskOpen) return;
+    if (!isActive || !isDetailTaskOpen) return;
     setLiveClockMs(Date.now());
     const interval = setInterval(() => {
       setLiveClockMs(Date.now());
     }, 15000);
     return () => clearInterval(interval);
-  }, [isDetailTaskOpen, isEditingDetail]);
+  }, [isActive, isDetailTaskOpen, isEditingDetail]);
 
   // Scroll-preserving auto-resize hooks (independent per textarea so editing long text never jumps scroll)
   useLayoutEffect(() => {
@@ -357,7 +359,7 @@ export default function TasksView({
 
   // Lock background scroll while full-page New Task view is open and support Escape to close
   useEffect(() => {
-    if (!isCreateModalOpen) return;
+    if (!isActive || !isCreateModalOpen) return;
     const originalBodyOverflow = document.body.style.overflow;
     const originalHtmlOverflow = document.documentElement.style.overflow;
     document.body.style.overflow = 'hidden';
@@ -375,17 +377,17 @@ export default function TasksView({
       document.body.style.overflow = originalBodyOverflow;
       document.documentElement.style.overflow = originalHtmlOverflow;
     };
-  }, [isCreateModalOpen]);
+  }, [isActive, isCreateModalOpen]);
 
   const hasOpenSubOverlay = Boolean(
     detailTaskId || isCreateModalOpen || showNewListModal || confirmDeleteTarget || selectedTaskIds.length > 0
   );
   useEffect(() => {
-    onSubOverlayChange?.(hasOpenSubOverlay);
+    onSubOverlayChange?.(isActive && hasOpenSubOverlay);
     return () => {
       onSubOverlayChange?.(false);
     };
-  }, [hasOpenSubOverlay, onSubOverlayChange]);
+  }, [isActive, hasOpenSubOverlay, onSubOverlayChange]);
 
   const lastCloseSignalRef = useRef(closeEditorSignal);
   const handleCloseDetailFromBackRef = useRef<(() => void) | null>(null);
@@ -449,10 +451,12 @@ export default function TasksView({
     };
 
     window.addEventListener('calcmax:sync-updated', handleSyncUpdated);
+    window.addEventListener('calcmax:notes-tasks-updated', handleSyncUpdated);
     return () => {
       isSubscribed = false;
       cancelBg();
       window.removeEventListener('calcmax:sync-updated', handleSyncUpdated);
+      window.removeEventListener('calcmax:notes-tasks-updated', handleSyncUpdated);
     };
   }, [currentUser?.id]); // eslint-disable-line react-hooks/exhaustive-deps
 
