@@ -3005,8 +3005,8 @@ header[data-sticky-home-header="true"],
 /* Smooth GPU-composited view enter animations for jitter-free navigation */
 @keyframes calcmaxViewSlideNext {
   from {
-    opacity: 0.88;
-    transform: translate3d(12px, 0, 0);
+    opacity: 0;
+    transform: translate3d(20px, 0, 0);
   }
   to {
     opacity: 1;
@@ -3016,8 +3016,8 @@ header[data-sticky-home-header="true"],
 
 @keyframes calcmaxViewSlidePrev {
   from {
-    opacity: 0.88;
-    transform: translate3d(-12px, 0, 0);
+    opacity: 0;
+    transform: translate3d(-20px, 0, 0);
   }
   to {
     opacity: 1;
@@ -3027,19 +3027,50 @@ header[data-sticky-home-header="true"],
 
 @keyframes calcmaxViewZoomIn {
   from {
-    opacity: 0.88;
-    transform: translate3d(0, 10px, 0);
+    opacity: 0;
+    transform: translate3d(0, 14px, 0) scale(0.985);
   }
   to {
     opacity: 1;
-    transform: translate3d(0, 0, 0);
+    transform: translate3d(0, 0, 0) scale(1);
   }
 }
 
 @keyframes calcmaxViewZoomOut {
   from {
-    opacity: 0.90;
-    transform: translate3d(0, -6px, 0);
+    opacity: 0;
+    transform: translate3d(0, -10px, 0) scale(0.99);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+@keyframes calcmaxViewFade {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes calcmaxViewSettingsEnter {
+  from {
+    opacity: 0;
+    transform: translate3d(24px, 0, 0) scale(0.992);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+@keyframes calcmaxViewSettingsExit {
+  from {
+    opacity: 0;
+    transform: translate3d(-18px, 0, 0);
   }
   to {
     opacity: 1;
@@ -3047,33 +3078,97 @@ header[data-sticky-home-header="true"],
   }
 }
 
-@keyframes calcmaxViewFade {
+@keyframes calcmaxSettingsHeroEnter {
   from {
-    opacity: 0.72;
+    opacity: 0;
+    transform: translate3d(0, 12px, 0) scale(0.96);
   }
   to {
     opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+@keyframes calcmaxSettingsSectionEnter {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 14px, 0);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
   }
 }
 
 .calcmax-view-enter-slide-next {
-  animation: calcmaxViewSlideNext 165ms cubic-bezier(0.16, 1, 0.3, 1) backwards;
+  animation: calcmaxViewSlideNext 240ms cubic-bezier(0.22, 1, 0.36, 1) backwards;
 }
 
 .calcmax-view-enter-slide-prev {
-  animation: calcmaxViewSlidePrev 165ms cubic-bezier(0.16, 1, 0.3, 1) backwards;
+  animation: calcmaxViewSlidePrev 240ms cubic-bezier(0.22, 1, 0.36, 1) backwards;
 }
 
 .calcmax-view-enter-zoom {
-  animation: calcmaxViewZoomIn 175ms cubic-bezier(0.16, 1, 0.3, 1) backwards;
+  animation: calcmaxViewZoomIn 235ms cubic-bezier(0.22, 1, 0.36, 1) backwards;
 }
 
 .calcmax-view-enter-zoom-out {
-  animation: calcmaxViewZoomOut 160ms cubic-bezier(0.16, 1, 0.3, 1) backwards;
+  animation: calcmaxViewZoomOut 215ms cubic-bezier(0.22, 1, 0.36, 1) backwards;
 }
 
 .calcmax-view-enter-fade {
-  animation: calcmaxViewFade 145ms cubic-bezier(0.16, 1, 0.3, 1) backwards;
+  animation: calcmaxViewFade 210ms cubic-bezier(0.22, 1, 0.36, 1) backwards;
+}
+
+.calcmax-view-enter-settings {
+  animation: calcmaxViewSettingsEnter 265ms cubic-bezier(0.22, 1, 0.36, 1) backwards;
+}
+
+.calcmax-view-enter-settings-exit {
+  animation: calcmaxViewSettingsExit 225ms cubic-bezier(0.22, 1, 0.36, 1) backwards;
+}
+
+.calcmax-header-enter-fade {
+  animation: calcmaxViewFade 200ms cubic-bezier(0.22, 1, 0.36, 1) backwards;
+}
+
+.calcmax-settings-hero-enter {
+  animation: calcmaxSettingsHeroEnter 280ms cubic-bezier(0.16, 1, 0.3, 1) 25ms backwards;
+}
+
+.calcmax-settings-section-enter {
+  animation: calcmaxSettingsSectionEnter 280ms cubic-bezier(0.16, 1, 0.3, 1) backwards;
+}
+
+.calcmax-settings-stagger-1 {
+  animation-delay: 50ms;
+}
+
+.calcmax-settings-stagger-2 {
+  animation-delay: 90ms;
+}
+
+.calcmax-settings-stagger-3 {
+  animation-delay: 130ms;
+}
+
+.calcmax-settings-stagger-4 {
+  animation-delay: 170ms;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .calcmax-view-enter-slide-next,
+  .calcmax-view-enter-slide-prev,
+  .calcmax-view-enter-zoom,
+  .calcmax-view-enter-zoom-out,
+  .calcmax-view-enter-fade,
+  .calcmax-view-enter-settings,
+  .calcmax-view-enter-settings-exit,
+  .calcmax-header-enter-fade,
+  .calcmax-settings-hero-enter,
+  .calcmax-settings-section-enter {
+    animation: none !important;
+  }
 }
 
 /* Age Calculator aligned date dropdown inputs & enlarged right-side picker trigger */

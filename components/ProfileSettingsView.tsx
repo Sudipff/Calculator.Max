@@ -1546,7 +1546,7 @@ export default function ProfileSettingsView({
       <div
         data-sticky-secondary-header="profile"
         data-glass="header"
-        className="sticky top-0 z-40 w-full pt-2 pb-3 bg-transparent transition-colors"
+        className="sticky top-0 z-40 w-full pt-2 pb-3 bg-transparent transition-colors calcmax-header-enter-fade"
       >
         <div className="w-full max-w-3xl lg:max-w-5xl mx-auto px-3 sm:px-5 lg:px-8 flex items-center justify-between gap-2">
         <div className="flex items-center gap-2.5 min-w-0 flex-1">
@@ -1594,7 +1594,7 @@ export default function ProfileSettingsView({
       {/* User Identity Card: Avatar & Name */}
       <section
         aria-label="User Identity"
-        className="flex flex-col items-center text-center pt-1 pb-2 space-y-2.5"
+        className="flex flex-col items-center text-center pt-1 pb-2 space-y-2.5 calcmax-settings-hero-enter"
       >
         <div className="relative">
           {avatarUrl ? (
@@ -1636,7 +1636,7 @@ export default function ProfileSettingsView({
 
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-5 lg:gap-6 items-start">
       {/* GROUP 1: ACCOUNT DETAILS */}
-      <section aria-labelledby="profile-account-details" className="space-y-2.5 min-w-0">
+      <section aria-labelledby="profile-account-details" className="space-y-2.5 min-w-0 calcmax-settings-section-enter calcmax-settings-stagger-1">
         <h4
           id="profile-account-details"
           className="px-1 text-[13px] sm:text-sm font-extrabold uppercase tracking-wider text-slate-700 dark:text-slate-300"
@@ -1858,7 +1858,7 @@ export default function ProfileSettingsView({
       </section>
 
       {/* GROUP 2: PREFERENCES & NOTIFICATIONS */}
-      <section aria-labelledby="profile-preferences" className="space-y-2.5">
+      <section aria-labelledby="profile-preferences" className="space-y-2.5 calcmax-settings-section-enter calcmax-settings-stagger-2">
         <h4
           id="profile-preferences"
           className="px-1 text-[13px] sm:text-sm font-extrabold uppercase tracking-wider text-slate-700 dark:text-slate-300"
@@ -2130,7 +2130,7 @@ export default function ProfileSettingsView({
       </section>
 
       {/* GROUP 3: DATA & BACKUP */}
-      <section aria-labelledby="profile-data-backup" className="space-y-2.5">
+      <section aria-labelledby="profile-data-backup" className="space-y-2.5 calcmax-settings-section-enter calcmax-settings-stagger-3">
         <h4
           id="profile-data-backup"
           className="px-1 text-[13px] sm:text-sm font-extrabold uppercase tracking-wider text-slate-700 dark:text-slate-300"
@@ -2285,7 +2285,7 @@ export default function ProfileSettingsView({
       </section>
 
       {/* GROUP 4: ABOUT / DEVELOPER BIO & SOCIAL LINKS */}
-      <section aria-labelledby="profile-about-section" className="space-y-2.5">
+      <section aria-labelledby="profile-about-section" className="space-y-2.5 calcmax-settings-section-enter calcmax-settings-stagger-4">
         <h4
           id="profile-about-section"
           className="px-1 text-[13px] sm:text-sm font-extrabold uppercase tracking-wider text-slate-700 dark:text-slate-300"

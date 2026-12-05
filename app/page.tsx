@@ -242,7 +242,7 @@ function prefetchTabChunk(tab: string): void {
 }
 
 type ActiveTab = 'home' | 'age' | 'calculator' | 'emi' | 'wishlist' | 'discount' | 'weight' | 'unit' | 'currency' | 'quick' | 'bill' | 'notes' | 'tasks' | 'history' | 'profile';
-type TabTransitionMode = 'slide' | 'zoom' | 'zoom-out';
+type TabTransitionMode = 'slide' | 'zoom' | 'zoom-out' | 'settings' | 'settings-exit';
 export type { VibrationType };
 
 const TAB_ORDER: Record<ActiveTab, number> = {
@@ -1321,14 +1321,24 @@ export default function RetailCalc() {
 
       const currentIdx = TAB_ORDER[activeTab] ?? 0;
       const newIdx = TAB_ORDER[newTab] ?? 0;
+      const isEnteringSettings = newTab === 'profile';
+      const isLeavingSettings = activeTab === 'profile';
       const isEnteringToolFromHome =
         activeTab === 'home' && !BOTTOM_NAV_TABS.has(newTab) && newTab !== 'profile';
       const isReturningHomeFromTool =
         newTab === 'home' && !BOTTOM_NAV_TABS.has(activeTab) && activeTab !== 'profile';
 
-      setDirection(newIdx > currentIdx ? 1 : -1);
+      setDirection(isEnteringSettings ? 1 : isLeavingSettings ? -1 : newIdx > currentIdx ? 1 : -1);
       setTabTransitionMode(
-        isEnteringToolFromHome ? 'zoom' : isReturningHomeFromTool ? 'zoom-out' : 'slide'
+        isEnteringSettings
+          ? 'settings'
+          : isLeavingSettings
+          ? 'settings-exit'
+          : isEnteringToolFromHome
+          ? 'zoom'
+          : isReturningHomeFromTool
+          ? 'zoom-out'
+          : 'slide'
       );
       triggerVibration('click');
 
@@ -1414,10 +1424,13 @@ export default function RetailCalc() {
           })
         );
       }
+      const isLeavingSettings = activeTab === 'profile';
       const isPoppingToolToHome =
         targetTab === 'home' && !BOTTOM_NAV_TABS.has(activeTab) && activeTab !== 'profile';
       setDirection(-1);
-      setTabTransitionMode(isPoppingToolToHome ? 'zoom-out' : 'slide');
+      setTabTransitionMode(
+        isLeavingSettings ? 'settings-exit' : isPoppingToolToHome ? 'zoom-out' : 'slide'
+      );
       setHasNavigated(true);
       setActiveTab(targetTab);
       return true;
@@ -3419,7 +3432,9 @@ export default function RetailCalc() {
           {activeTab === 'home' && (
             <header
               data-sticky-home-header="true"
-              className="mobile-edge-header w-full shrink-0 bg-white/70 backdrop-blur-[10px] pt-1 sticky top-0 z-[60] transition-colors"
+              className={`mobile-edge-header w-full shrink-0 bg-white/70 backdrop-blur-[10px] pt-1 sticky top-0 z-[60] transition-colors ${
+                hasNavigated ? 'calcmax-header-enter-fade' : ''
+              }`}
             >
               <div className="w-full max-w-6xl mx-auto h-14 px-3 sm:px-5 lg:px-8 flex justify-between items-center gap-3 min-w-0">
                 {/* Left: App Icon + Calculator Max Title */}
@@ -3526,7 +3541,9 @@ export default function RetailCalc() {
           {['age', 'emi', 'wishlist', 'discount', 'weight', 'unit', 'currency', 'quick'].includes(activeTab) && (
             <header
               data-sticky-secondary-header="tool"
-              className="sticky top-0 z-[60] w-full pt-2 pb-3 bg-white/70 backdrop-blur-[10px] transition-colors"
+              className={`sticky top-0 z-[60] w-full pt-2 pb-3 bg-white/70 backdrop-blur-[10px] transition-colors ${
+                hasNavigated ? 'calcmax-header-enter-fade' : ''
+              }`}
             >
               <div className="w-full max-w-5xl mx-auto px-3 sm:px-5 lg:px-8 flex items-center justify-between gap-2.5 min-w-0">
                 <div className="flex items-center gap-2.5 min-w-0">
@@ -3603,8 +3620,10 @@ export default function RetailCalc() {
             className={`w-full max-w-full min-w-0 flex-1 flex flex-col m-0 p-0 overflow-visible space-y-0 ${
               !hasNavigated
                 ? ''
-                : ['history', 'bill', 'notes', 'tasks', 'profile'].includes(activeTab)
-                ? 'calcmax-view-enter-fade'
+                : tabTransitionMode === 'settings' || activeTab === 'profile'
+                ? 'calcmax-view-enter-settings'
+                : tabTransitionMode === 'settings-exit'
+                ? 'calcmax-view-enter-settings-exit'
                 : tabTransitionMode === 'zoom'
                 ? 'calcmax-view-enter-zoom'
                 : tabTransitionMode === 'zoom-out'
