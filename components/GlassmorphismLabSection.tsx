@@ -266,69 +266,71 @@ export default function GlassmorphismLabSection() {
           </div>
         </div>
 
-        {/* Opacity Slider */}
-        <div className="space-y-1.5">
-          <div className="flex items-center justify-between gap-2">
-            <label
-              htmlFor="glass-lab-opacity-slider"
-              className="text-sm sm:text-[15px] font-bold text-slate-800 dark:text-slate-100"
-            >
-              Scrolled Peak Opacity
-            </label>
-            <span className="font-mono tabular-nums text-[13.5px] sm:text-sm font-extrabold text-blue-700 dark:text-sky-400">
-              {opacityPercent}% · {opacity.toFixed(2)}
-            </span>
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-4 md:gap-6">
+          {/* Opacity Slider */}
+          <div className="space-y-1.5">
+            <div className="flex items-center justify-between gap-2">
+              <label
+                htmlFor="glass-lab-opacity-slider"
+                className="text-sm sm:text-[15px] font-bold text-slate-800 dark:text-slate-100"
+              >
+                Scrolled Peak Opacity
+              </label>
+              <span className="font-mono tabular-nums text-[13.5px] sm:text-sm font-extrabold text-blue-700 dark:text-sky-400">
+                {opacityPercent}% · {opacity.toFixed(2)}
+              </span>
+            </div>
+            <div className="min-h-[44px] flex items-center">
+              <input
+                id="glass-lab-opacity-slider"
+                type="range"
+                min={0}
+                max={100}
+                step={1}
+                value={opacityPercent}
+                onChange={handleOpacityChange}
+                aria-label="Adjust scrolled peak frosted glass background opacity"
+                className="w-full h-2 rounded-full cursor-pointer accent-blue-600"
+              />
+            </div>
+            <div className="flex justify-between text-xs font-medium text-slate-500 dark:text-slate-400 tabular-nums">
+              <span>0% Clear</span>
+              <span>Default 0%</span>
+              <span>100% Solid</span>
+            </div>
           </div>
-          <div className="min-h-[44px] flex items-center">
-            <input
-              id="glass-lab-opacity-slider"
-              type="range"
-              min={0}
-              max={100}
-              step={1}
-              value={opacityPercent}
-              onChange={handleOpacityChange}
-              aria-label="Adjust scrolled peak frosted glass background opacity"
-              className="w-full h-2 rounded-full cursor-pointer accent-blue-600"
-            />
-          </div>
-          <div className="flex justify-between text-xs font-medium text-slate-500 dark:text-slate-400 tabular-nums">
-            <span>0% Clear</span>
-            <span>Default 0%</span>
-            <span>100% Solid</span>
-          </div>
-        </div>
 
-        {/* Backdrop Blur Slider */}
-        <div className="space-y-1.5">
-          <div className="flex items-center justify-between gap-2">
-            <label
-              htmlFor="glass-lab-blur-slider"
-              className="text-sm sm:text-[15px] font-bold text-slate-800 dark:text-slate-100"
-            >
-              Scrolled Peak Blur
-            </label>
-            <span className="font-mono tabular-nums text-[13.5px] sm:text-sm font-extrabold text-blue-700 dark:text-sky-400">
-              {blur}px
-            </span>
-          </div>
-          <div className="min-h-[44px] flex items-center">
-            <input
-              id="glass-lab-blur-slider"
-              type="range"
-              min={MIN_BLUR}
-              max={MAX_BLUR}
-              step={1}
-              value={blur}
-              onChange={handleBlurChange}
-              aria-label="Adjust frosted glass backdrop blur radius"
-              className="w-full h-2 rounded-full cursor-pointer accent-blue-600"
-            />
-          </div>
-          <div className="flex justify-between text-xs font-medium text-slate-500 dark:text-slate-400 tabular-nums">
-            <span>0px Sharp</span>
-            <span>Default 19px</span>
-            <span>32px Deep</span>
+          {/* Backdrop Blur Slider */}
+          <div className="space-y-1.5">
+            <div className="flex items-center justify-between gap-2">
+              <label
+                htmlFor="glass-lab-blur-slider"
+                className="text-sm sm:text-[15px] font-bold text-slate-800 dark:text-slate-100"
+              >
+                Scrolled Peak Blur
+              </label>
+              <span className="font-mono tabular-nums text-[13.5px] sm:text-sm font-extrabold text-blue-700 dark:text-sky-400">
+                {blur}px
+              </span>
+            </div>
+            <div className="min-h-[44px] flex items-center">
+              <input
+                id="glass-lab-blur-slider"
+                type="range"
+                min={MIN_BLUR}
+                max={MAX_BLUR}
+                step={1}
+                value={blur}
+                onChange={handleBlurChange}
+                aria-label="Adjust frosted glass backdrop blur radius"
+                className="w-full h-2 rounded-full cursor-pointer accent-blue-600"
+              />
+            </div>
+            <div className="flex justify-between text-xs font-medium text-slate-500 dark:text-slate-400 tabular-nums">
+              <span>0px Sharp</span>
+              <span>Default 19px</span>
+              <span>32px Deep</span>
+            </div>
           </div>
         </div>
 

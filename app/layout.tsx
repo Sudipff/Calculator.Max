@@ -2,6 +2,7 @@ import './globals.css';
 import type { Metadata, Viewport } from 'next';
 import PwaRuntime from '../components/PwaRuntime';
 import ScrollGlassController from '../components/ScrollGlassController';
+import DesktopPinchZoomController from '../components/DesktopPinchZoomController';
 import NotificationBanner from '../components/NotificationBanner';
 import { ThemeProvider } from '../components/ThemeProvider';
 import MotionProvider from '../components/MotionProvider';
@@ -233,6 +234,17 @@ const themeInitScript = `
       window.dispatchEvent(new CustomEvent('calcmax:pwa-installed'));
     });
   } catch (e) {}
+  try {
+    if (window.matchMedia && window.matchMedia('(min-width: 1024px)').matches) {
+      var vpMeta = document.querySelector('meta[name="viewport"]');
+      if (vpMeta) {
+        vpMeta.setAttribute(
+          'content',
+          'width=device-width, initial-scale=1, minimum-scale=0.75, maximum-scale=2.5, user-scalable=yes, viewport-fit=cover, interactive-widget=resizes-content'
+        );
+      }
+    }
+  } catch (e) {}
 })();
 `;
 
@@ -260,6 +272,7 @@ export default function RootLayout({
           <MotionProvider>
             {children}
             <ScrollGlassController />
+            <DesktopPinchZoomController />
             <PwaRuntime />
             <NotificationBanner />
           </MotionProvider>

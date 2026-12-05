@@ -66,12 +66,20 @@ export default function FrostedMenuPortal({
       const menuEl = menuRef.current;
       if (!anchor) return;
 
-      const rect = anchor.getBoundingClientRect();
+      const rawZoom = Number(document.documentElement.dataset.desktopZoom || '1');
+      const activeZoom = Number.isFinite(rawZoom) && rawZoom > 0 ? rawZoom : 1;
+      const rawRect = anchor.getBoundingClientRect();
+      const rect = {
+        top: rawRect.top / activeZoom,
+        bottom: rawRect.bottom / activeZoom,
+        left: rawRect.left / activeZoom,
+        right: rawRect.right / activeZoom,
+      };
       const vv = window.visualViewport;
-      const vLeft = vv?.offsetLeft ?? 0;
-      const vTop = vv?.offsetTop ?? 0;
-      const vw = vv?.width ?? window.innerWidth;
-      const vh = vv?.height ?? window.innerHeight;
+      const vLeft = (vv?.offsetLeft ?? 0) / activeZoom;
+      const vTop = (vv?.offsetTop ?? 0) / activeZoom;
+      const vw = (vv?.width ?? window.innerWidth) / activeZoom;
+      const vh = (vv?.height ?? window.innerHeight) / activeZoom;
 
       const menuWidth = menuEl?.offsetWidth || 224;
       const naturalHeight = menuEl?.scrollHeight || menuEl?.offsetHeight || 280;
@@ -134,6 +142,7 @@ export default function FrostedMenuPortal({
     const vv = window.visualViewport;
     window.addEventListener('resize', updatePosition, { passive: true });
     window.addEventListener('scroll', updatePosition, { passive: true, capture: true });
+    window.addEventListener('calcmax:desktop-zoom', updatePosition, { passive: true });
     vv?.addEventListener('resize', updatePosition, { passive: true });
     vv?.addEventListener('scroll', updatePosition, { passive: true });
 
@@ -143,6 +152,7 @@ export default function FrostedMenuPortal({
       resizeObserver?.disconnect();
       window.removeEventListener('resize', updatePosition);
       window.removeEventListener('scroll', updatePosition, true);
+      window.removeEventListener('calcmax:desktop-zoom', updatePosition);
       vv?.removeEventListener('resize', updatePosition);
       vv?.removeEventListener('scroll', updatePosition);
     };

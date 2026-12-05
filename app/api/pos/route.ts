@@ -224,6 +224,13 @@ function normalizePhoneKey(phoneRaw: unknown): {
   return { trimmedPhone, digits, phoneKey, tail10 };
 }
 
+function normalizeCustomerNameKeyServer(nameRaw: unknown): string {
+  return sanitizePlainText(nameRaw ?? '', 120)
+    .trim()
+    .toLowerCase()
+    .replace(/\s+/g, ' ');
+}
+
 function isMeaningfulCustomerNameServer(nameRaw: unknown): boolean {
   const trimmed = sanitizePlainText(nameRaw ?? '', 120).trim();
   if (!trimmed) return false;
@@ -233,6 +240,7 @@ function isMeaningfulCustomerNameServer(nameRaw: unknown): boolean {
 
 function sanitizeCustomerProfileEntry(raw: any): {
   phone_key: string;
+  name_key: string;
   customer_phone: string;
   customer_name: string;
   updated_at: string;
@@ -248,6 +256,7 @@ function sanitizeCustomerProfileEntry(raw: any): {
   if (!trimmedPhone || !phoneKey || !isMeaningfulCustomerNameServer(customerName)) {
     return null;
   }
+  const nameKey = normalizeCustomerNameKeyServer(customerName);
   const updatedAtRaw = raw.updatedAt ?? raw.updated_at;
   const updatedAt =
     typeof updatedAtRaw === 'string' && !Number.isNaN(Date.parse(updatedAtRaw))
@@ -255,50 +264,140 @@ function sanitizeCustomerProfileEntry(raw: any): {
       : new Date().toISOString();
   return {
     phone_key: phoneKey,
+    name_key: nameKey,
     customer_phone: trimmedPhone,
     customer_name: customerName,
     updated_at: updatedAt,
   };
 }
 
-function matchCustomerInDirectoryList(
+function phoneMatchesTargetServer(
+  candidatePhone: string,
+  candidatePhoneKey: string,
+  trimmedPhone: string,
+  digits: string,
+  phoneKey: string,
+  tail10: string
+): boolean {
+  if (candidatePhone === trimmedPhone) return true;
+  if (digits.length >= 3 && candidatePhoneKey === phoneKey) return true;
+  if (digits.length >= 6) {
+    const entryDigits =
+      candidatePhone.replace(/\D/g, '') || candidatePhoneKey.replace(/\D/g, '');
+    if (!entryDigits) return false;
+    if (entryDigits === digits) return true;
+    if (digits.length >= 10 && entryDigits.length >= 10 && entryDigits.slice(-10) === tail10) {
+      return true;
+    }
+  }
+  return false;
+}
+
+function collectMatchingCustomersInList(
   list: any[],
   trimmedPhone: string,
   digits: string,
-  tail10: string
-): { customerName: string; customerPhone: string } | null {
-  if (!Array.isArray(list) || list.length === 0) return null;
+  phoneKey: string,
+  tail10: string,
+  collector: Map<string, { customerName: string; customerPhone: string; updatedAt: string }>
+): void {
+  if (!Array.isArray(list) || list.length === 0) return;
   for (const item of list) {
     const entry = sanitizeCustomerProfileEntry(item);
     if (!entry) continue;
-    if (entry.customer_phone === trimmedPhone || entry.phone_key === digits) {
-      return {
+    if (
+      !phoneMatchesTargetServer(
+        entry.customer_phone,
+        entry.phone_key,
+        trimmedPhone,
+        digits,
+        phoneKey,
+        tail10
+      )
+    ) {
+      continue;
+    }
+    const prev = collector.get(entry.name_key);
+    if (
+      !prev ||
+      (Date.parse(entry.updated_at) || 0) >= (Date.parse(prev.updatedAt) || 0)
+    ) {
+      collector.set(entry.name_key, {
         customerName: entry.customer_name,
         customerPhone: entry.customer_phone,
-      };
+        updatedAt: entry.updated_at,
+      });
     }
   }
-  if (digits.length >= 6) {
-    for (const item of list) {
-      const entry = sanitizeCustomerProfileEntry(item);
-      if (!entry) continue;
-      const entryDigits = entry.customer_phone.replace(/\D/g, '') || entry.phone_key.replace(/\D/g, '');
-      if (!entryDigits) continue;
-      if (entryDigits === digits) {
-        return {
-          customerName: entry.customer_name,
-          customerPhone: entry.customer_phone,
-        };
-      }
-      if (digits.length >= 10 && entryDigits.length >= 10 && entryDigits.slice(-10) === tail10) {
-        return {
-          customerName: entry.customer_name,
-          customerPhone: entry.customer_phone,
-        };
-      }
+}
+
+async function upsertPosCustomersWithFallback(
+  supabase: any,
+  userId: string,
+  entries: Array<{
+    phone_key: string;
+    name_key: string;
+    customer_phone: string;
+    customer_name: string;
+    updated_at: string;
+  }>
+): Promise<{ error: any }> {
+  if (entries.length === 0) return { error: null };
+  // Deduplicate by composite (phone_key, name_key) to avoid ON CONFLICT duplicate-row error in a single statement
+  const dedupedComposite = new Map<string, typeof entries[number]>();
+  for (const entry of entries) {
+    const key = `${entry.phone_key}::${entry.name_key}`;
+    const prev = dedupedComposite.get(key);
+    if (!prev || (Date.parse(entry.updated_at) || 0) >= (Date.parse(prev.updated_at) || 0)) {
+      dedupedComposite.set(key, entry);
     }
   }
-  return null;
+
+  const rowsWithNameKey = Array.from(dedupedComposite.values()).map((entry) => ({
+    user_id: userId,
+    ...entry,
+  }));
+
+  const primaryRes = await supabase
+    .from('pos_customers')
+    .upsert(rowsWithNameKey, { onConflict: 'user_id,phone_key,name_key' });
+
+  if (!primaryRes.error) {
+    return primaryRes;
+  }
+
+  // Fallback for databases still on the legacy (user_id, phone_key) schema before running the multi-profile SQL migration
+  const errCode = primaryRes.error?.code;
+  const errMsg = String(primaryRes.error?.message || '').toLowerCase();
+  if (
+    errCode === '42P10' ||
+    errCode === '42703' ||
+    errCode === 'PGRST204' ||
+    errMsg.includes('name_key') ||
+    errMsg.includes('on conflict')
+  ) {
+    const dedupedLegacy = new Map<string, Omit<typeof entries[number], 'name_key'>>();
+    for (const entry of Array.from(dedupedComposite.values())) {
+      const prev = dedupedLegacy.get(entry.phone_key);
+      if (!prev || (Date.parse(entry.updated_at) || 0) >= (Date.parse(prev.updated_at) || 0)) {
+        dedupedLegacy.set(entry.phone_key, {
+          phone_key: entry.phone_key,
+          customer_phone: entry.customer_phone,
+          customer_name: entry.customer_name,
+          updated_at: entry.updated_at,
+        });
+      }
+    }
+    const legacyRows = Array.from(dedupedLegacy.values()).map((entry) => ({
+      user_id: userId,
+      ...entry,
+    }));
+    return supabase
+      .from('pos_customers')
+      .upsert(legacyRows, { onConflict: 'user_id,phone_key' });
+  }
+
+  return primaryRes;
 }
 
 export async function GET(req: NextRequest) {
@@ -328,151 +427,139 @@ export async function GET(req: NextRequest) {
     if (lookupPhoneRaw !== null) {
       const { trimmedPhone, digits, phoneKey, tail10 } = normalizePhoneKey(lookupPhoneRaw);
       if (!trimmedPhone || (digits.length < 3 && trimmedPhone.length < 3)) {
-        return NextResponse.json({ found: false, customerName: '' });
+        return NextResponse.json({ found: false, customerName: '', matches: [] });
       }
 
-      // 1. Try RPC lookup_pos_customer_by_phone if provisioned
-      const rpcLookup = await supabase.rpc('lookup_pos_customer_by_phone', {
-        p_phone: trimmedPhone,
-      });
+      const matchesMap = new Map<
+        string,
+        { customerName: string; customerPhone: string; updatedAt: string }
+      >();
 
-      if (!rpcLookup.error && rpcLookup.data && typeof rpcLookup.data === 'object') {
-        const rpcData = rpcLookup.data as {
-          found?: boolean;
-          customer_name?: string;
-          customer_phone?: string;
-        };
-        if (rpcData.found && isMeaningfulCustomerNameServer(rpcData.customer_name)) {
-          return NextResponse.json({
-            found: true,
-            customerName: String(rpcData.customer_name).trim(),
-            customerPhone: String(rpcData.customer_phone || trimmedPhone).trim(),
+      const addMatch = (nameRaw: unknown, phoneRaw: unknown, timeRaw?: unknown) => {
+        const cleanName = sanitizePlainText(nameRaw ?? '', 120).trim();
+        if (!isMeaningfulCustomerNameServer(cleanName)) return;
+        const nameKey = normalizeCustomerNameKeyServer(cleanName);
+        const cleanPhone = sanitizePlainText(phoneRaw ?? trimmedPhone, 40).trim() || trimmedPhone;
+        const updatedAt =
+          typeof timeRaw === 'string' && !Number.isNaN(Date.parse(timeRaw))
+            ? new Date(timeRaw).toISOString()
+            : new Date(0).toISOString();
+        const prev = matchesMap.get(nameKey);
+        if (!prev || (Date.parse(updatedAt) || 0) >= (Date.parse(prev.updatedAt) || 0)) {
+          matchesMap.set(nameKey, {
+            customerName: cleanName,
+            customerPhone: cleanPhone,
+            updatedAt,
           });
         }
-      }
+      };
 
-      // 2. Direct lookup on dedicated pos_customers table (exact phone_key or customer_phone, then tail10)
-      const { data: customerExactRows, error: customerTableErr } = await supabase
-        .from('pos_customers')
-        .select(CUSTOMER_SELECT_COLUMNS)
-        .eq('user_id', auth.actor.uid)
-        .or(`phone_key.eq.${phoneKey},customer_phone.eq.${trimmedPhone}`)
-        .order('updated_at', { ascending: false })
-        .limit(1);
-
-      if (
-        !customerTableErr &&
-        Array.isArray(customerExactRows) &&
-        customerExactRows.length > 0 &&
-        isMeaningfulCustomerNameServer(customerExactRows[0]?.customer_name)
-      ) {
-        return NextResponse.json({
-          found: true,
-          customerName: String(customerExactRows[0].customer_name).trim(),
-          customerPhone: String(customerExactRows[0].customer_phone || trimmedPhone).trim(),
-        });
-      }
-
-      if (!customerTableErr && digits.length >= 6) {
-        const { data: allCustomerRows } = await supabase
+      // 1. Query multi-profile RPC, pos_customers, pos_invoices, and auth metadata concurrently to collect ALL distinct profiles for this phone
+      const [multiRpcRes, customerRowsRes, invoiceRowsRes, authUserRes] = await Promise.all([
+        supabase
+          .rpc('lookup_pos_customers_by_phone', { p_phone: trimmedPhone })
+          .then((res) => res, () => ({ data: null, error: { message: 'rpc unavailable' } })),
+        supabase
           .from('pos_customers')
           .select(CUSTOMER_SELECT_COLUMNS)
           .eq('user_id', auth.actor.uid)
           .order('updated_at', { ascending: false })
-          .limit(300);
-
-        if (Array.isArray(allCustomerRows)) {
-          const matchedCustomer = matchCustomerInDirectoryList(
-            allCustomerRows,
-            trimmedPhone,
-            digits,
-            tail10
-          );
-          if (matchedCustomer) {
-            return NextResponse.json({
-              found: true,
-              customerName: matchedCustomer.customerName,
-              customerPhone: matchedCustomer.customerPhone,
-            });
-          }
-        }
-      }
-
-      // 3. Direct indexed exact match on pos_invoices
-      const { data: exactRows } = await supabase
-        .from('pos_invoices')
-        .select('customer_name, customer_phone, created_at')
-        .eq('user_id', auth.actor.uid)
-        .eq('customer_phone', trimmedPhone)
-        .neq('customer_name', '')
-        .order('created_at', { ascending: false })
-        .limit(1);
-
-      if (
-        Array.isArray(exactRows) &&
-        exactRows.length > 0 &&
-        isMeaningfulCustomerNameServer(exactRows[0]?.customer_name)
-      ) {
-        return NextResponse.json({
-          found: true,
-          customerName: String(exactRows[0].customer_name).trim(),
-          customerPhone: String(exactRows[0].customer_phone || trimmedPhone).trim(),
-        });
-      }
-
-      // 4. Normalized digit comparison on pos_invoices (handles country code prefixes or formatting spaces/dashes)
-      if (digits.length >= 6) {
-        const { data: candidateRows } = await supabase
+          .limit(500)
+          .then((res) => res, () => ({ data: null, error: { message: 'query error' } })),
+        supabase
           .from('pos_invoices')
-          .select('customer_name, customer_phone, created_at')
+          .select('customer_name, customer_phone, updated_at, created_at')
           .eq('user_id', auth.actor.uid)
           .neq('customer_name', '')
           .order('created_at', { ascending: false })
-          .limit(300);
+          .limit(500)
+          .then((res) => res, () => ({ data: null, error: { message: 'query error' } })),
+        supabase.auth.getUser().catch(() => null),
+      ]);
 
-        if (Array.isArray(candidateRows)) {
-          const matchedRow = candidateRows.find((row: any) => {
-            const rowName = String(row?.customer_name || '').trim();
-            if (!isMeaningfulCustomerNameServer(rowName)) return false;
-            const rowDigits = String(row?.customer_phone || '').replace(/\D/g, '');
-            if (!rowDigits) return false;
-            if (rowDigits === digits) return true;
-            if (digits.length >= 10 && rowDigits.length >= 10) {
-              return rowDigits.slice(-10) === tail10;
-            }
-            return false;
-          });
+      // Collect from multi-profile RPC if provisioned
+      if (!multiRpcRes.error && Array.isArray(multiRpcRes.data)) {
+        for (const row of multiRpcRes.data) {
+          addMatch(
+            row?.customer_name ?? row?.customerName,
+            row?.customer_phone ?? row?.customerPhone,
+            row?.updated_at ?? row?.updatedAt
+          );
+        }
+      } else if (
+        !multiRpcRes.error &&
+        multiRpcRes.data &&
+        typeof multiRpcRes.data === 'object' &&
+        Array.isArray((multiRpcRes.data as any).matches)
+      ) {
+        for (const row of (multiRpcRes.data as any).matches) {
+          addMatch(
+            row?.customer_name ?? row?.customerName,
+            row?.customer_phone ?? row?.customerPhone,
+            row?.updated_at ?? row?.updatedAt
+          );
+        }
+      }
 
-          if (matchedRow?.customer_name) {
-            return NextResponse.json({
-              found: true,
-              customerName: String(matchedRow.customer_name).trim(),
-              customerPhone: String(matchedRow.customer_phone || trimmedPhone).trim(),
-            });
+      // Collect from pos_customers table
+      if (!customerRowsRes.error && Array.isArray(customerRowsRes.data)) {
+        collectMatchingCustomersInList(
+          customerRowsRes.data,
+          trimmedPhone,
+          digits,
+          phoneKey,
+          tail10,
+          matchesMap
+        );
+      }
+
+      // Collect from pos_invoices history (automatically discovers multiple historical customer names per phone)
+      if (!invoiceRowsRes.error && Array.isArray(invoiceRowsRes.data)) {
+        for (const row of invoiceRowsRes.data) {
+          const rowPhone = String(row?.customer_phone || '').trim();
+          const { phoneKey: rowPhoneKey } = normalizePhoneKey(rowPhone);
+          if (
+            phoneMatchesTargetServer(
+              rowPhone,
+              rowPhoneKey,
+              trimmedPhone,
+              digits,
+              phoneKey,
+              tail10
+            )
+          ) {
+            addMatch(row?.customer_name, rowPhone, row?.updated_at || row?.created_at);
           }
         }
       }
 
-      // 5. Fallback to Supabase Auth user_metadata.pos_customer_directory (works across devices even before SQL migration)
-      const authUserRes = await supabase.auth.getUser().catch(() => null);
+      // Collect from Supabase Auth user_metadata.pos_customer_directory
       const metaCustomerList = authUserRes?.data?.user?.user_metadata?.pos_customer_directory;
       if (Array.isArray(metaCustomerList)) {
-        const matchedMeta = matchCustomerInDirectoryList(
+        collectMatchingCustomersInList(
           metaCustomerList,
           trimmedPhone,
           digits,
-          tail10
+          phoneKey,
+          tail10,
+          matchesMap
         );
-        if (matchedMeta) {
-          return NextResponse.json({
-            found: true,
-            customerName: matchedMeta.customerName,
-            customerPhone: matchedMeta.customerPhone,
-          });
-        }
       }
 
-      return NextResponse.json({ found: false, customerName: '' });
+      const matches = Array.from(matchesMap.values()).sort(
+        (a, b) => (Date.parse(b.updatedAt) || 0) - (Date.parse(a.updatedAt) || 0)
+      );
+
+      if (matches.length > 0) {
+        return NextResponse.json({
+          found: true,
+          customerName: matches[0].customerName,
+          customerPhone: matches[0].customerPhone,
+          matches,
+        });
+      }
+
+      return NextResponse.json({ found: false, customerName: '', matches: [] });
     }
 
     const serverTimestamp = new Date().toISOString();
@@ -562,21 +649,22 @@ export async function GET(req: NextRequest) {
       }
     }
 
-    // Build merged customer profiles directory (from pos_customers table + pos_invoices + auth user_metadata)
+    // Build merged customer profiles directory (supports multiple customer names per phone number)
     const customerDirectoryMap = new Map<
       string,
-      { phone_key: string; customer_phone: string; customer_name: string; updated_at: string }
+      { phone_key: string; name_key: string; customer_phone: string; customer_name: string; updated_at: string }
     >();
 
     const upsertDirEntry = (rawEntry: any) => {
       const clean = sanitizeCustomerProfileEntry(rawEntry);
       if (!clean) return;
-      const existing = customerDirectoryMap.get(clean.phone_key);
+      const compositeKey = `${clean.phone_key}::${clean.name_key}`;
+      const existing = customerDirectoryMap.get(compositeKey);
       if (
         !existing ||
         (Date.parse(clean.updated_at) || 0) >= (Date.parse(existing.updated_at) || 0)
       ) {
-        customerDirectoryMap.set(clean.phone_key, clean);
+        customerDirectoryMap.set(compositeKey, clean);
       }
     };
 
@@ -753,16 +841,9 @@ export async function POST(req: NextRequest) {
       });
 
       if (customerEntry) {
-        void supabase
-          .from('pos_customers')
-          .upsert(
-            {
-              user_id: auth.actor.uid,
-              ...customerEntry,
-            },
-            { onConflict: 'user_id,phone_key' }
-          )
-          .then(() => {}, () => {});
+        void upsertPosCustomersWithFallback(supabase, auth.actor.uid, [customerEntry]).catch(
+          () => {}
+        );
       }
 
       const rpcRes = await supabase.rpc('process_pos_checkout', {
@@ -837,18 +918,15 @@ export async function POST(req: NextRequest) {
         return NextResponse.json({ success: true, count: 0 });
       }
 
-      const rows = validEntries.map((entry) => ({
-        user_id: auth.actor.uid,
-        ...entry,
-      }));
-
-      const { error: custErr } = await supabase
-        .from('pos_customers')
-        .upsert(rows, { onConflict: 'user_id,phone_key' });
+      const { error: custErr } = await upsertPosCustomersWithFallback(
+        supabase,
+        auth.actor.uid,
+        validEntries
+      );
 
       return NextResponse.json({
         success: true,
-        count: rows.length,
+        count: validEntries.length,
         storedInTable: !custErr,
       });
     }

@@ -1286,7 +1286,7 @@ export default function ProfileSettingsView({
               data-glass="header"
               className="sticky top-0 z-40 w-full pt-2 pb-3 bg-transparent transition-colors"
             >
-              <div className="w-full max-w-3xl mx-auto px-3 sm:px-5 lg:px-6 flex items-center justify-between gap-3">
+              <div className="w-full max-w-3xl lg:max-w-5xl mx-auto px-3 sm:px-5 lg:px-8 flex items-center justify-between gap-3">
                 <div className="flex items-center gap-2.5 min-w-0">
                   <button
                     type="button"
@@ -1309,7 +1309,8 @@ export default function ProfileSettingsView({
               </div>
             </div>
 
-            <div className="w-full max-w-3xl mx-auto px-3 sm:px-5 lg:px-6 space-y-5 overflow-visible">
+            <div className="w-full max-w-3xl lg:max-w-5xl mx-auto px-3 sm:px-5 lg:px-8 space-y-5 overflow-visible">
+              <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 items-stretch">
               {/* Developer Mode Banner */}
               <div
                 data-glass="surface"
@@ -1383,6 +1384,7 @@ export default function ProfileSettingsView({
                   />
                 </button>
               </div>
+              </div>
 
               {/* Relocated Glassmorphism Lab Settings */}
               <GlassmorphismLabSection />
@@ -1403,7 +1405,7 @@ export default function ProfileSettingsView({
         data-glass="header"
         className="sticky top-0 z-40 w-full pt-2 pb-3 bg-transparent transition-colors"
       >
-        <div className="w-full max-w-3xl mx-auto px-3 sm:px-5 lg:px-6 flex items-center justify-between gap-2">
+        <div className="w-full max-w-3xl lg:max-w-5xl mx-auto px-3 sm:px-5 lg:px-8 flex items-center justify-between gap-2">
         <div className="flex items-center gap-2.5 min-w-0 flex-1">
           {onBack && (
             <button
@@ -1445,7 +1447,7 @@ export default function ProfileSettingsView({
         </div>
       </div>
 
-      <div className="w-full max-w-3xl mx-auto px-3 sm:px-5 lg:px-6 space-y-5 overflow-visible">
+      <div className="w-full max-w-3xl lg:max-w-5xl mx-auto px-3 sm:px-5 lg:px-8 space-y-5 overflow-visible">
       {/* User Identity Card: Avatar & Name */}
       <section
         aria-label="User Identity"
@@ -1489,8 +1491,9 @@ export default function ProfileSettingsView({
         </div>
       </section>
 
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-5 lg:gap-6 items-start">
       {/* GROUP 1: ACCOUNT DETAILS */}
-      <section aria-labelledby="profile-account-details" className="space-y-2.5">
+      <section aria-labelledby="profile-account-details" className="space-y-2.5 min-w-0">
         <h4
           id="profile-account-details"
           className="px-1 text-[13px] sm:text-sm font-extrabold uppercase tracking-wider text-slate-700 dark:text-slate-300"
@@ -2206,6 +2209,7 @@ export default function ProfileSettingsView({
           </div>
         </div>
       </section>
+      </div>
       </div>
 
       {/* Popup Modal for Blocked Offline Push Reminders with Cross (X) Button to Skip */}

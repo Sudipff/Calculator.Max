@@ -1603,7 +1603,7 @@ export default function TasksView({
                 data-glass="header"
                 className="shrink-0 px-4 sm:px-6 pb-3"
               >
-                <div className="max-w-2xl mx-auto w-full flex items-center justify-between gap-3">
+                <div className="max-w-2xl lg:max-w-4xl mx-auto w-full flex items-center justify-between gap-3">
                 <div className="flex items-center gap-3 min-w-0">
                   <button
                     type="button"
@@ -1641,7 +1641,7 @@ export default function TasksView({
 
               {/* Dedicated Full-Page Scrollable Entry Canvas with Generous Above-Keyboard Runway */}
               <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain px-4 sm:px-6 pt-2 pb-[44vh] sm:pb-28">
-                <div className="max-w-2xl mx-auto w-full space-y-5">
+                <div className="max-w-2xl lg:max-w-4xl mx-auto w-full space-y-5">
                   {/* Primary Title & Description Writing Canvas */}
                   <div
                     data-glass="surface"
@@ -1864,6 +1864,7 @@ export default function TasksView({
                     </div>
                   </div>
 
+                  <div className="grid grid-cols-1 lg:grid-cols-2 gap-5 items-start">
                   {/* Priority Selector */}
                   <div className="space-y-2">
                     <span
@@ -1959,6 +1960,7 @@ export default function TasksView({
                       </button>
                     </div>
                   </div>
+                  </div>
 
                   {/* Target List Selector (Shown when multiple task lists exist) */}
                   {taskLists.length > 1 && (
@@ -2028,7 +2030,7 @@ export default function TasksView({
             data-glass="header"
             className="sticky top-0 z-40 px-3 sm:px-6 pt-3 pb-2 bg-transparent backdrop-blur-lg shrink-0"
           >
-            <div className="w-full max-w-3xl mx-auto flex items-center justify-between gap-2">
+            <div className="w-full max-w-3xl lg:max-w-4xl mx-auto flex items-center justify-between gap-2">
             <div className="flex items-center gap-1.5 sm:gap-2 min-w-0">
               <button
                 type="button"
@@ -2175,7 +2177,7 @@ export default function TasksView({
 
           {/* Compact Task Detail Workspace */}
           <div className="flex-1 overflow-y-auto overscroll-contain w-full max-w-full px-4 sm:px-6 pt-3 sm:pt-4 pb-[42vh] sm:pb-24">
-            <div className="w-full max-w-3xl mx-auto space-y-4">
+            <div className="w-full max-w-3xl lg:max-w-4xl mx-auto space-y-4">
             {/* Compact Title + High-Visibility Completion Checkbox */}
             <div className="space-y-1.5">
               <div className="flex items-start gap-3 min-w-0">

@@ -2553,7 +2553,7 @@ export default function RetailCalc() {
   };
 
   const renderDiscountCard = (isGrid = false) => (
-    <div data-glass="surface" className={`w-full min-w-0 bg-white/60 rounded-3xl p-5 sm:p-6 shadow-[0_8px_30px_rgb(0,0,0,0.04)] border border-white/80 relative overflow-hidden flex flex-col justify-between ${isGrid ? 'h-full' : 'max-w-xl mx-auto'}`}>
+    <div data-glass="surface" className={`w-full min-w-0 bg-white/60 rounded-3xl p-5 sm:p-6 shadow-[0_8px_30px_rgb(0,0,0,0.04)] border border-white/80 relative overflow-hidden flex flex-col justify-between ${isGrid ? 'h-full' : 'max-w-2xl lg:max-w-4xl mx-auto lg:p-7'}`}>
       <div className="absolute top-0 right-0 w-36 h-36 bg-sky-500/18 rounded-bl-full -mr-10 -mt-10 z-0 pointer-events-none"></div>
       <div className="relative z-10 flex items-center justify-between mb-4">
         <div className="flex items-center space-x-3">
@@ -2729,7 +2729,7 @@ export default function RetailCalc() {
   );
 
   const renderWeightCard = (isGrid = false) => (
-    <div data-glass="surface" className={`w-full min-w-0 bg-white/60 rounded-3xl p-5 sm:p-6 shadow-[0_8px_30px_rgb(0,0,0,0.04)] border border-white/80 relative overflow-hidden flex flex-col justify-between ${isGrid ? 'h-full' : 'max-w-xl mx-auto'}`}>
+    <div data-glass="surface" className={`w-full min-w-0 bg-white/60 rounded-3xl p-5 sm:p-6 shadow-[0_8px_30px_rgb(0,0,0,0.04)] border border-white/80 relative overflow-hidden flex flex-col justify-between ${isGrid ? 'h-full' : 'max-w-2xl lg:max-w-4xl mx-auto lg:p-7'}`}>
       <div className="absolute top-0 right-0 w-36 h-36 bg-orange-500/16 rounded-bl-full -mr-10 -mt-10 z-0 pointer-events-none"></div>
       <div className="relative z-10 flex items-center justify-between mb-4">
         <div className="flex items-center space-x-3">
@@ -2995,7 +2995,7 @@ export default function RetailCalc() {
   );
 
   const renderUnitCard = (isGrid = false) => (
-    <div data-glass="surface" className={`w-full min-w-0 bg-white/60 rounded-3xl p-5 sm:p-6 shadow-[0_8px_30px_rgb(0,0,0,0.04)] border border-white/80 relative overflow-hidden flex flex-col justify-between ${isGrid ? 'h-full' : 'max-w-xl mx-auto'}`}>
+    <div data-glass="surface" className={`w-full min-w-0 bg-white/60 rounded-3xl p-5 sm:p-6 shadow-[0_8px_30px_rgb(0,0,0,0.04)] border border-white/80 relative overflow-hidden flex flex-col justify-between ${isGrid ? 'h-full' : 'max-w-2xl lg:max-w-4xl mx-auto lg:p-7'}`}>
       <div className="absolute top-0 right-0 w-36 h-36 bg-purple-500/16 rounded-bl-full -mr-10 -mt-10 z-0 pointer-events-none"></div>
       <div className="relative z-10 flex items-center justify-between mb-4">
         <div className="flex items-center space-x-3">
@@ -3527,11 +3527,13 @@ export default function RetailCalc() {
               {/* TAB: CURRENCY EXCHANGE */}
               {activeTab === 'currency' && (
                 <section className="w-full max-w-5xl mx-auto px-3 sm:px-5 lg:px-8 pt-2 pb-4 overflow-visible min-w-0">
-                  <CurrencyExchange
-                    appCurrency={currency}
-                    triggerVibration={triggerVibration}
-                    onSaveHistory={(type, details, result) => saveHistoryItem(type, details, result)}
-                  />
+                  <div className="w-full max-w-2xl lg:max-w-4xl mx-auto">
+                    <CurrencyExchange
+                      appCurrency={currency}
+                      triggerVibration={triggerVibration}
+                      onSaveHistory={(type, details, result) => saveHistoryItem(type, details, result)}
+                    />
+                  </div>
                 </section>
               )}
 

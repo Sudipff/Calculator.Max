@@ -119,8 +119,8 @@ html {
   clip-path: none;
   overscroll-behavior-x: none;
   overscroll-behavior-y: contain;
-  touch-action: pan-y pinch-zoom;
-  -ms-touch-action: pan-y pinch-zoom;
+  touch-action: pan-y;
+  -ms-touch-action: pan-y;
   border: none !important;
   outline: none !important;
   box-shadow: none !important;
@@ -140,11 +140,19 @@ body {
   clip-path: none;
   overscroll-behavior-x: none;
   overscroll-behavior-y: contain;
-  touch-action: pan-y pinch-zoom;
-  -ms-touch-action: pan-y pinch-zoom;
+  touch-action: pan-y;
+  -ms-touch-action: pan-y;
   border: none !important;
   outline: none !important;
   box-shadow: none !important;
+}
+
+@media (min-width: 1024px) {
+  html,
+  body {
+    touch-action: pan-x pan-y pinch-zoom;
+    -ms-touch-action: pan-x pan-y pinch-zoom;
+  }
 }
 
 /* GPU-composited ambient mesh backdrop (avoids html background-attachment: fixed main-thread repaints) */

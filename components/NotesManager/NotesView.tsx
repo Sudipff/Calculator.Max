@@ -1454,7 +1454,7 @@ export default function NotesView({
             data-glass="header"
             className="sticky top-0 z-[60] px-3 sm:px-6 pt-3 pb-3 bg-transparent shrink-0"
           >
-            <div className="w-full max-w-3xl mx-auto flex items-center justify-between gap-2">
+            <div className="w-full max-w-3xl lg:max-w-4xl mx-auto flex items-center justify-between gap-2">
             <div className="flex items-center gap-2.5 min-w-0">
               <button
                 type="button"
@@ -1750,7 +1750,7 @@ export default function NotesView({
 
           {/* Scrollable Note Content Workspace with Top Padding Matching Task View Layout */}
           <div className="relative z-0 flex-1 min-h-0 overflow-y-auto overscroll-contain w-full max-w-full px-4 sm:px-6 pt-6 sm:pt-8 pb-[42vh] sm:pb-28">
-            <div className="w-full max-w-3xl mx-auto flex flex-col gap-3 min-h-full">
+            <div className="w-full max-w-3xl lg:max-w-4xl mx-auto flex flex-col gap-3 min-h-full">
             {/* Tag Chips & Inline Tag Input Inside Top-Padded Note Workspace */}
             {(editingNote.labels.length > 0 || showFullPageTagInput) && (
               <div className="w-full pb-1 shrink-0 space-y-2">

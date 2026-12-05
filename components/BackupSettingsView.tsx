@@ -157,7 +157,7 @@ export default function BackupSettingsView({
         data-glass="header"
         className="sticky top-0 z-40 w-full pt-2 pb-3 bg-transparent transition-colors"
       >
-        <div className="w-full max-w-3xl mx-auto px-3 sm:px-5 lg:px-6 flex items-center justify-between gap-3">
+        <div className="w-full max-w-3xl lg:max-w-5xl mx-auto px-3 sm:px-5 lg:px-8 flex items-center justify-between gap-3">
         <div className="flex items-center gap-2.5 min-w-0">
           <button
             type="button"
@@ -181,7 +181,7 @@ export default function BackupSettingsView({
       </div>
 
       {/* Independent Backup Permission Toggle Cards */}
-      <section aria-labelledby="backup-permissions-heading" className="w-full max-w-3xl mx-auto px-3 sm:px-5 lg:px-6 space-y-3 overflow-visible">
+      <section aria-labelledby="backup-permissions-heading" className="w-full max-w-3xl lg:max-w-5xl mx-auto px-3 sm:px-5 lg:px-8 space-y-3 overflow-visible">
         <div className="flex items-center justify-between gap-2 px-0.5">
           <h4
             id="backup-permissions-heading"
@@ -194,7 +194,7 @@ export default function BackupSettingsView({
           </span>
         </div>
 
-        <div className="w-full space-y-2.5 sm:space-y-3">
+        <div className="w-full grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-2.5 sm:gap-3.5">
           {BACKUP_ITEMS.map((item) => {
             const isEnabled = permissions[item.key];
             const Icon = item.icon;
@@ -202,7 +202,7 @@ export default function BackupSettingsView({
               <div
                 key={item.key}
                 data-glass="list-item"
-                className="w-full bg-white/60 dark:bg-slate-900/75 rounded-2xl border border-white/80 dark:border-slate-700/70 shadow-[0_2px_14px_rgba(15,23,42,0.04)] px-4 py-4 sm:px-5 sm:py-[18px] flex items-center justify-between gap-3 sm:gap-4"
+                className="w-full h-full bg-white/60 dark:bg-slate-900/75 rounded-2xl border border-white/80 dark:border-slate-700/70 shadow-[0_2px_14px_rgba(15,23,42,0.04)] px-4 py-4 sm:px-5 sm:py-[18px] flex items-center justify-between gap-3 sm:gap-4"
               >
                 <div className="flex items-center gap-3 sm:gap-3.5 min-w-0 flex-1">
                   <span

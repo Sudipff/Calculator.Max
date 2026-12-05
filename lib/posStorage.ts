@@ -108,8 +108,15 @@ const CURRENT_BILL_DRAFT_ACTIVE_KEY = 'calc_pos_current_bill_draft_active_v1';
 
 export interface PosCustomerProfile {
   phoneKey: string;
+  nameKey?: string;
   customerPhone: string;
   customerName: string;
+  updatedAt: string;
+}
+
+export interface PosCustomerMatch {
+  customerName: string;
+  customerPhone: string;
   updatedAt: string;
 }
 
@@ -1204,7 +1211,7 @@ export async function syncPosDataWithCloud(
       }
 
       const cloudInvoices: PosInvoice[] = Array.isArray(data.invoices)
-        ? data.invoices.map(mapDbRowToInvoice).filter((inv) => !invTombstones.has(inv.id))
+        ? data.invoices.map(mapDbRowToInvoice).filter((inv: PosInvoice) => !invTombstones.has(inv.id))
         : [];
 
       const wasSeeded =
@@ -1869,13 +1876,20 @@ export async function deletePosInvoiceCloudFirst(
   return { invoices: res.invoices, synced };
 }
 
-const l1CustomerPhoneCache = new Map<string, string>();
+const l1CustomerPhoneMatchesCache = new Map<string, PosCustomerMatch[]>();
 
 function isMeaningfulCustomerName(name: string): boolean {
   const trimmed = String(name || '').trim();
   if (!trimmed) return false;
   const lower = trimmed.toLowerCase();
   return lower !== 'walk-in' && lower !== 'walk-in customer';
+}
+
+function normalizeCustomerNameKey(name: string): string {
+  return String(name || '')
+    .trim()
+    .toLowerCase()
+    .replace(/\s+/g, ' ');
 }
 
 function normalizeCustomerPhoneKey(phone: string): {
@@ -1889,6 +1903,94 @@ function normalizeCustomerPhoneKey(phone: string): {
   const tail10 = digits.length >= 10 ? digits.slice(-10) : digits;
   const phoneKey = digits.length >= 3 ? digits : trimmedPhone.toLowerCase();
   return { trimmedPhone, digits, phoneKey, tail10 };
+}
+
+function buildCustomerCompositeKey(phoneKey: string, customerName: string): string {
+  return `${phoneKey}::${normalizeCustomerNameKey(customerName)}`;
+}
+
+function phoneMatchesTargetLocal(
+  candidatePhone: string,
+  candidatePhoneKey: string,
+  trimmedPhone: string,
+  digits: string,
+  phoneKey: string,
+  tail10: string
+): boolean {
+  if (candidatePhone === trimmedPhone) return true;
+  if (digits.length >= 3 && candidatePhoneKey === phoneKey) return true;
+  if (digits.length >= 6) {
+    const entryDigits =
+      candidatePhone.replace(/\D/g, '') || candidatePhoneKey.replace(/\D/g, '');
+    if (!entryDigits) return false;
+    if (entryDigits === digits) return true;
+    if (digits.length >= 10 && entryDigits.length >= 10 && entryDigits.slice(-10) === tail10) {
+      return true;
+    }
+  }
+  return false;
+}
+
+function mergeMatchLists(lists: PosCustomerMatch[][]): PosCustomerMatch[] {
+  const map = new Map<string, PosCustomerMatch>();
+  for (const list of lists) {
+    for (const item of list) {
+      const cleanName = String(item?.customerName || '').trim();
+      if (!isMeaningfulCustomerName(cleanName)) continue;
+      const nameKey = normalizeCustomerNameKey(cleanName);
+      const updatedAt =
+        item?.updatedAt && !Number.isNaN(Date.parse(item.updatedAt))
+          ? new Date(item.updatedAt).toISOString()
+          : new Date(0).toISOString();
+      const prev = map.get(nameKey);
+      if (!prev || (Date.parse(updatedAt) || 0) >= (Date.parse(prev.updatedAt) || 0)) {
+        map.set(nameKey, {
+          customerName: cleanName,
+          customerPhone: String(item?.customerPhone || '').trim(),
+          updatedAt,
+        });
+      }
+    }
+  }
+  return Array.from(map.values()).sort(
+    (a, b) => (Date.parse(b.updatedAt) || 0) - (Date.parse(a.updatedAt) || 0)
+  );
+}
+
+function rebuildCustomerPhoneL1Cache(profiles: PosCustomerProfile[], scope: string): void {
+  // Clear prior entries for this scope so updated multi-profile lists stay authoritative
+  for (const key of Array.from(l1CustomerPhoneMatchesCache.keys())) {
+    if (key.startsWith(`${scope}:`)) {
+      l1CustomerPhoneMatchesCache.delete(key);
+    }
+  }
+  const bucketMap = new Map<string, PosCustomerMatch[]>();
+  const addToBucket = (bucketKey: string, match: PosCustomerMatch) => {
+    const existing = bucketMap.get(bucketKey);
+    if (existing) {
+      existing.push(match);
+    } else {
+      bucketMap.set(bucketKey, [match]);
+    }
+  };
+  for (const prof of profiles) {
+    const { trimmedPhone, digits, tail10 } = normalizeCustomerPhoneKey(prof.customerPhone);
+    const match: PosCustomerMatch = {
+      customerName: prof.customerName,
+      customerPhone: prof.customerPhone,
+      updatedAt: prof.updatedAt,
+    };
+    addToBucket(`${scope}:${trimmedPhone}`, match);
+    if (digits.length >= 3) {
+      addToBucket(`${scope}:${digits}`, match);
+    }
+    if (tail10.length >= 10) {
+      addToBucket(`${scope}:${tail10}`, match);
+    }
+  }
+  for (const [bucketKey, list] of Array.from(bucketMap.entries())) {
+    l1CustomerPhoneMatchesCache.set(bucketKey, mergeMatchLists([list]));
+  }
 }
 
 export function getLocalPosCustomerProfiles(userId?: string | null): PosCustomerProfile[] {
@@ -1918,12 +2020,14 @@ export function getLocalPosCustomerProfiles(userId?: string | null): PosCustomer
       if (!trimmedPhone || !phoneKey || !isMeaningfulCustomerName(customerName)) continue;
       cleaned.push({
         phoneKey,
+        nameKey: normalizeCustomerNameKey(customerName),
         customerPhone: trimmedPhone,
         customerName,
         updatedAt: String(item.updatedAt ?? item.updated_at ?? new Date().toISOString()),
       });
     }
     l1CustomersDirectoryCache.set(scope, cleaned);
+    rebuildCustomerPhoneL1Cache(cleaned, scope);
     return cleaned;
   } catch {
     return [];
@@ -1935,18 +2039,9 @@ export function saveLocalPosCustomerProfiles(
   userId?: string | null
 ): void {
   const scope = getScopeId(userId);
-  const limited = profiles.slice(0, 1000);
+  const limited = profiles.slice(0, 1500);
   l1CustomersDirectoryCache.set(scope, limited);
-  for (const prof of limited) {
-    const { trimmedPhone, digits, tail10 } = normalizeCustomerPhoneKey(prof.customerPhone);
-    l1CustomerPhoneCache.set(`${scope}:${trimmedPhone}`, prof.customerName);
-    if (digits.length >= 3) {
-      l1CustomerPhoneCache.set(`${scope}:${digits}`, prof.customerName);
-    }
-    if (tail10.length >= 10) {
-      l1CustomerPhoneCache.set(`${scope}:${tail10}`, prof.customerName);
-    }
-  }
+  rebuildCustomerPhoneL1Cache(limited, scope);
   if (typeof window === 'undefined') return;
   try {
     localStorage.setItem(
@@ -1969,17 +2064,21 @@ export function upsertLocalPosCustomerProfile(
   if (!trimmedPhone || !phoneKey || !isMeaningfulCustomerName(trimmedName)) {
     return null;
   }
+  const nameKey = normalizeCustomerNameKey(trimmedName);
+  const compositeKey = buildCustomerCompositeKey(phoneKey, trimmedName);
   const now = updatedAt && !Number.isNaN(Date.parse(updatedAt)) ? updatedAt : new Date().toISOString();
   const existing = getLocalPosCustomerProfiles(userId);
   const entry: PosCustomerProfile = {
     phoneKey,
+    nameKey,
     customerPhone: trimmedPhone,
     customerName: trimmedName,
     updatedAt: now,
   };
-  const next = [entry, ...existing.filter((e) => e.phoneKey !== phoneKey)].sort(
-    (a, b) => (Date.parse(b.updatedAt) || 0) - (Date.parse(a.updatedAt) || 0)
-  );
+  const next = [
+    entry,
+    ...existing.filter((e) => buildCustomerCompositeKey(e.phoneKey, e.customerName) !== compositeKey),
+  ].sort((a, b) => (Date.parse(b.updatedAt) || 0) - (Date.parse(a.updatedAt) || 0));
   saveLocalPosCustomerProfiles(next, userId);
   return entry;
 }
@@ -1997,14 +2096,17 @@ export function mergePosCustomerProfiles(
     const { trimmedPhone, phoneKey } = normalizeCustomerPhoneKey(String(rawPhone ?? ''));
     const trimmedName = String(rawName ?? '').trim();
     if (!trimmedPhone || !phoneKey || !isMeaningfulCustomerName(trimmedName)) return;
+    const nameKey = normalizeCustomerNameKey(trimmedName);
+    const compositeKey = `${phoneKey}::${nameKey}`;
     const timeStr =
       typeof rawTime === 'string' && !Number.isNaN(Date.parse(rawTime))
         ? new Date(rawTime).toISOString()
         : new Date(0).toISOString();
-    const prev = map.get(phoneKey);
+    const prev = map.get(compositeKey);
     if (!prev || (Date.parse(timeStr) || 0) >= (Date.parse(prev.updatedAt) || 0)) {
-      map.set(phoneKey, {
+      map.set(compositeKey, {
         phoneKey,
+        nameKey,
         customerPhone: trimmedPhone,
         customerName: trimmedName,
         updatedAt: timeStr,
@@ -2047,7 +2149,7 @@ export async function syncCustomerProfileCloud(
   userId?: string | null
 ): Promise<boolean> {
   if (!userId) return false;
-  const allProfiles = getLocalPosCustomerProfiles(userId).slice(0, 250);
+  const allProfiles = getLocalPosCustomerProfiles(userId).slice(0, 300);
   let metaSynced = false;
   let apiSynced = false;
 
@@ -2096,7 +2198,7 @@ async function pushCustomerDirectoryToCloud(
   userId?: string | null
 ): Promise<void> {
   if (!userId || profiles.length === 0) return;
-  const batch = profiles.slice(0, 250);
+  const batch = profiles.slice(0, 300);
   try {
     const supabase = createClient();
     void supabase.auth
@@ -2127,111 +2229,115 @@ async function pushCustomerDirectoryToCloud(
 
 /**
  * Searches local/in-memory customer directory and invoice records (ordered newest first)
- * for a matching phone number and returns the most recent associated customer name.
+ * for ALL distinct customer names associated with the given phone number.
+ */
+export function findCustomerMatchesByPhoneLocal(
+  phone: string,
+  invoices: PosInvoice[],
+  userId?: string | null
+): PosCustomerMatch[] {
+  const { trimmedPhone, digits, phoneKey, tail10 } = normalizeCustomerPhoneKey(phone);
+  if (!trimmedPhone || (digits.length < 3 && trimmedPhone.length < 3)) {
+    return [];
+  }
+
+  const scope = getScopeId(userId);
+  const collected: PosCustomerMatch[] = [];
+
+  const cachedList =
+    l1CustomerPhoneMatchesCache.get(`${scope}:${trimmedPhone}`) ||
+    (digits.length >= 6 ? l1CustomerPhoneMatchesCache.get(`${scope}:${digits}`) : undefined) ||
+    (tail10.length >= 10 ? l1CustomerPhoneMatchesCache.get(`${scope}:${tail10}`) : undefined);
+  if (cachedList && cachedList.length > 0) {
+    collected.push(...cachedList);
+  }
+
+  const customerProfiles = getLocalPosCustomerProfiles(userId);
+  for (const prof of customerProfiles) {
+    if (
+      isMeaningfulCustomerName(prof.customerName) &&
+      phoneMatchesTargetLocal(
+        prof.customerPhone,
+        prof.phoneKey,
+        trimmedPhone,
+        digits,
+        phoneKey,
+        tail10
+      )
+    ) {
+      collected.push({
+        customerName: prof.customerName,
+        customerPhone: prof.customerPhone,
+        updatedAt: prof.updatedAt,
+      });
+    }
+  }
+
+  for (const inv of invoices) {
+    const invPhone = String(inv.customerPhone || '').trim();
+    const invName = String(inv.customerName || '').trim();
+    if (!invPhone || !isMeaningfulCustomerName(invName)) continue;
+    const { phoneKey: invPhoneKey } = normalizeCustomerPhoneKey(invPhone);
+    if (
+      phoneMatchesTargetLocal(
+        invPhone,
+        invPhoneKey,
+        trimmedPhone,
+        digits,
+        phoneKey,
+        tail10
+      )
+    ) {
+      collected.push({
+        customerName: invName,
+        customerPhone: invPhone,
+        updatedAt: inv.updatedAt || inv.createdAt || new Date(0).toISOString(),
+      });
+    }
+  }
+
+  return mergeMatchLists([collected]);
+}
+
+/**
+ * Backward-compatible single-name helper returning the most recent local customer name for a phone number.
  */
 export function findCustomerNameByPhoneLocal(
   phone: string,
   invoices: PosInvoice[],
   userId?: string | null
 ): string | null {
-  const { trimmedPhone, digits, phoneKey, tail10 } = normalizeCustomerPhoneKey(phone);
-  if (!trimmedPhone || (digits.length < 3 && trimmedPhone.length < 3)) {
-    return null;
-  }
-
-  const scope = getScopeId(userId);
-  const cachedExact =
-    l1CustomerPhoneCache.get(`${scope}:${trimmedPhone}`) ||
-    (digits.length >= 6 ? l1CustomerPhoneCache.get(`${scope}:${digits}`) : undefined) ||
-    (tail10.length >= 10 ? l1CustomerPhoneCache.get(`${scope}:${tail10}`) : undefined);
-  if (cachedExact && isMeaningfulCustomerName(cachedExact)) {
-    return cachedExact;
-  }
-
-  const customerProfiles = getLocalPosCustomerProfiles(userId);
-
-  // 1. Exact phone / phoneKey match in synced customer directory
-  for (const prof of customerProfiles) {
-    if (
-      (prof.customerPhone === trimmedPhone || (digits.length >= 6 && prof.phoneKey === phoneKey)) &&
-      isMeaningfulCustomerName(prof.customerName)
-    ) {
-      return prof.customerName;
-    }
-  }
-
-  // 2. Exact trimmed phone match in invoices (newest invoice first)
-  for (const inv of invoices) {
-    const invPhone = String(inv.customerPhone || '').trim();
-    const invName = String(inv.customerName || '').trim();
-    if (invPhone && invPhone === trimmedPhone && isMeaningfulCustomerName(invName)) {
-      return invName;
-    }
-  }
-
-  // 3. Normalized digit match (when at least 6 digits are entered) across customer directory & invoices
-  if (digits.length >= 6) {
-    for (const prof of customerProfiles) {
-      if (!isMeaningfulCustomerName(prof.customerName)) continue;
-      const profDigits = prof.customerPhone.replace(/\D/g, '') || prof.phoneKey.replace(/\D/g, '');
-      if (!profDigits) continue;
-      if (profDigits === digits) {
-        return prof.customerName;
-      }
-      if (digits.length >= 10 && profDigits.length >= 10 && profDigits.slice(-10) === tail10) {
-        return prof.customerName;
-      }
-    }
-
-    for (const inv of invoices) {
-      const invName = String(inv.customerName || '').trim();
-      if (!isMeaningfulCustomerName(invName)) continue;
-      const invDigits = String(inv.customerPhone || '').replace(/\D/g, '');
-      if (!invDigits) continue;
-      if (invDigits === digits) {
-        return invName;
-      }
-      if (digits.length >= 10 && invDigits.length >= 10 && invDigits.slice(-10) === tail10) {
-        return invName;
-      }
-    }
-  }
-
-  return null;
+  const matches = findCustomerMatchesByPhoneLocal(phone, invoices, userId);
+  return matches.length > 0 ? matches[0].customerName : null;
 }
 
 /**
  * Queries the cloud database (public.pos_customers, public.pos_invoices, and Supabase Auth metadata)
- * for the latest customer name associated with the given phone number.
+ * for ALL distinct customer profiles associated with the given phone number and merges them with local records.
  */
-export async function lookupCustomerNameByPhoneCloud(
+export async function lookupCustomerMatchesByPhoneCloud(
   phone: string,
   userId?: string | null,
   signal?: AbortSignal
-): Promise<string | null> {
+): Promise<PosCustomerMatch[]> {
   const { trimmedPhone, digits, tail10 } = normalizeCustomerPhoneKey(phone);
-  if (!userId || !trimmedPhone || (digits.length < 3 && trimmedPhone.length < 3)) {
-    return null;
+  if (!trimmedPhone || (digits.length < 3 && trimmedPhone.length < 3)) {
+    return [];
   }
 
-  const scope = getScopeId(userId);
-  const cacheKey = `${scope}:${digits.length >= 6 ? digits : trimmedPhone}`;
-  const cached =
-    l1CustomerPhoneCache.get(cacheKey) ||
-    (tail10.length >= 10 ? l1CustomerPhoneCache.get(`${scope}:${tail10}`) : undefined);
-  if (cached && isMeaningfulCustomerName(cached)) {
-    return cached;
-  }
+  const localMatches = findCustomerMatchesByPhoneLocal(
+    trimmedPhone,
+    getLocalPosInvoices(userId),
+    userId
+  );
 
-  const localDirMatch = findCustomerNameByPhoneLocal(trimmedPhone, getLocalPosInvoices(userId), userId);
-  if (localDirMatch && isMeaningfulCustomerName(localDirMatch)) {
-    l1CustomerPhoneCache.set(cacheKey, localDirMatch);
-    return localDirMatch;
+  if (!userId) {
+    return localMatches;
   }
 
   try {
     const headers = await getAuthHeaders();
-    if (!headers.Authorization) return null;
+    if (!headers.Authorization) return localMatches;
 
     const res = await fetch(
       `/api/pos?lookup_phone=${encodeURIComponent(trimmedPhone)}`,
@@ -2242,25 +2348,70 @@ export async function lookupCustomerNameByPhoneCloud(
         signal,
       }
     );
-    if (!res.ok) return null;
+    if (!res.ok) return localMatches;
     const data = await res.json();
-    if (data?.found && typeof data.customerName === 'string') {
+
+    const cloudMatches: PosCustomerMatch[] = [];
+    if (Array.isArray(data?.matches)) {
+      for (const item of data.matches) {
+        const matchedName = String(item?.customerName ?? item?.customer_name ?? '').trim();
+        const matchedPhone =
+          String(item?.customerPhone ?? item?.customer_phone ?? '').trim() || trimmedPhone;
+        const matchedUpdatedAt = String(
+          item?.updatedAt ?? item?.updated_at ?? new Date().toISOString()
+        );
+        if (isMeaningfulCustomerName(matchedName)) {
+          cloudMatches.push({
+            customerName: matchedName,
+            customerPhone: matchedPhone,
+            updatedAt: matchedUpdatedAt,
+          });
+          upsertLocalPosCustomerProfile(matchedPhone, matchedName, userId, matchedUpdatedAt);
+        }
+      }
+    } else if (data?.found && typeof data.customerName === 'string') {
       const matchedName = data.customerName.trim();
       const matchedPhone =
         typeof data.customerPhone === 'string' && data.customerPhone.trim()
           ? data.customerPhone.trim()
           : trimmedPhone;
       if (isMeaningfulCustomerName(matchedName)) {
-        l1CustomerPhoneCache.set(cacheKey, matchedName);
-        upsertLocalPosCustomerProfile(matchedPhone, matchedName, userId);
-        return matchedName;
+        const now = new Date().toISOString();
+        cloudMatches.push({
+          customerName: matchedName,
+          customerPhone: matchedPhone,
+          updatedAt: now,
+        });
+        upsertLocalPosCustomerProfile(matchedPhone, matchedName, userId, now);
       }
     }
+
+    const merged = mergeMatchLists([cloudMatches, localMatches]);
+    if (merged.length > 0) {
+      const scope = getScopeId(userId);
+      const cacheKey = `${scope}:${digits.length >= 6 ? digits : trimmedPhone}`;
+      l1CustomerPhoneMatchesCache.set(cacheKey, merged);
+      if (tail10.length >= 10) {
+        l1CustomerPhoneMatchesCache.set(`${scope}:${tail10}`, merged);
+      }
+    }
+    return merged;
   } catch {
     // ignore abort or offline errors
+    return localMatches;
   }
+}
 
-  return null;
+/**
+ * Backward-compatible single-name cloud lookup returning the most recent customer name for a phone number.
+ */
+export async function lookupCustomerNameByPhoneCloud(
+  phone: string,
+  userId?: string | null,
+  signal?: AbortSignal
+): Promise<string | null> {
+  const matches = await lookupCustomerMatchesByPhoneCloud(phone, userId, signal);
+  return matches.length > 0 ? matches[0].customerName : null;
 }
 
 export function generateNextInvoiceNumber(existingInvoices: PosInvoice[]): string {

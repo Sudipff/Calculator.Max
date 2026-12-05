@@ -3,11 +3,11 @@
   "version": "2.5.0",
   "private": true,
   "scripts": {
-    "dev": "cross-env NODE_OPTIONS=--max-old-space-size=768 next dev",
-    "build": "cross-env NODE_ENV=production NODE_OPTIONS=--max-old-space-size=896 next build",
+    "dev": "cross-env NODE_OPTIONS=--max-old-space-size=1536 next dev",
+    "build": "cross-env NODE_ENV=production NODE_OPTIONS=--max-old-space-size=1024 next build",
     "vercel-build": "next build",
     "start": "next start",
-    "lint": "cross-env NODE_OPTIONS=--max-old-space-size=384 eslint .",
+    "lint": "cross-env NODE_OPTIONS=--max-old-space-size=512 eslint .",
     "test": "tsc --strict --target es2022 --module commonjs --moduleResolution node --esModuleInterop --skipLibCheck --outDir /tmp/calc-test-build lib/scientificEngine.ts lib/basicCalculators.ts tests/calculator.test.ts && node --test /tmp/calc-test-build/tests/calculator.test.js"
   },
   "dependencies": {

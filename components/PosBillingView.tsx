@@ -79,8 +79,9 @@ import {
   applyRealtimePosMutation,
   applyPostgresChangePayload,
   PosRealtimeMutationPayload,
-  findCustomerNameByPhoneLocal,
-  lookupCustomerNameByPhoneCloud,
+  PosCustomerMatch,
+  findCustomerMatchesByPhoneLocal,
+  lookupCustomerMatchesByPhoneCloud,
   mergePosCustomerProfiles,
   generateNextInvoiceNumber,
   generateNextSku,
@@ -245,6 +246,8 @@ export default function PosBillingView({
   const [cartItems, setCartItems] = useState<PosInvoiceItem[]>(() => readPersistedCartItems());
   const [customerName, setCustomerName] = useState('');
   const [customerPhone, setCustomerPhone] = useState('');
+  const [matchedCustomerProfiles, setMatchedCustomerProfiles] = useState<PosCustomerMatch[]>([]);
+  const [isCustomerMatchesDropdownOpen, setIsCustomerMatchesDropdownOpen] = useState(false);
   const [checkoutValidationAttempted, setCheckoutValidationAttempted] = useState(false);
   const customerNameInputRef = useRef<HTMLInputElement | null>(null);
   const customerPhoneInputRef = useRef<HTMLInputElement | null>(null);
@@ -274,33 +277,75 @@ export default function PosBillingView({
     writePersistedCartItems(cartItems);
   }, [cartItems]);
 
-  // Auto-fill Customer Name from matching previous invoice records / synced customer profiles when Phone / Mobile is entered
+  const applyPhoneMatchesToForm = useCallback((matches: PosCustomerMatch[]) => {
+    setMatchedCustomerProfiles(matches);
+    if (matches.length > 1) {
+      if (!customerNameManuallyEditedForPhoneRef.current) {
+        setIsCustomerMatchesDropdownOpen(true);
+      }
+      return;
+    }
+    setIsCustomerMatchesDropdownOpen(false);
+    if (matches.length === 1 && !customerNameManuallyEditedForPhoneRef.current) {
+      setCustomerName(matches[0].customerName);
+    }
+  }, []);
+
+  const handleSelectMatchedCustomerName = useCallback((selectedName: string) => {
+    customerNameManuallyEditedForPhoneRef.current = true;
+    setCustomerName(selectedName);
+    setIsCustomerMatchesDropdownOpen(false);
+  }, []);
+
+  const handleClearCustomerName = useCallback(
+    (e: React.SyntheticEvent) => {
+      e.preventDefault();
+      e.stopPropagation();
+      customerNameManuallyEditedForPhoneRef.current = true;
+      setCustomerName('');
+      if (matchedCustomerProfiles.length > 1) {
+        setIsCustomerMatchesDropdownOpen(true);
+      }
+      requestAnimationFrame(() => {
+        customerNameInputRef.current?.focus();
+      });
+    },
+    [matchedCustomerProfiles.length]
+  );
+
+  const handleClearCustomerPhone = useCallback((e: React.SyntheticEvent) => {
+    e.preventDefault();
+    e.stopPropagation();
+    customerNameManuallyEditedForPhoneRef.current = false;
+    setCustomerPhone('');
+    setMatchedCustomerProfiles([]);
+    setIsCustomerMatchesDropdownOpen(false);
+    requestAnimationFrame(() => {
+      customerPhoneInputRef.current?.focus();
+    });
+  }, []);
+
+  // Query local & cloud databases for all customer profiles linked to the entered Phone / Mobile number
   useEffect(() => {
     const trimmedPhone = customerPhone.trim();
     const digits = trimmedPhone.replace(/\D/g, '');
     if (!trimmedPhone || (digits.length < 3 && trimmedPhone.length < 3)) {
+      setMatchedCustomerProfiles([]);
+      setIsCustomerMatchesDropdownOpen(false);
       return;
     }
 
-    if (!customerNameManuallyEditedForPhoneRef.current) {
-      const localMatch = findCustomerNameByPhoneLocal(trimmedPhone, invoices, userId);
-      if (localMatch) {
-        setCustomerName(localMatch);
-      }
-    }
+    const localMatches = findCustomerMatchesByPhoneLocal(trimmedPhone, invoices, userId);
+    applyPhoneMatchesToForm(localMatches);
 
     if (!userId) return;
 
     const controller = new AbortController();
     const timer = setTimeout(() => {
-      void lookupCustomerNameByPhoneCloud(trimmedPhone, userId, controller.signal).then(
-        (cloudMatch) => {
-          if (
-            cloudMatch &&
-            !controller.signal.aborted &&
-            !customerNameManuallyEditedForPhoneRef.current
-          ) {
-            setCustomerName(cloudMatch);
+      void lookupCustomerMatchesByPhoneCloud(trimmedPhone, userId, controller.signal).then(
+        (cloudMatches) => {
+          if (!controller.signal.aborted) {
+            applyPhoneMatchesToForm(cloudMatches);
           }
         }
       );
@@ -310,7 +355,7 @@ export default function PosBillingView({
       clearTimeout(timer);
       controller.abort();
     };
-  }, [customerPhone, invoices, userId]);
+  }, [customerPhone, invoices, userId, applyPhoneMatchesToForm]);
 
   // Advance Section: Allow Invoice Deletion setting
   const [allowInvoiceDelete, setAllowInvoiceDelete] = useState<boolean>(() =>
@@ -713,10 +758,14 @@ export default function PosBillingView({
   // Preserve & restore underlying page scroll when opening/closing full-screen overlays
   useEffect(() => {
     if (!isKeyboardTrackedOverlayOpen) return;
+    const rawZoom = Number(document.documentElement.dataset.desktopZoom || '1');
+    const activeZoom = Number.isFinite(rawZoom) && rawZoom > 0 ? rawZoom : 1;
     savedWindowScrollYRef.current = window.scrollY;
-    baselineViewportHeightRef.current = Math.max(
-      window.innerHeight || 0,
-      window.visualViewport?.height ? Math.round(window.visualViewport.height) : 0
+    baselineViewportHeightRef.current = Math.round(
+      Math.max(
+        window.innerHeight || 0,
+        window.visualViewport?.height || 0
+      ) / activeZoom
     );
     return () => {
       baselineViewportHeightRef.current = 0;
@@ -744,8 +793,11 @@ export default function PosBillingView({
     let settleTimer: number | null = null;
     const syncViewport = () => {
       const vv = window.visualViewport;
-      const effectiveHeight = vv ? Math.round(vv.height) : window.innerHeight;
-      const nextOffsetTop = vv ? Math.max(0, Math.round(vv.offsetTop)) : 0;
+      const rawZoom = Number(document.documentElement.dataset.desktopZoom || '1');
+      const activeZoom = Number.isFinite(rawZoom) && rawZoom > 0 ? rawZoom : 1;
+      const scaledInnerHeight = Math.round(window.innerHeight / activeZoom);
+      const effectiveHeight = Math.round((vv ? vv.height : window.innerHeight) / activeZoom);
+      const nextOffsetTop = vv ? Math.max(0, Math.round(vv.offsetTop / activeZoom)) : 0;
 
       // Track baseline height across both overlays-content and adjustResize WebViews
       const activeEl = document.activeElement as HTMLElement | null;
@@ -753,10 +805,10 @@ export default function PosBillingView({
       if (!isFieldFocused && effectiveHeight > baselineViewportHeightRef.current) {
         baselineViewportHeightRef.current = effectiveHeight;
       } else if (baselineViewportHeightRef.current === 0) {
-        baselineViewportHeightRef.current = Math.max(window.innerHeight, effectiveHeight);
+        baselineViewportHeightRef.current = Math.max(scaledInnerHeight, effectiveHeight);
       }
 
-      const referenceHeight = Math.max(window.innerHeight, baselineViewportHeightRef.current);
+      const referenceHeight = Math.max(scaledInnerHeight, baselineViewportHeightRef.current);
       const kbOpen = isFieldFocused || referenceHeight - effectiveHeight > 80;
 
       setViewportMetrics((prev) =>
@@ -787,6 +839,7 @@ export default function PosBillingView({
     vv?.addEventListener('resize', syncViewport);
     vv?.addEventListener('scroll', syncViewport);
     window.addEventListener('resize', syncViewport);
+    window.addEventListener('calcmax:desktop-zoom', syncViewport);
 
     const handleEsc = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
@@ -814,6 +867,7 @@ export default function PosBillingView({
       vv?.removeEventListener('resize', syncViewport);
       vv?.removeEventListener('scroll', syncViewport);
       window.removeEventListener('resize', syncViewport);
+      window.removeEventListener('calcmax:desktop-zoom', syncViewport);
       window.removeEventListener('keydown', handleEsc);
     };
   }, [
@@ -1583,6 +1637,9 @@ export default function PosBillingView({
     setCartItems([]);
     setCustomerName('');
     setCustomerPhone('');
+    setMatchedCustomerProfiles([]);
+    setIsCustomerMatchesDropdownOpen(false);
+    customerNameManuallyEditedForPhoneRef.current = false;
     setCheckoutValidationAttempted(false);
     setDiscountValue('');
     setCashTendered('');
@@ -2879,7 +2936,7 @@ export default function PosBillingView({
                   exit={{ opacity: 0, y: '100%' }}
                   transition={{ duration: 0.26, ease: [0.22, 1, 0.36, 1] }}
                   onClick={(e) => e.stopPropagation()}
-                  className={`w-full max-w-4xl mx-auto flex flex-col will-change-transform ${
+                  className={`w-full max-w-4xl lg:max-w-5xl mx-auto flex flex-col will-change-transform ${
                     viewportMetrics.keyboardOpen
                       ? 'h-[94%] max-h-[94%]'
                       : 'h-[86dvh] max-h-[86dvh]'
@@ -3022,7 +3079,7 @@ export default function PosBillingView({
                     }
                     animate={{ opacity: 1, x: 0 }}
                     transition={{ duration: 0.1, ease: [0.22, 1, 0.36, 1] }}
-                    className="max-w-3xl mx-auto space-y-4"
+                    className="max-w-3xl lg:max-w-4xl mx-auto space-y-4"
                   >
                       <div
                         className={`rounded-2xl border p-4 sm:p-5 space-y-3 ${
@@ -3163,7 +3220,7 @@ export default function PosBillingView({
                       }
                       animate={{ opacity: 1, x: 0 }}
                       transition={{ duration: 0.1, ease: [0.22, 1, 0.36, 1] }}
-                      className="max-w-2xl mx-auto space-y-4"
+                      className="max-w-2xl lg:max-w-4xl mx-auto space-y-4"
                     >
                       <div
                         className={`rounded-2xl border p-4 sm:p-5 space-y-4 ${
@@ -3181,14 +3238,37 @@ export default function PosBillingView({
                           </span>
                         </div>
 
-                        <div className="grid grid-cols-1 gap-4">
+                        <div className="grid grid-cols-1 md:grid-cols-2 gap-4 items-start">
                           <div>
-                            <label
-                              htmlFor="checkout-customer-name"
-                              className="block text-[14px] sm:text-[15px] font-bold text-slate-700 dark:text-slate-200 mb-1.5"
-                            >
-                              Customer Name <span className="text-rose-500">*</span>
-                            </label>
+                            <div className="flex items-center justify-between gap-2 mb-1.5 min-h-[24px]">
+                              <label
+                                htmlFor="checkout-customer-name"
+                                className="block text-[14px] sm:text-[15px] font-bold text-slate-700 dark:text-slate-200"
+                              >
+                                Customer Name <span className="text-rose-500">*</span>
+                              </label>
+                              {matchedCustomerProfiles.length > 1 && (
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    setIsCustomerMatchesDropdownOpen((prev) => !prev)
+                                  }
+                                  className={`inline-flex items-center gap-1 text-xs font-bold px-2 py-0.5 rounded-lg transition-colors cursor-pointer ${
+                                    isDark
+                                      ? 'text-blue-300 bg-blue-500/15 hover:bg-blue-500/25'
+                                      : 'text-blue-700 bg-blue-50 hover:bg-blue-100'
+                                  }`}
+                                  aria-expanded={isCustomerMatchesDropdownOpen}
+                                >
+                                  <span>{matchedCustomerProfiles.length} saved profiles</span>
+                                  <ChevronDown
+                                    className={`w-3.5 h-3.5 stroke-[2.5] transition-transform ${
+                                      isCustomerMatchesDropdownOpen ? 'rotate-180' : ''
+                                    }`}
+                                  />
+                                </button>
+                              )}
+                            </div>
                             <div className="relative">
                               <User className="w-[18px] h-[18px] stroke-[2.1] text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
                               <input
@@ -3202,7 +3282,7 @@ export default function PosBillingView({
                                   setCustomerName(e.target.value);
                                 }}
                                 placeholder="Enter customer name"
-                                className={`w-full min-h-[48px] pl-10 ${customerName ? 'pr-10' : 'pr-3.5'} py-2.5 rounded-xl text-[15px] sm:text-base font-medium border outline-none transition-colors ${
+                                className={`w-full min-h-[48px] pl-10 ${customerName ? 'pr-12' : 'pr-3.5'} py-2.5 rounded-xl text-[15px] sm:text-base font-medium border outline-none transition-colors ${
                                   checkoutValidationAttempted && !customerName.trim()
                                     ? 'border-rose-500 ring-2 ring-rose-500/20 bg-rose-50/40 dark:bg-rose-950/20 text-slate-900 dark:text-white'
                                     : isDark
@@ -3215,19 +3295,19 @@ export default function PosBillingView({
                                   type="button"
                                   aria-label="Clear Customer Name"
                                   title="Clear Customer Name"
-                                  onMouseDown={(e) => e.preventDefault()}
-                                  onClick={() => {
-                                    customerNameManuallyEditedForPhoneRef.current = true;
-                                    setCustomerName('');
-                                    customerNameInputRef.current?.focus();
+                                  onPointerDown={handleClearCustomerName}
+                                  onClick={(e) => {
+                                    if (e.detail === 0) {
+                                      handleClearCustomerName(e);
+                                    }
                                   }}
-                                  className={`absolute right-2.5 top-1/2 -translate-y-1/2 w-6 h-6 rounded-full flex items-center justify-center transition-colors ${
+                                  className={`absolute right-1.5 top-1/2 -translate-y-1/2 z-20 w-10 h-10 rounded-full flex items-center justify-center touch-manipulation select-none cursor-pointer transition-all active:scale-90 ${
                                     isDark
-                                      ? 'text-slate-400 hover:text-white hover:bg-slate-800/90 active:bg-slate-700'
-                                      : 'text-slate-400 hover:text-slate-700 hover:bg-slate-200/80 active:bg-slate-300/80'
+                                      ? 'bg-slate-800/90 text-slate-200 hover:bg-slate-700 hover:text-white active:bg-slate-600'
+                                      : 'bg-slate-200/85 text-slate-700 hover:bg-slate-300/90 hover:text-slate-900 active:bg-slate-300'
                                   }`}
                                 >
-                                  <X className="w-3.5 h-3.5 stroke-[2.5]" />
+                                  <X className="w-5 h-5 stroke-[2.6]" />
                                 </button>
                               )}
                             </div>
@@ -3241,9 +3321,9 @@ export default function PosBillingView({
                           <div>
                             <label
                               htmlFor="checkout-customer-phone"
-                              className="block text-[14px] sm:text-[15px] font-bold text-slate-700 dark:text-slate-200 mb-1.5"
+                              className="flex items-center text-[14px] sm:text-[15px] font-bold text-slate-700 dark:text-slate-200 mb-1.5 min-h-[24px]"
                             >
-                              Phone / Mobile <span className="text-rose-500">*</span>
+                              <span>Phone / Mobile <span className="text-rose-500">*</span></span>
                             </label>
                             <div className="relative">
                               <Phone className="w-[18px] h-[18px] stroke-[2.1] text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
@@ -3258,17 +3338,15 @@ export default function PosBillingView({
                                   const nextPhone = e.target.value;
                                   customerNameManuallyEditedForPhoneRef.current = false;
                                   setCustomerPhone(nextPhone);
-                                  const localMatch = findCustomerNameByPhoneLocal(
+                                  const localMatches = findCustomerMatchesByPhoneLocal(
                                     nextPhone,
                                     invoices,
                                     userId
                                   );
-                                  if (localMatch) {
-                                    setCustomerName(localMatch);
-                                  }
+                                  applyPhoneMatchesToForm(localMatches);
                                 }}
                                 placeholder="Enter phone / mobile number"
-                                className={`w-full min-h-[48px] pl-10 ${customerPhone ? 'pr-10' : 'pr-3.5'} py-2.5 rounded-xl text-[15px] sm:text-base font-medium border outline-none transition-colors ${
+                                className={`w-full min-h-[48px] pl-10 ${customerPhone ? 'pr-12' : 'pr-3.5'} py-2.5 rounded-xl text-[15px] sm:text-base font-medium border outline-none transition-colors ${
                                   checkoutValidationAttempted && !customerPhone.trim()
                                     ? 'border-rose-500 ring-2 ring-rose-500/20 bg-rose-50/40 dark:bg-rose-950/20 text-slate-900 dark:text-white'
                                     : isDark
@@ -3281,22 +3359,122 @@ export default function PosBillingView({
                                   type="button"
                                   aria-label="Clear Phone / Mobile"
                                   title="Clear Phone / Mobile"
-                                  onMouseDown={(e) => e.preventDefault()}
-                                  onClick={() => {
-                                    customerNameManuallyEditedForPhoneRef.current = false;
-                                    setCustomerPhone('');
-                                    customerPhoneInputRef.current?.focus();
+                                  onPointerDown={handleClearCustomerPhone}
+                                  onClick={(e) => {
+                                    if (e.detail === 0) {
+                                      handleClearCustomerPhone(e);
+                                    }
                                   }}
-                                  className={`absolute right-2.5 top-1/2 -translate-y-1/2 w-6 h-6 rounded-full flex items-center justify-center transition-colors ${
+                                  className={`absolute right-1.5 top-1/2 -translate-y-1/2 z-20 w-10 h-10 rounded-full flex items-center justify-center touch-manipulation select-none cursor-pointer transition-all active:scale-90 ${
                                     isDark
-                                      ? 'text-slate-400 hover:text-white hover:bg-slate-800/90 active:bg-slate-700'
-                                      : 'text-slate-400 hover:text-slate-700 hover:bg-slate-200/80 active:bg-slate-300/80'
+                                      ? 'bg-slate-800/90 text-slate-200 hover:bg-slate-700 hover:text-white active:bg-slate-600'
+                                      : 'bg-slate-200/85 text-slate-700 hover:bg-slate-300/90 hover:text-slate-900 active:bg-slate-300'
                                   }`}
                                 >
-                                  <X className="w-3.5 h-3.5 stroke-[2.5]" />
+                                  <X className="w-5 h-5 stroke-[2.6]" />
                                 </button>
                               )}
                             </div>
+
+                            {/* Interactive Multi-Profile Customer Dropdown when multiple names match the entered phone number */}
+                            <AnimatePresence initial={false}>
+                              {isCustomerMatchesDropdownOpen &&
+                                matchedCustomerProfiles.length > 1 && (
+                                  <motion.div
+                                    key="customer-multi-match-dropdown"
+                                    initial={{ opacity: 0, y: -6 }}
+                                    animate={{ opacity: 1, y: 0 }}
+                                    exit={{ opacity: 0, y: -6 }}
+                                    transition={{ duration: 0.14, ease: [0.22, 1, 0.36, 1] }}
+                                    role="listbox"
+                                    aria-label="Select matching customer name"
+                                    className={`mt-2 rounded-xl border shadow-lg overflow-hidden ${
+                                      isDark
+                                        ? 'bg-slate-900 border-slate-700/90 shadow-black/40'
+                                        : 'bg-white border-slate-200 shadow-slate-900/10'
+                                    }`}
+                                  >
+                                    <div
+                                      className={`flex items-center justify-between gap-2 px-3.5 py-2 border-b ${
+                                        isDark
+                                          ? 'bg-slate-950/60 border-slate-800'
+                                          : 'bg-slate-50 border-slate-100'
+                                      }`}
+                                    >
+                                      <span className="text-xs font-extrabold uppercase tracking-wider text-blue-600 dark:text-blue-400">
+                                        Select Customer ({matchedCustomerProfiles.length})
+                                      </span>
+                                      <button
+                                        type="button"
+                                        onClick={() => setIsCustomerMatchesDropdownOpen(false)}
+                                        aria-label="Close customer profile suggestions"
+                                        className={`w-7 h-7 rounded-full flex items-center justify-center transition-colors cursor-pointer ${
+                                          isDark
+                                            ? 'text-slate-400 hover:text-white hover:bg-slate-800'
+                                            : 'text-slate-500 hover:text-slate-800 hover:bg-slate-200/80'
+                                        }`}
+                                      >
+                                        <X className="w-4 h-4 stroke-[2.5]" />
+                                      </button>
+                                    </div>
+                                    <div
+                                      className={`max-h-52 overflow-y-auto overscroll-contain divide-y ${
+                                        isDark ? 'divide-slate-800/80' : 'divide-slate-100'
+                                      }`}
+                                    >
+                                      {matchedCustomerProfiles.map((profile) => {
+                                        const isSelected =
+                                          customerName.trim().toLowerCase() ===
+                                          profile.customerName.trim().toLowerCase();
+                                        return (
+                                          <button
+                                            key={`${profile.customerPhone}-${profile.customerName}`}
+                                            type="button"
+                                            role="option"
+                                            aria-selected={isSelected}
+                                            onMouseDown={(e) => e.preventDefault()}
+                                            onClick={() =>
+                                              handleSelectMatchedCustomerName(
+                                                profile.customerName
+                                              )
+                                            }
+                                            className={`w-full min-h-[48px] px-3.5 py-2.5 text-left flex items-center justify-between gap-3 transition-colors cursor-pointer touch-manipulation ${
+                                              isSelected
+                                                ? isDark
+                                                  ? 'bg-blue-500/15 text-blue-200'
+                                                  : 'bg-blue-50 text-blue-800'
+                                                : isDark
+                                                  ? 'text-slate-100 hover:bg-slate-800/80 active:bg-slate-800'
+                                                  : 'text-slate-800 hover:bg-slate-50 active:bg-slate-100'
+                                            }`}
+                                          >
+                                            <span className="flex items-center gap-2.5 min-w-0">
+                                              <span
+                                                className={`w-8 h-8 rounded-full flex items-center justify-center shrink-0 ${
+                                                  isSelected
+                                                    ? 'bg-blue-600 text-white'
+                                                    : isDark
+                                                      ? 'bg-slate-800 text-slate-300'
+                                                      : 'bg-slate-100 text-slate-600'
+                                                }`}
+                                              >
+                                                <User className="w-4 h-4 stroke-[2.2]" />
+                                              </span>
+                                              <span className="font-bold text-[15px] truncate">
+                                                {profile.customerName}
+                                              </span>
+                                            </span>
+                                            {isSelected && (
+                                              <Check className="w-4 h-4 stroke-[2.6] text-blue-600 dark:text-blue-400 shrink-0" />
+                                            )}
+                                          </button>
+                                        );
+                                      })}
+                                    </div>
+                                  </motion.div>
+                                )}
+                            </AnimatePresence>
+
                             {checkoutValidationAttempted && !customerPhone.trim() && (
                               <p className="text-xs font-semibold text-rose-500 mt-1">
                                 Phone / Mobile number is required
@@ -3304,7 +3482,7 @@ export default function PosBillingView({
                             )}
                           </div>
 
-                          <div>
+                          <div className="md:col-span-2">
                             <label
                               htmlFor="checkout-invoice-notes"
                               className="block text-[14px] sm:text-[15px] font-bold text-slate-700 dark:text-slate-200 mb-1.5"
@@ -3340,8 +3518,9 @@ export default function PosBillingView({
                       }
                       animate={{ opacity: 1, x: 0 }}
                       transition={{ duration: 0.1, ease: [0.22, 1, 0.36, 1] }}
-                      className="w-full max-w-2xl mx-auto space-y-3 min-w-0 overflow-x-hidden"
+                      className="w-full max-w-2xl lg:max-w-5xl mx-auto grid grid-cols-1 lg:grid-cols-12 gap-3 lg:gap-4 items-start min-w-0 overflow-x-hidden"
                     >
+                      <div className="lg:col-span-7 space-y-3 min-w-0">
                       {/* Card 1: Customer Details Summary Card */}
                       <section
                         className={`w-full min-w-0 rounded-2xl border p-3.5 sm:p-4 ${
@@ -3609,10 +3788,11 @@ export default function PosBillingView({
                           </div>
                         )}
                       </section>
+                      </div>
 
                       {/* Card 4: Financial Summary Card */}
                       <section
-                        className={`w-full min-w-0 rounded-2xl border p-3.5 sm:p-4 space-y-2.5 ${
+                        className={`lg:col-span-5 lg:sticky lg:top-0 w-full min-w-0 rounded-2xl border p-3.5 sm:p-4 space-y-2.5 ${
                           isDark
                             ? 'bg-slate-900/90 border-slate-800'
                             : 'bg-white border-slate-200/90 shadow-xs'
@@ -3806,7 +3986,7 @@ export default function PosBillingView({
               </p>
             </div>
           ) : (
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-3 min-w-0 w-full">
+            <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3 sm:gap-3.5 min-w-0 w-full">
               <AnimatePresence mode="popLayout" initial={false}>
                 {filteredInventoryProducts.map((prod) => {
                   const isOut = prod.stockQty <= 0;
@@ -3994,7 +4174,7 @@ export default function PosBillingView({
               </p>
             </div>
           ) : (
-            <div className="space-y-3">
+            <div className="grid grid-cols-1 lg:grid-cols-2 gap-3 sm:gap-3.5">
               {filteredInvoices.map((inv) => (
                 <div
                   key={inv.id}
@@ -4445,7 +4625,7 @@ export default function PosBillingView({
                       : 'bg-white border-slate-200/90'
                   }`}
                 >
-                  <div className="w-full max-w-3xl mx-auto px-3 sm:px-5 lg:px-6 flex items-center justify-between gap-2.5">
+                  <div className="w-full max-w-3xl lg:max-w-4xl mx-auto px-3 sm:px-5 lg:px-6 flex items-center justify-between gap-2.5">
                     <div className="flex items-center gap-2 min-w-0">
                       <button
                         type="button"
@@ -4483,7 +4663,7 @@ export default function PosBillingView({
                     className="flex-1 min-h-0 overflow-y-auto overscroll-contain"
                   >
                     <div
-                      className={`w-full max-w-3xl mx-auto px-3 sm:px-5 lg:px-6 py-3 sm:py-4 space-y-3 sm:space-y-4 ${
+                      className={`w-full max-w-3xl lg:max-w-4xl mx-auto px-3 sm:px-5 lg:px-6 py-3 sm:py-4 space-y-3 sm:space-y-4 ${
                         viewportMetrics.keyboardOpen ? 'pb-48 sm:pb-24' : 'pb-12'
                       }`}
                     >
@@ -4783,7 +4963,7 @@ export default function PosBillingView({
                     : 'bg-white border-slate-200/90'
                 }`}
               >
-                <div className="w-full max-w-3xl mx-auto flex items-center gap-2.5 sm:gap-3">
+                <div className="w-full max-w-3xl lg:max-w-4xl mx-auto flex items-center gap-2.5 sm:gap-3">
                   <button
                     type="button"
                     onClick={() => setIsProductModalOpen(false)}
@@ -4843,7 +5023,7 @@ export default function PosBillingView({
                       : 'bg-white border-slate-200/90'
                   }`}
                 >
-                  <div className="w-full max-w-3xl mx-auto px-3 sm:px-5 lg:px-6 flex items-center justify-between gap-2.5">
+                  <div className="w-full max-w-3xl lg:max-w-4xl mx-auto px-3 sm:px-5 lg:px-6 flex items-center justify-between gap-2.5">
                     <div className="flex items-center gap-2 min-w-0">
                       <button
                         type="button"
@@ -4875,7 +5055,7 @@ export default function PosBillingView({
                     className="flex-1 min-h-0 overflow-y-auto overscroll-contain"
                   >
                     <div
-                      className={`w-full max-w-3xl mx-auto px-3 sm:px-5 lg:px-6 py-3 sm:py-4 space-y-3 sm:space-y-4 ${
+                      className={`w-full max-w-3xl lg:max-w-4xl mx-auto px-3 sm:px-5 lg:px-6 py-3 sm:py-4 space-y-3 sm:space-y-4 ${
                         viewportMetrics.keyboardOpen ? 'pb-48 sm:pb-24' : 'pb-12'
                       }`}
                     >
@@ -5035,7 +5215,7 @@ export default function PosBillingView({
                         : 'bg-white border-slate-200/90'
                     }`}
                   >
-                    <div className="w-full max-w-3xl mx-auto flex items-center gap-2.5 sm:gap-3">
+                    <div className="w-full max-w-3xl lg:max-w-4xl mx-auto flex items-center gap-2.5 sm:gap-3">
                       <button
                         type="button"
                         onClick={() => setShowCustomItemModal(false)}
@@ -5093,7 +5273,7 @@ export default function PosBillingView({
                       : 'bg-white border-slate-200/90'
                   }`}
                 >
-                  <div className="w-full max-w-3xl mx-auto px-3 sm:px-5 lg:px-6 flex items-center justify-between gap-2.5">
+                  <div className="w-full max-w-3xl lg:max-w-4xl mx-auto px-3 sm:px-5 lg:px-6 flex items-center justify-between gap-2.5">
                     <div className="flex items-center gap-2 min-w-0 flex-1">
                       <button
                         type="button"
@@ -5190,7 +5370,7 @@ export default function PosBillingView({
 
                 {/* Full-Page Scrollable Invoice Details & Receipt Preview Body */}
                 <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain">
-                  <div className="w-full max-w-3xl mx-auto px-3 sm:px-5 lg:px-6 py-4 pb-8 space-y-4">
+                  <div className="w-full max-w-3xl lg:max-w-4xl mx-auto px-3 sm:px-5 lg:px-6 py-4 pb-8 space-y-4">
                     {/* Live Thermal / A4 Receipt Document Preview */}
                     <section
                       className={`rounded-2xl border p-4 sm:p-6 flex justify-center overflow-x-auto ${
@@ -5344,7 +5524,7 @@ export default function PosBillingView({
                   }`}
                 >
                   <div
-                    className={`w-full max-w-3xl mx-auto grid gap-2.5 ${
+                    className={`w-full max-w-3xl lg:max-w-4xl mx-auto grid gap-2.5 ${
                       allowInvoiceDelete
                         ? 'grid-cols-2 sm:grid-cols-5'
                         : 'grid-cols-2 sm:grid-cols-4'
@@ -5454,7 +5634,7 @@ export default function PosBillingView({
                       : 'bg-white border-slate-200/90'
                   }`}
                 >
-                  <div className="w-full max-w-3xl mx-auto px-3 sm:px-5 lg:px-6 flex items-center justify-between gap-2.5">
+                  <div className="w-full max-w-3xl lg:max-w-4xl mx-auto px-3 sm:px-5 lg:px-6 flex items-center justify-between gap-2.5">
                     <div className="flex items-center gap-2 min-w-0">
                       <button
                         type="button"
@@ -5542,7 +5722,7 @@ export default function PosBillingView({
                     className="flex-1 min-h-0 overflow-y-auto overscroll-contain"
                   >
                     <div
-                      className={`w-full max-w-3xl mx-auto px-3 sm:px-5 lg:px-6 py-3 sm:py-4 space-y-3 sm:space-y-4 ${
+                      className={`w-full max-w-3xl lg:max-w-4xl mx-auto px-3 sm:px-5 lg:px-6 py-3 sm:py-4 space-y-3 sm:space-y-4 ${
                         viewportMetrics.keyboardOpen ? 'pb-48 sm:pb-24' : 'pb-12'
                       }`}
                     >
@@ -5830,7 +6010,7 @@ export default function PosBillingView({
                         : 'bg-white border-slate-200/90'
                     }`}
                   >
-                    <div className="w-full max-w-3xl mx-auto flex items-center gap-2.5 sm:gap-3">
+                    <div className="w-full max-w-3xl lg:max-w-4xl mx-auto flex items-center gap-2.5 sm:gap-3">
                       <button
                         type="button"
                         onClick={() => setIsStoreSettingsOpen(false)}
