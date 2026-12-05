@@ -333,6 +333,9 @@ const DashboardHome = React.memo(function DashboardHome({
                 <button
                   type="button"
                   onClick={() => onSelectTool('notes')}
+                  onPointerEnter={() => onPrefetchTool?.('notes')}
+                  onPointerDown={() => onPrefetchTool?.('notes')}
+                  onFocus={() => onPrefetchTool?.('notes')}
                   className="inline-flex items-center gap-1 text-sm font-semibold text-blue-600 hover:text-blue-700 hover:translate-x-0.5 active:scale-[0.96] min-h-[38px] px-2.5 rounded-lg hover:bg-blue-50/70 transition-[transform,colors] duration-150 cursor-pointer shrink-0"
                 >
                   <span>Open Notes</span>

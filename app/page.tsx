@@ -77,8 +77,6 @@ import {
   HistoryItem,
 } from '../lib/historyStorage';
 import {
-  fetchNotes,
-  fetchTasks,
   getLocalNotes,
   getLocalTasks,
   saveLocalNotes,
@@ -92,15 +90,16 @@ import {
   refreshLocalStorageSnapshot,
   triggerStorageFullPopup,
 } from '../lib/storageSyncClient';
-import {
-  fetchBackupPermissionsFromCloud,
-  getBackupPermissions,
-} from '../lib/backupPermissions';
+import { getBackupPermissions } from '../lib/backupPermissions';
 import {
   runDedupedSync,
   scheduleBackgroundSync,
-  shouldPrefetchIdleChunks,
 } from '../lib/cacheFirst';
+import {
+  preloadSectionChunk,
+  startDeferredSecondaryPreload,
+  waitForHomeInteractive,
+} from '../lib/sectionPreloader';
 import type { NoteItem, SourceHistoryMeta } from '../lib/types/notes-tasks';
 import { sanitizeCsvCell } from '../lib/validation';
 import {
@@ -196,55 +195,9 @@ const AnimatedDeleteButton = dynamic(() => import('../components/AnimatedDeleteB
   ssr: false,
 });
 
-const prefetchedTabChunks = new Set<string>();
 function prefetchTabChunk(tab: string): void {
-  if (
-    process.env.NODE_ENV !== 'production' ||
-    typeof window === 'undefined' ||
-    prefetchedTabChunks.has(tab)
-  ) {
-    return;
-  }
-  prefetchedTabChunks.add(tab);
-  const runImport = (loader: () => Promise<unknown>) => {
-    void loader().catch(() => {
-      prefetchedTabChunks.delete(tab);
-    });
-  };
-  switch (tab) {
-    case 'bill':
-      runImport(() => import('../components/PosBillingView'));
-      break;
-    case 'history':
-      runImport(() => import('../components/HistoryView'));
-      break;
-    case 'notes':
-      runImport(() => import('../components/NotesManager/NotesView'));
-      break;
-    case 'tasks':
-      runImport(() => import('../components/NotesManager/TasksView'));
-      break;
-    case 'profile':
-      runImport(() => import('../components/ProfileSettingsView'));
-      break;
-    case 'calculator':
-      runImport(() => import('../components/ScientificCalculator'));
-      break;
-    case 'age':
-      runImport(() => import('../components/AgeCalculator'));
-      break;
-    case 'emi':
-      runImport(() => import('../components/EmiCalculator'));
-      break;
-    case 'wishlist':
-      runImport(() => import('../components/WishlistPlanner'));
-      break;
-    case 'currency':
-      runImport(() => import('../components/CurrencyExchange'));
-      break;
-    default:
-      break;
-  }
+  if (typeof window === 'undefined') return;
+  preloadSectionChunk(tab);
 }
 
 type ActiveTab = 'home' | 'age' | 'calculator' | 'emi' | 'wishlist' | 'discount' | 'weight' | 'unit' | 'currency' | 'quick' | 'bill' | 'notes' | 'tasks' | 'history' | 'profile';
@@ -523,6 +476,7 @@ export default function RetailCalc() {
   const [currencyCountryCode, setCurrencyCountryCode] = useState<string>('IN');
   const [unitSystem, setUnitSystem] = useState<'metric' | 'imperial'>('metric');
   const [isClient, setIsClient] = useState(false);
+  const [isHomeInteractive, setIsHomeInteractive] = useState(false);
   const [showStartupSplash, setShowStartupSplash] = useState(false);
   const [activeTab, setActiveTab] = useState<ActiveTab>('home');
   const [direction, setDirection] = useState<number>(1);
@@ -830,40 +784,30 @@ export default function RetailCalc() {
     }
   }, []);
 
-  // Cloud Storage & Subscription Sync on subsequent user changes (initial launch is awaited during startup readiness)
+  // Cloud Storage & Subscription Sync on subsequent user changes (initial launch is handled by deferred preloader)
   useEffect(() => {
-    if (!isClient) return;
-    if (showStartupSplash) return;
+    if (!isClient || !isHomeInteractive || showStartupSplash) return;
     if (hasCompletedInitialCloudSync() && (!currentUser?.id || startupSyncedUserIdRef.current === currentUser.id)) {
       return;
     }
-    const ric = (
-      window as unknown as {
-        requestIdleCallback?: (cb: () => void, opts?: { timeout: number }) => number;
-      }
-    ).requestIdleCallback;
-    if (typeof ric === 'function') {
-      ric(() => {
-        void fetchAndCacheStorageSnapshot(currentUser?.id);
-      }, { timeout: 1000 });
-    } else {
-      const t = window.setTimeout(() => {
-        void fetchAndCacheStorageSnapshot(currentUser?.id);
-      }, 150);
-      return () => window.clearTimeout(t);
-    }
-  }, [isClient, currentUser?.id, showStartupSplash]);
+    return scheduleBackgroundSync(() => {
+      void fetchAndCacheStorageSnapshot(currentUser?.id);
+    }, 600);
+  }, [isClient, isHomeInteractive, currentUser?.id, showStartupSplash]);
 
-  // Realtime subscription for calculation history changes across devices and sessions
+  // Realtime subscription for calculation history changes across devices (deferred until Home is interactive)
   useEffect(() => {
-    if (!currentUser?.id) return;
+    if (!isHomeInteractive || !currentUser?.id) return;
     const userId = currentUser.id;
     let channel: any = null;
+    let cancelled = false;
 
-    try {
-      const supabase = createClient();
-      channel = supabase
-        .channel(`realtime-calculations-${userId}`)
+    const cancelSchedule = scheduleBackgroundSync(() => {
+      if (cancelled) return;
+      try {
+        const supabase = createClient();
+        channel = supabase
+          .channel(`realtime-calculations-${userId}`)
         .on(
           'postgres_changes',
           {
@@ -920,13 +864,16 @@ export default function RetailCalc() {
               }
             }
           }
-        )
-        .subscribe();
-    } catch (err) {
-      console.warn('Realtime calculation channel subscription notice:', err);
-    }
+          )
+          .subscribe();
+      } catch (err) {
+        console.warn('Realtime calculation channel subscription notice:', err);
+      }
+    }, 500);
 
     return () => {
+      cancelled = true;
+      cancelSchedule();
       if (channel) {
         try {
           const supabase = createClient();
@@ -934,7 +881,7 @@ export default function RetailCalc() {
         } catch {}
       }
     };
-  }, [currentUser?.id]);
+  }, [isHomeInteractive, currentUser?.id]);
 
   // Reactive listener for background offline calculation sync completions + Storage Full & Notes/Tasks updates
   useEffect(() => {
@@ -1065,76 +1012,39 @@ export default function RetailCalc() {
     setHapticEnabledState(getHapticEnabled());
     window.addEventListener(HAPTIC_CHANGED_EVENT, handleHapticSync);
 
-    const runBackgroundWorkspaceSync = async () => {
+    const idleCancelFns: Array<() => void> = [];
+
+    const readCachedUser = (): any => {
       try {
-        let resolvedUser: any = null;
-        try {
-          const localRaw = localStorage.getItem('retail_calc_auth_user');
-          if (localRaw) {
-            resolvedUser = JSON.parse(localRaw);
-          }
-        } catch {
-          resolvedUser = null;
-        }
-
-        const isOnline = typeof navigator === 'undefined' ? true : navigator.onLine;
-        if (isOnline) {
-          try {
-            const supabase = createClient();
-            const sessionResult = await Promise.race([
-              supabase.auth.getSession(),
-              new Promise<null>((resolve) => window.setTimeout(() => resolve(null), 2200)),
-            ]);
-            const sessionUser = sessionResult?.data?.session?.user ?? null;
-            if (sessionUser) {
-              const prevId = resolvedUser?.id;
-              resolvedUser = sessionUser;
-              if (!isCancelled && prevId !== sessionUser.id) {
-                setCurrentUser(sessionUser);
-                setDashboardNotes(getLocalNotes(sessionUser.id));
-                setDashboardTasksCount(getLocalTasks(sessionUser.id).length);
-                setHistory(getCalculationHistory(sessionUser.id));
-              }
-            }
-          } catch {
-            // Fall back cleanly to cached local user if session check fails
-          }
-        }
-        if (isCancelled) return;
-
-        if (resolvedUser?.id && isOnline) {
-          startupSyncedUserIdRef.current = resolvedUser.id;
-          const uid = resolvedUser.id;
-
-          await Promise.allSettled([
-            loadUserHistory(resolvedUser),
-            fetchNotes(uid).then((freshNotes) => {
-              if (!isCancelled && Array.isArray(freshNotes)) {
-                setDashboardNotes(freshNotes);
-              }
-            }),
-            fetchTasks(uid).then((freshTasks) => {
-              if (!isCancelled && Array.isArray(freshTasks)) {
-                setDashboardTasksCount(freshTasks.length);
-              }
-            }),
-            fetchAndCacheStorageSnapshot(uid),
-            fetchBackupPermissionsFromCloud(uid),
-            import('../lib/posStorage').then(({ syncPosDataWithCloud }) =>
-              syncPosDataWithCloud(uid)
-            ),
-          ]);
-        } else if (!isOnline) {
-          refreshLocalStorageSnapshot(resolvedUser?.id);
-        } else {
-          await fetchAndCacheStorageSnapshot(undefined).catch(() => {});
-        }
+        const localRaw = localStorage.getItem('retail_calc_auth_user');
+        return localRaw ? JSON.parse(localRaw) : null;
       } catch {
-        // Non-blocking background sync failed gracefully
+        return null;
       }
     };
 
-    const idleCancelFns: Array<() => void> = [];
+    const launchDeferredPreloadForUser = (userObj: any) => {
+      if (isCancelled) return;
+      if (userObj?.id) {
+        startupSyncedUserIdRef.current = userObj.id;
+      }
+      const cancelPreload = startDeferredSecondaryPreload({
+        userId: userObj?.id ?? null,
+        syncHistory: userObj?.id ? () => loadUserHistory(userObj) : undefined,
+        onNotesLoaded: (freshNotes) => {
+          if (!isCancelled) {
+            setDashboardNotes(freshNotes as NoteItem[]);
+          }
+        },
+        onTasksCountLoaded: (count) => {
+          if (!isCancelled) {
+            setDashboardTasksCount(count);
+          }
+        },
+        isCancelled: () => isCancelled,
+      });
+      idleCancelFns.push(cancelPreload);
+    };
 
     const runStartupReadiness = async () => {
       const timeoutCap = (ms: number) =>
@@ -1171,38 +1081,40 @@ export default function RetailCalc() {
         }
       }
 
-      // Defer cloud hydration & cache warming to idle time so Frame 0 paint & interaction stay instant
-      idleCancelFns.push(
-        scheduleBackgroundSync(() => {
-          if (isCancelled) return;
-          void runBackgroundWorkspaceSync();
-        }, 450)
-      );
+      // Immediately allow Home screen first paint & input readiness before starting secondary work
+      await waitForHomeInteractive();
+      if (isCancelled) return;
+      setIsHomeInteractive(true);
 
-      // Gently prewarm primary tab JS chunks sequentially during idle slices (never during cold start)
-      if (shouldPrefetchIdleChunks()) {
-        const primaryTabChunks: Array<'history' | 'notes' | 'tasks' | 'bill' | 'profile'> = [
-          'history',
-          'notes',
-          'tasks',
-          'bill',
-          'profile',
-        ];
-        let chunkIdx = 0;
-        const warmNextChunk = () => {
-          if (isCancelled || chunkIdx >= primaryTabChunks.length) return;
-          prefetchTabChunk(primaryTabChunks[chunkIdx]);
-          chunkIdx += 1;
-          if (chunkIdx < primaryTabChunks.length) {
-            idleCancelFns.push(scheduleBackgroundSync(warmNextChunk, 650));
-          }
-        };
-        const initialTimer = window.setTimeout(() => {
-          if (!isCancelled) {
-            idleCancelFns.push(scheduleBackgroundSync(warmNextChunk, 800));
-          }
-        }, 1400);
-        idleCancelFns.push(() => window.clearTimeout(initialTimer));
+      // Start deferred asynchronous preloading for History, Bill, Notes, Tasks, Settings & subviews
+      const cachedUser = readCachedUser();
+      launchDeferredPreloadForUser(cachedUser);
+
+      // Verify Supabase auth session silently in idle time; if user changed, re-sync secondary data
+      const isOnline = typeof navigator === 'undefined' ? true : navigator.onLine;
+      if (isOnline) {
+        idleCancelFns.push(
+          scheduleBackgroundSync(async () => {
+            if (isCancelled) return;
+            try {
+              const supabase = createClient();
+              const sessionResult = await Promise.race([
+                supabase.auth.getSession(),
+                new Promise<null>((resolve) => window.setTimeout(() => resolve(null), 2200)),
+              ]);
+              const sessionUser = sessionResult?.data?.session?.user ?? null;
+              if (!isCancelled && sessionUser && sessionUser.id !== cachedUser?.id) {
+                setCurrentUser(sessionUser);
+                setDashboardNotes(getLocalNotes(sessionUser.id));
+                setDashboardTasksCount(getLocalTasks(sessionUser.id).length);
+                setHistory(getCalculationHistory(sessionUser.id));
+                launchDeferredPreloadForUser(sessionUser);
+              }
+            } catch {
+              // Fall back cleanly to cached local user if session check fails
+            }
+          }, 350)
+        );
       }
 
       if (!isPostUpdateReload) {

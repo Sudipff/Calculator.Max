@@ -8,6 +8,8 @@ import { getAuthProviderInfo } from '@/lib/authProvider';
 import { isMobileViewportNow } from '@/lib/useViewport';
 import { getOrCreateClientDeviceId } from '@/lib/deviceSession';
 import { showNotification } from '@/lib/notifications';
+import { scheduleBackgroundSync } from '@/lib/cacheFirst';
+import { waitForHomeInteractive } from '@/lib/sectionPreloader';
 import { useFeatureFlags } from './FeatureFlagsProvider';
 import AnimatedLogoutButton from './AnimatedLogoutButton';
 import AnimatedDeleteButton from './AnimatedDeleteButton';
@@ -256,7 +258,15 @@ export default function AuthHeader({
       }
     };
 
-    getSession();
+    let cancelIdleSession: (() => void) | null = null;
+    void waitForHomeInteractive().then(() => {
+      if (!isMounted) return;
+      cancelIdleSession = scheduleBackgroundSync(() => {
+        if (isMounted) {
+          void getSession();
+        }
+      }, 280);
+    });
 
     const { data: { subscription } } = supabase.auth.onAuthStateChange(
       (_event, session) => {
@@ -360,6 +370,7 @@ export default function AuthHeader({
 
     return () => {
       isMounted = false;
+      cancelIdleSession?.();
       clearGoogleOAuthWatchers(false);
       subscription.unsubscribe();
       window.removeEventListener('message', handleAuthMessage);
@@ -507,15 +518,6 @@ export default function AuthHeader({
       }, delayMs);
     };
 
-    // Initial check (respects recent cross-tab heartbeat so opening new tabs doesn't spike traffic)
-    scheduleDebouncedHeartbeat(400);
-
-    const intervalId = window.setInterval(() => {
-      if (document.visibilityState === 'visible') {
-        void runHeartbeat(false);
-      }
-    }, HEARTBEAT_POLL_INTERVAL_MS);
-
     const onWindowFocus = () => {
       scheduleDebouncedHeartbeat(1200);
     };
@@ -525,39 +527,64 @@ export default function AuthHeader({
       }
     };
 
-    window.addEventListener('focus', onWindowFocus);
-    document.addEventListener('visibilitychange', onVisibility);
+    let intervalId: number | null = null;
+    let channel: any = null;
+    let cancelIdleSetup: (() => void) | null = null;
 
-    // Real-time remote revocation listener via Supabase Realtime (instant, zero polling load)
-    const channel = supabase
-      .channel(`active-session-${activeUid}-${deviceId}`)
-      .on(
-        'postgres_changes',
-        {
-          event: '*',
-          schema: 'public',
-          table: 'user_active_sessions',
-          filter: `user_id=eq.${activeUid}`,
-        },
-        (payload: any) => {
-          const row = payload?.new || payload?.old;
-          if (!row || String(row.device_id || '') !== deviceId) return;
-          if (payload.eventType === 'DELETE' || Boolean(payload?.new?.revoked_at)) {
-            void handleRemoteRevokedSignOut();
+    void waitForHomeInteractive().then(() => {
+      if (cancelled) return;
+      cancelIdleSetup = scheduleBackgroundSync(() => {
+        if (cancelled) return;
+
+        // Initial check (respects recent cross-tab heartbeat so opening new tabs doesn't spike traffic)
+        scheduleDebouncedHeartbeat(400);
+
+        intervalId = window.setInterval(() => {
+          if (document.visibilityState === 'visible') {
+            void runHeartbeat(false);
           }
-        }
-      )
-      .subscribe();
+        }, HEARTBEAT_POLL_INTERVAL_MS);
+
+        window.addEventListener('focus', onWindowFocus);
+        document.addEventListener('visibilitychange', onVisibility);
+
+        // Real-time remote revocation listener via Supabase Realtime (deferred until Home is interactive)
+        channel = supabase
+          .channel(`active-session-${activeUid}-${deviceId}`)
+          .on(
+            'postgres_changes',
+            {
+              event: '*',
+              schema: 'public',
+              table: 'user_active_sessions',
+              filter: `user_id=eq.${activeUid}`,
+            },
+            (payload: any) => {
+              const row = payload?.new || payload?.old;
+              if (!row || String(row.device_id || '') !== deviceId) return;
+              if (payload.eventType === 'DELETE' || Boolean(payload?.new?.revoked_at)) {
+                void handleRemoteRevokedSignOut();
+              }
+            }
+          )
+          .subscribe();
+      }, 650);
+    });
 
     return () => {
       cancelled = true;
+      cancelIdleSetup?.();
       if (debounceTimer !== null) {
         window.clearTimeout(debounceTimer);
       }
-      window.clearInterval(intervalId);
+      if (intervalId !== null) {
+        window.clearInterval(intervalId);
+      }
       window.removeEventListener('focus', onWindowFocus);
       document.removeEventListener('visibilitychange', onVisibility);
-      void supabase.removeChannel(channel);
+      if (channel) {
+        void supabase.removeChannel(channel);
+      }
     };
   }, [user?.id, supabase, handleRemoteRevokedSignOut]);
 

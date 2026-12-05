@@ -75,35 +75,23 @@ import {
   setPosAdvanceInvoiceDeleteEnabled,
 } from '@/lib/posPrefs';
 
-import { scheduleBackgroundSync, shouldPrefetchIdleChunks } from '@/lib/cacheFirst';
+import { scheduleBackgroundSync } from '@/lib/cacheFirst';
+import { preloadSectionChunk } from '@/lib/sectionPreloader';
 
-const prefetchedProfileChunks = new Set<string>();
 function prefetchProfileSubView(name: 'subscription' | 'backup' | 'devices' | 'currency'): void {
-  if (
-    process.env.NODE_ENV !== 'production' ||
-    typeof window === 'undefined' ||
-    prefetchedProfileChunks.has(name)
-  ) {
-    return;
-  }
-  prefetchedProfileChunks.add(name);
-  const runImport = (loader: () => Promise<unknown>) => {
-    void loader().catch(() => {
-      prefetchedProfileChunks.delete(name);
-    });
-  };
+  if (typeof window === 'undefined') return;
   switch (name) {
     case 'subscription':
-      runImport(() => import('./SubscriptionView'));
+      preloadSectionChunk('settings-subscription');
       break;
     case 'backup':
-      runImport(() => import('./BackupSettingsView'));
+      preloadSectionChunk('settings-backup');
       break;
     case 'devices':
-      runImport(() => import('./ActiveDevicesPanel'));
+      preloadSectionChunk('settings-devices');
       break;
     case 'currency':
-      runImport(() => import('./CurrencySelectionModal'));
+      preloadSectionChunk('settings-currency');
       break;
   }
 }
@@ -897,19 +885,17 @@ export default function ProfileSettingsView({
       }
     }, 800);
 
-    const cancelPrewarm = shouldPrefetchIdleChunks()
-      ? scheduleBackgroundSync(() => {
-          if (cancelled) return;
-          prefetchProfileSubView('subscription');
-          prefetchProfileSubView('backup');
-          prefetchProfileSubView('devices');
-        }, 1200)
-      : null;
+    const cancelPrewarm = scheduleBackgroundSync(() => {
+      if (cancelled) return;
+      prefetchProfileSubView('devices');
+      prefetchProfileSubView('subscription');
+      prefetchProfileSubView('backup');
+    }, 500);
 
     return () => {
       cancelled = true;
       cancelProbe();
-      cancelPrewarm?.();
+      cancelPrewarm();
     };
   }, [refreshSignal]);
 
