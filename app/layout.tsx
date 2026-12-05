@@ -5,6 +5,7 @@ import ScrollGlassController from '../components/ScrollGlassController';
 import DesktopPinchZoomController from '../components/DesktopPinchZoomController';
 import NotificationBanner from '../components/NotificationBanner';
 import { ThemeProvider } from '../components/ThemeProvider';
+import { FeatureFlagsProvider } from '../components/FeatureFlagsProvider';
 import MotionProvider from '../components/MotionProvider';
 
 export const metadata: Metadata = {
@@ -81,21 +82,6 @@ const themeInitScript = `
     document.documentElement.classList.remove('dark');
     document.documentElement.style.backgroundColor = '#eaf0f8';
   }
-  /* TEMPORARY: Glassmorphism Lab pre-paint hydration — safe to remove with GlassmorphismLabSection */
-  try {
-    var savedGlassRaw = localStorage.getItem('calcmax-glass-tuning-v2');
-    if (savedGlassRaw) {
-      var savedGlass = JSON.parse(savedGlassRaw);
-      if (savedGlass && typeof savedGlass.opacity === 'number' && isFinite(savedGlass.opacity)) {
-        var clampedOpacity = Math.min(1, Math.max(0, Math.round(savedGlass.opacity * 100) / 100));
-        document.documentElement.style.setProperty('--glass-chrome-opacity', String(clampedOpacity));
-      }
-      if (savedGlass && typeof savedGlass.blur === 'number' && isFinite(savedGlass.blur)) {
-        var clampedBlur = Math.min(32, Math.max(0, Math.round(savedGlass.blur)));
-        document.documentElement.style.setProperty('--glass-chrome-blur', clampedBlur + 'px');
-      }
-    }
-  } catch (e) {}
   try {
     var hostname = (window.location && window.location.hostname ? window.location.hostname : '').toLowerCase();
     var isDevPreviewHost =
@@ -269,13 +255,15 @@ export default function RootLayout({
       </head>
       <body className="min-h-full w-full max-w-full m-0 p-0 overflow-x-clip overflow-y-visible bg-transparent antialiased transition-colors duration-200">
         <ThemeProvider>
-          <MotionProvider>
-            {children}
-            <ScrollGlassController />
-            <DesktopPinchZoomController />
-            <PwaRuntime />
-            <NotificationBanner />
-          </MotionProvider>
+          <FeatureFlagsProvider>
+            <MotionProvider>
+              {children}
+              <ScrollGlassController />
+              <DesktopPinchZoomController />
+              <PwaRuntime />
+              <NotificationBanner />
+            </MotionProvider>
+          </FeatureFlagsProvider>
         </ThemeProvider>
       </body>
     </html>

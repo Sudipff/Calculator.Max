@@ -7,6 +7,7 @@ import { getSupabaseConfig } from '@/utils/supabase/config';
 import { db, safeDbQuery } from './db/index';
 import { users } from './db/schema';
 import { logSecurityEvent } from './auditLog';
+import { isSessionRevokedInMemory } from './sessionStore';
 
 export type AppRole = 'user' | 'admin';
 
@@ -17,6 +18,8 @@ export interface AuthenticatedActor {
   name?: string;
   picture?: string;
   token?: string;
+  sid?: string;
+  deviceId?: string;
   authMethod: 'supabase_jwt' | 'signed_cookie';
 }
 
@@ -64,12 +67,15 @@ interface SignedSessionPayload {
   email: string;
   role: AppRole;
   name?: string;
+  sid?: string;
+  deviceId?: string;
   exp: number;
 }
 
 export function createSessionToken(payload: Omit<SignedSessionPayload, 'exp'>): string {
   const fullPayload: SignedSessionPayload = {
     ...payload,
+    sid: payload.sid || crypto.randomUUID(),
     exp: Math.floor(Date.now() / 1000) + SESSION_TTL_SECONDS,
   };
   const encoded = Buffer.from(JSON.stringify(fullPayload), 'utf8').toString('base64url');
@@ -103,11 +109,16 @@ export function verifySessionToken(token: string | undefined | null): SignedSess
     const decoded = JSON.parse(Buffer.from(encoded, 'base64url').toString('utf8')) as SignedSessionPayload;
     if (!decoded?.uid || typeof decoded.exp !== 'number') return null;
     if (decoded.exp < Math.floor(Date.now() / 1000)) return null;
+    if (isSessionRevokedInMemory(decoded.uid, decoded.deviceId, decoded.sid)) {
+      return null;
+    }
     return {
       uid: decoded.uid,
       email: decoded.email || '',
       role: decoded.role === 'admin' ? 'admin' : 'user',
       name: decoded.name || '',
+      sid: decoded.sid,
+      deviceId: decoded.deviceId,
       exp: decoded.exp,
     };
   } catch {
@@ -124,13 +135,15 @@ export function isHttpsRequest(req: NextRequest): boolean {
 export function attachSessionCookie(
   res: NextResponse,
   req: NextRequest,
-  actor: { uid: string; email: string; role?: AppRole; name?: string }
+  actor: { uid: string; email: string; role?: AppRole; name?: string; sid?: string; deviceId?: string }
 ): void {
   const token = createSessionToken({
     uid: actor.uid,
     email: actor.email,
     role: actor.role === 'admin' ? 'admin' : 'user',
     name: actor.name,
+    sid: actor.sid,
+    deviceId: actor.deviceId,
   });
 
   const secure = isHttpsRequest(req);
@@ -509,6 +522,8 @@ export async function authenticateRequest(req: NextRequest): Promise<{
         email: verifiedSession.email,
         role: effectiveRole,
         name: verifiedSession.name,
+        sid: verifiedSession.sid,
+        deviceId: verifiedSession.deviceId,
         authMethod: 'signed_cookie',
       },
     };

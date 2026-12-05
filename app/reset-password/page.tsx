@@ -287,7 +287,7 @@ function ResetPasswordFormContent() {
       }
       await Promise.allSettled([
         fetch('/api/auth/logout', { method: 'POST' }),
-        supabase.auth.signOut(),
+        supabase.auth.signOut({ scope: 'local' }),
       ]);
     } catch {
       // Ignore signout cleanup errors

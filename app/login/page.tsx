@@ -22,6 +22,8 @@ import {
 import { createClient } from '@/utils/supabase/client';
 import { getAuthProviderInfo } from '@/lib/authProvider';
 import { isMobileViewportNow } from '@/lib/useViewport';
+import { getOrCreateClientDeviceId } from '@/lib/deviceSession';
+import { useFeatureFlags } from '@/components/FeatureFlagsProvider';
 import AnimatedLogoutButton from '@/components/AnimatedLogoutButton';
 import { AnimatePresence, LayoutGroup, motion } from 'motion/react';
 import {
@@ -57,6 +59,7 @@ export default function LoginPage() {
   const [isConfirmingSignOut, setIsConfirmingSignOut] = useState(false);
 
   const supabase = React.useMemo(() => createClient(), []);
+  const { emailLoginEnabled } = useFeatureFlags();
   const googleOAuthPendingRef = React.useRef(false);
   const googleOAuthStartedAtRef = React.useRef(0);
   const googlePopupRef = React.useRef<Window | null>(null);
@@ -208,15 +211,27 @@ export default function LoginPage() {
 
   const handleSignOut = async () => {
     try {
+      const deviceId = getOrCreateClientDeviceId();
+      const {
+        data: { session },
+      } = await supabase.auth.getSession().catch(() => ({ data: { session: null } }));
       if (typeof window !== 'undefined') {
         localStorage.removeItem('retail_calc_auth_user');
       }
       setShowSignOutConfirm(false);
       setCurrentUser(null);
-      setSuccessMsg('Signed out successfully.');
+      setSuccessMsg('Signed out on this device. Your other devices remain signed in.');
       void Promise.allSettled([
-        fetch('/api/auth/logout', { method: 'POST' }),
-        supabase.auth.signOut(),
+        fetch('/api/auth/logout', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'x-device-id': deviceId,
+            ...(session?.access_token ? { Authorization: `Bearer ${session.access_token}` } : {}),
+          },
+          body: JSON.stringify({ deviceId }),
+        }),
+        supabase.auth.signOut({ scope: 'local' }),
       ]);
     } catch (err: any) {
       console.warn('Sign out warning:', err);
@@ -363,6 +378,10 @@ export default function LoginPage() {
 
   const handleEmailSignIn = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (!emailLoginEnabled) {
+      setError('Email login is currently closed (TEMPORARY CLOSE).');
+      return;
+    }
     if (!email || !password) {
       setError('Please provide your email and password.');
       return;
@@ -399,10 +418,15 @@ export default function LoginPage() {
         password,
       });
 
+      const deviceId = getOrCreateClientDeviceId();
+
       if (!error && data?.user) {
         await fetch('/api/auth/email', {
           method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
+          headers: {
+            'Content-Type': 'application/json',
+            'x-device-id': deviceId,
+          },
           body: JSON.stringify({
             action: 'signin',
             email: cleanEmail,
@@ -410,6 +434,7 @@ export default function LoginPage() {
             displayName: data.user.user_metadata?.full_name,
             supabaseAccessToken: data.session?.access_token,
             forceSync: true,
+            deviceId,
           }),
         }).catch(() => {});
 
@@ -419,6 +444,8 @@ export default function LoginPage() {
             headers: {
               'Content-Type': 'application/json',
               Authorization: `Bearer ${data.session.access_token}`,
+              'x-device-id': deviceId,
+              'x-session-mode': 'login',
             },
           }).catch(() => {});
         }
@@ -438,11 +465,15 @@ export default function LoginPage() {
 
       const fallbackRes = await fetch('/api/auth/email', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: {
+          'Content-Type': 'application/json',
+          'x-device-id': deviceId,
+        },
         body: JSON.stringify({
           action: 'signin',
           email: cleanEmail,
           password,
+          deviceId,
         }),
       });
       const fallbackData = await fallbackRes.json().catch(() => ({}));
@@ -471,6 +502,10 @@ export default function LoginPage() {
 
   const handleEmailSignUp = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (!emailLoginEnabled) {
+      setError('Email registration is currently closed (TEMPORARY CLOSE).');
+      return;
+    }
     if (!email || !password) {
       setError('Please provide an email and password.');
       return;
@@ -507,6 +542,8 @@ export default function LoginPage() {
             error.message.toLowerCase().includes('already exists'))) ||
         (data?.user && Array.isArray(data.user.identities) && data.user.identities.length === 0);
 
+      const deviceId = getOrCreateClientDeviceId();
+
       if (isAlreadyRegistered) {
         const { data: signInData, error: signInErr } = await supabase.auth.signInWithPassword({
           email: cleanEmail,
@@ -515,7 +552,10 @@ export default function LoginPage() {
         if (!signInErr && signInData?.user) {
           await fetch('/api/auth/email', {
             method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
+            headers: {
+              'Content-Type': 'application/json',
+              'x-device-id': deviceId,
+            },
             body: JSON.stringify({
               action: 'signup',
               email: cleanEmail,
@@ -523,6 +563,7 @@ export default function LoginPage() {
               displayName: cleanName,
               supabaseAccessToken: signInData.session?.access_token,
               forceSync: true,
+              deviceId,
             }),
           }).catch(() => {});
 
@@ -553,7 +594,10 @@ export default function LoginPage() {
       if (data?.session && data?.user) {
         await fetch('/api/auth/email', {
           method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
+          headers: {
+            'Content-Type': 'application/json',
+            'x-device-id': deviceId,
+          },
           body: JSON.stringify({
             action: 'signup',
             email: cleanEmail,
@@ -561,6 +605,7 @@ export default function LoginPage() {
             displayName: cleanName,
             supabaseAccessToken: data.session.access_token,
             forceSync: true,
+            deviceId,
           }),
         }).catch(() => null);
 
@@ -1059,7 +1104,45 @@ export default function LoginPage() {
 
               <AnimatePresence mode="wait" initial={false}>
               {/* Email Tab */}
-              {(activeTab === 'email_login' || activeTab === 'email_signup') && (
+              {(activeTab === 'email_login' || activeTab === 'email_signup') && !emailLoginEnabled && (
+                <motion.div
+                  key="login-tab-email-closed"
+                  initial={{ opacity: 0, x: -10 }}
+                  animate={{ opacity: 1, x: 0 }}
+                  exit={{ opacity: 0, x: -10 }}
+                  transition={FAST_FADE_TRANSITION}
+                  style={GPU_STYLE}
+                  className="rounded-2xl border border-amber-200 bg-amber-50/80 p-6 text-center space-y-4"
+                >
+                  <div className="w-12 h-12 rounded-2xl bg-amber-500/15 border border-amber-500/30 text-amber-700 flex items-center justify-center mx-auto">
+                    <Lock className="w-6 h-6" />
+                  </div>
+                  <div className="space-y-1.5">
+                    <span className="inline-flex items-center px-3 py-1 rounded-lg bg-amber-500/20 border border-amber-500/35 text-[11px] font-black uppercase tracking-[0.16em] text-amber-900">
+                      TEMPORARY CLOSE
+                    </span>
+                    <h4 className="text-base font-extrabold text-slate-900 pt-1">
+                      Email Login Temporarily Closed
+                    </h4>
+                    <p className="text-xs text-slate-600 leading-relaxed max-w-xs mx-auto">
+                      Email sign-in and account registration are currently disabled. Please sign in using Google instead.
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setActiveTab('google');
+                      setError(null);
+                      setSuccessMsg(null);
+                    }}
+                    className="w-full py-2.5 px-4 rounded-xl bg-slate-900 text-white font-bold text-xs hover:bg-slate-800 transition-colors cursor-pointer"
+                  >
+                    Switch to Google Sign-In
+                  </button>
+                </motion.div>
+              )}
+
+              {(activeTab === 'email_login' || activeTab === 'email_signup') && emailLoginEnabled && (
                 <motion.form
                   key={activeTab}
                   initial={{ opacity: 0, x: -10 }}

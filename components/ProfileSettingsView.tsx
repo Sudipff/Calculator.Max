@@ -34,7 +34,6 @@ import {
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
 import { createClient } from '@/utils/supabase/client';
-import GlassmorphismLabSection from './GlassmorphismLabSection';
 import BackupSettingsView from './BackupSettingsView';
 import type { HistoryItem } from '../lib/historyStorage';
 import {
@@ -56,7 +55,9 @@ import { OfflineWifiIndicator } from './PwaRuntime';
 import SubscriptionView, { type SubscriptionPlanId } from './SubscriptionView';
 import AnimatedLogoutButton from './AnimatedLogoutButton';
 import CurrencySelectionModal from './CurrencySelectionModal';
+import ActiveDevicesPanel from './ActiveDevicesPanel';
 import { useTheme } from './ThemeProvider';
+import { useFeatureFlags } from './FeatureFlagsProvider';
 import { showNotification } from '@/lib/notifications';
 import { getAuthProviderInfo } from '@/lib/authProvider';
 import {
@@ -176,6 +177,7 @@ export default function ProfileSettingsView({
 
   // Preferences persisted to localStorage (Theme synced directly with global ThemeProvider)
   const { theme: themeMode, setTheme: setGlobalTheme } = useTheme();
+  const { emailLoginEnabled, setEmailLoginEnabled } = useFeatureFlags();
   const [localUnitSystem, setLocalUnitSystem] = useState<'metric' | 'imperial'>('metric');
   const [notifyUpdates, setNotifyUpdates] = useState(true);
   const [notifyGoals, setNotifyGoals] = useState(true);
@@ -553,6 +555,19 @@ export default function ProfileSettingsView({
       id: 'dev-mode-progress',
       message: 'Developer Mode disabled',
       type: 'info',
+      duration: 2200,
+    });
+  };
+
+  const handleToggleEmailLogin = () => {
+    const next = !emailLoginEnabled;
+    setEmailLoginEnabled(next);
+    showNotification({
+      id: 'adv-email-login-flag',
+      message: next
+        ? 'Email Login enabled'
+        : 'Email Login disabled (TEMPORARY CLOSE)',
+      type: next ? 'success' : 'info',
       duration: 2200,
     });
   };
@@ -1325,7 +1340,7 @@ export default function ProfileSettingsView({
                       Developer Mode Active
                     </span>
                     <span className="block text-[13px] sm:text-sm text-slate-500 dark:text-slate-400">
-                      Unlocked experimental glassmorphism &amp; UI controls
+                      Unlocked advanced authentication &amp; system controls
                     </span>
                   </div>
                 </div>
@@ -1337,6 +1352,62 @@ export default function ProfileSettingsView({
                   className="min-h-[42px] px-4 py-2 rounded-xl bg-white/75 dark:bg-slate-800/85 hover:bg-rose-50 dark:hover:bg-rose-950/60 border border-slate-200 dark:border-slate-700 text-rose-600 dark:text-rose-400 text-[13.5px] sm:text-sm font-bold transition-colors cursor-pointer shrink-0"
                 >
                   Turn Off Developer Mode
+                </button>
+              </div>
+
+              {/* Advance Section: Email Login Global Feature Flag */}
+              <div
+                data-glass="surface"
+                className="bg-white/60 dark:bg-slate-900/75 rounded-2xl border border-white/80 dark:border-slate-700/70 shadow-[0_2px_12px_rgba(15,23,42,0.03)] px-4 py-4 sm:px-5 sm:py-4 flex items-center justify-between gap-3"
+              >
+                <div className="flex items-center gap-3 min-w-0 flex-1">
+                  <span
+                    className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 text-white shadow-sm ${
+                      emailLoginEnabled
+                        ? 'bg-gradient-to-br from-blue-500 to-indigo-600 shadow-blue-500/25'
+                        : 'bg-gradient-to-br from-slate-500 to-slate-700 shadow-slate-500/25'
+                    }`}
+                  >
+                    <Mail className="w-[18px] h-[18px]" />
+                  </span>
+                  <div className="min-w-0 flex-1">
+                    <div className="flex items-center gap-2 flex-wrap">
+                      <span className="text-base sm:text-[17px] font-bold text-slate-900 dark:text-slate-100 truncate">
+                        Enable Email Login
+                      </span>
+                      <span
+                        className={`px-2 py-0.5 rounded-md text-[10.5px] font-extrabold uppercase tracking-wider ${
+                          emailLoginEnabled
+                            ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border border-emerald-500/25'
+                            : 'bg-amber-500/15 text-amber-800 dark:text-amber-300 border border-amber-500/25'
+                        }`}
+                      >
+                        {emailLoginEnabled ? 'Active' : 'Temporary Close'}
+                      </span>
+                    </div>
+                    <span className="block text-[13px] sm:text-sm text-slate-500 dark:text-slate-400">
+                      Disabled by default. Toggle on to enable Email sign-in &amp; registration.
+                    </span>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  role="switch"
+                  aria-checked={emailLoginEnabled}
+                  aria-label="Enable Email Login"
+                  onClick={handleToggleEmailLogin}
+                  className={`relative w-12 h-7 rounded-full transition-colors cursor-pointer shrink-0 ${
+                    emailLoginEnabled ? 'bg-blue-600' : 'bg-slate-300 dark:bg-slate-700'
+                  }`}
+                >
+                  <motion.span
+                    data-switch-thumb="true"
+                    initial={false}
+                    animate={{ x: emailLoginEnabled ? 20 : 0 }}
+                    transition={SPRING_SNAPPY}
+                    style={GPU_STYLE}
+                    className="block absolute top-0.5 left-0.5 w-6 h-6 rounded-full bg-white shadow-sm pointer-events-none"
+                  />
                 </button>
               </div>
 
@@ -1385,9 +1456,6 @@ export default function ProfileSettingsView({
                 </button>
               </div>
               </div>
-
-              {/* Relocated Glassmorphism Lab Settings */}
-              <GlassmorphismLabSection />
             </div>
           </motion.div>
         ) : (
@@ -1608,9 +1676,14 @@ export default function ProfileSettingsView({
                 <span className="w-9 h-9 rounded-xl bg-gradient-to-br from-emerald-500 to-teal-600 text-white shadow-sm shadow-emerald-500/25 flex items-center justify-center shrink-0">
                   <ShieldCheck className="w-[18px] h-[18px]" />
                 </span>
-                <span className="text-base sm:text-[17px] font-semibold text-slate-800 dark:text-slate-100 truncate">
-                  Security &amp; Password
-                </span>
+                <div className="min-w-0 flex-1">
+                  <span className="block text-base sm:text-[17px] font-semibold text-slate-800 dark:text-slate-100 truncate">
+                    Security &amp; Password
+                  </span>
+                  <span className="block text-[12.5px] sm:text-xs text-slate-500 dark:text-slate-400 truncate">
+                    Password &amp; active devices
+                  </span>
+                </div>
               </div>
               <div className="flex items-center gap-1.5 text-[13.5px] sm:text-sm font-semibold text-emerald-700 dark:text-emerald-400 shrink-0">
                 <span className="hidden sm:inline">Encrypted</span>
@@ -1634,7 +1707,7 @@ export default function ProfileSettingsView({
                   transition={{ duration: 0.2, ease: EASE_120HZ }}
                   className="overflow-hidden"
                 >
-                  <div className="px-4 pb-4 pt-2 bg-slate-50/60 dark:bg-slate-900/50 border-t border-slate-100 dark:border-slate-800 space-y-2.5">
+                  <div className="px-4 pb-4 pt-3 bg-slate-50/60 dark:bg-slate-900/50 border-t border-slate-100 dark:border-slate-800 space-y-3.5">
                     {currentUser ? (
                       authProvider.isEmailPassword ? (
                         <button
@@ -1663,6 +1736,11 @@ export default function ProfileSettingsView({
                         <span>Sign In to Manage Password</span>
                       </button>
                     )}
+
+                    <ActiveDevicesPanel
+                      currentUser={currentUser}
+                      onRemoteRevokedCurrent={onSignOut}
+                    />
                   </div>
                 </motion.div>
               )}
@@ -2116,7 +2194,7 @@ export default function ProfileSettingsView({
                       Advanced Options
                     </span>
                     <span className="block text-[13px] sm:text-sm text-slate-500 dark:text-slate-400 truncate">
-                      Glassmorphism Lab &amp; developer controls
+                      Email login, invoice &amp; developer controls
                     </span>
                   </div>
                 </div>

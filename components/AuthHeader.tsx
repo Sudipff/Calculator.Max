@@ -6,6 +6,9 @@ import { createClient } from '@/utils/supabase/client';
 import { type User as SupabaseUser } from '@supabase/supabase-js';
 import { getAuthProviderInfo } from '@/lib/authProvider';
 import { isMobileViewportNow } from '@/lib/useViewport';
+import { getOrCreateClientDeviceId } from '@/lib/deviceSession';
+import { showNotification } from '@/lib/notifications';
+import { useFeatureFlags } from './FeatureFlagsProvider';
 import AnimatedLogoutButton from './AnimatedLogoutButton';
 import AnimatedDeleteButton from './AnimatedDeleteButton';
 import { AnimatePresence, LayoutGroup, motion } from 'motion/react';
@@ -103,9 +106,11 @@ export default function AuthHeader({
   const [privacyNotice, setPrivacyNotice] = useState<string | null>(null);
 
   const supabase = React.useMemo(() => createClient(), []);
+  const { emailLoginEnabled } = useFeatureFlags();
   const onUserChangedRef = useRef(onUserChanged);
   const onSyncHistoryRef = useRef(onSyncHistory);
   const syncedUserIdRef = useRef<string | null>(null);
+  const remoteRevokeInProgressRef = useRef(false);
   const googleOAuthPendingRef = useRef(false);
   const googleOAuthStartedAtRef = useRef(0);
   const googlePopupRef = useRef<Window | null>(null);
@@ -264,7 +269,7 @@ export default function AuthHeader({
           onUserChangedRef.current?.(session.user);
           if (syncedUserIdRef.current !== session.user.id) {
             syncedUserIdRef.current = session.user.id;
-            syncUserToCloudSql(session.user);
+            syncUserToCloudSql(session.user, _event === 'SIGNED_IN' ? 'login' : 'heartbeat');
           }
         } else {
           if (typeof window !== 'undefined') {
@@ -358,23 +363,158 @@ export default function AuthHeader({
     };
   }, [clearGoogleOAuthWatchers, supabase]);
 
-  const syncUserToCloudSql = async (supabaseUser: SupabaseUser) => {
+  const handleRemoteRevokedSignOut = React.useCallback(async () => {
+    if (remoteRevokeInProgressRef.current) return;
+    remoteRevokeInProgressRef.current = true;
+    try {
+      const deviceId = getOrCreateClientDeviceId();
+      if (typeof window !== 'undefined') {
+        localStorage.removeItem('retail_calc_auth_user');
+      }
+      setShowSignOutConfirm(false);
+      setUser(null);
+      setActiveTab('google');
+      setError(null);
+      setSuccessMsg(null);
+      setShowModal(false);
+      setIsFullPage(false);
+      setConfirmEraseData(false);
+      setPrivacyNotice(null);
+      syncedUserIdRef.current = null;
+      onUserChangedRef.current?.(null);
+
+      showNotification('This device session was signed out remotely from Security Settings.', 'warning');
+
+      await Promise.allSettled([
+        fetch('/api/auth/logout', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'x-device-id': deviceId,
+          },
+          body: JSON.stringify({ deviceId }),
+        }),
+        supabase.auth.signOut({ scope: 'local' }),
+      ]);
+    } finally {
+      window.setTimeout(() => {
+        remoteRevokeInProgressRef.current = false;
+      }, 1500);
+    }
+  }, [supabase]);
+
+  // Multi-device session heartbeat & real-time remote termination watcher
+  useEffect(() => {
+    const activeUid = user?.id;
+    if (!activeUid || activeUid === 'demo-user-pro') return;
+
+    let cancelled = false;
+    const deviceId = getOrCreateClientDeviceId();
+
+    const runHeartbeat = async () => {
+      if (cancelled || remoteRevokeInProgressRef.current) return;
+      try {
+        const {
+          data: { session },
+        } = await supabase.auth.getSession();
+        const headers: Record<string, string> = {
+          'Content-Type': 'application/json',
+          'x-device-id': deviceId,
+        };
+        if (session?.access_token) {
+          headers.Authorization = `Bearer ${session.access_token}`;
+        }
+        const res = await fetch('/api/auth/sessions', {
+          method: 'POST',
+          headers,
+          body: JSON.stringify({ deviceId, mode: 'heartbeat' }),
+        });
+        if (cancelled) return;
+        const data = await res.json().catch(() => ({}));
+        if (data?.revoked) {
+          void handleRemoteRevokedSignOut();
+        }
+      } catch {
+        // Ignore transient network errors during heartbeat
+      }
+    };
+
+    void runHeartbeat();
+    const intervalId = window.setInterval(() => {
+      if (document.visibilityState === 'visible') {
+        void runHeartbeat();
+      }
+    }, 60_000);
+
+    const onWindowFocus = () => {
+      void runHeartbeat();
+    };
+    const onVisibility = () => {
+      if (document.visibilityState === 'visible') {
+        void runHeartbeat();
+      }
+    };
+
+    window.addEventListener('focus', onWindowFocus);
+    document.addEventListener('visibilitychange', onVisibility);
+
+    // Real-time remote revocation listener via Supabase Realtime
+    const channel = supabase
+      .channel(`active-session-${activeUid}-${deviceId}`)
+      .on(
+        'postgres_changes',
+        {
+          event: '*',
+          schema: 'public',
+          table: 'user_active_sessions',
+          filter: `user_id=eq.${activeUid}`,
+        },
+        (payload: any) => {
+          const row = payload?.new || payload?.old;
+          if (!row || String(row.device_id || '') !== deviceId) return;
+          if (payload.eventType === 'DELETE' || Boolean(payload?.new?.revoked_at)) {
+            void handleRemoteRevokedSignOut();
+          }
+        }
+      )
+      .subscribe();
+
+    return () => {
+      cancelled = true;
+      window.clearInterval(intervalId);
+      window.removeEventListener('focus', onWindowFocus);
+      document.removeEventListener('visibilitychange', onVisibility);
+      void supabase.removeChannel(channel);
+    };
+  }, [user?.id, supabase, handleRemoteRevokedSignOut]);
+
+  const syncUserToCloudSql = async (
+    supabaseUser: SupabaseUser,
+    sessionMode: 'login' | 'heartbeat' = 'heartbeat'
+  ) => {
     try {
       setSyncing(true);
       setError(null);
       const { data: { session } } = await supabase.auth.getSession();
       if (!session?.access_token) return;
+      const deviceId = getOrCreateClientDeviceId();
       const res = await fetch('/api/auth/sync', {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
           Authorization: `Bearer ${session.access_token}`,
+          'x-device-id': deviceId,
+          'x-session-mode': sessionMode,
         },
       });
       if (res.ok) {
         onSyncHistoryRef.current?.();
       } else {
         const errData = await res.json().catch(() => ({}));
+        if (errData?.revoked) {
+          void handleRemoteRevokedSignOut();
+          return;
+        }
         console.warn('Cloud SQL auth sync info:', errData);
       }
     } catch (err: any) {
@@ -534,6 +674,10 @@ export default function AuthHeader({
 
   const handleEmailSignIn = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (!emailLoginEnabled) {
+      setError('Email login is currently closed (TEMPORARY CLOSE).');
+      return;
+    }
     if (!email || !password) {
       setError('Please enter both email and password.');
       return;
@@ -570,10 +714,15 @@ export default function AuthHeader({
         password,
       });
 
+      const deviceId = getOrCreateClientDeviceId();
+
       if (!error && data?.user) {
         await fetch('/api/auth/email', {
           method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
+          headers: {
+            'Content-Type': 'application/json',
+            'x-device-id': deviceId,
+          },
           body: JSON.stringify({
             action: 'signin',
             email: cleanEmail,
@@ -581,6 +730,7 @@ export default function AuthHeader({
             displayName: data.user.user_metadata?.full_name,
             supabaseAccessToken: data.session?.access_token,
             forceSync: true,
+            deviceId,
           }),
         }).catch(() => {});
 
@@ -591,7 +741,7 @@ export default function AuthHeader({
         setShowModal(false);
         setIsFullPage(false);
         if (onUserChanged) onUserChanged(data.user);
-        await syncUserToCloudSql(data.user);
+        await syncUserToCloudSql(data.user, 'login');
         return;
       }
 
@@ -605,11 +755,15 @@ export default function AuthHeader({
       // Fallback to backend email auth store only for legacy locally stored credentials
       const fallbackRes = await fetch('/api/auth/email', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: {
+          'Content-Type': 'application/json',
+          'x-device-id': deviceId,
+        },
         body: JSON.stringify({
           action: 'signin',
           email: cleanEmail,
           password,
+          deviceId,
         }),
       });
       const fallbackData = await fallbackRes.json().catch(() => ({}));
@@ -641,6 +795,10 @@ export default function AuthHeader({
 
   const handleEmailSignUp = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (!emailLoginEnabled) {
+      setError('Email registration is currently closed (TEMPORARY CLOSE).');
+      return;
+    }
     if (!email || !password) {
       setError('Please provide an email and password.');
       return;
@@ -679,6 +837,8 @@ export default function AuthHeader({
             error.message.toLowerCase().includes('already exists'))) ||
         (data?.user && Array.isArray(data.user.identities) && data.user.identities.length === 0);
 
+      const deviceId = getOrCreateClientDeviceId();
+
       if (isAlreadyRegistered) {
         // 1. Try signing in directly with Supabase in case password matches
         const { data: signInData, error: signInErr } = await supabase.auth.signInWithPassword({
@@ -688,7 +848,10 @@ export default function AuthHeader({
         if (!signInErr && signInData?.user) {
           await fetch('/api/auth/email', {
             method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
+            headers: {
+              'Content-Type': 'application/json',
+              'x-device-id': deviceId,
+            },
             body: JSON.stringify({
               action: 'signup',
               email: cleanEmail,
@@ -696,6 +859,7 @@ export default function AuthHeader({
               displayName: cleanName,
               supabaseAccessToken: signInData.session?.access_token,
               forceSync: true,
+              deviceId,
             }),
           }).catch(() => {});
 
@@ -706,7 +870,7 @@ export default function AuthHeader({
           setShowModal(false);
           setIsFullPage(false);
           if (onUserChanged) onUserChanged(signInData.user);
-          await syncUserToCloudSql(signInData.user);
+          await syncUserToCloudSql(signInData.user, 'login');
           return;
         }
 
@@ -731,7 +895,10 @@ export default function AuthHeader({
       if (data?.session && data?.user) {
         await fetch('/api/auth/email', {
           method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
+          headers: {
+            'Content-Type': 'application/json',
+            'x-device-id': deviceId,
+          },
           body: JSON.stringify({
             action: 'signup',
             email: cleanEmail,
@@ -739,6 +906,7 @@ export default function AuthHeader({
             displayName: cleanName,
             supabaseAccessToken: data.session.access_token,
             forceSync: true,
+            deviceId,
           }),
         }).catch(() => null);
 
@@ -749,7 +917,7 @@ export default function AuthHeader({
         setShowModal(false);
         setIsFullPage(false);
         if (onUserChanged) onUserChanged(data.user);
-        await syncUserToCloudSql(data.user);
+        await syncUserToCloudSql(data.user, 'login');
         return;
       }
 
@@ -957,6 +1125,10 @@ export default function AuthHeader({
 
   const handleSignOut = async () => {
     try {
+      const deviceId = getOrCreateClientDeviceId();
+      const {
+        data: { session },
+      } = await supabase.auth.getSession().catch(() => ({ data: { session: null } }));
       if (typeof window !== 'undefined') {
         localStorage.removeItem('retail_calc_auth_user');
       }
@@ -973,10 +1145,18 @@ export default function AuthHeader({
       syncedUserIdRef.current = null;
       if (onUserChanged) onUserChanged(null);
 
-      // Revoke server cookie & Supabase session asynchronously without blocking UI transition
+      // Revoke ONLY this device's server session & local Supabase session so other devices stay signed in
       void Promise.allSettled([
-        fetch('/api/auth/logout', { method: 'POST' }),
-        supabase.auth.signOut(),
+        fetch('/api/auth/logout', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'x-device-id': deviceId,
+            ...(session?.access_token ? { Authorization: `Bearer ${session.access_token}` } : {}),
+          },
+          body: JSON.stringify({ deviceId }),
+        }),
+        supabase.auth.signOut({ scope: 'local' }),
       ]);
     } catch (err: any) {
       console.warn('Sign out warning:', err);
@@ -1549,7 +1729,45 @@ export default function AuthHeader({
                   )}
 
                   {/* Tab 2: Email Authentication */}
-                  {(activeTab === 'email_login' || activeTab === 'email_signup') && (
+                  {(activeTab === 'email_login' || activeTab === 'email_signup') && !emailLoginEnabled && (
+                    <motion.div
+                      key="auth-tab-email-closed"
+                      initial={{ opacity: 0, x: 10 }}
+                      animate={{ opacity: 1, x: 0 }}
+                      exit={{ opacity: 0, x: 10 }}
+                      transition={FAST_FADE_TRANSITION}
+                      style={GPU_STYLE}
+                      className="rounded-2xl border border-amber-200 dark:border-amber-500/40 bg-amber-50/80 dark:bg-amber-950/35 p-6 text-center space-y-4"
+                    >
+                      <div className="w-12 h-12 rounded-2xl bg-amber-500/15 dark:bg-amber-500/20 border border-amber-500/30 text-amber-700 dark:text-amber-300 flex items-center justify-center mx-auto">
+                        <Lock className="w-6 h-6" />
+                      </div>
+                      <div className="space-y-1.5">
+                        <span className="inline-flex items-center px-3 py-1 rounded-lg bg-amber-500/20 dark:bg-amber-500/25 border border-amber-500/35 text-[11px] font-black uppercase tracking-[0.16em] text-amber-900 dark:text-amber-200">
+                          TEMPORARY CLOSE
+                        </span>
+                        <h4 className="text-base font-extrabold text-slate-900 dark:text-white pt-1">
+                          Email Login Temporarily Closed
+                        </h4>
+                        <p className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed max-w-xs mx-auto">
+                          Email sign-in and account registration are currently disabled. Please sign in using Google instead.
+                        </p>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setActiveTab('google');
+                          setError(null);
+                          setSuccessMsg(null);
+                        }}
+                        className="w-full py-2.5 px-4 rounded-xl bg-slate-900 dark:bg-white text-white dark:text-slate-900 font-bold text-xs hover:opacity-90 transition-opacity cursor-pointer"
+                      >
+                        Switch to Google Sign-In
+                      </button>
+                    </motion.div>
+                  )}
+
+                  {(activeTab === 'email_login' || activeTab === 'email_signup') && emailLoginEnabled && (
                     <motion.form
                       key={activeTab}
                       initial={{ opacity: 0, x: 10 }}

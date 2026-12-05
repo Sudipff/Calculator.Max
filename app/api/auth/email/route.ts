@@ -18,6 +18,8 @@ import {
 import { sanitizeEmail, sanitizePlainText, validatePasswordInput } from '@/lib/validation';
 import { verifyOrDecodeToken } from '@/lib/auth-helper';
 import { logSecurityEvent } from '@/lib/auditLog';
+import { sanitizeDeviceId } from '@/lib/deviceSession';
+import { registerOrHeartbeatDeviceSession } from '@/lib/sessionStore';
 
 export const dynamic = 'force-dynamic';
 
@@ -71,9 +73,39 @@ export async function POST(req: NextRequest) {
       displayName,
       supabaseAccessToken,
       forceSync,
+      deviceId: rawDeviceId,
     } = body as Record<string, unknown>;
 
     const cleanEmail = sanitizeEmail(email);
+    const cleanDeviceId = sanitizeDeviceId(rawDeviceId || req.headers.get('x-device-id'));
+    const userAgent = req.headers.get('user-agent');
+    const supabaseTokenStr =
+      typeof supabaseAccessToken === 'string' && supabaseAccessToken.trim()
+        ? supabaseAccessToken.trim()
+        : undefined;
+
+    const bindDeviceSession = async (
+      res: NextResponse,
+      actor: { uid: string; email: string; role: 'user' | 'admin'; name?: string }
+    ) => {
+      let sid: string | undefined;
+      if (cleanDeviceId) {
+        const reg = await registerOrHeartbeatDeviceSession({
+          uid: actor.uid,
+          deviceId: cleanDeviceId,
+          mode: 'login',
+          userAgent,
+          ipAddress: ip,
+          accessToken: supabaseTokenStr,
+        }).catch(() => null);
+        sid = reg?.session?.id;
+      }
+      attachSessionCookie(res, req, {
+        ...actor,
+        sid,
+        deviceId: cleanDeviceId || undefined,
+      });
+    };
 
     // Pre-verify Supabase JWT if caller is syncing an already-authenticated Supabase session
     // so successful post-login cookie syncs do not double-charge the brute-force rate limiter.
@@ -229,7 +261,7 @@ export async function POST(req: NextRequest) {
             },
             { headers: rateHeaders }
           );
-          attachSessionCookie(res, req, {
+          await bindDeviceSession(res, {
             uid: existing.uid,
             email: existing.email,
             role: existing.role,
@@ -289,7 +321,7 @@ export async function POST(req: NextRequest) {
         },
         { headers: rateHeaders }
       );
-      attachSessionCookie(res, req, {
+      await bindDeviceSession(res, {
         uid: saved.uid,
         email: saved.email,
         role: saved.role,
@@ -324,7 +356,7 @@ export async function POST(req: NextRequest) {
             },
             { headers: rateHeaders }
           );
-          attachSessionCookie(res, req, {
+          await bindDeviceSession(res, {
             uid: updated.uid,
             email: updated.email,
             role: updated.role,
@@ -389,7 +421,7 @@ export async function POST(req: NextRequest) {
           },
           { headers: rateHeaders }
         );
-        attachSessionCookie(res, req, {
+        await bindDeviceSession(res, {
           uid: existing.uid,
           email: existing.email,
           role: existing.role,
@@ -423,7 +455,7 @@ export async function POST(req: NextRequest) {
           },
           { headers: rateHeaders }
         );
-        attachSessionCookie(res, req, {
+        await bindDeviceSession(res, {
           uid: initialized.uid,
           email: initialized.email,
           role: initialized.role,

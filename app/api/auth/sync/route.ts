@@ -5,11 +5,14 @@ import {
   attachSessionCookie,
   buildRateLimitHeaders,
   checkRateLimit,
+  clearSessionCookie,
   getClientIp,
   verifyCsrfAndOrigin,
   AppRole,
 } from '@/lib/security';
 import { logSecurityEvent } from '@/lib/auditLog';
+import { sanitizeDeviceId } from '@/lib/deviceSession';
+import { registerOrHeartbeatDeviceSession } from '@/lib/sessionStore';
 
 export const dynamic = 'force-dynamic';
 
@@ -55,6 +58,31 @@ export async function POST(req: NextRequest) {
     }
 
     const { uid, email, name, picture } = userToken;
+    const deviceId = sanitizeDeviceId(req.headers.get('x-device-id'));
+    const sessionMode: 'login' | 'heartbeat' =
+      req.headers.get('x-session-mode') === 'login' ? 'login' : 'heartbeat';
+
+    let sid: string | undefined;
+    if (deviceId) {
+      const reg = await registerOrHeartbeatDeviceSession({
+        uid,
+        deviceId,
+        mode: sessionMode,
+        userAgent: req.headers.get('user-agent'),
+        ipAddress: ip,
+        accessToken: token,
+      }).catch(() => null);
+
+      if (reg?.revoked) {
+        const revokedRes = NextResponse.json(
+          { success: false, revoked: true, error: 'This device session was signed out remotely.' },
+          { status: 401 }
+        );
+        clearSessionCookie(revokedRes, req);
+        return revokedRes;
+      }
+      sid = reg?.session?.id;
+    }
 
     const userRecord = await getOrCreateUser(
       uid,
@@ -64,12 +92,14 @@ export async function POST(req: NextRequest) {
     );
 
     const role: AppRole = userRecord?.role === 'admin' ? 'admin' : 'user';
-    const res = NextResponse.json({ success: true, user: userRecord });
+    const res = NextResponse.json({ success: true, user: userRecord, sessionId: sid });
     attachSessionCookie(res, req, {
       uid,
       email: email || '',
       role,
       name: name || '',
+      sid,
+      deviceId: deviceId || undefined,
     });
 
     await logSecurityEvent({
