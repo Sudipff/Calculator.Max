@@ -63,6 +63,8 @@ import {
   limitDigits,
   limitWords,
 } from '@/lib/posInputLimits';
+import { handleClampedPaste } from '@/lib/inputLimits';
+import { LinkifiedText, ClickablePhoneLink } from '@/components/LinkifiedText';
 import {
   PosProduct,
   PosInvoice,
@@ -2537,9 +2539,20 @@ export default function PosBillingView({
                 type="text"
                 inputMode="search"
                 enterKeyHint="search"
+                maxLength={POS_FIELD_LIMITS.searchChars}
                 data-glass="search"
                 value={activeSearchValue}
-                onChange={(e) => handleActiveSearchChange(e.target.value)}
+                onChange={(e) =>
+                  handleActiveSearchChange(limitChars(e.target.value, POS_FIELD_LIMITS.searchChars))
+                }
+                onPaste={(e) =>
+                  handleClampedPaste(
+                    e,
+                    activeSearchValue,
+                    (raw) => limitChars(raw, POS_FIELD_LIMITS.searchChars),
+                    handleActiveSearchChange
+                  )
+                }
                 placeholder={activeSearchPlaceholder}
                 aria-label={activeSearchPlaceholder}
                 className="w-full min-h-[46px] bg-white/70 dark:bg-slate-900/75 backdrop-blur-[10px] border border-slate-400/70 dark:border-slate-700 text-slate-950 dark:text-white font-medium text-[15px] sm:text-base rounded-2xl py-2.5 pl-11 pr-10 shadow-[0_2px_8px_rgba(15,23,42,0.06)] placeholder:text-slate-600 dark:placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-blue-100 focus:border-blue-600 transition-all"
@@ -3538,7 +3551,20 @@ export default function PosBillingView({
                                       max={linkedProduct ? Math.max(0, linkedProduct.stockQty) : undefined}
                                       disabled={isItemOut}
                                       value={item.quantity}
-                                      onChange={(e) => setCartItemQuantityDirect(item.id, e.target.value)}
+                                      onChange={(e) =>
+                                        setCartItemQuantityDirect(
+                                          item.id,
+                                          limitDecimalDigits(e.target.value, POS_FIELD_LIMITS.qtyDigits)
+                                        )
+                                      }
+                                      onPaste={(e) =>
+                                        handleClampedPaste(
+                                          e,
+                                          String(item.quantity),
+                                          (raw) => limitDecimalDigits(raw, POS_FIELD_LIMITS.qtyDigits),
+                                          (next) => setCartItemQuantityDirect(item.id, next)
+                                        )
+                                      }
                                       className={`w-14 h-9 sm:h-10 text-center text-[15px] sm:text-base font-extrabold rounded-xl border outline-none tabular-nums disabled:opacity-50 disabled:cursor-not-allowed ${
                                         isDark
                                           ? 'bg-slate-950 border-slate-700 text-white focus:border-blue-500'
@@ -3665,6 +3691,17 @@ export default function PosBillingView({
                                     limitChars(e.target.value, POS_FIELD_LIMITS.customerNameChars)
                                   );
                                 }}
+                                onPaste={(e) =>
+                                  handleClampedPaste(
+                                    e,
+                                    customerName,
+                                    (raw) => limitChars(raw, POS_FIELD_LIMITS.customerNameChars),
+                                    (next) => {
+                                      customerNameManuallyEditedForPhoneRef.current = true;
+                                      setCustomerName(next);
+                                    }
+                                  )
+                                }
                                 placeholder="Enter customer name"
                                 className={`w-full min-h-[48px] pl-10 ${customerName ? 'pr-12' : 'pr-3.5'} py-2.5 rounded-xl text-[15px] sm:text-base font-medium border outline-none transition-colors ${
                                   checkoutValidationAttempted && !customerName.trim()
@@ -3738,6 +3775,23 @@ export default function PosBillingView({
                                   );
                                   applyPhoneMatchesToForm(localMatches);
                                 }}
+                                onPaste={(e) =>
+                                  handleClampedPaste(
+                                    e,
+                                    customerPhone,
+                                    (raw) => limitDigits(raw, POS_FIELD_LIMITS.customerPhoneDigits),
+                                    (nextPhone) => {
+                                      customerNameManuallyEditedForPhoneRef.current = false;
+                                      setCustomerPhone(nextPhone);
+                                      const localMatches = findCustomerMatchesByPhoneLocal(
+                                        nextPhone,
+                                        invoices,
+                                        userId
+                                      );
+                                      applyPhoneMatchesToForm(localMatches);
+                                    }
+                                  )
+                                }
                                 placeholder="Enter 10-digit mobile number"
                                 className={`w-full min-h-[48px] pl-10 ${customerPhone ? 'pr-12' : 'pr-3.5'} py-2.5 rounded-xl text-[15px] sm:text-base font-medium border outline-none transition-colors ${
                                   checkoutValidationAttempted && !customerPhone.trim()
@@ -3890,10 +3944,28 @@ export default function PosBillingView({
                             <input
                               id="checkout-invoice-notes"
                               type="text"
+                              maxLength={POS_FIELD_LIMITS.invoiceNoteChars}
                               value={invoiceNotes}
                               onChange={(e) =>
                                 setInvoiceNotes(
-                                  limitWords(e.target.value, POS_FIELD_LIMITS.invoiceNoteWords)
+                                  limitWords(
+                                    e.target.value,
+                                    POS_FIELD_LIMITS.invoiceNoteWords,
+                                    POS_FIELD_LIMITS.invoiceNoteChars
+                                  )
+                                )
+                              }
+                              onPaste={(e) =>
+                                handleClampedPaste(
+                                  e,
+                                  invoiceNotes,
+                                  (raw) =>
+                                    limitWords(
+                                      raw,
+                                      POS_FIELD_LIMITS.invoiceNoteWords,
+                                      POS_FIELD_LIMITS.invoiceNoteChars
+                                    ),
+                                  setInvoiceNotes
                                 )
                               }
                               placeholder="Add receipt note or delivery instructions..."
@@ -3960,8 +4032,19 @@ export default function PosBillingView({
                               {customerName.trim() || 'Customer'}
                             </p>
                             <p className="text-xs font-medium text-slate-500 dark:text-slate-400 truncate tabular-nums mt-0.5">
-                              {customerPhone.trim()}
-                              {invoiceNotes.trim() ? ` · ${invoiceNotes.trim()}` : ''}
+                              {customerPhone.trim() ? (
+                                <ClickablePhoneLink
+                                  phone={customerPhone.trim()}
+                                  stopPropagation
+                                  className="text-emerald-700 dark:text-emerald-400 underline decoration-emerald-500/50 underline-offset-2 font-semibold"
+                                />
+                              ) : null}
+                              {invoiceNotes.trim() ? (
+                                <>
+                                  {customerPhone.trim() ? ' · ' : ''}
+                                  <LinkifiedText text={invoiceNotes.trim()} stopPropagation />
+                                </>
+                              ) : null}
                             </p>
                           </div>
                         </div>
@@ -4020,7 +4103,30 @@ export default function PosBillingView({
                               min="0"
                               step="any"
                               value={discountValue}
-                              onChange={(e) => setDiscountValue(e.target.value)}
+                              onChange={(e) =>
+                                setDiscountValue(
+                                  limitDecimalDigits(
+                                    e.target.value,
+                                    discountType === 'percent'
+                                      ? POS_FIELD_LIMITS.taxPercentDigits
+                                      : POS_FIELD_LIMITS.amountDigits
+                                  )
+                                )
+                              }
+                              onPaste={(e) =>
+                                handleClampedPaste(
+                                  e,
+                                  discountValue,
+                                  (raw) =>
+                                    limitDecimalDigits(
+                                      raw,
+                                      discountType === 'percent'
+                                        ? POS_FIELD_LIMITS.taxPercentDigits
+                                        : POS_FIELD_LIMITS.amountDigits
+                                    ),
+                                  setDiscountValue
+                                )
+                              }
                               placeholder={discountType === 'percent' ? '0 %' : '0.00'}
                               className={`w-full min-w-0 min-h-[44px] px-3.5 py-2.5 rounded-xl text-[15px] font-bold border outline-none tabular-nums ${
                                 isDark
@@ -4041,7 +4147,23 @@ export default function PosBillingView({
                               max="100"
                               step="any"
                               value={billTaxRate}
-                              onChange={(e) => setBillTaxRate(e.target.value)}
+                              onChange={(e) =>
+                                setBillTaxRate(
+                                  limitDecimalDigits(
+                                    e.target.value,
+                                    POS_FIELD_LIMITS.taxPercentDigits
+                                  )
+                                )
+                              }
+                              onPaste={(e) =>
+                                handleClampedPaste(
+                                  e,
+                                  billTaxRate,
+                                  (raw) =>
+                                    limitDecimalDigits(raw, POS_FIELD_LIMITS.taxPercentDigits),
+                                  setBillTaxRate
+                                )
+                              }
                               placeholder={
                                 businessProfile.enableItemTax ? 'Per-item active' : 'e.g. 5 or 18'
                               }
@@ -4116,7 +4238,19 @@ export default function PosBillingView({
                                 min="0"
                                 step="any"
                                 value={cashTendered}
-                                onChange={(e) => setCashTendered(e.target.value)}
+                                onChange={(e) =>
+                                  setCashTendered(
+                                    limitDecimalDigits(e.target.value, POS_FIELD_LIMITS.amountDigits)
+                                  )
+                                }
+                                onPaste={(e) =>
+                                  handleClampedPaste(
+                                    e,
+                                    cashTendered,
+                                    (raw) => limitDecimalDigits(raw, POS_FIELD_LIMITS.amountDigits),
+                                    setCashTendered
+                                  )
+                                }
                                 placeholder={billSummary.grandTotal.toFixed(2)}
                                 className={`w-full min-w-0 min-h-[44px] px-3 py-2 rounded-xl text-[15px] font-bold border outline-none tabular-nums ${
                                   isDark
@@ -4154,12 +4288,30 @@ export default function PosBillingView({
                                 step="any"
                                 value={splitCashAmount}
                                 onChange={(e) => {
-                                  setSplitCashAmount(e.target.value);
-                                  const cashVal = parseFloat(e.target.value) || 0;
+                                  const nextCash = limitDecimalDigits(
+                                    e.target.value,
+                                    POS_FIELD_LIMITS.amountDigits
+                                  );
+                                  setSplitCashAmount(nextCash);
+                                  const cashVal = parseFloat(nextCash) || 0;
                                   setSplitDigitalAmount(
                                     Math.max(0, billSummary.grandTotal - cashVal).toFixed(2)
                                   );
                                 }}
+                                onPaste={(e) =>
+                                  handleClampedPaste(
+                                    e,
+                                    splitCashAmount,
+                                    (raw) => limitDecimalDigits(raw, POS_FIELD_LIMITS.amountDigits),
+                                    (nextCash) => {
+                                      setSplitCashAmount(nextCash);
+                                      const cashVal = parseFloat(nextCash) || 0;
+                                      setSplitDigitalAmount(
+                                        Math.max(0, billSummary.grandTotal - cashVal).toFixed(2)
+                                      );
+                                    }
+                                  )
+                                }
                                 placeholder="0.00"
                                 className={`w-full min-w-0 min-h-[44px] px-3 py-2 rounded-xl text-[15px] font-bold border outline-none tabular-nums ${
                                   isDark
@@ -4178,7 +4330,19 @@ export default function PosBillingView({
                                 min="0"
                                 step="any"
                                 value={splitDigitalAmount}
-                                onChange={(e) => setSplitDigitalAmount(e.target.value)}
+                                onChange={(e) =>
+                                  setSplitDigitalAmount(
+                                    limitDecimalDigits(e.target.value, POS_FIELD_LIMITS.amountDigits)
+                                  )
+                                }
+                                onPaste={(e) =>
+                                  handleClampedPaste(
+                                    e,
+                                    splitDigitalAmount,
+                                    (raw) => limitDecimalDigits(raw, POS_FIELD_LIMITS.amountDigits),
+                                    setSplitDigitalAmount
+                                  )
+                                }
                                 placeholder={billSummary.grandTotal.toFixed(2)}
                                 className={`w-full min-w-0 min-h-[44px] px-3 py-2 rounded-xl text-[15px] font-bold border outline-none tabular-nums ${
                                   isDark
@@ -4626,7 +4790,16 @@ export default function PosBillingView({
                         }`}
                       >
                         {inv.customerName || 'Walk-in Customer'}
-                        {inv.customerPhone ? ` · ${inv.customerPhone}` : ''}
+                        {inv.customerPhone ? (
+                          <>
+                            {' · '}
+                            <ClickablePhoneLink
+                              phone={inv.customerPhone}
+                              stopPropagation
+                              className="text-emerald-700 dark:text-emerald-400 underline decoration-emerald-500/50 underline-offset-2 font-extrabold"
+                            />
+                          </>
+                        ) : null}
                       </p>
                       <p className="text-[14px] sm:text-[15px] font-bold mt-0.5 truncate">
                         <span className="font-mono font-extrabold text-blue-600 dark:text-blue-400">
@@ -4645,6 +4818,11 @@ export default function PosBillingView({
                           {inv.status}
                         </span>
                       </p>
+                      {inv.notes && inv.notes.trim() ? (
+                        <p className="text-xs sm:text-[13px] font-medium text-slate-600 dark:text-slate-300 mt-1 line-clamp-1 break-words">
+                          <LinkifiedText text={inv.notes} stopPropagation />
+                        </p>
+                      ) : null}
                     </div>
 
                     <div className="text-right shrink-0">
@@ -5126,6 +5304,14 @@ export default function PosBillingView({
                         onChange={(e) =>
                           setFormName(limitChars(e.target.value, POS_FIELD_LIMITS.productNameChars))
                         }
+                        onPaste={(e) =>
+                          handleClampedPaste(
+                            e,
+                            formName,
+                            (raw) => limitChars(raw, POS_FIELD_LIMITS.productNameChars),
+                            setFormName
+                          )
+                        }
                         placeholder="Enter product name"
                         className={`w-full min-h-[46px] sm:min-h-[52px] px-3.5 sm:px-4 py-2.5 sm:py-3 rounded-2xl text-[15px] sm:text-base font-semibold border outline-none transition-all focus:ring-2 focus:ring-blue-500/25 focus:border-blue-600 ${
                           isDark
@@ -5196,6 +5382,14 @@ export default function PosBillingView({
                               limitChars(e.target.value.toUpperCase(), POS_FIELD_LIMITS.skuCodeChars)
                             )
                           }
+                          onPaste={(e) =>
+                            handleClampedPaste(
+                              e,
+                              formSku,
+                              (raw) => limitChars(raw.toUpperCase(), POS_FIELD_LIMITS.skuCodeChars),
+                              setFormSku
+                            )
+                          }
                           placeholder="SKU-1001"
                           className={`w-full min-h-[46px] sm:min-h-[52px] px-3.5 sm:px-4 py-2.5 sm:py-3 rounded-2xl text-[15px] sm:text-base font-mono font-bold tabular-nums border outline-none transition-all focus:ring-2 focus:ring-blue-500/25 focus:border-blue-600 ${
                             isDark
@@ -5245,6 +5439,15 @@ export default function PosBillingView({
                               limitDecimalDigits(e.target.value, POS_FIELD_LIMITS.sellingPriceDigits)
                             )
                           }
+                          onPaste={(e) =>
+                            handleClampedPaste(
+                              e,
+                              formPrice,
+                              (raw) =>
+                                limitDecimalDigits(raw, POS_FIELD_LIMITS.sellingPriceDigits),
+                              setFormPrice
+                            )
+                          }
                           placeholder="0.00"
                           className={`w-full min-h-[46px] sm:min-h-[52px] px-3.5 sm:px-4 py-2.5 sm:py-3 rounded-2xl text-[15px] sm:text-base font-bold tabular-nums border outline-none transition-all focus:ring-2 focus:ring-blue-500/25 focus:border-blue-600 ${
                             isDark
@@ -5278,6 +5481,14 @@ export default function PosBillingView({
                               limitDecimalDigits(e.target.value, POS_FIELD_LIMITS.costPriceDigits)
                             )
                           }
+                          onPaste={(e) =>
+                            handleClampedPaste(
+                              e,
+                              formCostPrice,
+                              (raw) => limitDecimalDigits(raw, POS_FIELD_LIMITS.costPriceDigits),
+                              setFormCostPrice
+                            )
+                          }
                           placeholder="0.00"
                           className={`w-full min-h-[46px] sm:min-h-[52px] px-3.5 sm:px-4 py-2.5 sm:py-3 rounded-2xl text-[15px] sm:text-base font-bold tabular-nums border outline-none transition-all focus:ring-2 focus:ring-blue-500/25 focus:border-blue-600 ${
                             isDark
@@ -5309,6 +5520,14 @@ export default function PosBillingView({
                           onChange={(e) =>
                             setFormTaxRate(
                               limitDecimalDigits(e.target.value, POS_FIELD_LIMITS.taxPercentDigits)
+                            )
+                          }
+                          onPaste={(e) =>
+                            handleClampedPaste(
+                              e,
+                              formTaxRate,
+                              (raw) => limitDecimalDigits(raw, POS_FIELD_LIMITS.taxPercentDigits),
+                              setFormTaxRate
                             )
                           }
                           placeholder="0"
@@ -5359,6 +5578,15 @@ export default function PosBillingView({
                               limitDecimalDigits(e.target.value, POS_FIELD_LIMITS.currentStockDigits)
                             )
                           }
+                          onPaste={(e) =>
+                            handleClampedPaste(
+                              e,
+                              formStockQty,
+                              (raw) =>
+                                limitDecimalDigits(raw, POS_FIELD_LIMITS.currentStockDigits),
+                              setFormStockQty
+                            )
+                          }
                           placeholder="0"
                           className={`w-full min-h-[46px] sm:min-h-[52px] px-3.5 sm:px-4 py-2.5 sm:py-3 rounded-2xl text-[15px] sm:text-base font-bold tabular-nums border outline-none transition-all focus:ring-2 focus:ring-blue-500/25 focus:border-blue-600 ${
                             isDark
@@ -5393,6 +5621,15 @@ export default function PosBillingView({
                                 e.target.value,
                                 POS_FIELD_LIMITS.lowStockAlertDigits
                               )
+                            )
+                          }
+                          onPaste={(e) =>
+                            handleClampedPaste(
+                              e,
+                              formLowStockThreshold,
+                              (raw) =>
+                                limitDecimalDigits(raw, POS_FIELD_LIMITS.lowStockAlertDigits),
+                              setFormLowStockThreshold
                             )
                           }
                           placeholder="5"
@@ -5568,9 +5805,22 @@ export default function PosBillingView({
                             id="custom-item-description"
                             type="text"
                             required
+                            maxLength={POS_FIELD_LIMITS.customItemNameChars}
                             enterKeyHint="next"
                             value={customItemName}
-                            onChange={(e) => setCustomItemName(e.target.value)}
+                            onChange={(e) =>
+                              setCustomItemName(
+                                limitChars(e.target.value, POS_FIELD_LIMITS.customItemNameChars)
+                              )
+                            }
+                            onPaste={(e) =>
+                              handleClampedPaste(
+                                e,
+                                customItemName,
+                                (raw) => limitChars(raw, POS_FIELD_LIMITS.customItemNameChars),
+                                setCustomItemName
+                              )
+                            }
                             placeholder="e.g. Delivery Charge / Custom Service"
                             className={`w-full min-h-[46px] sm:min-h-[52px] px-3.5 sm:px-4 py-2.5 sm:py-3 rounded-2xl text-[15px] sm:text-base font-semibold placeholder:text-[15px] sm:placeholder:text-base placeholder:font-normal border outline-none transition-all focus:ring-2 focus:ring-blue-500/25 focus:border-blue-600 ${
                               isDark
@@ -5597,7 +5847,19 @@ export default function PosBillingView({
                               required
                               enterKeyHint="next"
                               value={customItemPrice}
-                              onChange={(e) => setCustomItemPrice(e.target.value)}
+                              onChange={(e) =>
+                                setCustomItemPrice(
+                                  limitDecimalDigits(e.target.value, POS_FIELD_LIMITS.amountDigits)
+                                )
+                              }
+                              onPaste={(e) =>
+                                handleClampedPaste(
+                                  e,
+                                  customItemPrice,
+                                  (raw) => limitDecimalDigits(raw, POS_FIELD_LIMITS.amountDigits),
+                                  setCustomItemPrice
+                                )
+                              }
                               placeholder="0.00"
                               className={`w-full min-h-[46px] sm:min-h-[52px] px-3.5 sm:px-4 py-2.5 sm:py-3 rounded-2xl text-[15px] sm:text-base font-bold tabular-nums placeholder:text-[15px] sm:placeholder:text-base placeholder:font-normal border outline-none transition-all focus:ring-2 focus:ring-blue-500/25 focus:border-blue-600 ${
                                 isDark
@@ -5650,7 +5912,19 @@ export default function PosBillingView({
                               min="0.01"
                               enterKeyHint="next"
                               value={customItemQty}
-                              onChange={(e) => setCustomItemQty(e.target.value)}
+                              onChange={(e) =>
+                                setCustomItemQty(
+                                  limitDecimalDigits(e.target.value, POS_FIELD_LIMITS.qtyDigits)
+                                )
+                              }
+                              onPaste={(e) =>
+                                handleClampedPaste(
+                                  e,
+                                  customItemQty,
+                                  (raw) => limitDecimalDigits(raw, POS_FIELD_LIMITS.qtyDigits),
+                                  setCustomItemQty
+                                )
+                              }
                               placeholder="1"
                               className={`w-full min-h-[46px] sm:min-h-[52px] px-3.5 sm:px-4 py-2.5 sm:py-3 rounded-2xl text-[15px] sm:text-base font-bold tabular-nums placeholder:text-[15px] sm:placeholder:text-base placeholder:font-normal border outline-none transition-all focus:ring-2 focus:ring-blue-500/25 focus:border-blue-600 ${
                                 isDark
@@ -5676,7 +5950,23 @@ export default function PosBillingView({
                               max="100"
                               enterKeyHint="done"
                               value={customItemTax}
-                              onChange={(e) => setCustomItemTax(e.target.value)}
+                              onChange={(e) =>
+                                setCustomItemTax(
+                                  limitDecimalDigits(
+                                    e.target.value,
+                                    POS_FIELD_LIMITS.taxPercentDigits
+                                  )
+                                )
+                              }
+                              onPaste={(e) =>
+                                handleClampedPaste(
+                                  e,
+                                  customItemTax,
+                                  (raw) =>
+                                    limitDecimalDigits(raw, POS_FIELD_LIMITS.taxPercentDigits),
+                                  setCustomItemTax
+                                )
+                              }
                               placeholder="0"
                               className={`w-full min-h-[46px] sm:min-h-[52px] px-3.5 sm:px-4 py-2.5 sm:py-3 rounded-2xl text-[15px] sm:text-base font-bold tabular-nums placeholder:text-[15px] sm:placeholder:text-base placeholder:font-normal border outline-none transition-all focus:ring-2 focus:ring-blue-500/25 focus:border-blue-600 ${
                                 isDark
@@ -5881,10 +6171,22 @@ export default function PosBillingView({
                             {businessProfile.storeName || 'Calculator Max POS'}
                           </p>
                           {businessProfile.address && (
-                            <p className="text-[11px] opacity-80">{businessProfile.address}</p>
+                            <p className="text-[11px] opacity-80">
+                              <LinkifiedText
+                                text={businessProfile.address}
+                                linkClassName="text-blue-700 underline decoration-blue-600/60 underline-offset-2 font-semibold"
+                                phoneClassName="text-emerald-700 underline decoration-emerald-600/60 underline-offset-2 font-semibold"
+                              />
+                            </p>
                           )}
                           {businessProfile.phone && (
-                            <p className="text-[11px] opacity-80">Tel: {businessProfile.phone}</p>
+                            <p className="text-[11px] opacity-80">
+                              Tel:{' '}
+                              <ClickablePhoneLink
+                                phone={businessProfile.phone}
+                                className="text-emerald-700 underline decoration-emerald-600/60 underline-offset-2 font-bold"
+                              />
+                            </p>
                           )}
                           {businessProfile.taxId && (
                             <p className="text-[11px] font-bold">{businessProfile.taxId}</p>
@@ -5915,7 +6217,10 @@ export default function PosBillingView({
                           {activeInvoicePreview.customerPhone && (
                             <div className="flex justify-between">
                               <span>Phone:</span>
-                              <span>{activeInvoicePreview.customerPhone}</span>
+                              <ClickablePhoneLink
+                                phone={activeInvoicePreview.customerPhone}
+                                className="text-emerald-700 underline decoration-emerald-600/60 underline-offset-2 font-bold"
+                              />
                             </div>
                           )}
                           <div className="flex justify-between">
@@ -5989,13 +6294,24 @@ export default function PosBillingView({
                         </div>
 
                         {activeInvoicePreview.notes && (
-                          <div className="mt-2.5 pt-2 border-t border-dashed border-black/30 text-[11px]">
-                            <strong>Note:</strong> {activeInvoicePreview.notes}
+                          <div className="mt-2.5 pt-2 border-t border-dashed border-black/30 text-[11px] break-words">
+                            <strong>Note:</strong>{' '}
+                            <LinkifiedText
+                              text={activeInvoicePreview.notes}
+                              linkClassName="text-blue-700 underline decoration-blue-600/60 underline-offset-2 font-semibold"
+                              phoneClassName="text-emerald-700 underline decoration-emerald-600/60 underline-offset-2 font-semibold"
+                            />
                           </div>
                         )}
 
-                        <div className="text-center border-t border-dashed border-black/40 mt-3 pt-2.5 text-[10.5px]">
-                          <p>{businessProfile.receiptFooter || 'Thank you for your business!'}</p>
+                        <div className="text-center border-t border-dashed border-black/40 mt-3 pt-2.5 text-[10.5px] break-words">
+                          <p>
+                            <LinkifiedText
+                              text={businessProfile.receiptFooter || 'Thank you for your business!'}
+                              linkClassName="text-blue-700 underline decoration-blue-600/60 underline-offset-2 font-semibold"
+                              phoneClassName="text-emerald-700 underline decoration-emerald-600/60 underline-offset-2 font-semibold"
+                            />
+                          </p>
                         </div>
                       </div>
                     </section>
@@ -6289,6 +6605,14 @@ export default function PosBillingView({
                                 ),
                               })
                             }
+                            onPaste={(e) =>
+                              handleClampedPaste(
+                                e,
+                                profileForm.storeName,
+                                (raw) => limitChars(raw, POS_FIELD_LIMITS.storeNameChars),
+                                (next) => setProfileForm((prev) => ({ ...prev, storeName: next }))
+                              )
+                            }
                             placeholder="Enter store or business name"
                             className={`w-full min-h-[46px] sm:min-h-[52px] px-3.5 sm:px-4 py-2.5 sm:py-3 rounded-2xl text-[15px] sm:text-base font-bold border outline-none transition-all focus:ring-2 focus:ring-blue-500/25 focus:border-blue-600 ${
                               isDark
@@ -6327,6 +6651,14 @@ export default function PosBillingView({
                                   ),
                                 })
                               }
+                              onPaste={(e) =>
+                                handleClampedPaste(
+                                  e,
+                                  profileForm.phone,
+                                  (raw) => limitDigits(raw, POS_FIELD_LIMITS.storePhoneDigits),
+                                  (next) => setProfileForm((prev) => ({ ...prev, phone: next }))
+                                )
+                              }
                               placeholder="Enter 10-digit store phone"
                               className={`w-full min-h-[46px] sm:min-h-[52px] px-3.5 sm:px-4 py-2.5 sm:py-3 rounded-2xl text-[15px] sm:text-base font-semibold border outline-none transition-all focus:ring-2 focus:ring-blue-500/25 focus:border-blue-600 ${
                                 isDark
@@ -6362,6 +6694,15 @@ export default function PosBillingView({
                                     POS_FIELD_LIMITS.taxIdChars
                                   ).toUpperCase(),
                                 })
+                              }
+                              onPaste={(e) =>
+                                handleClampedPaste(
+                                  e,
+                                  profileForm.taxId,
+                                  (raw) =>
+                                    limitAlphanumeric(raw, POS_FIELD_LIMITS.taxIdChars).toUpperCase(),
+                                  (next) => setProfileForm((prev) => ({ ...prev, taxId: next }))
+                                )
                               }
                               placeholder="Enter GSTIN or tax registration ID"
                               className={`w-full min-h-[46px] sm:min-h-[52px] px-3.5 sm:px-4 py-2.5 sm:py-3 rounded-2xl text-[15px] sm:text-base font-semibold border outline-none transition-all focus:ring-2 focus:ring-blue-500/25 focus:border-blue-600 ${
@@ -6404,6 +6745,14 @@ export default function PosBillingView({
                                 ),
                               })
                             }
+                            onPaste={(e) =>
+                              handleClampedPaste(
+                                e,
+                                profileForm.upiId || '',
+                                (raw) => limitChars(raw.trim(), POS_FIELD_LIMITS.upiIdChars),
+                                (next) => setProfileForm((prev) => ({ ...prev, upiId: next }))
+                              )
+                            }
                             placeholder="e.g. merchant@upi or 9876543210@ybl"
                             className={`w-full min-h-[46px] sm:min-h-[52px] px-3.5 sm:px-4 py-2.5 sm:py-3 rounded-2xl text-[15px] sm:text-base font-semibold border outline-none transition-all focus:ring-2 focus:ring-blue-500/25 focus:border-blue-600 ${
                               isDark
@@ -6439,6 +6788,14 @@ export default function PosBillingView({
                                   POS_FIELD_LIMITS.storeAddressChars
                                 ),
                               })
+                            }
+                            onPaste={(e) =>
+                              handleClampedPaste(
+                                e,
+                                profileForm.address,
+                                (raw) => limitChars(raw, POS_FIELD_LIMITS.storeAddressChars),
+                                (next) => setProfileForm((prev) => ({ ...prev, address: next }))
+                              )
                             }
                             placeholder="Enter store street address & city"
                             className={`w-full min-h-[46px] sm:min-h-[52px] px-3.5 sm:px-4 py-2.5 sm:py-3 rounded-2xl text-[15px] sm:text-base font-semibold border outline-none transition-all focus:ring-2 focus:ring-blue-500/25 focus:border-blue-600 ${
@@ -6490,6 +6847,15 @@ export default function PosBillingView({
                                   ),
                                 })
                               }
+                              onPaste={(e) =>
+                                handleClampedPaste(
+                                  e,
+                                  profileForm.currencySymbol,
+                                  (raw) => limitChars(raw, POS_FIELD_LIMITS.currencySymbolChars),
+                                  (next) =>
+                                    setProfileForm((prev) => ({ ...prev, currencySymbol: next }))
+                                )
+                              }
                               className={`w-full min-h-[46px] sm:min-h-[52px] px-3.5 sm:px-4 py-2.5 sm:py-3 rounded-2xl text-[15px] sm:text-base font-bold border outline-none transition-all focus:ring-2 focus:ring-blue-500/25 focus:border-blue-600 ${
                                 isDark
                                   ? 'bg-slate-950 border-slate-800 text-white'
@@ -6528,6 +6894,23 @@ export default function PosBillingView({
                                   defaultTaxRate: Math.min(100, Math.max(0, parseFloat(nextStr) || 0)),
                                 });
                               }}
+                              onPaste={(e) =>
+                                handleClampedPaste(
+                                  e,
+                                  profileDefaultTaxInput,
+                                  (raw) => limitDecimalDigits(raw, POS_FIELD_LIMITS.defaultTaxDigits),
+                                  (nextStr) => {
+                                    setProfileDefaultTaxInput(nextStr);
+                                    setProfileForm((prev) => ({
+                                      ...prev,
+                                      defaultTaxRate: Math.min(
+                                        100,
+                                        Math.max(0, parseFloat(nextStr) || 0)
+                                      ),
+                                    }));
+                                  }
+                                )
+                              }
                               placeholder="0"
                               className={`w-full min-h-[46px] sm:min-h-[52px] px-3.5 sm:px-4 py-2.5 sm:py-3 rounded-2xl text-[15px] sm:text-base font-bold tabular-nums border outline-none transition-all focus:ring-2 focus:ring-blue-500/25 focus:border-blue-600 ${
                                 isDark
@@ -6584,6 +6967,7 @@ export default function PosBillingView({
                           <input
                             id="store-setup-footer"
                             type="text"
+                            maxLength={POS_FIELD_LIMITS.receiptFooterChars}
                             enterKeyHint="done"
                             value={profileForm.receiptFooter}
                             onChange={(e) =>
@@ -6591,9 +6975,24 @@ export default function PosBillingView({
                                 ...profileForm,
                                 receiptFooter: limitWords(
                                   e.target.value,
-                                  POS_FIELD_LIMITS.receiptFooterWords
+                                  POS_FIELD_LIMITS.receiptFooterWords,
+                                  POS_FIELD_LIMITS.receiptFooterChars
                                 ),
                               })
+                            }
+                            onPaste={(e) =>
+                              handleClampedPaste(
+                                e,
+                                profileForm.receiptFooter,
+                                (raw) =>
+                                  limitWords(
+                                    raw,
+                                    POS_FIELD_LIMITS.receiptFooterWords,
+                                    POS_FIELD_LIMITS.receiptFooterChars
+                                  ),
+                                (next) =>
+                                  setProfileForm((prev) => ({ ...prev, receiptFooter: next }))
+                              )
                             }
                             placeholder="Thank you for your business!"
                             className={`w-full min-h-[46px] sm:min-h-[52px] px-3.5 sm:px-4 py-2.5 sm:py-3 rounded-2xl text-[15px] sm:text-base font-semibold border outline-none transition-all focus:ring-2 focus:ring-blue-500/25 focus:border-blue-600 ${

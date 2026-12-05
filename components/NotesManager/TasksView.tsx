@@ -78,6 +78,8 @@ import {
 } from '@/lib/reminderService';
 import { useTheme } from '@/components/ThemeProvider';
 import { OfflineWifiIndicator } from '@/components/PwaRuntime';
+import { LinkifiedText, DetectedLinksBar } from '@/components/LinkifiedText';
+import { UI_INPUT_LIMITS, clampChars, handleClampedPaste } from '@/lib/inputLimits';
 import {
   resolveTaskSourceHistory,
   formatCleanBodyText,
@@ -613,8 +615,16 @@ export default function TasksView({
   // Create Task immediately to localStorage, sync/queue with Supabase
   const handleCreateTask = async (e?: React.FormEvent) => {
     e?.preventDefault();
-    const safeTitle = clampToMaxWords(newTaskTitle, MAX_TITLE_WORDS).value.trim();
-    const safeDesc = clampToMaxWords(newTaskDesc, MAX_BODY_WORDS).value.trim();
+    const safeTitle = clampChars(
+      clampToMaxWords(newTaskTitle, MAX_TITLE_WORDS).value,
+      UI_INPUT_LIMITS.taskTitleChars,
+      true
+    ).trim();
+    const safeDesc = clampChars(
+      clampToMaxWords(newTaskDesc, MAX_BODY_WORDS).value,
+      UI_INPUT_LIMITS.taskDescChars,
+      true
+    ).trim();
     if (!safeTitle) return;
 
     if (newTaskDueDate && alertsEnabled && typeof window !== 'undefined' && 'Notification' in window && Notification.permission === 'default') {
@@ -667,8 +677,16 @@ export default function TasksView({
 
   // Save changes from Detail View
   const handleSaveDetailChanges = async () => {
-    const safeTitle = clampToMaxWords(editTitle, MAX_TITLE_WORDS).value.trim();
-    const safeDesc = clampToMaxWords(editDesc, MAX_BODY_WORDS).value.trim();
+    const safeTitle = clampChars(
+      clampToMaxWords(editTitle, MAX_TITLE_WORDS).value,
+      UI_INPUT_LIMITS.taskTitleChars,
+      true
+    ).trim();
+    const safeDesc = clampChars(
+      clampToMaxWords(editDesc, MAX_BODY_WORDS).value,
+      UI_INPUT_LIMITS.taskDescChars,
+      true
+    ).trim();
     if (!detailTask || !safeTitle) return;
     const dueIso = editDueDate ? new Date(editDueDate).toISOString() : null;
     if (dueIso && alertsEnabled && typeof window !== 'undefined' && 'Notification' in window && Notification.permission === 'default') {
@@ -788,7 +806,7 @@ export default function TasksView({
         duration: 2400,
       });
     }
-    const combinedDesc = clamped.value;
+    const combinedDesc = clampChars(clamped.value, UI_INPUT_LIMITS.taskDescChars, true);
 
     const updatedTask: TaskItem = {
       ...detailTask,
@@ -989,14 +1007,15 @@ export default function TasksView({
 
   // Add Subtask with real-time Supabase sync
   const handleAddSubtask = async (parentId: string, titleValue: string) => {
-    if (!titleValue.trim()) return;
+    const safeSubtaskTitle = clampChars(titleValue.trim(), UI_INPUT_LIMITS.taskSubtaskChars);
+    if (!safeSubtaskTitle) return;
 
     const newSubtask: TaskItem = {
       id: 'sub-' + Date.now() + '-' + Math.random().toString(36).substring(2, 6),
       userId: currentUser?.id,
       listId: activeListId,
       parentId,
-      title: titleValue.trim(),
+      title: safeSubtaskTitle,
       completed: false,
       isStarred: false,
       syncStatus: currentUser?.id ? 'synced' : 'unsynced',
@@ -1079,12 +1098,13 @@ export default function TasksView({
 
   // Create Custom Task List with real-time Supabase sync
   const handleCreateList = async () => {
-    if (!newListName.trim()) return;
+    const safeListName = clampChars(newListName.trim(), UI_INPUT_LIMITS.taskListNameChars);
+    if (!safeListName) return;
 
     const newList: TaskList = {
       id: 'list-' + Date.now(),
       userId: currentUser?.id,
-      name: newListName.trim(),
+      name: safeListName,
       color: 'blue',
       isDefault: false,
       createdAt: new Date().toISOString(),
@@ -1242,8 +1262,14 @@ export default function TasksView({
             <input
               type="search"
               data-glass="search"
+              maxLength={UI_INPUT_LIMITS.searchChars}
               value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
+              onChange={(e) => setSearchQuery(clampChars(e.target.value, UI_INPUT_LIMITS.searchChars))}
+              onPaste={(e) =>
+                handleClampedPaste(e, setSearchQuery, (v) =>
+                  clampChars(v, UI_INPUT_LIMITS.searchChars)
+                )
+              }
               placeholder="Search tasks..."
               aria-label="Search tasks"
               className="w-full min-h-[46px] bg-white/70 backdrop-blur-[10px] border border-slate-400/70 text-slate-950 font-medium text-[15px] sm:text-base rounded-2xl py-2.5 pl-11 pr-10 shadow-[0_2px_8px_rgba(15,23,42,0.06)] placeholder:text-slate-600 focus:outline-none focus:ring-2 focus:ring-blue-100 focus:border-blue-600 transition-all"
@@ -1683,6 +1709,7 @@ export default function TasksView({
                         ref={newTaskTitleRef}
                         rows={2}
                         autoFocus
+                        maxLength={UI_INPUT_LIMITS.taskTitleChars}
                         value={newTaskTitle}
                         onKeyDown={(e) => {
                           if (e.ctrlKey || e.metaKey || e.altKey) return;
@@ -1696,13 +1723,14 @@ export default function TasksView({
                               target.selectionStart,
                               target.selectionEnd,
                               insertChar,
-                              MAX_TITLE_WORDS
+                              MAX_TITLE_WORDS,
+                              UI_INPUT_LIMITS.taskTitleChars
                             )
                           ) {
                             e.preventDefault();
                             showNotification({
                               id: 'task-title-word-limit',
-                              message: `Task title is limited to ${MAX_TITLE_WORDS} words.`,
+                              message: `Task title is limited to ${MAX_TITLE_WORDS} words (${UI_INPUT_LIMITS.taskTitleChars} chars).`,
                               type: 'warning',
                               duration: 2400,
                             });
@@ -1718,18 +1746,39 @@ export default function TasksView({
                               target.selectionStart,
                               target.selectionEnd,
                               data,
-                              MAX_TITLE_WORDS
+                              MAX_TITLE_WORDS,
+                              UI_INPUT_LIMITS.taskTitleChars
                             )
                           ) {
                             e.preventDefault();
                             showNotification({
                               id: 'task-title-word-limit',
-                              message: `Task title is limited to ${MAX_TITLE_WORDS} words.`,
+                              message: `Task title is limited to ${MAX_TITLE_WORDS} words (${UI_INPUT_LIMITS.taskTitleChars} chars).`,
                               type: 'warning',
                               duration: 2400,
                             });
                           }
                         }}
+                        onPaste={(e) =>
+                          handleClampedPaste(e, newTaskTitle, (raw) => {
+                            const res = enforceWordLimitEdit(
+                              newTaskTitle,
+                              raw,
+                              MAX_TITLE_WORDS,
+                              null,
+                              UI_INPUT_LIMITS.taskTitleChars
+                            );
+                            if (res.blocked) {
+                              showNotification({
+                                id: 'task-title-word-limit',
+                                message: `Task title is limited to ${MAX_TITLE_WORDS} words (${UI_INPUT_LIMITS.taskTitleChars} chars).`,
+                                type: 'warning',
+                                duration: 2400,
+                              });
+                            }
+                            return res.value;
+                          }, setNewTaskTitle)
+                        }
                         onChange={(e) => {
                           const target = e.target;
                           const scrollSnaps = captureAncestorScrolls(target);
@@ -1737,12 +1786,13 @@ export default function TasksView({
                             newTaskTitle,
                             target.value,
                             MAX_TITLE_WORDS,
-                            target.selectionEnd
+                            target.selectionEnd,
+                            UI_INPUT_LIMITS.taskTitleChars
                           );
                           if (result.blocked) {
                             showNotification({
                               id: 'task-title-word-limit',
-                              message: `Task title is limited to ${MAX_TITLE_WORDS} words.`,
+                              message: `Task title is limited to ${MAX_TITLE_WORDS} words (${UI_INPUT_LIMITS.taskTitleChars} chars).`,
                               type: 'warning',
                               duration: 2400,
                             });
@@ -1792,6 +1842,7 @@ export default function TasksView({
                       <textarea
                         id="new-task-desc-input"
                         ref={newTaskDescRef}
+                        maxLength={UI_INPUT_LIMITS.taskDescChars}
                         value={newTaskDesc}
                         onKeyDown={(e) => {
                           if (e.ctrlKey || e.metaKey || e.altKey) return;
@@ -1805,13 +1856,14 @@ export default function TasksView({
                               target.selectionStart,
                               target.selectionEnd,
                               insertChar,
-                              MAX_BODY_WORDS
+                              MAX_BODY_WORDS,
+                              UI_INPUT_LIMITS.taskDescChars
                             )
                           ) {
                             e.preventDefault();
                             showNotification({
                               id: 'task-body-word-limit',
-                              message: `Task description is limited to ${MAX_BODY_WORDS} words.`,
+                              message: `Task description is limited to ${MAX_BODY_WORDS} words (${UI_INPUT_LIMITS.taskDescChars} chars).`,
                               type: 'warning',
                               duration: 2400,
                             });
@@ -1827,18 +1879,39 @@ export default function TasksView({
                               target.selectionStart,
                               target.selectionEnd,
                               data,
-                              MAX_BODY_WORDS
+                              MAX_BODY_WORDS,
+                              UI_INPUT_LIMITS.taskDescChars
                             )
                           ) {
                             e.preventDefault();
                             showNotification({
                               id: 'task-body-word-limit',
-                              message: `Task description is limited to ${MAX_BODY_WORDS} words.`,
+                              message: `Task description is limited to ${MAX_BODY_WORDS} words (${UI_INPUT_LIMITS.taskDescChars} chars).`,
                               type: 'warning',
                               duration: 2400,
                             });
                           }
                         }}
+                        onPaste={(e) =>
+                          handleClampedPaste(e, newTaskDesc, (raw) => {
+                            const res = enforceWordLimitEdit(
+                              newTaskDesc,
+                              raw,
+                              MAX_BODY_WORDS,
+                              null,
+                              UI_INPUT_LIMITS.taskDescChars
+                            );
+                            if (res.blocked) {
+                              showNotification({
+                                id: 'task-body-word-limit',
+                                message: `Task description is limited to ${MAX_BODY_WORDS} words (${UI_INPUT_LIMITS.taskDescChars} chars).`,
+                                type: 'warning',
+                                duration: 2400,
+                              });
+                            }
+                            return res.value;
+                          }, setNewTaskDesc)
+                        }
                         onChange={(e) => {
                           const target = e.target;
                           const scrollSnaps = captureAncestorScrolls(target);
@@ -1846,12 +1919,13 @@ export default function TasksView({
                             newTaskDesc,
                             target.value,
                             MAX_BODY_WORDS,
-                            target.selectionEnd
+                            target.selectionEnd,
+                            UI_INPUT_LIMITS.taskDescChars
                           );
                           if (result.blocked) {
                             showNotification({
                               id: 'task-body-word-limit',
-                              message: `Task description is limited to ${MAX_BODY_WORDS} words.`,
+                              message: `Task description is limited to ${MAX_BODY_WORDS} words (${UI_INPUT_LIMITS.taskDescChars} chars).`,
                               type: 'warning',
                               duration: 2400,
                             });
@@ -1870,6 +1944,11 @@ export default function TasksView({
                         }`}
                       />
                     </div>
+                    <DetectedLinksBar
+                      texts={[newTaskTitle, newTaskDesc]}
+                      isDark={isDark}
+                      className="pt-1"
+                    />
                   </div>
 
                   <div className="grid grid-cols-1 lg:grid-cols-2 gap-5 items-start">
@@ -2226,6 +2305,7 @@ export default function TasksView({
                     ref={detailTitleRef}
                     rows={1}
                     autoFocus
+                    maxLength={UI_INPUT_LIMITS.taskTitleChars}
                     value={editTitle}
                     onKeyDown={(e) => {
                       if (e.ctrlKey || e.metaKey || e.altKey) return;
@@ -2239,13 +2319,14 @@ export default function TasksView({
                           target.selectionStart,
                           target.selectionEnd,
                           insertChar,
-                          MAX_TITLE_WORDS
+                          MAX_TITLE_WORDS,
+                          UI_INPUT_LIMITS.taskTitleChars
                         )
                       ) {
                         e.preventDefault();
                         showNotification({
                           id: 'task-title-word-limit',
-                          message: `Task title is limited to ${MAX_TITLE_WORDS} words.`,
+                          message: `Task title is limited to ${MAX_TITLE_WORDS} words (${UI_INPUT_LIMITS.taskTitleChars} chars).`,
                           type: 'warning',
                           duration: 2400,
                         });
@@ -2261,18 +2342,47 @@ export default function TasksView({
                           target.selectionStart,
                           target.selectionEnd,
                           data,
-                          MAX_TITLE_WORDS
+                          MAX_TITLE_WORDS,
+                          UI_INPUT_LIMITS.taskTitleChars
                         )
                       ) {
                         e.preventDefault();
                         showNotification({
                           id: 'task-title-word-limit',
-                          message: `Task title is limited to ${MAX_TITLE_WORDS} words.`,
+                          message: `Task title is limited to ${MAX_TITLE_WORDS} words (${UI_INPUT_LIMITS.taskTitleChars} chars).`,
                           type: 'warning',
                           duration: 2400,
                         });
                       }
                     }}
+                    onPaste={(e) =>
+                      handleClampedPaste(
+                        e,
+                        editTitle,
+                        (raw) => {
+                          const res = enforceWordLimitEdit(
+                            editTitle,
+                            raw,
+                            MAX_TITLE_WORDS,
+                            null,
+                            UI_INPUT_LIMITS.taskTitleChars
+                          );
+                          if (res.blocked) {
+                            showNotification({
+                              id: 'task-title-word-limit',
+                              message: `Task title is limited to ${MAX_TITLE_WORDS} words (${UI_INPUT_LIMITS.taskTitleChars} chars).`,
+                              type: 'warning',
+                              duration: 2400,
+                            });
+                          }
+                          return res.value;
+                        },
+                        (next) => {
+                          setEditTitle(next);
+                          setLiveClockMs(Date.now());
+                        }
+                      )
+                    }
                     onChange={(e) => {
                       const target = e.target;
                       const scrollSnaps = captureAncestorScrolls(target);
@@ -2280,12 +2390,13 @@ export default function TasksView({
                         editTitle,
                         target.value,
                         MAX_TITLE_WORDS,
-                        target.selectionEnd
+                        target.selectionEnd,
+                        UI_INPUT_LIMITS.taskTitleChars
                       );
                       if (result.blocked) {
                         showNotification({
                           id: 'task-title-word-limit',
-                          message: `Task title is limited to ${MAX_TITLE_WORDS} words.`,
+                          message: `Task title is limited to ${MAX_TITLE_WORDS} words (${UI_INPUT_LIMITS.taskTitleChars} chars).`,
                           type: 'warning',
                           duration: 2400,
                         });
@@ -2314,7 +2425,7 @@ export default function TasksView({
                         : 'text-slate-900'
                     }`}
                   >
-                    {detailTask.title}
+                    <LinkifiedText text={detailTask.title} />
                   </h2>
                 )}
               </div>
@@ -2439,84 +2550,119 @@ export default function TasksView({
               }`}
             >
               {isEditingDetail ? (
-                <textarea
-                  ref={detailDescRef}
-                  value={editDesc}
-                  onKeyDown={(e) => {
-                    if (e.ctrlKey || e.metaKey || e.altKey) return;
-                    const insertChar =
-                      e.key === 'Enter' ? '\n' : e.key === 'Tab' ? ' ' : e.key.length === 1 ? e.key : '';
-                    if (!insertChar) return;
-                    const target = e.currentTarget;
-                    if (
-                      shouldBlockWordLimitInput(
+                <div className="space-y-2.5">
+                  <textarea
+                    ref={detailDescRef}
+                    maxLength={UI_INPUT_LIMITS.taskDescChars}
+                    value={editDesc}
+                    onKeyDown={(e) => {
+                      if (e.ctrlKey || e.metaKey || e.altKey) return;
+                      const insertChar =
+                        e.key === 'Enter' ? '\n' : e.key === 'Tab' ? ' ' : e.key.length === 1 ? e.key : '';
+                      if (!insertChar) return;
+                      const target = e.currentTarget;
+                      if (
+                        shouldBlockWordLimitInput(
+                          editDesc,
+                          target.selectionStart,
+                          target.selectionEnd,
+                          insertChar,
+                          MAX_BODY_WORDS,
+                          UI_INPUT_LIMITS.taskDescChars
+                        )
+                      ) {
+                        e.preventDefault();
+                        showNotification({
+                          id: 'task-body-word-limit',
+                          message: `Task description is limited to ${MAX_BODY_WORDS} words (${UI_INPUT_LIMITS.taskDescChars} chars).`,
+                          type: 'warning',
+                          duration: 2400,
+                        });
+                      }
+                    }}
+                    onBeforeInput={(e) => {
+                      const data = (e as unknown as InputEvent).data;
+                      if (!data) return;
+                      const target = e.currentTarget;
+                      if (
+                        shouldBlockWordLimitInput(
+                          editDesc,
+                          target.selectionStart,
+                          target.selectionEnd,
+                          data,
+                          MAX_BODY_WORDS,
+                          UI_INPUT_LIMITS.taskDescChars
+                        )
+                      ) {
+                        e.preventDefault();
+                        showNotification({
+                          id: 'task-body-word-limit',
+                          message: `Task description is limited to ${MAX_BODY_WORDS} words (${UI_INPUT_LIMITS.taskDescChars} chars).`,
+                          type: 'warning',
+                          duration: 2400,
+                        });
+                      }
+                    }}
+                    onPaste={(e) =>
+                      handleClampedPaste(
+                        e,
                         editDesc,
-                        target.selectionStart,
-                        target.selectionEnd,
-                        insertChar,
-                        MAX_BODY_WORDS
+                        (raw) => {
+                          const res = enforceWordLimitEdit(
+                            editDesc,
+                            raw,
+                            MAX_BODY_WORDS,
+                            null,
+                            UI_INPUT_LIMITS.taskDescChars
+                          );
+                          if (res.blocked) {
+                            showNotification({
+                              id: 'task-body-word-limit',
+                              message: `Task description is limited to ${MAX_BODY_WORDS} words (${UI_INPUT_LIMITS.taskDescChars} chars).`,
+                              type: 'warning',
+                              duration: 2400,
+                            });
+                          }
+                          return res.value;
+                        },
+                        (next) => {
+                          setEditDesc(next);
+                          setLiveClockMs(Date.now());
+                        }
                       )
-                    ) {
-                      e.preventDefault();
-                      showNotification({
-                        id: 'task-body-word-limit',
-                        message: `Task description is limited to ${MAX_BODY_WORDS} words.`,
-                        type: 'warning',
-                        duration: 2400,
-                      });
                     }
-                  }}
-                  onBeforeInput={(e) => {
-                    const data = (e as unknown as InputEvent).data;
-                    if (!data) return;
-                    const target = e.currentTarget;
-                    if (
-                      shouldBlockWordLimitInput(
+                    onChange={(e) => {
+                      const target = e.target;
+                      const scrollSnaps = captureAncestorScrolls(target);
+                      const result = enforceWordLimitEdit(
                         editDesc,
-                        target.selectionStart,
+                        target.value,
+                        MAX_BODY_WORDS,
                         target.selectionEnd,
-                        data,
-                        MAX_BODY_WORDS
-                      )
-                    ) {
-                      e.preventDefault();
-                      showNotification({
-                        id: 'task-body-word-limit',
-                        message: `Task description is limited to ${MAX_BODY_WORDS} words.`,
-                        type: 'warning',
-                        duration: 2400,
-                      });
-                    }
-                  }}
-                  onChange={(e) => {
-                    const target = e.target;
-                    const scrollSnaps = captureAncestorScrolls(target);
-                    const result = enforceWordLimitEdit(
-                      editDesc,
-                      target.value,
-                      MAX_BODY_WORDS,
-                      target.selectionEnd
-                    );
-                    if (result.blocked) {
-                      showNotification({
-                        id: 'task-body-word-limit',
-                        message: `Task description is limited to ${MAX_BODY_WORDS} words.`,
-                        type: 'warning',
-                        duration: 2400,
-                      });
-                      lockCursorAndScroll(target, result.cursorPos, scrollSnaps);
-                    }
-                    if (result.value !== editDesc) {
-                      setEditDesc(result.value);
-                      setLiveClockMs(Date.now());
-                    }
-                  }}
-                  rows={4}
-                  placeholder="Add detailed task description or notes..."
-                  className={`w-full min-h-[144px] bg-transparent text-[21px] sm:text-[23px] placeholder:text-slate-400 focus:outline-none resize-none overflow-hidden leading-[1.65] whitespace-pre-wrap break-words ${
-                    isDark ? 'text-slate-100' : 'text-slate-800'
-                  }`}
-                />
+                        UI_INPUT_LIMITS.taskDescChars
+                      );
+                      if (result.blocked) {
+                        showNotification({
+                          id: 'task-body-word-limit',
+                          message: `Task description is limited to ${MAX_BODY_WORDS} words (${UI_INPUT_LIMITS.taskDescChars} chars).`,
+                          type: 'warning',
+                          duration: 2400,
+                        });
+                        lockCursorAndScroll(target, result.cursorPos, scrollSnaps);
+                      }
+                      if (result.value !== editDesc) {
+                        setEditDesc(result.value);
+                        setLiveClockMs(Date.now());
+                      }
+                    }}
+                    rows={4}
+                    placeholder="Add detailed task description or notes..."
+                    className={`w-full min-h-[144px] bg-transparent text-[21px] sm:text-[23px] placeholder:text-slate-400 focus:outline-none resize-none overflow-hidden leading-[1.65] whitespace-pre-wrap break-words ${
+                      isDark ? 'text-slate-100' : 'text-slate-800'
+                    }`}
+                  />
+                  <DetectedLinksBar texts={[editTitle, editDesc]} isDark={isDark} />
+                </div>
               ) : (
                 (() => {
                   const formattedLines = parseFormattedDetailLines(detailTask.description);
@@ -2557,7 +2703,9 @@ export default function TasksView({
                             >
                               {line.label}:{' '}
                             </span>
-                            <span className="font-normal">{line.text}</span>
+                            <span className="font-normal">
+                              <LinkifiedText text={line.text} />
+                            </span>
                           </div>
                         ) : (
                           <p
@@ -2566,7 +2714,7 @@ export default function TasksView({
                               isDark ? 'text-slate-100' : 'text-slate-800'
                             }`}
                           >
-                            {line.text}
+                            <LinkifiedText text={line.text} />
                           </p>
                         )
                       )}
@@ -2653,7 +2801,7 @@ export default function TasksView({
                               : 'text-slate-800 font-medium'
                           }`}
                         >
-                          {sub.title}
+                          <LinkifiedText text={sub.title} />
                         </span>
                       </div>
                       <button
@@ -2672,8 +2820,19 @@ export default function TasksView({
               <div className="flex items-center gap-2 pt-1">
                 <input
                   type="text"
+                  maxLength={UI_INPUT_LIMITS.taskSubtaskChars}
                   value={detailSubtaskTitle}
-                  onChange={(e) => setDetailSubtaskTitle(e.target.value)}
+                  onChange={(e) =>
+                    setDetailSubtaskTitle(clampChars(e.target.value, UI_INPUT_LIMITS.taskSubtaskChars))
+                  }
+                  onPaste={(e) =>
+                    handleClampedPaste(
+                      e,
+                      detailSubtaskTitle,
+                      (raw) => clampChars(raw, UI_INPUT_LIMITS.taskSubtaskChars),
+                      setDetailSubtaskTitle
+                    )
+                  }
                   onKeyDown={(e) => {
                     if (e.key === 'Enter') {
                       e.preventDefault();
@@ -2726,8 +2885,14 @@ export default function TasksView({
                 }`}
               >
                 {(() => {
-                  const existingWords = countWords(detailTask.description || '');
+                  const existingText = detailTask.description || '';
+                  const existingWords = countWords(existingText);
                   const remainingWords = Math.max(0, MAX_BODY_WORDS - existingWords);
+                  const separatorLen = existingText.trim().length > 0 ? 1 : 0;
+                  const remainingChars = Math.max(
+                    0,
+                    UI_INPUT_LIMITS.taskDescChars - existingText.length - separatorLen
+                  );
                   const draftWords = countWords(detailQuickNote);
                   return (
                     <>
@@ -2737,7 +2902,7 @@ export default function TasksView({
                         </span>
                         <span
                           className={
-                            draftWords >= remainingWords
+                            draftWords >= remainingWords || remainingChars === 0
                               ? 'text-rose-600'
                               : isDark
                               ? 'text-slate-400'
@@ -2749,6 +2914,7 @@ export default function TasksView({
                       </div>
                       <textarea
                         autoFocus
+                        maxLength={remainingChars}
                         value={detailQuickNote}
                         onKeyDown={(e) => {
                           if (e.ctrlKey || e.metaKey || e.altKey) return;
@@ -2762,13 +2928,14 @@ export default function TasksView({
                               target.selectionStart,
                               target.selectionEnd,
                               insertChar,
-                              remainingWords
+                              remainingWords,
+                              remainingChars
                             )
                           ) {
                             e.preventDefault();
                             showNotification({
                               id: 'task-body-word-limit',
-                              message: `Task description is limited to ${MAX_BODY_WORDS} words.`,
+                              message: `Task description is limited to ${MAX_BODY_WORDS} words (${UI_INPUT_LIMITS.taskDescChars} chars).`,
                               type: 'warning',
                               duration: 2400,
                             });
@@ -2784,18 +2951,39 @@ export default function TasksView({
                               target.selectionStart,
                               target.selectionEnd,
                               data,
-                              remainingWords
+                              remainingWords,
+                              remainingChars
                             )
                           ) {
                             e.preventDefault();
                             showNotification({
                               id: 'task-body-word-limit',
-                              message: `Task description is limited to ${MAX_BODY_WORDS} words.`,
+                              message: `Task description is limited to ${MAX_BODY_WORDS} words (${UI_INPUT_LIMITS.taskDescChars} chars).`,
                               type: 'warning',
                               duration: 2400,
                             });
                           }
                         }}
+                        onPaste={(e) =>
+                          handleClampedPaste(e, detailQuickNote, (raw) => {
+                            const res = enforceWordLimitEdit(
+                              detailQuickNote,
+                              raw,
+                              remainingWords,
+                              null,
+                              remainingChars
+                            );
+                            if (res.blocked) {
+                              showNotification({
+                                id: 'task-body-word-limit',
+                                message: `Task description is limited to ${MAX_BODY_WORDS} words (${UI_INPUT_LIMITS.taskDescChars} chars).`,
+                                type: 'warning',
+                                duration: 2400,
+                              });
+                            }
+                            return res.value;
+                          }, setDetailQuickNote)
+                        }
                         onChange={(e) => {
                           const target = e.target;
                           const scrollSnaps = captureAncestorScrolls(target);
@@ -2803,12 +2991,13 @@ export default function TasksView({
                             detailQuickNote,
                             target.value,
                             remainingWords,
-                            target.selectionEnd
+                            target.selectionEnd,
+                            remainingChars
                           );
                           if (result.blocked) {
                             showNotification({
                               id: 'task-body-word-limit',
-                              message: `Task description is limited to ${MAX_BODY_WORDS} words.`,
+                              message: `Task description is limited to ${MAX_BODY_WORDS} words (${UI_INPUT_LIMITS.taskDescChars} chars).`,
                               type: 'warning',
                               duration: 2400,
                             });
@@ -2820,11 +3009,11 @@ export default function TasksView({
                         }}
                         rows={2}
                         placeholder={
-                          remainingWords === 0
+                          remainingWords === 0 || remainingChars === 0
                             ? `Description has reached the ${MAX_BODY_WORDS}-word limit.`
                             : 'Write a quick note for this task...'
                         }
-                        disabled={remainingWords === 0}
+                        disabled={remainingWords === 0 || remainingChars === 0}
                         className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3.5 py-2.5 text-[19px] sm:text-[21px] text-slate-800 focus:outline-none focus:ring-1 focus:ring-blue-500 resize-none leading-[1.65] disabled:opacity-60"
                       />
                     </>
@@ -2873,8 +3062,19 @@ export default function TasksView({
               <input
                 type="text"
                 autoFocus
+                maxLength={UI_INPUT_LIMITS.taskListNameChars}
                 value={newListName}
-                onChange={(e) => setNewListName(e.target.value)}
+                onChange={(e) =>
+                  setNewListName(clampChars(e.target.value, UI_INPUT_LIMITS.taskListNameChars))
+                }
+                onPaste={(e) =>
+                  handleClampedPaste(
+                    e,
+                    newListName,
+                    (raw) => clampChars(raw, UI_INPUT_LIMITS.taskListNameChars),
+                    setNewListName
+                  )
+                }
                 onKeyDown={(e) => {
                   if (e.key === 'Enter') {
                     e.preventDefault();
@@ -3159,7 +3359,7 @@ export default function TasksView({
                   : 'text-slate-900'
               }`}
             >
-              {normalizedTitle}
+              <LinkifiedText text={normalizedTitle} stopPropagation />
             </h4>
 
             {cleanedDescription && (
@@ -3168,7 +3368,7 @@ export default function TasksView({
                   isDark ? 'text-slate-300' : 'text-slate-700'
                 }`}
               >
-                {cleanedDescription}
+                <LinkifiedText text={cleanedDescription} stopPropagation />
               </p>
             )}
           </div>

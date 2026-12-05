@@ -49,6 +49,12 @@ import {
 } from '../lib/notifications';
 import { createClient } from '@/utils/supabase/client';
 import {
+  UI_INPUT_LIMITS,
+  clampChars,
+  clampDecimal,
+  handleClampedPaste,
+} from '@/lib/inputLimits';
+import {
   evaluateBasicArithmetic,
   computeDiscount,
   computeWeightQuantity,
@@ -2774,11 +2780,23 @@ export default function RetailCalc() {
               <input
                 type="text"
                 inputMode="decimal"
+                maxLength={UI_INPUT_LIMITS.calcAmountDigits + 1}
                 value={originalPrice}
                 onChange={(e) => {
-                  setOriginalPrice(e.target.value);
+                  setOriginalPrice(clampDecimal(e.target.value, UI_INPUT_LIMITS.calcAmountDigits));
                   if (discPriceErr) setDiscPriceErr(false);
                 }}
+                onPaste={(e) =>
+                  handleClampedPaste(
+                    e,
+                    originalPrice,
+                    (raw) => clampDecimal(raw, UI_INPUT_LIMITS.calcAmountDigits),
+                    (next) => {
+                      setOriginalPrice(next);
+                      if (discPriceErr) setDiscPriceErr(false);
+                    }
+                  )
+                }
                 className={`w-full border rounded-2xl py-3.5 pl-8 pr-4 font-semibold text-slate-800 focus:ring-2 transition-all outline-none ${
                   discPriceErr
                     ? 'bg-red-50/50 border-red-300 focus:ring-red-100 text-red-900'
@@ -2808,11 +2826,23 @@ export default function RetailCalc() {
               <input
                 type="text"
                 inputMode="decimal"
+                maxLength={UI_INPUT_LIMITS.calcPercentDigits + 1}
                 value={discount}
                 onChange={(e) => {
-                  setDiscount(e.target.value);
+                  setDiscount(clampDecimal(e.target.value, UI_INPUT_LIMITS.calcPercentDigits));
                   if (discErr) setDiscErr(false);
                 }}
+                onPaste={(e) =>
+                  handleClampedPaste(
+                    e,
+                    discount,
+                    (raw) => clampDecimal(raw, UI_INPUT_LIMITS.calcPercentDigits),
+                    (next) => {
+                      setDiscount(next);
+                      if (discErr) setDiscErr(false);
+                    }
+                  )
+                }
                 className={`w-full border rounded-2xl py-3.5 px-4 font-semibold text-slate-800 focus:ring-2 transition-all outline-none ${
                   discErr
                     ? 'bg-red-50/50 border-red-300 focus:ring-red-100 text-red-900'
@@ -2953,11 +2983,23 @@ export default function RetailCalc() {
             <input
               type="text"
               inputMode="decimal"
+              maxLength={UI_INPUT_LIMITS.calcAmountDigits + 1}
               value={pricePerKg}
               onChange={(e) => {
-                setPricePerKg(e.target.value);
+                setPricePerKg(clampDecimal(e.target.value, UI_INPUT_LIMITS.calcAmountDigits));
                 if (weightPriceErr) setWeightPriceErr(false);
               }}
+              onPaste={(e) =>
+                handleClampedPaste(
+                  e,
+                  pricePerKg,
+                  (raw) => clampDecimal(raw, UI_INPUT_LIMITS.calcAmountDigits),
+                  (next) => {
+                    setPricePerKg(next);
+                    if (weightPriceErr) setWeightPriceErr(false);
+                  }
+                )
+              }
               className={`w-full border rounded-2xl py-3.5 pl-8 pr-4 font-semibold text-slate-800 focus:ring-2 transition-all outline-none ${
                 weightPriceErr
                   ? 'bg-red-50/50 border-red-300 focus:ring-red-100 text-red-900'
@@ -2994,11 +3036,23 @@ export default function RetailCalc() {
                   <input
                     type="text"
                     inputMode="decimal"
+                    maxLength={UI_INPUT_LIMITS.calcAmountDigits + 1}
                     value={budget}
                     onChange={(e) => {
-                      setBudget(e.target.value);
+                      setBudget(clampDecimal(e.target.value, UI_INPUT_LIMITS.calcAmountDigits));
                       if (weightBudgetErr) setWeightBudgetErr(false);
                     }}
+                    onPaste={(e) =>
+                      handleClampedPaste(
+                        e,
+                        budget,
+                        (raw) => clampDecimal(raw, UI_INPUT_LIMITS.calcAmountDigits),
+                        (next) => {
+                          setBudget(next);
+                          if (weightBudgetErr) setWeightBudgetErr(false);
+                        }
+                      )
+                    }
                     className={`w-full border rounded-2xl py-3.5 pl-8 pr-4 font-semibold text-slate-800 focus:ring-2 transition-all outline-none ${
                       weightBudgetErr
                         ? 'bg-red-50/50 border-red-300 focus:ring-red-100 text-red-900'
@@ -3029,11 +3083,23 @@ export default function RetailCalc() {
                   <input
                     type="text"
                     inputMode="decimal"
+                    maxLength={UI_INPUT_LIMITS.calcAmountDigits + 1}
                     value={targetWeight}
                     onChange={(e) => {
-                      setTargetWeight(e.target.value);
+                      setTargetWeight(clampDecimal(e.target.value, UI_INPUT_LIMITS.calcAmountDigits));
                       if (weightTargetErr) setWeightTargetErr(false);
                     }}
+                    onPaste={(e) =>
+                      handleClampedPaste(
+                        e,
+                        targetWeight,
+                        (raw) => clampDecimal(raw, UI_INPUT_LIMITS.calcAmountDigits),
+                        (next) => {
+                          setTargetWeight(next);
+                          if (weightTargetErr) setWeightTargetErr(false);
+                        }
+                      )
+                    }
                     className={`w-full border rounded-2xl py-3.5 pl-4 pr-16 font-semibold text-slate-800 focus:ring-2 transition-all outline-none ${
                       weightTargetErr
                         ? 'bg-red-50/50 border-red-300 focus:ring-red-100 text-red-900'
@@ -3212,11 +3278,23 @@ export default function RetailCalc() {
               <input
                 type="text"
                 inputMode="decimal"
+                maxLength={UI_INPUT_LIMITS.calcAmountDigits + 1}
                 value={unitInput}
                 onChange={(e) => {
-                  setUnitInput(e.target.value);
+                  setUnitInput(clampDecimal(e.target.value, UI_INPUT_LIMITS.calcAmountDigits));
                   if (unitInputErr) setUnitInputErr(false);
                 }}
+                onPaste={(e) =>
+                  handleClampedPaste(
+                    e,
+                    unitInput,
+                    (raw) => clampDecimal(raw, UI_INPUT_LIMITS.calcAmountDigits),
+                    (next) => {
+                      setUnitInput(next);
+                      if (unitInputErr) setUnitInputErr(false);
+                    }
+                  )
+                }
                 className={`w-full border rounded-2xl py-3.5 px-4 font-semibold text-slate-800 focus:ring-2 transition-all outline-none ${
                   unitInputErr
                     ? 'bg-red-50/50 border-red-300 focus:ring-red-100 text-red-900'
@@ -3508,10 +3586,21 @@ export default function RetailCalc() {
                     type="text"
                     inputMode="search"
                     enterKeyHint="search"
+                    maxLength={UI_INPUT_LIMITS.searchChars}
                     autoComplete="off"
                     data-glass="search"
                     value={dashboardSearch}
-                    onChange={(e) => setDashboardSearch(e.target.value)}
+                    onChange={(e) =>
+                      setDashboardSearch(clampChars(e.target.value, UI_INPUT_LIMITS.searchChars))
+                    }
+                    onPaste={(e) =>
+                      handleClampedPaste(
+                        e,
+                        dashboardSearch,
+                        (raw) => clampChars(raw, UI_INPUT_LIMITS.searchChars),
+                        setDashboardSearch
+                      )
+                    }
                     placeholder="Search calculators, tools..."
                     aria-label="Search calculators, tools, and notes"
                     className="w-full min-h-[50px] sm:min-h-[52px] bg-white/70 border border-slate-400 rounded-2xl pl-12 pr-12 py-3 text-base sm:text-[17px] font-medium text-slate-950 placeholder:text-slate-600 shadow-[0_2px_10px_rgba(15,23,42,0.06)] focus:outline-none focus:border-blue-600 focus:ring-2 focus:ring-blue-100 transition-colors"

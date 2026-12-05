@@ -35,6 +35,12 @@ import {
   SPRING_SCREEN,
   SPRING_SNAPPY,
 } from '@/lib/motion';
+import {
+  UI_INPUT_LIMITS,
+  clampChars,
+  clampDigits,
+  handleClampedPaste,
+} from '@/lib/inputLimits';
 
 type AuthTab = 'google' | 'email_login' | 'email_signup' | 'demo' | 'forgot_password' | 'update_password';
 
@@ -1160,8 +1166,21 @@ export default function LoginPage() {
                         <User className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
                         <input
                           type="text"
+                          maxLength={UI_INPUT_LIMITS.displayNameChars}
                           value={displayName}
-                          onChange={(e) => setDisplayName(e.target.value)}
+                          onChange={(e) =>
+                            setDisplayName(
+                              clampChars(e.target.value, UI_INPUT_LIMITS.displayNameChars)
+                            )
+                          }
+                          onPaste={(e) =>
+                            handleClampedPaste(
+                              e,
+                              displayName,
+                              (raw) => clampChars(raw, UI_INPUT_LIMITS.displayNameChars),
+                              setDisplayName
+                            )
+                          }
                           placeholder="Alex Rivera"
                           className="w-full bg-white text-slate-900 font-medium placeholder:text-slate-400 border border-slate-300 rounded-xl py-2.5 pl-10 pr-4 text-sm focus:outline-none focus:border-blue-600 focus:ring-2 focus:ring-blue-100 transition-all shadow-xs"
                         />
@@ -1176,8 +1195,19 @@ export default function LoginPage() {
                       <input
                         type="email"
                         required
+                        maxLength={UI_INPUT_LIMITS.emailChars}
                         value={email}
-                        onChange={(e) => setEmail(e.target.value)}
+                        onChange={(e) =>
+                          setEmail(clampChars(e.target.value, UI_INPUT_LIMITS.emailChars))
+                        }
+                        onPaste={(e) =>
+                          handleClampedPaste(
+                            e,
+                            email,
+                            (raw) => clampChars(raw, UI_INPUT_LIMITS.emailChars),
+                            setEmail
+                          )
+                        }
                         placeholder="retailer@example.com"
                         className="w-full bg-white text-slate-900 font-medium placeholder:text-slate-400 border border-slate-300 rounded-xl py-2.5 pl-10 pr-4 text-sm focus:outline-none focus:border-blue-600 focus:ring-2 focus:ring-blue-100 transition-all shadow-xs"
                       />
@@ -1191,8 +1221,19 @@ export default function LoginPage() {
                       <input
                         type={showPassword ? 'text' : 'password'}
                         required
+                        maxLength={UI_INPUT_LIMITS.passwordChars}
                         value={password}
-                        onChange={(e) => setPassword(e.target.value)}
+                        onChange={(e) =>
+                          setPassword(clampChars(e.target.value, UI_INPUT_LIMITS.passwordChars))
+                        }
+                        onPaste={(e) =>
+                          handleClampedPaste(
+                            e,
+                            password,
+                            (raw) => clampChars(raw, UI_INPUT_LIMITS.passwordChars),
+                            setPassword
+                          )
+                        }
                         placeholder="••••••••"
                         className="w-full bg-white text-slate-900 font-medium placeholder:text-slate-400 border border-slate-300 rounded-xl py-2.5 pl-10 pr-10 text-sm focus:outline-none focus:border-blue-600 focus:ring-2 focus:ring-blue-100 transition-all shadow-xs"
                       />
@@ -1329,8 +1370,19 @@ export default function LoginPage() {
                           <input
                             type="text"
                             inputMode="numeric"
+                            maxLength={UI_INPUT_LIMITS.otpCodeDigits}
                             value={otpCode}
-                            onChange={(e) => setOtpCode(e.target.value)}
+                            onChange={(e) =>
+                              setOtpCode(clampDigits(e.target.value, UI_INPUT_LIMITS.otpCodeDigits))
+                            }
+                            onPaste={(e) =>
+                              handleClampedPaste(
+                                e,
+                                otpCode,
+                                (raw) => clampDigits(raw, UI_INPUT_LIMITS.otpCodeDigits),
+                                setOtpCode
+                              )
+                            }
                             placeholder="Enter 6-digit code"
                             className="flex-1 bg-white text-slate-900 font-medium placeholder:text-slate-400 border border-emerald-300 rounded-xl py-2 px-3 text-xs focus:outline-none focus:border-emerald-600"
                           />
@@ -1384,8 +1436,19 @@ export default function LoginPage() {
                           <input
                             type="email"
                             required
+                            maxLength={UI_INPUT_LIMITS.emailChars}
                             value={email}
-                            onChange={(e) => setEmail(e.target.value)}
+                            onChange={(e) =>
+                              setEmail(clampChars(e.target.value, UI_INPUT_LIMITS.emailChars))
+                            }
+                            onPaste={(e) =>
+                              handleClampedPaste(
+                                e,
+                                email,
+                                (raw) => clampChars(raw, UI_INPUT_LIMITS.emailChars),
+                                setEmail
+                              )
+                            }
                             placeholder="retailer@example.com"
                             className="w-full bg-white text-slate-900 font-medium placeholder:text-slate-400 border border-slate-300 rounded-xl py-2.5 pl-10 pr-4 text-sm focus:outline-none focus:border-blue-600 focus:ring-2 focus:ring-blue-100 transition-all shadow-xs"
                           />
@@ -1463,8 +1526,19 @@ export default function LoginPage() {
                         type={showPassword ? 'text' : 'password'}
                         required
                         minLength={6}
+                        maxLength={UI_INPUT_LIMITS.passwordChars}
                         value={newPassword}
-                        onChange={(e) => setNewPassword(e.target.value)}
+                        onChange={(e) =>
+                          setNewPassword(clampChars(e.target.value, UI_INPUT_LIMITS.passwordChars))
+                        }
+                        onPaste={(e) =>
+                          handleClampedPaste(
+                            e,
+                            newPassword,
+                            (raw) => clampChars(raw, UI_INPUT_LIMITS.passwordChars),
+                            setNewPassword
+                          )
+                        }
                         placeholder="••••••••"
                         className="w-full bg-white text-slate-900 font-medium placeholder:text-slate-400 border border-slate-300 rounded-xl py-2.5 pl-10 pr-10 text-sm focus:outline-none focus:border-blue-600 focus:ring-2 focus:ring-blue-100 transition-all shadow-xs"
                       />
@@ -1491,8 +1565,21 @@ export default function LoginPage() {
                         type={showPassword ? 'text' : 'password'}
                         required
                         minLength={6}
+                        maxLength={UI_INPUT_LIMITS.passwordChars}
                         value={confirmPassword}
-                        onChange={(e) => setConfirmPassword(e.target.value)}
+                        onChange={(e) =>
+                          setConfirmPassword(
+                            clampChars(e.target.value, UI_INPUT_LIMITS.passwordChars)
+                          )
+                        }
+                        onPaste={(e) =>
+                          handleClampedPaste(
+                            e,
+                            confirmPassword,
+                            (raw) => clampChars(raw, UI_INPUT_LIMITS.passwordChars),
+                            setConfirmPassword
+                          )
+                        }
                         placeholder="••••••••"
                         className="w-full bg-white text-slate-900 font-medium placeholder:text-slate-400 border border-slate-300 rounded-xl py-2.5 pl-10 pr-4 text-sm focus:outline-none focus:border-blue-600 focus:ring-2 focus:ring-blue-100 transition-all shadow-xs"
                       />

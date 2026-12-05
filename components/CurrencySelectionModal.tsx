@@ -15,6 +15,7 @@ import {
   SIGNIN_ENTER_TRANSITION,
   SIGNIN_EXIT_TRANSITION,
 } from '@/lib/motion';
+import { UI_INPUT_LIMITS, clampChars, handleClampedPaste } from '@/lib/inputLimits';
 
 interface CurrencySelectionModalProps {
   isOpen: boolean;
@@ -143,12 +144,23 @@ export default function CurrencySelectionModal({
                   ref={searchInputRef}
                   type="text"
                   inputMode="search"
+                  maxLength={UI_INPUT_LIMITS.currencySearchChars}
                   data-glass="search"
                   enterKeyHint="search"
                   autoComplete="off"
                   spellCheck={false}
                   value={searchQuery}
-                  onChange={(e) => setSearchQuery(e.target.value)}
+                  onChange={(e) =>
+                    setSearchQuery(clampChars(e.target.value, UI_INPUT_LIMITS.currencySearchChars))
+                  }
+                  onPaste={(e) =>
+                    handleClampedPaste(
+                      e,
+                      searchQuery,
+                      (raw) => clampChars(raw, UI_INPUT_LIMITS.currencySearchChars),
+                      setSearchQuery
+                    )
+                  }
                   placeholder="Search country, currency, or code (e.g. USD, India)..."
                   aria-label="Search 196 countries and currencies"
                   className="w-full min-h-[44px] bg-white/75 dark:bg-slate-800/85 backdrop-blur-[10px] border border-slate-400 dark:border-slate-600 rounded-2xl pl-10 pr-11 py-2 text-sm sm:text-[15px] font-medium text-slate-950 dark:text-slate-100 placeholder:text-slate-600 dark:placeholder:text-slate-400 focus:outline-none focus:border-blue-600 dark:focus:border-sky-400 focus:ring-2 focus:ring-blue-100 dark:focus:ring-blue-900/50 transition-colors"

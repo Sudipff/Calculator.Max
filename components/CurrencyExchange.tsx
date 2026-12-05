@@ -13,6 +13,7 @@ import {
 } from 'lucide-react';
 import { convertCurrencyAmount } from '../lib/basicCalculators';
 import { runDedupedSync, scheduleBackgroundSync } from '../lib/cacheFirst';
+import { UI_INPUT_LIMITS, clampDecimal, handleClampedPaste } from '@/lib/inputLimits';
 
 interface CachedFxPayload {
   rates: Record<string, number>;
@@ -396,11 +397,23 @@ export default function CurrencyExchange({
             <input
               type="text"
               inputMode="decimal"
+              maxLength={UI_INPUT_LIMITS.calcAmountDigits + 1}
               value={amount}
               onChange={(e) => {
-                setAmount(e.target.value);
+                setAmount(clampDecimal(e.target.value, UI_INPUT_LIMITS.calcAmountDigits));
                 if (inputErr) setInputErr(false);
               }}
+              onPaste={(e) =>
+                handleClampedPaste(
+                  e,
+                  amount,
+                  (raw) => clampDecimal(raw, UI_INPUT_LIMITS.calcAmountDigits),
+                  (next) => {
+                    setAmount(next);
+                    if (inputErr) setInputErr(false);
+                  }
+                )
+              }
               className={`w-full border rounded-2xl py-3.5 pl-10 pr-4 font-semibold text-slate-800 focus:ring-2 transition-all outline-none ${
                 inputErr
                   ? 'bg-red-50/50 border-red-300 focus:ring-red-100 text-red-900'

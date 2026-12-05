@@ -32,6 +32,7 @@ import {
 import { motion, AnimatePresence } from 'motion/react';
 import HorizontalFadeBar from './HorizontalFadeBar';
 import { MAX_TITLE_WORDS, MAX_BODY_WORDS, clampToMaxWords } from '@/lib/wordLimit';
+import { UI_INPUT_LIMITS, clampChars, handleClampedPaste } from '@/lib/inputLimits';
 import { HistoryItem, parseSavedAmountFromText } from '../lib/historyStorage';
 import { formatHistoryItemsForShare, shareTextContent } from '../lib/shareUtils';
 import {
@@ -833,9 +834,20 @@ export default function HistoryView({
               type="text"
               inputMode="search"
               enterKeyHint="search"
+              maxLength={UI_INPUT_LIMITS.searchChars}
               data-glass="search"
               value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
+              onChange={(e) =>
+                setSearchQuery(clampChars(e.target.value, UI_INPUT_LIMITS.searchChars))
+              }
+              onPaste={(e) =>
+                handleClampedPaste(
+                  e,
+                  searchQuery,
+                  (raw) => clampChars(raw, UI_INPUT_LIMITS.searchChars),
+                  setSearchQuery
+                )
+              }
               placeholder="Search calculations..."
               aria-label="Search calculation history"
               className="w-full min-h-[46px] bg-white/70 backdrop-blur-[10px] border border-slate-400/70 text-slate-950 font-medium text-[15px] sm:text-base rounded-2xl py-2.5 pl-11 pr-10 shadow-[0_2px_8px_rgba(15,23,42,0.06)] placeholder:text-slate-600 focus:outline-none focus:ring-2 focus:ring-indigo-100 focus:border-indigo-500 transition-all"

@@ -16,6 +16,7 @@ import {
 } from 'lucide-react';
 import ReactMarkdown from 'react-markdown';
 import { isSafeHttpUrl } from '../lib/validation';
+import { UI_INPUT_LIMITS, clampChars, handleClampedPaste } from '@/lib/inputLimits';
 import { VibrationType } from '../app/page';
 
 interface Message {
@@ -70,7 +71,7 @@ export default function ChatBot({ currency, latestHistoryItem, triggerVibration 
   }, [messages, isLoading]);
 
   const handleSendMessage = async (textToSend?: string) => {
-    const query = (textToSend || input).trim();
+    const query = clampChars((textToSend || input).trim(), UI_INPUT_LIMITS.chatMessageChars);
     if (!query || isLoading) return;
 
     if (triggerVibration) triggerVibration('click');
@@ -371,8 +372,17 @@ export default function ChatBot({ currency, latestHistoryItem, triggerVibration 
           <input
             ref={inputRef}
             type="text"
+            maxLength={UI_INPUT_LIMITS.chatMessageChars}
             value={input}
-            onChange={(e) => setInput(e.target.value)}
+            onChange={(e) => setInput(clampChars(e.target.value, UI_INPUT_LIMITS.chatMessageChars))}
+            onPaste={(e) =>
+              handleClampedPaste(
+                e,
+                input,
+                (raw) => clampChars(raw, UI_INPUT_LIMITS.chatMessageChars),
+                setInput
+              )
+            }
             placeholder="Ask RetailBot about calculations, loans, or troubleshooting..."
             disabled={isLoading}
             className="flex-1 bg-slate-100 hover:bg-slate-50 focus:bg-white text-slate-800 text-sm rounded-xl px-4 py-2.5 border border-transparent focus:border-blue-500 focus:outline-none transition-all placeholder:text-slate-400"

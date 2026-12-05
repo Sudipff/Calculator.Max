@@ -53,6 +53,7 @@ import {
 import { fetchAndCacheStorageSnapshot } from '../lib/storageSyncClient';
 import { OfflineWifiIndicator } from './PwaRuntime';
 import type { SubscriptionPlanId } from './SubscriptionView';
+import { UI_INPUT_LIMITS, clampChars, handleClampedPaste } from '@/lib/inputLimits';
 import AnimatedLogoutButton from './AnimatedLogoutButton';
 import { useTheme } from './ThemeProvider';
 import { useFeatureFlags } from './FeatureFlagsProvider';
@@ -1698,8 +1699,18 @@ export default function ProfileSettingsView({
                               id="profile-display-name-input"
                               type="text"
                               value={editName}
-                              onChange={(e) => setEditName(e.target.value)}
-                              maxLength={80}
+                              onChange={(e) =>
+                                setEditName(clampChars(e.target.value, UI_INPUT_LIMITS.displayNameChars))
+                              }
+                              onPaste={(e) =>
+                                handleClampedPaste(
+                                  e,
+                                  editName,
+                                  (raw) => clampChars(raw, UI_INPUT_LIMITS.displayNameChars),
+                                  setEditName
+                                )
+                              }
+                              maxLength={UI_INPUT_LIMITS.displayNameChars}
                               className="flex-1 min-w-0 min-h-[44px] bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl px-3.5 py-2.5 text-sm sm:text-[15px] font-semibold text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-blue-100 focus:border-blue-400"
                               placeholder="Your display name"
                             />

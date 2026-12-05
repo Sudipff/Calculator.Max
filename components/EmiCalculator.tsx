@@ -36,6 +36,12 @@ import {
   computeEmiPlan,
   type InterestMethod,
 } from '../lib/basicCalculators';
+import {
+  UI_INPUT_LIMITS,
+  clampDecimal,
+  clampDigits,
+  handleClampedPaste,
+} from '@/lib/inputLimits';
 
 export type { InterestMethod };
 
@@ -240,9 +246,20 @@ export default function EmiCalculator({ currency, triggerVibration, onSaveHistor
                 <input
                   type="text"
                   inputMode="decimal"
+                  maxLength={UI_INPUT_LIMITS.calcAmountDigits + 1}
                   enterKeyHint="next"
                   value={totalPrice}
-                  onChange={(e) => setTotalPrice(e.target.value)}
+                  onChange={(e) =>
+                    setTotalPrice(clampDecimal(e.target.value, UI_INPUT_LIMITS.calcAmountDigits))
+                  }
+                  onPaste={(e) =>
+                    handleClampedPaste(
+                      e,
+                      totalPrice,
+                      (raw) => clampDecimal(raw, UI_INPUT_LIMITS.calcAmountDigits),
+                      setTotalPrice
+                    )
+                  }
                   className={`w-full border rounded-2xl py-3 pl-9 pr-4 font-bold text-slate-800 focus:ring-2 transition-all outline-none scroll-mt-24 scroll-mb-40 ${
                     isPriceError
                       ? 'bg-red-50/50 border-red-300 focus:border-red-400 focus:ring-red-100 text-red-900'
@@ -276,9 +293,20 @@ export default function EmiCalculator({ currency, triggerVibration, onSaveHistor
                 <input
                   type="text"
                   inputMode="decimal"
+                  maxLength={UI_INPUT_LIMITS.calcAmountDigits + 1}
                   enterKeyHint="next"
                   value={downPayment}
-                  onChange={(e) => setDownPayment(e.target.value)}
+                  onChange={(e) =>
+                    setDownPayment(clampDecimal(e.target.value, UI_INPUT_LIMITS.calcAmountDigits))
+                  }
+                  onPaste={(e) =>
+                    handleClampedPaste(
+                      e,
+                      downPayment,
+                      (raw) => clampDecimal(raw, UI_INPUT_LIMITS.calcAmountDigits),
+                      setDownPayment
+                    )
+                  }
                   className={`w-full border rounded-2xl py-3 pl-9 pr-4 font-bold text-slate-800 focus:ring-2 transition-all outline-none scroll-mt-24 scroll-mb-40 ${
                     isDpError
                       ? 'bg-red-50/50 border-red-300 focus:border-red-400 focus:ring-red-100 text-red-900'
@@ -313,9 +341,20 @@ export default function EmiCalculator({ currency, triggerVibration, onSaveHistor
               <input
                 type="text"
                 inputMode="decimal"
+                maxLength={UI_INPUT_LIMITS.calcPercentDigits + 1}
                 enterKeyHint="next"
                 value={interestRate}
-                onChange={(e) => setInterestRate(e.target.value)}
+                onChange={(e) =>
+                  setInterestRate(clampDecimal(e.target.value, UI_INPUT_LIMITS.calcPercentDigits))
+                }
+                onPaste={(e) =>
+                  handleClampedPaste(
+                    e,
+                    interestRate,
+                    (raw) => clampDecimal(raw, UI_INPUT_LIMITS.calcPercentDigits),
+                    setInterestRate
+                  )
+                }
                 className={`w-full border rounded-2xl py-3 pl-4 pr-10 font-bold text-slate-800 focus:ring-2 transition-all outline-none scroll-mt-24 scroll-mb-40 ${
                   isRateError
                     ? 'bg-red-50/50 border-red-300 focus:border-red-400 focus:ring-red-100 text-red-900'
@@ -396,9 +435,20 @@ export default function EmiCalculator({ currency, triggerVibration, onSaveHistor
               <input
                 type="text"
                 inputMode="numeric"
+                maxLength={UI_INPUT_LIMITS.calcDurationDigits}
                 enterKeyHint="done"
                 value={tenure}
-                onChange={(e) => setTenure(e.target.value)}
+                onChange={(e) =>
+                  setTenure(clampDigits(e.target.value, UI_INPUT_LIMITS.calcDurationDigits))
+                }
+                onPaste={(e) =>
+                  handleClampedPaste(
+                    e,
+                    tenure,
+                    (raw) => clampDigits(raw, UI_INPUT_LIMITS.calcDurationDigits),
+                    setTenure
+                  )
+                }
                 className={`w-full border rounded-2xl py-3 pl-4 pr-16 font-bold text-slate-800 focus:ring-2 transition-all outline-none scroll-mt-24 scroll-mb-40 ${
                   isTenureError
                     ? 'bg-red-50/50 border-red-300 focus:border-red-400 focus:ring-red-100 text-red-900'

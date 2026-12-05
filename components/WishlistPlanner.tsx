@@ -10,6 +10,13 @@ import {
 } from '../lib/basicCalculators';
 import { BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer, Cell, CartesianGrid } from 'recharts';
 import { showNotification } from '@/lib/notifications';
+import {
+  UI_INPUT_LIMITS,
+  clampChars,
+  clampDecimal,
+  clampDigits,
+  handleClampedPaste,
+} from '@/lib/inputLimits';
 import { useTheme } from './ThemeProvider';
 
 export interface WishlistItem {
@@ -353,9 +360,20 @@ export default function WishlistPlanner({ currency, triggerVibration, onSaveHist
               <div className="relative">
                 <input
                   type="text"
+                  maxLength={UI_INPUT_LIMITS.wishlistItemNameChars}
                   enterKeyHint="next"
                   value={itemName}
-                  onChange={(e) => setItemName(e.target.value)}
+                  onChange={(e) =>
+                    setItemName(clampChars(e.target.value, UI_INPUT_LIMITS.wishlistItemNameChars))
+                  }
+                  onPaste={(e) =>
+                    handleClampedPaste(
+                      e,
+                      itemName,
+                      (raw) => clampChars(raw, UI_INPUT_LIMITS.wishlistItemNameChars),
+                      setItemName
+                    )
+                  }
                   className="w-full bg-slate-50 border border-slate-200/80 focus:border-emerald-400 rounded-2xl py-3 pl-10 pr-4 font-bold text-slate-900 focus:ring-2 focus:ring-emerald-100 transition-all outline-none scroll-mt-24 scroll-mb-40"
                   placeholder="Enter item name"
                 />
@@ -385,9 +403,20 @@ export default function WishlistPlanner({ currency, triggerVibration, onSaveHist
                   <input
                     type="text"
                     inputMode="decimal"
+                    maxLength={UI_INPUT_LIMITS.calcAmountDigits + 1}
                     enterKeyHint="next"
                     value={targetPrice}
-                    onChange={(e) => setTargetPrice(e.target.value)}
+                    onChange={(e) =>
+                      setTargetPrice(clampDecimal(e.target.value, UI_INPUT_LIMITS.calcAmountDigits))
+                    }
+                    onPaste={(e) =>
+                      handleClampedPaste(
+                        e,
+                        targetPrice,
+                        (raw) => clampDecimal(raw, UI_INPUT_LIMITS.calcAmountDigits),
+                        setTargetPrice
+                      )
+                    }
                     className={`w-full border rounded-2xl py-3 ${currencyPaddingClass} pr-4 font-bold text-slate-900 tabular-nums focus:ring-2 transition-all outline-none scroll-mt-24 scroll-mb-40 ${
                       isTargetError
                         ? 'bg-red-50/50 border-red-300 focus:border-red-400 focus:ring-red-100 text-red-900'
@@ -423,9 +452,20 @@ export default function WishlistPlanner({ currency, triggerVibration, onSaveHist
                   <input
                     type="text"
                     inputMode="decimal"
+                    maxLength={UI_INPUT_LIMITS.calcAmountDigits + 1}
                     enterKeyHint="next"
                     value={savedAmount}
-                    onChange={(e) => setSavedAmount(e.target.value)}
+                    onChange={(e) =>
+                      setSavedAmount(clampDecimal(e.target.value, UI_INPUT_LIMITS.calcAmountDigits))
+                    }
+                    onPaste={(e) =>
+                      handleClampedPaste(
+                        e,
+                        savedAmount,
+                        (raw) => clampDecimal(raw, UI_INPUT_LIMITS.calcAmountDigits),
+                        setSavedAmount
+                      )
+                    }
                     className={`w-full border rounded-2xl py-3 ${currencyPaddingClass} pr-4 font-bold text-slate-900 tabular-nums focus:ring-2 transition-all outline-none scroll-mt-24 scroll-mb-40 ${
                       isSavedError
                         ? 'bg-red-50/50 border-red-300 focus:border-red-400 focus:ring-red-100 text-red-900'
@@ -483,9 +523,22 @@ export default function WishlistPlanner({ currency, triggerVibration, onSaveHist
                       <input
                         type="text"
                         inputMode="numeric"
+                        maxLength={UI_INPUT_LIMITS.calcDurationDigits}
                         enterKeyHint="done"
                         value={durationValue}
-                        onChange={(e) => setDurationValue(e.target.value)}
+                        onChange={(e) =>
+                          setDurationValue(
+                            clampDigits(e.target.value, UI_INPUT_LIMITS.calcDurationDigits)
+                          )
+                        }
+                        onPaste={(e) =>
+                          handleClampedPaste(
+                            e,
+                            durationValue,
+                            (raw) => clampDigits(raw, UI_INPUT_LIMITS.calcDurationDigits),
+                            setDurationValue
+                          )
+                        }
                         className={`w-full border rounded-2xl py-3 px-4 font-bold text-slate-900 tabular-nums focus:ring-2 transition-all outline-none scroll-mt-24 scroll-mb-40 ${
                           isDurationError
                             ? 'bg-red-50/50 border-red-300 focus:border-red-400 focus:ring-red-100'
@@ -862,10 +915,26 @@ export default function WishlistPlanner({ currency, triggerVibration, onSaveHist
                         <input
                           type="text"
                           inputMode="decimal"
+                          maxLength={UI_INPUT_LIMITS.calcAmountDigits + 1}
                           enterKeyHint="done"
                           value={depositAmountMap[item.id] || ''}
                           onChange={(e) =>
-                            setDepositAmountMap({ ...depositAmountMap, [item.id]: e.target.value })
+                            setDepositAmountMap({
+                              ...depositAmountMap,
+                              [item.id]: clampDecimal(
+                                e.target.value,
+                                UI_INPUT_LIMITS.calcAmountDigits
+                              ),
+                            })
+                          }
+                          onPaste={(e) =>
+                            handleClampedPaste(
+                              e,
+                              depositAmountMap[item.id] || '',
+                              (raw) => clampDecimal(raw, UI_INPUT_LIMITS.calcAmountDigits),
+                              (next) =>
+                                setDepositAmountMap((prev) => ({ ...prev, [item.id]: next }))
+                            )
                           }
                           placeholder="+ Deposit"
                           className="w-24 bg-slate-50 border border-slate-200 rounded-xl px-2.5 py-1.5 text-xs font-bold text-slate-900 tabular-nums focus:outline-none focus:ring-1 focus:ring-emerald-400 scroll-mt-24 scroll-mb-40"

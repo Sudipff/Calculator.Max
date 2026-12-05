@@ -72,6 +72,8 @@ import {
 import { resolveNoteSourceHistory, formatCleanBodyText } from '@/lib/historyProvenance';
 import { getBackupPermissions } from '@/lib/backupPermissions';
 import FrostedMenuPortal from '@/components/FrostedMenuPortal';
+import { LinkifiedText, DetectedLinksBar } from '@/components/LinkifiedText';
+import { UI_INPUT_LIMITS, clampChars, handleClampedPaste } from '@/lib/inputLimits';
 
 interface NotesViewProps {
   currentUser: any;
@@ -761,8 +763,17 @@ export default function NotesView({
 
   const handleAddTagInEditor = (tagText?: string) => {
     if (!editingNote) return;
-    const tag = (tagText ?? fullPageNewTag).trim();
+    const tag = clampChars((tagText ?? fullPageNewTag).trim(), UI_INPUT_LIMITS.noteLabelChars);
     if (!tag) return;
+    if (editingNote.labels.length >= 20) {
+      showNotification({
+        id: 'notes-tag-count-limit',
+        message: 'Maximum 20 tags per note',
+        type: 'warning',
+        duration: 2000,
+      });
+      return;
+    }
     if (!editingNote.labels.includes(tag)) {
       updateEditingNote((prev) => ({
         ...prev,
@@ -791,8 +802,24 @@ export default function NotesView({
       return;
     }
 
-    const clampedTitle = clampToMaxWords(editingNote.title, MAX_TITLE_WORDS).value.trim();
-    const clampedContent = clampToMaxWords(editingNote.content, MAX_BODY_WORDS).value;
+    const clampedTitle = clampChars(
+      clampToMaxWords(editingNote.title, MAX_TITLE_WORDS).value,
+      UI_INPUT_LIMITS.noteTitleChars,
+      true
+    ).trim();
+    const clampedContent = clampChars(
+      clampToMaxWords(editingNote.content, MAX_BODY_WORDS).value,
+      UI_INPUT_LIMITS.noteContentChars,
+      true
+    );
+    const clampedChecklistItems = editingNote.checklistItems.map((ci) => ({
+      ...ci,
+      text: clampChars(ci.text, UI_INPUT_LIMITS.noteChecklistItemChars),
+    }));
+    const clampedLabels = editingNote.labels
+      .map((lbl) => clampChars(lbl.trim(), UI_INPUT_LIMITS.noteLabelChars))
+      .filter(Boolean)
+      .slice(0, 20);
     const normalizedTitle =
       clampedTitle || (!closeAfter && isBlankDraft ? 'Untitled Note' : clampedTitle);
     const existingNote = notes.find((n) => n.id === editingNote.id);
@@ -804,8 +831,8 @@ export default function NotesView({
         existingNote.isChecklist === editingNote.isChecklist &&
         existingNote.reminderAt === editingNote.reminderAt &&
         Boolean(existingNote.isEmergency) === Boolean(editingNote.isEmergency) &&
-        JSON.stringify(existingNote.checklistItems) === JSON.stringify(editingNote.checklistItems) &&
-        JSON.stringify(existingNote.labels) === JSON.stringify(editingNote.labels)
+        JSON.stringify(existingNote.checklistItems) === JSON.stringify(clampedChecklistItems) &&
+        JSON.stringify(existingNote.labels) === JSON.stringify(clampedLabels)
     );
     const isOffline = typeof navigator !== 'undefined' && navigator.onLine === false;
     const notesBackupEnabled = currentUser?.id ? getBackupPermissions(currentUser.id).notes : false;
@@ -822,6 +849,8 @@ export default function NotesView({
       ...editingNote,
       title: normalizedTitle,
       content: clampedContent,
+      checklistItems: clampedChecklistItems,
+      labels: clampedLabels,
       syncStatus: nextSyncStatus,
       createdOffline: nextCreatedOffline,
       updatedAt: new Date().toISOString(),
@@ -1143,8 +1172,14 @@ export default function NotesView({
             <input
               type="search"
               data-glass="search"
+              maxLength={UI_INPUT_LIMITS.searchChars}
               value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
+              onChange={(e) => setSearchQuery(clampChars(e.target.value, UI_INPUT_LIMITS.searchChars))}
+              onPaste={(e) =>
+                handleClampedPaste(e, setSearchQuery, (v) =>
+                  clampChars(v, UI_INPUT_LIMITS.searchChars)
+                )
+              }
               placeholder="Search your notes..."
               aria-label="Search your notes"
               className="w-full min-h-[46px] bg-white/70 backdrop-blur-[10px] border border-slate-400/70 text-slate-950 font-medium text-[15px] sm:text-base rounded-2xl py-2.5 pl-11 pr-10 shadow-[0_2px_8px_rgba(15,23,42,0.06)] placeholder:text-slate-600 focus:outline-none focus:ring-2 focus:ring-blue-100 focus:border-blue-600 transition-all"
@@ -1820,8 +1855,16 @@ export default function NotesView({
                       <input
                         type="text"
                         autoFocus
+                        maxLength={UI_INPUT_LIMITS.noteLabelChars}
                         value={fullPageNewTag}
-                        onChange={(e) => setFullPageNewTag(e.target.value)}
+                        onChange={(e) =>
+                          setFullPageNewTag(clampChars(e.target.value, UI_INPUT_LIMITS.noteLabelChars))
+                        }
+                        onPaste={(e) =>
+                          handleClampedPaste(e, setFullPageNewTag, (v) =>
+                            clampChars(v, UI_INPUT_LIMITS.noteLabelChars)
+                          )
+                        }
                         onKeyDown={(e) => {
                           if (e.key === 'Enter') {
                             e.preventDefault();
@@ -1877,18 +1920,22 @@ export default function NotesView({
                 const bodyWords = editingNote.isChecklist
                   ? editingNote.checklistItems.reduce((acc, ci) => acc + countWords(ci.text), 0)
                   : countWords(editingNote.content);
-                const notifyTitleLimit = () => {
+                const notifyTitleLimit = (isCharLimit = false) => {
                   showNotification({
                     id: 'notes-title-limit',
-                    message: `Title is limited to ${MAX_TITLE_WORDS} words max`,
+                    message: isCharLimit
+                      ? `Title is limited to ${UI_INPUT_LIMITS.noteTitleChars} characters max`
+                      : `Title is limited to ${MAX_TITLE_WORDS} words max`,
                     type: 'warning',
                     duration: 2200,
                   });
                 };
-                const notifyBodyLimit = () => {
+                const notifyBodyLimit = (isCharLimit = false) => {
                   showNotification({
                     id: 'notes-body-limit',
-                    message: `Note body is limited to ${MAX_BODY_WORDS} words max`,
+                    message: isCharLimit
+                      ? `Note body is limited to ${UI_INPUT_LIMITS.noteContentChars} characters max`
+                      : `Note body is limited to ${MAX_BODY_WORDS} words max`,
                     type: 'warning',
                     duration: 2200,
                   });
@@ -1900,6 +1947,7 @@ export default function NotesView({
                         ref={noteTitleRef}
                         rows={1}
                         autoFocus={isNewDraft}
+                        maxLength={UI_INPUT_LIMITS.noteTitleChars}
                         value={editingNote.title}
                         onKeyDown={(e) => {
                           if (e.ctrlKey || e.metaKey || e.altKey) return;
@@ -1913,11 +1961,12 @@ export default function NotesView({
                               target.selectionStart,
                               target.selectionEnd,
                               insertChar,
-                              MAX_TITLE_WORDS
+                              MAX_TITLE_WORDS,
+                              UI_INPUT_LIMITS.noteTitleChars
                             )
                           ) {
                             e.preventDefault();
-                            notifyTitleLimit();
+                            notifyTitleLimit(editingNote.title.length >= UI_INPUT_LIMITS.noteTitleChars);
                           }
                         }}
                         onBeforeInput={(e) => {
@@ -1930,11 +1979,37 @@ export default function NotesView({
                               target.selectionStart,
                               target.selectionEnd,
                               data,
-                              MAX_TITLE_WORDS
+                              MAX_TITLE_WORDS,
+                              UI_INPUT_LIMITS.noteTitleChars
                             )
                           ) {
                             e.preventDefault();
-                            notifyTitleLimit();
+                            notifyTitleLimit(editingNote.title.length >= UI_INPUT_LIMITS.noteTitleChars);
+                          }
+                        }}
+                        onPaste={(e) => {
+                          const pasted = e.clipboardData?.getData('text/plain');
+                          if (typeof pasted !== 'string') return;
+                          e.preventDefault();
+                          const target = e.currentTarget;
+                          const start = target.selectionStart ?? editingNote.title.length;
+                          const end = target.selectionEnd ?? start;
+                          const scrollSnaps = captureAncestorScrolls(target);
+                          const candidate =
+                            editingNote.title.slice(0, start) + pasted + editingNote.title.slice(end);
+                          const result = enforceWordLimitEdit(
+                            editingNote.title,
+                            candidate,
+                            MAX_TITLE_WORDS,
+                            start + pasted.length,
+                            UI_INPUT_LIMITS.noteTitleChars
+                          );
+                          if (result.blocked) {
+                            notifyTitleLimit(Boolean(result.charLimitBlocked));
+                            lockCursorAndScroll(target, result.cursorPos, scrollSnaps);
+                          }
+                          if (result.value !== editingNote.title) {
+                            updateEditingNote((prev) => ({ ...prev, title: result.value }));
                           }
                         }}
                         onChange={(e) => {
@@ -1944,10 +2019,11 @@ export default function NotesView({
                             editingNote.title,
                             target.value,
                             MAX_TITLE_WORDS,
-                            target.selectionEnd
+                            target.selectionEnd,
+                            UI_INPUT_LIMITS.noteTitleChars
                           );
                           if (result.blocked) {
-                            notifyTitleLimit();
+                            notifyTitleLimit(Boolean(result.charLimitBlocked));
                             lockCursorAndScroll(target, result.cursorPos, scrollSnaps);
                           }
                           if (result.value !== editingNote.title) {
@@ -1963,7 +2039,7 @@ export default function NotesView({
                       <div className="flex items-center justify-between gap-2 text-sm sm:text-[15px] font-semibold tabular-nums">
                         <span
                           className={
-                            titleWords >= MAX_TITLE_WORDS
+                            titleWords >= MAX_TITLE_WORDS || editingNote.title.length >= UI_INPUT_LIMITS.noteTitleChars
                               ? 'text-rose-600'
                               : titleWords >= Math.floor(MAX_TITLE_WORDS * 0.85)
                               ? 'text-amber-600'
@@ -1976,7 +2052,7 @@ export default function NotesView({
                         </span>
                         <span
                           className={
-                            bodyWords >= MAX_BODY_WORDS
+                            bodyWords >= MAX_BODY_WORDS || editingNote.content.length >= UI_INPUT_LIMITS.noteContentChars
                               ? 'text-rose-600'
                               : bodyWords >= Math.floor(MAX_BODY_WORDS * 0.85)
                               ? 'text-amber-600'
@@ -1993,6 +2069,7 @@ export default function NotesView({
                     {!editingNote.isChecklist ? (
                       <textarea
                         ref={noteContentRef}
+                        maxLength={UI_INPUT_LIMITS.noteContentChars}
                         value={editingNote.content}
                         onKeyDown={(e) => {
                           if (e.ctrlKey || e.metaKey || e.altKey) return;
@@ -2006,11 +2083,12 @@ export default function NotesView({
                               target.selectionStart,
                               target.selectionEnd,
                               insertChar,
-                              MAX_BODY_WORDS
+                              MAX_BODY_WORDS,
+                              UI_INPUT_LIMITS.noteContentChars
                             )
                           ) {
                             e.preventDefault();
-                            notifyBodyLimit();
+                            notifyBodyLimit(editingNote.content.length >= UI_INPUT_LIMITS.noteContentChars);
                           }
                         }}
                         onBeforeInput={(e) => {
@@ -2023,11 +2101,37 @@ export default function NotesView({
                               target.selectionStart,
                               target.selectionEnd,
                               data,
-                              MAX_BODY_WORDS
+                              MAX_BODY_WORDS,
+                              UI_INPUT_LIMITS.noteContentChars
                             )
                           ) {
                             e.preventDefault();
-                            notifyBodyLimit();
+                            notifyBodyLimit(editingNote.content.length >= UI_INPUT_LIMITS.noteContentChars);
+                          }
+                        }}
+                        onPaste={(e) => {
+                          const pasted = e.clipboardData?.getData('text/plain');
+                          if (typeof pasted !== 'string') return;
+                          e.preventDefault();
+                          const target = e.currentTarget;
+                          const start = target.selectionStart ?? editingNote.content.length;
+                          const end = target.selectionEnd ?? start;
+                          const scrollSnaps = captureAncestorScrolls(target);
+                          const candidate =
+                            editingNote.content.slice(0, start) + pasted + editingNote.content.slice(end);
+                          const result = enforceWordLimitEdit(
+                            editingNote.content,
+                            candidate,
+                            MAX_BODY_WORDS,
+                            start + pasted.length,
+                            UI_INPUT_LIMITS.noteContentChars
+                          );
+                          if (result.blocked) {
+                            notifyBodyLimit(Boolean(result.charLimitBlocked));
+                            lockCursorAndScroll(target, result.cursorPos, scrollSnaps);
+                          }
+                          if (result.value !== editingNote.content) {
+                            updateEditingNote((prev) => ({ ...prev, content: result.value }));
                           }
                         }}
                         onChange={(e) => {
@@ -2037,10 +2141,11 @@ export default function NotesView({
                             editingNote.content,
                             target.value,
                             MAX_BODY_WORDS,
-                            target.selectionEnd
+                            target.selectionEnd,
+                            UI_INPUT_LIMITS.noteContentChars
                           );
                           if (result.blocked) {
-                            notifyBodyLimit();
+                            notifyBodyLimit(Boolean(result.charLimitBlocked));
                             lockCursorAndScroll(target, result.cursorPos, scrollSnaps);
                           }
                           if (result.value !== editingNote.content) {
@@ -2097,6 +2202,7 @@ export default function NotesView({
                               </button>
                               <input
                                 type="text"
+                                maxLength={UI_INPUT_LIMITS.noteChecklistItemChars}
                                 value={ci.text}
                                 onKeyDown={(e) => {
                                   if (e.ctrlKey || e.metaKey || e.altKey) return;
@@ -2110,11 +2216,12 @@ export default function NotesView({
                                       target.selectionStart,
                                       target.selectionEnd,
                                       insertChar,
-                                      allowedForThisItem
+                                      allowedForThisItem,
+                                      UI_INPUT_LIMITS.noteChecklistItemChars
                                     )
                                   ) {
                                     e.preventDefault();
-                                    notifyBodyLimit();
+                                    notifyBodyLimit(ci.text.length >= UI_INPUT_LIMITS.noteChecklistItemChars);
                                   }
                                 }}
                                 onBeforeInput={(e) => {
@@ -2127,11 +2234,41 @@ export default function NotesView({
                                       target.selectionStart,
                                       target.selectionEnd,
                                       data,
-                                      allowedForThisItem
+                                      allowedForThisItem,
+                                      UI_INPUT_LIMITS.noteChecklistItemChars
                                     )
                                   ) {
                                     e.preventDefault();
-                                    notifyBodyLimit();
+                                    notifyBodyLimit(ci.text.length >= UI_INPUT_LIMITS.noteChecklistItemChars);
+                                  }
+                                }}
+                                onPaste={(e) => {
+                                  const pasted = e.clipboardData?.getData('text/plain');
+                                  if (typeof pasted !== 'string') return;
+                                  e.preventDefault();
+                                  const target = e.currentTarget;
+                                  const start = target.selectionStart ?? ci.text.length;
+                                  const end = target.selectionEnd ?? start;
+                                  const scrollSnaps = captureAncestorScrolls(target);
+                                  const candidate = ci.text.slice(0, start) + pasted + ci.text.slice(end);
+                                  const result = enforceWordLimitEdit(
+                                    ci.text,
+                                    candidate,
+                                    allowedForThisItem,
+                                    start + pasted.length,
+                                    UI_INPUT_LIMITS.noteChecklistItemChars
+                                  );
+                                  if (result.blocked) {
+                                    notifyBodyLimit(Boolean(result.charLimitBlocked));
+                                    lockCursorAndScroll(target, result.cursorPos, scrollSnaps);
+                                  }
+                                  if (result.value !== ci.text) {
+                                    updateEditingNote((prev) => ({
+                                      ...prev,
+                                      checklistItems: prev.checklistItems.map((item) =>
+                                        item.id === ci.id ? { ...item, text: result.value } : item
+                                      ),
+                                    }));
                                   }
                                 }}
                                 onChange={(e) => {
@@ -2141,10 +2278,11 @@ export default function NotesView({
                                     ci.text,
                                     target.value,
                                     allowedForThisItem,
-                                    target.selectionEnd
+                                    target.selectionEnd,
+                                    UI_INPUT_LIMITS.noteChecklistItemChars
                                   );
                                   if (result.blocked) {
-                                    notifyBodyLimit();
+                                    notifyBodyLimit(Boolean(result.charLimitBlocked));
                                     lockCursorAndScroll(target, result.cursorPos, scrollSnaps);
                                   }
                                   if (result.value !== ci.text) {
@@ -2193,6 +2331,7 @@ export default function NotesView({
                           <Plus className="w-[18px] h-[18px] stroke-[2.2] text-slate-400 shrink-0 ml-2" />
                           <input
                             type="text"
+                            maxLength={UI_INPUT_LIMITS.noteChecklistItemChars}
                             value={checklistDraftItem}
                             onKeyDown={(e) => {
                               if (e.key === 'Enter') {
@@ -2211,11 +2350,12 @@ export default function NotesView({
                                   target.selectionStart,
                                   target.selectionEnd,
                                   insertChar,
-                                  remaining
+                                  remaining,
+                                  UI_INPUT_LIMITS.noteChecklistItemChars
                                 )
                               ) {
                                 e.preventDefault();
-                                notifyBodyLimit();
+                                notifyBodyLimit(checklistDraftItem.length >= UI_INPUT_LIMITS.noteChecklistItemChars);
                               }
                             }}
                             onBeforeInput={(e) => {
@@ -2229,11 +2369,38 @@ export default function NotesView({
                                   target.selectionStart,
                                   target.selectionEnd,
                                   data,
-                                  remaining
+                                  remaining,
+                                  UI_INPUT_LIMITS.noteChecklistItemChars
                                 )
                               ) {
                                 e.preventDefault();
-                                notifyBodyLimit();
+                                notifyBodyLimit(checklistDraftItem.length >= UI_INPUT_LIMITS.noteChecklistItemChars);
+                              }
+                            }}
+                            onPaste={(e) => {
+                              const pasted = e.clipboardData?.getData('text/plain');
+                              if (typeof pasted !== 'string') return;
+                              e.preventDefault();
+                              const remaining = Math.max(0, MAX_BODY_WORDS - bodyWords);
+                              const target = e.currentTarget;
+                              const start = target.selectionStart ?? checklistDraftItem.length;
+                              const end = target.selectionEnd ?? start;
+                              const scrollSnaps = captureAncestorScrolls(target);
+                              const candidate =
+                                checklistDraftItem.slice(0, start) + pasted + checklistDraftItem.slice(end);
+                              const result = enforceWordLimitEdit(
+                                checklistDraftItem,
+                                candidate,
+                                remaining,
+                                start + pasted.length,
+                                UI_INPUT_LIMITS.noteChecklistItemChars
+                              );
+                              if (result.blocked) {
+                                notifyBodyLimit(Boolean(result.charLimitBlocked));
+                                lockCursorAndScroll(target, result.cursorPos, scrollSnaps);
+                              }
+                              if (result.value !== checklistDraftItem) {
+                                setChecklistDraftItem(result.value);
                               }
                             }}
                             onChange={(e) => {
@@ -2244,10 +2411,11 @@ export default function NotesView({
                                 checklistDraftItem,
                                 target.value,
                                 remaining,
-                                target.selectionEnd
+                                target.selectionEnd,
+                                UI_INPUT_LIMITS.noteChecklistItemChars
                               );
                               if (result.blocked) {
-                                notifyBodyLimit();
+                                notifyBodyLimit(Boolean(result.charLimitBlocked));
                                 lockCursorAndScroll(target, result.cursorPos, scrollSnaps);
                               }
                               if (result.value !== checklistDraftItem) {
@@ -2280,6 +2448,16 @@ export default function NotesView({
                         </div>
                       </div>
                     )}
+
+                    {/* Direct Tappable Links & Phone Numbers detected in this note */}
+                    <DetectedLinksBar
+                      texts={[
+                        editingNote.title,
+                        editingNote.content,
+                        ...editingNote.checklistItems.map((ci) => ci.text),
+                      ]}
+                      isDark={isDark}
+                    />
                   </>
                 );
               })()}
@@ -2687,7 +2865,7 @@ export default function NotesView({
               isDark ? 'text-slate-100' : 'text-slate-900'
             }`}
           >
-            {normalizedTitle}
+            <LinkifiedText text={normalizedTitle} stopPropagation />
           </h4>
 
           <p
@@ -2695,7 +2873,7 @@ export default function NotesView({
               isDark ? 'text-slate-300' : 'text-slate-700'
             }`}
           >
-            {rawPreviewText}
+            <LinkifiedText text={rawPreviewText} stopPropagation />
           </p>
         </div>
       </motion.article>

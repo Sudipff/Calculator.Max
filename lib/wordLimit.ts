@@ -58,7 +58,8 @@ export function shouldBlockWordLimitInput(
   selectionStart: number | null,
   selectionEnd: number | null,
   insertedText: string,
-  maxWords: number
+  maxWords: number,
+  maxChars?: number
 ): boolean {
   if (!insertedText) return false;
 
@@ -67,6 +68,17 @@ export function shouldBlockWordLimitInput(
   const prefix = currentValue.slice(0, start);
   const suffix = currentValue.slice(end);
   const candidate = prefix + insertedText + suffix;
+
+  if (typeof maxChars === 'number' && maxChars > 0) {
+    if (candidate.length > maxChars) {
+      if (currentValue.length >= maxChars && prefix.length + suffix.length >= maxChars) {
+        return true;
+      }
+      if (insertedText.length <= 1) {
+        return true;
+      }
+    }
+  }
 
   const prevWords = countWords(currentValue);
   const candidateWords = countWords(candidate);
@@ -99,47 +111,58 @@ export interface WordLimitEditResult {
   value: string;
   wordCount: number;
   blocked: boolean;
+  charLimitBlocked?: boolean;
   /** Exact caret index to restore when an edit is rejected or partially spliced; null when native caret is fine */
   cursorPos: number | null;
 }
 
 /**
- * Authoritative onChange guard that enforces `maxWords` while keeping the user's
- * exact editing point intact. Rejects extra words in-place (instead of chopping
- * off the end of long text) and cleanly splices partial pastes at the cursor.
+ * Authoritative onChange guard that enforces `maxWords` (and optional `maxChars`)
+ * while keeping the user's exact editing point intact. Rejects extra words/chars
+ * in-place (instead of chopping off the end of long text) and cleanly splices
+ * partial pastes at the cursor.
  */
 export function enforceWordLimitEdit(
   prevValue: string,
   nextValue: string,
   maxWords: number,
-  nextSelectionEnd?: number | null
+  nextSelectionEnd?: number | null,
+  maxChars?: number
 ): WordLimitEditResult {
-  if (nextValue === prevValue) {
+  const sanitizedNext = nextValue.replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/g, '');
+
+  if (sanitizedNext === prevValue) {
     return {
       value: prevValue,
       wordCount: countWords(prevValue),
       blocked: false,
+      charLimitBlocked: false,
       cursorPos: null,
     };
   }
 
   const prevWords = countWords(prevValue);
-  const nextWords = countWords(nextValue);
+  const nextWords = countWords(sanitizedNext);
 
   if (maxWords <= 0) {
-    if (nextValue.length < prevValue.length) {
-      return { value: nextValue, wordCount: nextWords, blocked: false, cursorPos: null };
+    if (sanitizedNext.length < prevValue.length) {
+      return { value: sanitizedNext, wordCount: nextWords, blocked: false, charLimitBlocked: false, cursorPos: null };
     }
-    const anchor = Math.max(0, Math.min(prevValue.length, (nextSelectionEnd ?? prevValue.length) - (nextValue.length - prevValue.length)));
-    return { value: prevValue, wordCount: prevWords, blocked: true, cursorPos: anchor };
+    const anchor = Math.max(0, Math.min(prevValue.length, (nextSelectionEnd ?? prevValue.length) - (sanitizedNext.length - prevValue.length)));
+    return { value: prevValue, wordCount: prevWords, blocked: true, charLimitBlocked: false, cursorPos: anchor };
   }
 
-  // Always allow deletions / shortening that do not increase word count
-  if (nextValue.length < prevValue.length && nextWords <= prevWords) {
+  // Always allow deletions / shortening that do not increase word count or violate char limit
+  if (
+    sanitizedNext.length < prevValue.length &&
+    nextWords <= prevWords &&
+    (typeof maxChars !== 'number' || sanitizedNext.length <= maxChars)
+  ) {
     return {
-      value: nextValue,
+      value: sanitizedNext,
       wordCount: nextWords,
       blocked: false,
+      charLimitBlocked: false,
       cursorPos: null,
     };
   }
@@ -147,34 +170,48 @@ export function enforceWordLimitEdit(
   // Locate exact diff range [prefix, inserted, suffix] anchored to nextSelectionEnd
   const caretHint =
     typeof nextSelectionEnd === 'number' && nextSelectionEnd >= 0
-      ? Math.min(nextSelectionEnd, nextValue.length)
-      : nextValue.length;
+      ? Math.min(nextSelectionEnd, sanitizedNext.length)
+      : sanitizedNext.length;
 
   let prefixLen = 0;
   const maxPrefix = Math.min(prevValue.length, caretHint);
-  while (prefixLen < maxPrefix && prevValue[prefixLen] === nextValue[prefixLen]) {
+  while (prefixLen < maxPrefix && prevValue[prefixLen] === sanitizedNext[prefixLen]) {
     prefixLen += 1;
   }
 
   let suffixLen = 0;
   const maxSuffix = Math.min(
     prevValue.length - prefixLen,
-    nextValue.length - prefixLen,
-    nextValue.length - caretHint
+    sanitizedNext.length - prefixLen,
+    sanitizedNext.length - caretHint
   );
   while (
     suffixLen < maxSuffix &&
-    prevValue[prevValue.length - 1 - suffixLen] === nextValue[nextValue.length - 1 - suffixLen]
+    prevValue[prevValue.length - 1 - suffixLen] === sanitizedNext[sanitizedNext.length - 1 - suffixLen]
   ) {
     suffixLen += 1;
   }
 
-  const prefix = nextValue.slice(0, prefixLen);
-  const inserted = nextValue.slice(prefixLen, nextValue.length - suffixLen);
-  const suffix = nextValue.slice(nextValue.length - suffixLen);
+  const prefix = sanitizedNext.slice(0, prefixLen);
+  let inserted = sanitizedNext.slice(prefixLen, sanitizedNext.length - suffixLen);
+  const suffix = sanitizedNext.slice(sanitizedNext.length - suffixLen);
+
+  // First enforce hard character cap at the insertion point so oversized pastes never exceed backend bounds
+  let charLimitBlocked = false;
+  if (typeof maxChars === 'number' && maxChars > 0) {
+    const baseLen = prefix.length + suffix.length;
+    if (baseLen + inserted.length > maxChars) {
+      const remainingChars = Math.max(0, maxChars - baseLen);
+      inserted = inserted.slice(0, remainingChars);
+      charLimitBlocked = true;
+    }
+  }
+
+  const charClampedValue = prefix + inserted + suffix;
+  const charClampedWords = countWords(charClampedValue);
 
   // Within word count, but block adding extra whitespace once already at the word limit
-  if (nextWords <= maxWords) {
+  if (charClampedWords <= maxWords) {
     if (
       prevWords >= maxWords &&
       inserted.length > 0 &&
@@ -185,15 +222,17 @@ export function enforceWordLimitEdit(
         value: prevValue,
         wordCount: prevWords,
         blocked: true,
+        charLimitBlocked,
         cursorPos: prefixLen,
       };
     }
 
     return {
-      value: nextValue,
-      wordCount: nextWords,
-      blocked: false,
-      cursorPos: null,
+      value: charClampedValue,
+      wordCount: charClampedWords,
+      blocked: charLimitBlocked,
+      charLimitBlocked,
+      cursorPos: charLimitBlocked ? prefixLen + inserted.length : null,
     };
   }
 
@@ -204,6 +243,7 @@ export function enforceWordLimitEdit(
       value: prevValue,
       wordCount: prevWords,
       blocked: true,
+      charLimitBlocked,
       cursorPos: prefixLen,
     };
   }
@@ -226,6 +266,7 @@ export function enforceWordLimitEdit(
       value: prevValue,
       wordCount: prevWords,
       blocked: true,
+      charLimitBlocked,
       cursorPos: prefixLen,
     };
   }
@@ -235,6 +276,7 @@ export function enforceWordLimitEdit(
     value: splicedValue,
     wordCount: countWords(splicedValue),
     blocked: true,
+    charLimitBlocked,
     cursorPos: prefixLen + bestInsert.length,
   };
 }

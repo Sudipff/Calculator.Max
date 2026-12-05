@@ -17,6 +17,7 @@ import {
 } from 'lucide-react';
 import styles from './ResetPassword.module.css';
 import { createClient } from '@/utils/supabase/client';
+import { UI_INPUT_LIMITS, clampChars, handleClampedPaste } from '@/lib/inputLimits';
 
 function ResetPasswordFormContent() {
   const router = useRouter();
@@ -493,11 +494,23 @@ function ResetPasswordFormContent() {
                     id="new-password"
                     name="newPassword"
                     type={showNewPassword ? 'text' : 'password'}
+                    maxLength={UI_INPUT_LIMITS.passwordChars}
                     value={newPassword}
                     onChange={(e) => {
-                      setNewPassword(e.target.value);
+                      setNewPassword(clampChars(e.target.value, UI_INPUT_LIMITS.passwordChars));
                       if (apiError) setApiError(null);
                     }}
+                    onPaste={(e) =>
+                      handleClampedPaste(
+                        e,
+                        newPassword,
+                        (raw) => clampChars(raw, UI_INPUT_LIMITS.passwordChars),
+                        (next) => {
+                          setNewPassword(next);
+                          if (apiError) setApiError(null);
+                        }
+                      )
+                    }
                     placeholder="Enter new password"
                     autoComplete="new-password"
                     disabled={loading}
@@ -559,11 +572,23 @@ function ResetPasswordFormContent() {
                     id="confirm-password"
                     name="confirmPassword"
                     type={showConfirmPassword ? 'text' : 'password'}
+                    maxLength={UI_INPUT_LIMITS.passwordChars}
                     value={confirmPassword}
                     onChange={(e) => {
-                      setConfirmPassword(e.target.value);
+                      setConfirmPassword(clampChars(e.target.value, UI_INPUT_LIMITS.passwordChars));
                       if (apiError) setApiError(null);
                     }}
+                    onPaste={(e) =>
+                      handleClampedPaste(
+                        e,
+                        confirmPassword,
+                        (raw) => clampChars(raw, UI_INPUT_LIMITS.passwordChars),
+                        (next) => {
+                          setConfirmPassword(next);
+                          if (apiError) setApiError(null);
+                        }
+                      )
+                    }
                     placeholder="Re-enter your new password"
                     autoComplete="new-password"
                     disabled={loading}

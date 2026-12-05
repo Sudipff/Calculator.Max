@@ -10,6 +10,7 @@ export const POS_FIELD_LIMITS = {
   customerNameChars: 25,
   customerPhoneDigits: 10,
   invoiceNoteWords: 30,
+  invoiceNoteChars: 300,
 
   // 2. Inventory (Add / Edit SKU)
   productNameChars: 25,
@@ -30,11 +31,19 @@ export const POS_FIELD_LIMITS = {
   currencySymbolChars: 5,
   defaultTaxDigits: 5,
   receiptFooterWords: 30,
+  receiptFooterChars: 300,
+
+  // 4. Billing Adjustments, Custom Item & Search
+  customItemNameChars: 60,
+  searchChars: 120,
+  amountDigits: 15,
+  qtyDigits: 10,
 } as const;
 
 export function limitChars(raw: string, maxChars: number): string {
   if (!raw) return '';
-  return raw.length > maxChars ? raw.slice(0, maxChars) : raw;
+  const cleaned = raw.replace(/[\u0000-\u001F\u007F]/g, '');
+  return cleaned.length > maxChars ? cleaned.slice(0, maxChars) : cleaned;
 }
 
 export function limitDigits(raw: string, maxDigits: number): string {
@@ -81,24 +90,30 @@ export function countWords(value: string): number {
 }
 
 /**
- * Enforces a maximum word count cleanly while preserving natural typing (spaces between words)
- * and truncating pasted overflow text to the exact first `maxWords` words.
+ * Enforces a maximum word count (and optional hard character cap) cleanly while
+ * preserving natural typing (spaces between words) and truncating pasted overflow text.
  */
-export function limitWords(raw: string, maxWords: number): string {
+export function limitWords(raw: string, maxWords: number, maxChars?: number): string {
   if (!raw) return '';
-  const words = raw.trim().split(/\s+/).filter(Boolean);
+  const sanitized = raw.replace(/[\u0000-\u001F\u007F]/g, '');
+  const bounded =
+    typeof maxChars === 'number' && maxChars > 0 && sanitized.length > maxChars
+      ? sanitized.slice(0, maxChars)
+      : sanitized;
+
+  const words = bounded.trim().split(/\s+/).filter(Boolean);
   if (words.length < maxWords) {
-    return raw;
+    return bounded;
   }
   if (words.length === maxWords) {
-    return raw.replace(/\s+$/, '');
+    return bounded.replace(/\s+$/, '');
   }
 
   let seen = 0;
   let inWord = false;
-  let endIndex = raw.length;
-  for (let i = 0; i < raw.length; i++) {
-    const isSpace = /\s/.test(raw[i]);
+  let endIndex = bounded.length;
+  for (let i = 0; i < bounded.length; i++) {
+    const isSpace = /\s/.test(bounded[i]);
     if (!isSpace && !inWord) {
       seen += 1;
       inWord = true;
@@ -110,5 +125,5 @@ export function limitWords(raw: string, maxWords: number): string {
       inWord = false;
     }
   }
-  return raw.slice(0, endIndex).replace(/\s+$/, '');
+  return bounded.slice(0, endIndex).replace(/\s+$/, '');
 }

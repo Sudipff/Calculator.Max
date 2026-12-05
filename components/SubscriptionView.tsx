@@ -44,6 +44,12 @@ import type { CurrencyOption } from './ProfileSettingsView';
 import BackupSettingsView from './BackupSettingsView';
 import { showNotification } from '@/lib/notifications';
 import {
+  UI_INPUT_LIMITS,
+  clampChars,
+  clampDigits,
+  handleClampedPaste,
+} from '@/lib/inputLimits';
+import {
   BACKDROP_TRANSITION,
   GPU_STYLE,
   SCREEN_ENTER_TRANSITION,
@@ -1301,8 +1307,21 @@ export default function SubscriptionView({
 
                           <input
                             type="text"
+                            maxLength={UI_INPUT_LIMITS.cardholderNameChars}
                             value={cardholderName}
-                            onChange={(e) => setCardholderName(e.target.value)}
+                            onChange={(e) =>
+                              setCardholderName(
+                                clampChars(e.target.value, UI_INPUT_LIMITS.cardholderNameChars)
+                              )
+                            }
+                            onPaste={(e) =>
+                              handleClampedPaste(
+                                e,
+                                cardholderName,
+                                (raw) => clampChars(raw, UI_INPUT_LIMITS.cardholderNameChars),
+                                setCardholderName
+                              )
+                            }
                             placeholder="Cardholder Name"
                             aria-label="Cardholder Name"
                             className="w-full bg-slate-50 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 rounded-xl px-3.5 py-2.5 text-sm sm:text-[15px] font-semibold text-slate-900 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-blue-100 dark:focus:ring-blue-900/50 focus:border-blue-400"
@@ -1311,8 +1330,17 @@ export default function SubscriptionView({
                           <input
                             type="text"
                             inputMode="numeric"
+                            maxLength={UI_INPUT_LIMITS.cardNumberChars}
                             value={cardNumber}
                             onChange={(e) => setCardNumber(formatCardNumberSpacing(e.target.value))}
+                            onPaste={(e) =>
+                              handleClampedPaste(
+                                e,
+                                cardNumber,
+                                (raw) => formatCardNumberSpacing(raw),
+                                setCardNumber
+                              )
+                            }
                             placeholder="Card Number (e.g. 4242 4242 4242 4242)"
                             aria-label="Card Number"
                             className="w-full bg-slate-50 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 rounded-xl px-3.5 py-2.5 text-sm sm:text-[15px] font-mono font-semibold text-slate-900 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-blue-100 dark:focus:ring-blue-900/50 focus:border-blue-400"
@@ -1322,8 +1350,17 @@ export default function SubscriptionView({
                             <input
                               type="text"
                               inputMode="numeric"
+                              maxLength={UI_INPUT_LIMITS.cardExpiryChars}
                               value={cardExpiry}
                               onChange={(e) => setCardExpiry(formatExpiryInput(e.target.value))}
+                              onPaste={(e) =>
+                                handleClampedPaste(
+                                  e,
+                                  cardExpiry,
+                                  (raw) => formatExpiryInput(raw),
+                                  setCardExpiry
+                                )
+                              }
                               placeholder="MM/YY"
                               aria-label="Card Expiry"
                               className="w-full bg-slate-50 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 rounded-xl px-3.5 py-2.5 text-sm sm:text-[15px] font-mono font-semibold text-slate-900 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-blue-100 dark:focus:ring-blue-900/50 focus:border-blue-400"
@@ -1331,9 +1368,21 @@ export default function SubscriptionView({
                             <input
                               type="password"
                               inputMode="numeric"
-                              maxLength={4}
+                              maxLength={UI_INPUT_LIMITS.cardCvcDigits}
                               value={cardCvc}
-                              onChange={(e) => setCardCvc(e.target.value.replace(/\D/g, '').slice(0, 4))}
+                              onChange={(e) =>
+                                setCardCvc(
+                                  clampDigits(e.target.value, UI_INPUT_LIMITS.cardCvcDigits)
+                                )
+                              }
+                              onPaste={(e) =>
+                                handleClampedPaste(
+                                  e,
+                                  cardCvc,
+                                  (raw) => clampDigits(raw, UI_INPUT_LIMITS.cardCvcDigits),
+                                  setCardCvc
+                                )
+                              }
                               placeholder="CVC"
                               aria-label="Card CVC"
                               className="w-full bg-slate-50 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 rounded-xl px-3.5 py-2.5 text-sm sm:text-[15px] font-mono font-semibold text-slate-900 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-blue-100 dark:focus:ring-blue-900/50 focus:border-blue-400"
@@ -1349,8 +1398,22 @@ export default function SubscriptionView({
                           </label>
                           <input
                             type="text"
+                            maxLength={UI_INPUT_LIMITS.subscriptionUpiIdChars}
                             value={upiId}
-                            onChange={(e) => setUpiId(e.target.value)}
+                            onChange={(e) =>
+                              setUpiId(
+                                clampChars(e.target.value.trim(), UI_INPUT_LIMITS.subscriptionUpiIdChars)
+                              )
+                            }
+                            onPaste={(e) =>
+                              handleClampedPaste(
+                                e,
+                                upiId,
+                                (raw) =>
+                                  clampChars(raw.trim(), UI_INPUT_LIMITS.subscriptionUpiIdChars),
+                                setUpiId
+                              )
+                            }
                             placeholder="yourname@okaxis"
                             aria-label="UPI ID"
                             className="w-full bg-slate-50 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 rounded-xl px-3.5 py-2.5 text-sm sm:text-[15px] font-semibold text-slate-900 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-blue-100 dark:focus:ring-blue-900/50 focus:border-blue-400"
