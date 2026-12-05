@@ -1452,32 +1452,32 @@ export default function NotesView({
       )}
       </div>
 
-      {/* Large Fixed Floating + Action Button (Portaled to body so parent transforms never unpin it) */}
-      {isMounted &&
+      {/* Large Fixed Floating + Action Button (Portaled to body so parent transforms never unpin it; strictly visible only inside active Notes list view) */}
+      {isActive &&
+        isMounted &&
         typeof document !== 'undefined' &&
+        !editingNote &&
+        selectedNoteIds.length === 0 &&
+        !confirmDeleteTarget &&
         createPortal(
-          <>
-            {!editingNote && selectedNoteIds.length === 0 && (
-              <button
-                type="button"
-                data-glass="fab"
-                data-fab-tone="amber"
-                onClick={openNewNoteEditor}
-                aria-label="Create new note"
-                title="New Note"
-                className="fixed bottom-24 lg:bottom-28 right-4 sm:right-6 lg:right-10 z-[90] w-14 h-14 sm:w-16 sm:h-16 min-w-[56px] min-h-[56px] rounded-full active:scale-95 flex items-center justify-center transition-all cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-500"
-              >
-                <Plus className="w-7 h-7 stroke-[2.75]" />
-              </button>
-            )}
-          </>,
+          <button
+            type="button"
+            data-glass="fab"
+            data-fab-tone="amber"
+            onClick={openNewNoteEditor}
+            aria-label="Create new note"
+            title="New Note"
+            className="fixed bottom-24 lg:bottom-28 right-4 sm:right-6 lg:right-10 z-[90] w-14 h-14 sm:w-16 sm:h-16 min-w-[56px] min-h-[56px] rounded-full active:scale-95 flex items-center justify-center transition-all cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-500"
+          >
+            <Plus className="w-7 h-7 stroke-[2.75]" />
+          </button>,
           document.body
         )}
 
       {/* UNIFIED MINIMALIST NOTE EDITING VIEW (Clutter-free workspace with Back Button, Tag Chips, and Three-Dot Action Menu) */}
       {isMounted && typeof document !== 'undefined' && createPortal(
         <AnimatePresence>
-          {editingNote && (
+          {isActive && editingNote && (
             <motion.div
               key={editingNote.id}
               initial={{ opacity: 0, x: '100%' }}
@@ -2702,7 +2702,7 @@ export default function NotesView({
       {/* EXPLICIT CONFIRMATION DIALOG (DELETION SAFEGUARD, Portaled to document.body at z-[100000]) */}
       {isMounted && typeof document !== 'undefined' && createPortal(
         <AnimatePresence>
-          {confirmDeleteTarget && (
+          {isActive && confirmDeleteTarget && (
             <motion.div
               key="notes-delete-confirm-backdrop"
               initial={{ opacity: 0 }}

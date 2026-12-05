@@ -1591,39 +1591,41 @@ export default function TasksView({
       )}
       </div>
 
-      {/* Large Fixed Floating + Action Button (Portaled to body so parent transforms never unpin it) */}
-      {isMounted &&
+      {/* Large Fixed Floating + Action Button (Portaled to body so parent transforms never unpin it; strictly visible only inside active Tasks list view) */}
+      {isActive &&
+        isMounted &&
         typeof document !== 'undefined' &&
+        !detailTask &&
+        !isCreateModalOpen &&
+        !showNewListModal &&
+        !confirmDeleteTarget &&
+        selectedTaskIds.length === 0 &&
         createPortal(
-          <>
-            {!detailTask && !isCreateModalOpen && selectedTaskIds.length === 0 && (
-              <button
-                type="button"
-                data-glass="fab"
-                data-fab-tone="blue"
-                onClick={() => {
-                  const quota = checkStorageQuotaBeforeAdd(currentUser?.id);
-                  if (!quota.allowed) {
-                    triggerStorageFullPopup(quota.snapshot, currentUser?.id);
-                    return;
-                  }
-                  setIsCreateModalOpen(true);
-                }}
-                aria-label="Create new task"
-                title="New Task"
-                className="fixed bottom-24 lg:bottom-28 right-4 sm:right-6 lg:right-10 z-[90] w-14 h-14 sm:w-16 sm:h-16 min-w-[56px] min-h-[56px] rounded-full active:scale-95 flex items-center justify-center transition-all cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
-              >
-                <Plus className="w-7 h-7 stroke-[2.75]" />
-              </button>
-            )}
-          </>,
+          <button
+            type="button"
+            data-glass="fab"
+            data-fab-tone="blue"
+            onClick={() => {
+              const quota = checkStorageQuotaBeforeAdd(currentUser?.id);
+              if (!quota.allowed) {
+                triggerStorageFullPopup(quota.snapshot, currentUser?.id);
+                return;
+              }
+              setIsCreateModalOpen(true);
+            }}
+            aria-label="Create new task"
+            title="New Task"
+            className="fixed bottom-24 lg:bottom-28 right-4 sm:right-6 lg:right-10 z-[90] w-14 h-14 sm:w-16 sm:h-16 min-w-[56px] min-h-[56px] rounded-full active:scale-95 flex items-center justify-center transition-all cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
+          >
+            <Plus className="w-7 h-7 stroke-[2.75]" />
+          </button>,
           document.body
         )}
 
       {/* FULL-PAGE NEW TASK CREATION VIEW (Keyboard-Safe Dedicated Screen) */}
       {isMounted && typeof document !== 'undefined' && createPortal(
         <AnimatePresence>
-          {isCreateModalOpen && (
+          {isActive && isCreateModalOpen && (
             <motion.form
               key="new-task-full-page"
               data-task-create="true"
@@ -2093,7 +2095,7 @@ export default function TasksView({
       {/* FULL-SCREEN TASK DETAIL VIEW (Matching Reference Design Center Screen) */}
       {isMounted && typeof document !== 'undefined' && createPortal(
         <AnimatePresence>
-          {detailTask && (
+          {isActive && detailTask && (
             <motion.div
               key={detailTask.id}
               initial={{ opacity: 0, x: '100%' }}
@@ -3057,7 +3059,7 @@ export default function TasksView({
       )}
 
       {/* New List Modal */}
-      {showNewListModal && isMounted && typeof document !== 'undefined' && createPortal(
+      {isActive && showNewListModal && isMounted && typeof document !== 'undefined' && createPortal(
         <div
           data-glass="backdrop"
           className="fixed inset-0 z-[99995] flex items-center justify-center p-4 bg-slate-900/45 backdrop-blur-xl"
@@ -3120,7 +3122,7 @@ export default function TasksView({
       {/* EXPLICIT CONFIRMATION DIALOG (DELETION SAFEGUARD FOR TASKS) */}
       {isMounted && typeof document !== 'undefined' && createPortal(
         <AnimatePresence>
-          {confirmDeleteTarget && (
+          {isActive && confirmDeleteTarget && (
             <motion.div
               key="tasks-delete-confirm-backdrop"
               data-glass="backdrop"
