@@ -1,6 +1,8 @@
 import { NextRequest, NextResponse } from 'next/server';
 import {
   authenticateRequest,
+  buildRateLimitHeaders,
+  checkRateLimit,
   clearSessionCookie,
   getClientIp,
   verifyCsrfAndOrigin,
@@ -13,6 +15,15 @@ export async function POST(req: NextRequest) {
   const csrf = verifyCsrfAndOrigin(req);
   if (!csrf.ok) {
     return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
+  }
+
+  const ip = getClientIp(req);
+  const rate = checkRateLimit(`auth:logout:${ip}`, 30, 5 * 60_000);
+  if (!rate.allowed) {
+    return NextResponse.json(
+      { error: 'Too many requests.' },
+      { status: 429, headers: buildRateLimitHeaders(rate.limit, 0, rate.resetAt) }
+    );
   }
 
   const { actor } = await authenticateRequest(req);

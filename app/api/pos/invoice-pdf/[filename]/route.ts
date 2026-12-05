@@ -3,6 +3,7 @@ import {
   buildPosInvoicePdfDoc,
   decodePosInvoicePdfPayload,
 } from '@/lib/posStorage';
+import { buildRateLimitHeaders, checkRateLimit, getClientIp } from '@/lib/security';
 
 function resolveSafePdfFilename(filename: string): string {
   const safeFilename = (filename || 'Invoice.pdf').replace(/[^a-zA-Z0-9._-]/g, '_');
@@ -15,6 +16,15 @@ export async function HEAD(
   req: NextRequest,
   context: { params: Promise<{ filename: string }> }
 ) {
+  const ip = getClientIp(req);
+  const rate = checkRateLimit(`pos:pdf:${ip}`, 60, 60_000);
+  if (!rate.allowed) {
+    return new NextResponse(null, {
+      status: 429,
+      headers: buildRateLimitHeaders(rate.limit, 0, rate.resetAt),
+    });
+  }
+
   const { filename } = await context.params;
   const finalFilename = resolveSafePdfFilename(filename);
   const token = req.nextUrl.searchParams.get('d') || '';
@@ -29,8 +39,7 @@ export async function HEAD(
     headers: {
       'Content-Type': 'application/pdf',
       'Content-Disposition': `inline; filename="${finalFilename}"`,
-      'Cache-Control': 'public, max-age=31536000, immutable',
-      'Access-Control-Allow-Origin': '*',
+      'Cache-Control': 'private, no-store',
       'X-Content-Type-Options': 'nosniff',
     },
   });
@@ -40,6 +49,15 @@ export async function GET(
   req: NextRequest,
   context: { params: Promise<{ filename: string }> }
 ) {
+  const ip = getClientIp(req);
+  const rate = checkRateLimit(`pos:pdf:${ip}`, 60, 60_000);
+  if (!rate.allowed) {
+    return NextResponse.json(
+      { error: 'Too many PDF requests. Please slow down.' },
+      { status: 429, headers: buildRateLimitHeaders(rate.limit, 0, rate.resetAt) }
+    );
+  }
+
   const { filename } = await context.params;
   const finalFilename = resolveSafePdfFilename(filename);
 
@@ -66,8 +84,7 @@ export async function GET(
       'Content-Type': 'application/pdf',
       'Content-Length': String(pdfArrayBuffer.byteLength),
       'Content-Disposition': `inline; filename="${finalFilename}"`,
-      'Cache-Control': 'public, max-age=31536000, immutable',
-      'Access-Control-Allow-Origin': '*',
+      'Cache-Control': 'private, no-store',
       'X-Content-Type-Options': 'nosniff',
     },
   });

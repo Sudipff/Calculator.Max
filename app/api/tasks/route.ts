@@ -1,9 +1,9 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { getSupabaseConfig } from '@/utils/supabase/config';
-import { createClient } from '@supabase/supabase-js';
-import { checkRateLimit, requireAuth } from '@/lib/security';
+import { assertOwnerMatch, checkRateLimit, getClientIp, requireAuth } from '@/lib/security';
 import { validateResourceId, validateTaskOrListPayload } from '@/lib/validation';
 import { checkServerStorageQuotaForInsert } from '@/lib/serverStorageQuota';
+import { createUserScopedSupabaseClient, verifyRowOwnership } from '@/lib/supabaseServer';
+import { logSecurityEvent } from '@/lib/auditLog';
 
 export const dynamic = 'force-dynamic';
 
@@ -12,17 +12,23 @@ export async function GET(req: NextRequest) {
     const auth = await requireAuth(req, 'api/tasks');
     if (!auth.ok) return auth.response;
 
+    const ownerErr = await assertOwnerMatch(
+      req,
+      auth.actor,
+      req.nextUrl.searchParams.get('userId') ?? req.nextUrl.searchParams.get('user_id'),
+      'api/tasks'
+    );
+    if (ownerErr) return ownerErr;
+
     const rate = checkRateLimit(`tasks:get:${auth.actor.uid}`, 120, 60_000);
     if (!rate.allowed) {
       return NextResponse.json({ error: 'Rate limit exceeded.' }, { status: 429 });
     }
 
-    const { url, key } = getSupabaseConfig();
-    const supabase = createClient(url, key, {
-      global: auth.actor.token
-        ? { headers: { Authorization: `Bearer ${auth.actor.token}` } }
-        : undefined,
-    });
+    const supabase = createUserScopedSupabaseClient(auth.actor.token);
+    if (!supabase) {
+      return NextResponse.json({ tasks: [], lists: [] });
+    }
 
     const [tasksRes, listsRes] = await Promise.all([
       supabase
@@ -41,8 +47,8 @@ export async function GET(req: NextRequest) {
       tasks: tasksRes.data || [],
       lists: listsRes.data || [],
     });
-  } catch (err: any) {
-    return NextResponse.json({ tasks: [], lists: [], error: err?.message }, { status: 500 });
+  } catch {
+    return NextResponse.json({ tasks: [], lists: [], error: 'Failed to load tasks.' }, { status: 500 });
   }
 }
 
@@ -57,20 +63,45 @@ export async function POST(req: NextRequest) {
     }
 
     const rawBody = await req.json().catch(() => null);
+    if (rawBody && typeof rawBody === 'object') {
+      const ownerErr = await assertOwnerMatch(
+        req,
+        auth.actor,
+        (rawBody as Record<string, unknown>).userId ?? (rawBody as Record<string, unknown>).user_id,
+        'api/tasks'
+      );
+      if (ownerErr) return ownerErr;
+    }
+
     const validated = validateTaskOrListPayload(rawBody);
     if (!validated.valid) {
       return NextResponse.json({ error: validated.error }, { status: 400 });
     }
 
-    const { url, key } = getSupabaseConfig();
-    const supabase = createClient(url, key, {
-      global: auth.actor.token
-        ? { headers: { Authorization: `Bearer ${auth.actor.token}` } }
-        : undefined,
-    });
+    const supabase = createUserScopedSupabaseClient(auth.actor.token);
+    if (!supabase) {
+      return NextResponse.json({ error: 'Database service unavailable.' }, { status: 503 });
+    }
 
     if (validated.kind === 'list') {
       const list = validated.data;
+      const listOwnership = await verifyRowOwnership(supabase, 'task_lists', list.id, auth.actor.uid);
+      if (listOwnership.exists && !listOwnership.owned) {
+        await logSecurityEvent({
+          userUid: auth.actor.uid,
+          actorRole: auth.actor.role,
+          action: 'ownership_violation_blocked',
+          resource: 'api/tasks',
+          status: 'denied',
+          ipAddress: getClientIp(req),
+          details: `Attempted to modify task list owned by another user (${list.id})`,
+        });
+        return NextResponse.json(
+          { error: 'Forbidden: You do not own this task list.' },
+          { status: 403 }
+        );
+      }
+
       const listRow = {
         id: list.id,
         user_id: auth.actor.uid,
@@ -101,11 +132,20 @@ export async function POST(req: NextRequest) {
         );
       }
 
-      const { data, error } = await supabase
-        .from('task_lists')
-        .upsert(listRow)
-        .select()
-        .single();
+      const { data, error } = listOwnership.exists
+        ? await supabase
+            .from('task_lists')
+            .update({
+              name: listRow.name,
+              color: listRow.color,
+              is_default: listRow.is_default,
+              updated_at: listRow.updated_at,
+            })
+            .eq('id', list.id)
+            .eq('user_id', auth.actor.uid)
+            .select()
+            .single()
+        : await supabase.from('task_lists').insert(listRow).select().single();
 
       if (error) {
         const isQuotaErr = /quota exceeded/i.test(error.message || '');
@@ -118,6 +158,38 @@ export async function POST(req: NextRequest) {
     }
 
     const task = validated.data;
+
+    // Verify ownership of the target task, plus any referenced parent task or custom list
+    const [taskOwnership, parentOwnership, refListOwnership] = await Promise.all([
+      verifyRowOwnership(supabase, 'tasks', task.id, auth.actor.uid),
+      task.parentId
+        ? verifyRowOwnership(supabase, 'tasks', task.parentId, auth.actor.uid)
+        : Promise.resolve({ exists: false, owned: true }),
+      task.listId
+        ? verifyRowOwnership(supabase, 'task_lists', task.listId, auth.actor.uid)
+        : Promise.resolve({ exists: false, owned: true }),
+    ]);
+
+    if (
+      (taskOwnership.exists && !taskOwnership.owned) ||
+      (parentOwnership.exists && !parentOwnership.owned) ||
+      (refListOwnership.exists && !refListOwnership.owned)
+    ) {
+      await logSecurityEvent({
+        userUid: auth.actor.uid,
+        actorRole: auth.actor.role,
+        action: 'ownership_violation_blocked',
+        resource: 'api/tasks',
+        status: 'denied',
+        ipAddress: getClientIp(req),
+        details: `Attempted cross-user task mutation (${task.id})`,
+      });
+      return NextResponse.json(
+        { error: 'Forbidden: You can only modify your own tasks and lists.' },
+        { status: 403 }
+      );
+    }
+
     const taskRow = {
       id: task.id,
       user_id: auth.actor.uid,
@@ -154,11 +226,23 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    let { data, error } = await supabase
-      .from('tasks')
-      .upsert(taskRow)
-      .select()
-      .single();
+    const persistTask = async (payload: Record<string, unknown>) => {
+      if (taskOwnership.exists) {
+        const { id: _id, user_id: _uid, ...updateFields } = payload;
+        void _id;
+        void _uid;
+        return supabase
+          .from('tasks')
+          .update(updateFields)
+          .eq('id', task.id)
+          .eq('user_id', auth.actor.uid)
+          .select()
+          .single();
+      }
+      return supabase.from('tasks').insert(payload).select().single();
+    };
+
+    let { data, error } = await persistTask(taskRow);
 
     if (
       error &&
@@ -168,7 +252,7 @@ export async function POST(req: NextRequest) {
     ) {
       const { source_history: _omittedSource, ...legacyRow } = taskRow;
       void _omittedSource;
-      const retry = await supabase.from('tasks').upsert(legacyRow).select().single();
+      const retry = await persistTask(legacyRow);
       data = retry.data;
       error = retry.error;
     }
@@ -181,8 +265,8 @@ export async function POST(req: NextRequest) {
       );
     }
     return NextResponse.json({ success: true, task: data });
-  } catch (err: any) {
-    return NextResponse.json({ error: err?.message }, { status: 500 });
+  } catch {
+    return NextResponse.json({ error: 'Failed to save task.' }, { status: 500 });
   }
 }
 
@@ -190,6 +274,19 @@ export async function DELETE(req: NextRequest) {
   try {
     const auth = await requireAuth(req, 'api/tasks');
     if (!auth.ok) return auth.response;
+
+    const ownerErr = await assertOwnerMatch(
+      req,
+      auth.actor,
+      req.nextUrl.searchParams.get('userId') ?? req.nextUrl.searchParams.get('user_id'),
+      'api/tasks'
+    );
+    if (ownerErr) return ownerErr;
+
+    const rate = checkRateLimit(`tasks:del:${auth.actor.uid}`, 80, 60_000);
+    if (!rate.allowed) {
+      return NextResponse.json({ error: 'Rate limit exceeded.' }, { status: 429 });
+    }
 
     const url = new URL(req.url);
     const id = validateResourceId(url.searchParams.get('id'), 100);
@@ -199,21 +296,21 @@ export async function DELETE(req: NextRequest) {
       return NextResponse.json({ error: 'Invalid or missing id parameter' }, { status: 400 });
     }
 
-    const { url: supabaseUrl, key } = getSupabaseConfig();
-    const supabase = createClient(supabaseUrl, key, {
-      global: auth.actor.token
-        ? { headers: { Authorization: `Bearer ${auth.actor.token}` } }
-        : undefined,
-    });
+    const supabase = createUserScopedSupabaseClient(auth.actor.token);
+    if (!supabase) {
+      return NextResponse.json({ error: 'Database service unavailable.' }, { status: 503 });
+    }
 
-    if (isList) {
-      await supabase.from('task_lists').delete().eq('id', id).eq('user_id', auth.actor.uid);
-    } else {
-      await supabase.from('tasks').delete().eq('id', id).eq('user_id', auth.actor.uid);
+    const { error } = isList
+      ? await supabase.from('task_lists').delete().eq('id', id).eq('user_id', auth.actor.uid)
+      : await supabase.from('tasks').delete().eq('id', id).eq('user_id', auth.actor.uid);
+
+    if (error) {
+      return NextResponse.json({ success: false, error: error.message }, { status: 400 });
     }
 
     return NextResponse.json({ success: true, message: 'Deleted successfully' });
-  } catch (err: any) {
-    return NextResponse.json({ error: err?.message }, { status: 500 });
+  } catch {
+    return NextResponse.json({ error: 'Failed to delete task.' }, { status: 500 });
   }
 }

@@ -4,6 +4,10 @@ const ENCRYPTION_PREFIX = 'enc:v1:';
 const ALGORITHM = 'aes-256-gcm';
 const IV_LENGTH = 12;
 
+declare global {
+  var _calcmaxEphemeralEncryptionKey: Buffer | undefined;
+}
+
 let cachedKey: Buffer | null = null;
 let keyWarningLogged = false;
 
@@ -18,20 +22,25 @@ function getEncryptionKey(): Buffer {
     ''
   ).trim();
 
-  if (!rawSecret && !keyWarningLogged) {
-    keyWarningLogged = true;
-    console.warn(
-      '[Security] DATA_ENCRYPTION_KEY is not set; using ephemeral/process-scoped derived fallback key. Set DATA_ENCRYPTION_KEY in production for persistent field-level decryption.'
-    );
+  if (!rawSecret) {
+    if (!keyWarningLogged) {
+      keyWarningLogged = true;
+      console.warn(
+        '[Security] DATA_ENCRYPTION_KEY is not set; using ephemeral random in-memory key. Set DATA_ENCRYPTION_KEY in production for persistent field-level decryption.'
+      );
+    }
+    if (!global._calcmaxEphemeralEncryptionKey) {
+      global._calcmaxEphemeralEncryptionKey = crypto.randomBytes(32);
+    }
+    cachedKey = global._calcmaxEphemeralEncryptionKey;
+    return cachedKey;
   }
 
-  const material = rawSecret || `calculator-max-local-dev-key:${process.cwd()}`;
-
   // If caller provided a 64-char hex key (32 bytes), decode directly; otherwise derive via scrypt
-  if (/^[0-9a-fA-F]{64}$/.test(material)) {
-    cachedKey = Buffer.from(material, 'hex');
+  if (/^[0-9a-fA-F]{64}$/.test(rawSecret)) {
+    cachedKey = Buffer.from(rawSecret, 'hex');
   } else {
-    cachedKey = crypto.scryptSync(material, 'calculator-max-aes256-salt-v1', 32);
+    cachedKey = crypto.scryptSync(rawSecret, 'calculator-max-aes256-salt-v1', 32);
   }
 
   return cachedKey;

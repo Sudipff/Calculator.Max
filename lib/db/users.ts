@@ -298,6 +298,12 @@ export async function deleteAllUserAccountData(uid: string, email?: string, user
           supabase.from('notes').delete().eq('user_id', uid),
           supabase.from('tasks').delete().eq('user_id', uid),
           supabase.from('task_lists').delete().eq('user_id', uid),
+          supabase.from('pos_products').delete().eq('user_id', uid),
+          supabase.from('pos_invoices').delete().eq('user_id', uid),
+          supabase.from('pos_store_profiles').delete().eq('user_id', uid),
+          supabase.from('pos_customers').delete().eq('user_id', uid),
+          supabase.from('user_backup_settings').delete().eq('user_id', uid),
+          supabase.from('push_subscriptions').delete().eq('user_id', uid),
         ]);
       } catch {
         // Ignore if Supabase tables are not provisioned

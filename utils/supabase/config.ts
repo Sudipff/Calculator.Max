@@ -1,7 +1,26 @@
+function isPrivateSupabaseKey(val: string): boolean {
+  if (!val) return false;
+  if (val.startsWith('sb_secret_')) return true;
+  // Detect JWT with role=service_role in payload
+  const parts = val.split('.');
+  if (parts.length === 3) {
+    try {
+      const b64 = parts[1].replace(/-/g, '+').replace(/_/g, '/');
+      const json =
+        typeof atob === 'function'
+          ? atob(b64)
+          : Buffer.from(b64, 'base64').toString('utf8');
+      if (json.includes('"service_role"')) return true;
+    } catch {
+      // Ignore non-JWT publishable keys
+    }
+  }
+  return false;
+}
+
 /**
- * Utility to reliably extract and validate Supabase configuration.
- * Handles cases where NEXT_PUBLIC_SUPABASE_URL and NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY
- * might be swapped, empty, or misconfigured in the environment.
+ * Utility to reliably extract and validate public Supabase browser configuration.
+ * Only reads public URL and publishable/anon keys; rejects private service_role keys.
  */
 export function getSupabaseConfig(): { url: string; key: string } {
   const envUrl = (
@@ -13,9 +32,6 @@ export function getSupabaseConfig(): { url: string; key: string } {
   const envKey = (
     process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY ||
     process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY ||
-    process.env.SUPABASE_PUBLISHABLE_KEY ||
-    process.env.SUPABASE_ANON_KEY ||
-    process.env.SUPABASE_KEY ||
     ''
   ).trim();
 
@@ -41,9 +57,9 @@ export function getSupabaseConfig(): { url: string; key: string } {
     resolvedUrl = envKey;
   }
 
-  if (envKey && !isUrl(envKey)) {
+  if (envKey && !isUrl(envKey) && !isPrivateSupabaseKey(envKey)) {
     resolvedKey = envKey;
-  } else if (envUrl && !isUrl(envUrl)) {
+  } else if (envUrl && !isUrl(envUrl) && !isPrivateSupabaseKey(envUrl)) {
     resolvedKey = envUrl;
   }
 

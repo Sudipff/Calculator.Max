@@ -1,9 +1,9 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { getSupabaseConfig } from '@/utils/supabase/config';
-import { createClient } from '@supabase/supabase-js';
-import { checkRateLimit, requireAuth } from '@/lib/security';
+import { assertOwnerMatch, checkRateLimit, getClientIp, requireAuth } from '@/lib/security';
 import { validateNotePayload, validateResourceId } from '@/lib/validation';
 import { checkServerStorageQuotaForInsert } from '@/lib/serverStorageQuota';
+import { createUserScopedSupabaseClient, verifyRowOwnership } from '@/lib/supabaseServer';
+import { logSecurityEvent } from '@/lib/auditLog';
 
 export const dynamic = 'force-dynamic';
 
@@ -12,17 +12,23 @@ export async function GET(req: NextRequest) {
     const auth = await requireAuth(req, 'api/notes');
     if (!auth.ok) return auth.response;
 
+    const ownerErr = await assertOwnerMatch(
+      req,
+      auth.actor,
+      req.nextUrl.searchParams.get('userId') ?? req.nextUrl.searchParams.get('user_id'),
+      'api/notes'
+    );
+    if (ownerErr) return ownerErr;
+
     const rate = checkRateLimit(`notes:get:${auth.actor.uid}`, 120, 60_000);
     if (!rate.allowed) {
       return NextResponse.json({ error: 'Rate limit exceeded.' }, { status: 429 });
     }
 
-    const { url, key } = getSupabaseConfig();
-    const supabase = createClient(url, key, {
-      global: auth.actor.token
-        ? { headers: { Authorization: `Bearer ${auth.actor.token}` } }
-        : undefined,
-    });
+    const supabase = createUserScopedSupabaseClient(auth.actor.token);
+    if (!supabase) {
+      return NextResponse.json({ notes: [] });
+    }
 
     const { data, error } = await supabase
       .from('notes')
@@ -35,8 +41,8 @@ export async function GET(req: NextRequest) {
     }
 
     return NextResponse.json({ notes: data || [] });
-  } catch (err: any) {
-    return NextResponse.json({ notes: [], error: err?.message }, { status: 500 });
+  } catch {
+    return NextResponse.json({ notes: [], error: 'Failed to load notes.' }, { status: 500 });
   }
 }
 
@@ -51,18 +57,44 @@ export async function POST(req: NextRequest) {
     }
 
     const body = await req.json().catch(() => null);
+    if (body && typeof body === 'object') {
+      const ownerErr = await assertOwnerMatch(
+        req,
+        auth.actor,
+        (body as Record<string, unknown>).userId ?? (body as Record<string, unknown>).user_id,
+        'api/notes'
+      );
+      if (ownerErr) return ownerErr;
+    }
+
     const validated = validateNotePayload(body);
     if (!validated.valid) {
       return NextResponse.json({ error: validated.error }, { status: 400 });
     }
 
     const note = validated.data;
-    const { url, key } = getSupabaseConfig();
-    const supabase = createClient(url, key, {
-      global: auth.actor.token
-        ? { headers: { Authorization: `Bearer ${auth.actor.token}` } }
-        : undefined,
-    });
+    const supabase = createUserScopedSupabaseClient(auth.actor.token);
+    if (!supabase) {
+      return NextResponse.json({ error: 'Database service unavailable.' }, { status: 503 });
+    }
+
+    // Strict ownership verification before modifying or creating a note by ID
+    const ownership = await verifyRowOwnership(supabase, 'notes', note.id, auth.actor.uid);
+    if (ownership.exists && !ownership.owned) {
+      await logSecurityEvent({
+        userUid: auth.actor.uid,
+        actorRole: auth.actor.role,
+        action: 'ownership_violation_blocked',
+        resource: 'api/notes',
+        status: 'denied',
+        ipAddress: getClientIp(req),
+        details: `Attempted to modify note owned by another user (${note.id})`,
+      });
+      return NextResponse.json(
+        { error: 'Forbidden: You do not own this note.' },
+        { status: 403 }
+      );
+    }
 
     const noteRow = {
       id: note.id,
@@ -102,11 +134,23 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    let { data, error } = await supabase
-      .from('notes')
-      .upsert(noteRow)
-      .select()
-      .single();
+    const persistNote = async (payload: Record<string, unknown>) => {
+      if (ownership.exists) {
+        const { id: _id, user_id: _uid, ...updateFields } = payload;
+        void _id;
+        void _uid;
+        return supabase
+          .from('notes')
+          .update(updateFields)
+          .eq('id', note.id)
+          .eq('user_id', auth.actor.uid)
+          .select()
+          .single();
+      }
+      return supabase.from('notes').insert(payload).select().single();
+    };
+
+    let { data, error } = await persistNote(noteRow);
 
     if (
       error &&
@@ -116,7 +160,7 @@ export async function POST(req: NextRequest) {
     ) {
       const { source_history: _omittedSource, ...legacyRow } = noteRow;
       void _omittedSource;
-      const retry = await supabase.from('notes').upsert(legacyRow).select().single();
+      const retry = await persistNote(legacyRow);
       data = retry.data;
       error = retry.error;
     }
@@ -130,8 +174,8 @@ export async function POST(req: NextRequest) {
     }
 
     return NextResponse.json({ success: true, note: data });
-  } catch (err: any) {
-    return NextResponse.json({ error: err?.message }, { status: 500 });
+  } catch {
+    return NextResponse.json({ error: 'Failed to save note.' }, { status: 500 });
   }
 }
 
@@ -140,18 +184,29 @@ export async function DELETE(req: NextRequest) {
     const auth = await requireAuth(req, 'api/notes');
     if (!auth.ok) return auth.response;
 
+    const ownerErr = await assertOwnerMatch(
+      req,
+      auth.actor,
+      req.nextUrl.searchParams.get('userId') ?? req.nextUrl.searchParams.get('user_id'),
+      'api/notes'
+    );
+    if (ownerErr) return ownerErr;
+
+    const rate = checkRateLimit(`notes:del:${auth.actor.uid}`, 80, 60_000);
+    if (!rate.allowed) {
+      return NextResponse.json({ error: 'Rate limit exceeded.' }, { status: 429 });
+    }
+
     const url = new URL(req.url);
     const id = validateResourceId(url.searchParams.get('id'), 100);
     if (!id) {
       return NextResponse.json({ error: 'Invalid or missing note id' }, { status: 400 });
     }
 
-    const { url: supabaseUrl, key } = getSupabaseConfig();
-    const supabase = createClient(supabaseUrl, key, {
-      global: auth.actor.token
-        ? { headers: { Authorization: `Bearer ${auth.actor.token}` } }
-        : undefined,
-    });
+    const supabase = createUserScopedSupabaseClient(auth.actor.token);
+    if (!supabase) {
+      return NextResponse.json({ error: 'Database service unavailable.' }, { status: 503 });
+    }
 
     const { error } = await supabase
       .from('notes')
@@ -164,7 +219,7 @@ export async function DELETE(req: NextRequest) {
     }
 
     return NextResponse.json({ success: true, message: 'Note deleted permanently' });
-  } catch (err: any) {
-    return NextResponse.json({ error: err?.message }, { status: 500 });
+  } catch {
+    return NextResponse.json({ error: 'Failed to delete note.' }, { status: 500 });
   }
 }

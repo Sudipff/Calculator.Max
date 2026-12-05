@@ -1,8 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { requireAuth } from '@/lib/security';
+import { assertOwnerMatch, checkRateLimit, requireAuth } from '@/lib/security';
 import { getUserCalculations } from '@/lib/db/users';
-import { getSupabaseConfig } from '@/utils/supabase/config';
-import { createClient } from '@supabase/supabase-js';
+import { createUserScopedSupabaseClient } from '@/lib/supabaseServer';
 import {
   SubscriptionPlanId,
   TEN_MB_LIMIT_BYTES,
@@ -80,6 +79,19 @@ export async function GET(req: NextRequest) {
   const auth = await requireAuth(req, 'api/storage');
   if (!auth.ok) return auth.response;
 
+  const ownerErr = await assertOwnerMatch(
+    req,
+    auth.actor,
+    req.nextUrl.searchParams.get('userId') ?? req.nextUrl.searchParams.get('user_id'),
+    'api/storage'
+  );
+  if (ownerErr) return ownerErr;
+
+  const rate = checkRateLimit(`storage:get:${auth.actor.uid}`, 90, 60_000);
+  if (!rate.allowed) {
+    return NextResponse.json({ error: 'Rate limit exceeded.' }, { status: 429 });
+  }
+
   const uid = auth.actor.uid;
   const token = auth.actor.token;
 
@@ -95,11 +107,8 @@ export async function GET(req: NextRequest) {
   let hasCloudPlan = false;
 
   try {
-    const { url, key } = getSupabaseConfig();
-    if (url && key) {
-      const supabase = createClient(url, key, {
-        global: token ? { headers: { Authorization: `Bearer ${token}` } } : undefined,
-      });
+    const supabase = createUserScopedSupabaseClient(token);
+    if (supabase) {
 
       // 1. Query cloud tables & RPC plan/subscription status in parallel
       const [rpcRes, calcRes, notesRes, tasksRes, listsRes, subRes] = await Promise.all([
@@ -204,9 +213,24 @@ export async function POST(req: NextRequest) {
   const auth = await requireAuth(req, 'api/storage');
   if (!auth.ok) return auth.response;
 
+  const rate = checkRateLimit(`storage:post:${auth.actor.uid}`, 30, 60_000);
+  if (!rate.allowed) {
+    return NextResponse.json({ error: 'Rate limit exceeded.' }, { status: 429 });
+  }
+
   const uid = auth.actor.uid;
   const token = auth.actor.token;
   const body = await req.json().catch(() => ({}));
+
+  if (body && typeof body === 'object') {
+    const ownerErr = await assertOwnerMatch(
+      req,
+      auth.actor,
+      (body as Record<string, unknown>).userId ?? (body as Record<string, unknown>).user_id,
+      'api/storage'
+    );
+    if (ownerErr) return ownerErr;
+  }
 
   const nextPlan: SubscriptionPlanId = isValidPlanId(body.planId) ? body.planId : 'starter';
   const nextCountry =
@@ -226,11 +250,8 @@ export async function POST(req: NextRequest) {
   const nextLimitBytes = getPlanLimitBytes(nextPlan);
 
   try {
-    const { url, key } = getSupabaseConfig();
-    if (url && key) {
-      const supabase = createClient(url, key, {
-        global: token ? { headers: { Authorization: `Bearer ${token}` } } : undefined,
-      });
+    const supabase = createUserScopedSupabaseClient(token);
+    if (supabase) {
 
       const payload: Record<string, unknown> = {
         user_id: uid,

@@ -490,6 +490,25 @@ export default function AuthHeader({
       setResetSent(false);
       const cleanEmail = email.trim();
 
+      // Server-side brute-force rate-limit gate before attempting sign-in
+      const gateRes = await fetch('/api/auth/email', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          action: 'login_gate',
+          email: cleanEmail,
+        }),
+      }).catch(() => null);
+
+      if (gateRes && gateRes.status === 429) {
+        const gateData = await gateRes.json().catch(() => ({}));
+        setError(
+          gateData?.error ||
+            'Too many login attempts. Please wait a few minutes and try again.'
+        );
+        return;
+      }
+
       const { data, error } = await supabase.auth.signInWithPassword({
         email: cleanEmail,
         password,
@@ -504,7 +523,6 @@ export default function AuthHeader({
             email: cleanEmail,
             password,
             displayName: data.user.user_metadata?.full_name,
-            supabaseUid: data.user.id,
             supabaseAccessToken: data.session?.access_token,
             forceSync: true,
           }),

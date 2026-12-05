@@ -1,9 +1,15 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { clearSessionCookie, getClientIp, requireAuth } from '@/lib/security';
+import {
+  assertOwnerMatch,
+  buildRateLimitHeaders,
+  checkRateLimit,
+  clearSessionCookie,
+  getClientIp,
+  requireAuth,
+} from '@/lib/security';
 import { deleteAllUserAccountData, getUserCalculations } from '@/lib/db/users';
 import { getSecurityAuditLogs, logSecurityEvent } from '@/lib/auditLog';
-import { getSupabaseConfig } from '@/utils/supabase/config';
-import { createClient } from '@supabase/supabase-js';
+import { createUserScopedSupabaseClient } from '@/lib/supabaseServer';
 
 export const dynamic = 'force-dynamic';
 
@@ -15,27 +21,48 @@ export async function GET(req: NextRequest) {
   const auth = await requireAuth(req, 'api/privacy');
   if (!auth.ok) return auth.response;
 
+  const ownerErr = await assertOwnerMatch(
+    req,
+    auth.actor,
+    req.nextUrl.searchParams.get('userId') ?? req.nextUrl.searchParams.get('user_id'),
+    'api/privacy'
+  );
+  if (ownerErr) return ownerErr;
+
+  const rate = checkRateLimit(`privacy:export:${auth.actor.uid}`, 10, 15 * 60_000);
+  if (!rate.allowed) {
+    return NextResponse.json(
+      { error: 'Too many export requests. Please try again later.' },
+      { status: 429, headers: buildRateLimitHeaders(rate.limit, 0, rate.resetAt) }
+    );
+  }
+
   const calculations = await getUserCalculations(auth.actor.uid, auth.actor.token);
   let notes: unknown[] = [];
   let tasks: unknown[] = [];
   let taskLists: unknown[] = [];
+  let posProducts: unknown[] = [];
+  let posInvoices: unknown[] = [];
+  let posCustomers: unknown[] = [];
 
   try {
-    const { url, key } = getSupabaseConfig();
-    if (url && key) {
-      const supabase = createClient(url, key, {
-        global: auth.actor.token
-          ? { headers: { Authorization: `Bearer ${auth.actor.token}` } }
-          : undefined,
-      });
-      const [notesRes, tasksRes, listsRes] = await Promise.all([
-        supabase.from('notes').select('*').eq('user_id', auth.actor.uid),
-        supabase.from('tasks').select('*').eq('user_id', auth.actor.uid),
-        supabase.from('task_lists').select('*').eq('user_id', auth.actor.uid),
-      ]);
+    const supabase = createUserScopedSupabaseClient(auth.actor.token);
+    if (supabase) {
+      const [notesRes, tasksRes, listsRes, productsRes, invoicesRes, customersRes] =
+        await Promise.all([
+          supabase.from('notes').select('*').eq('user_id', auth.actor.uid),
+          supabase.from('tasks').select('*').eq('user_id', auth.actor.uid),
+          supabase.from('task_lists').select('*').eq('user_id', auth.actor.uid),
+          supabase.from('pos_products').select('*').eq('user_id', auth.actor.uid),
+          supabase.from('pos_invoices').select('*').eq('user_id', auth.actor.uid),
+          supabase.from('pos_customers').select('*').eq('user_id', auth.actor.uid),
+        ]);
       notes = notesRes.data || [];
       tasks = tasksRes.data || [];
       taskLists = listsRes.data || [];
+      posProducts = productsRes.data || [];
+      posInvoices = invoicesRes.data || [];
+      posCustomers = customersRes.data || [];
     }
   } catch {
     // Fallback gracefully
@@ -70,6 +97,9 @@ export async function GET(req: NextRequest) {
         notes,
         tasks,
         taskLists,
+        posProducts,
+        posInvoices,
+        posCustomers,
         securityAuditLogs: auditLogs,
       },
     },
@@ -89,6 +119,22 @@ export async function DELETE(req: NextRequest) {
   const ip = getClientIp(req);
   const auth = await requireAuth(req, 'api/privacy');
   if (!auth.ok) return auth.response;
+
+  const ownerErr = await assertOwnerMatch(
+    req,
+    auth.actor,
+    req.nextUrl.searchParams.get('userId') ?? req.nextUrl.searchParams.get('user_id'),
+    'api/privacy'
+  );
+  if (ownerErr) return ownerErr;
+
+  const rate = checkRateLimit(`privacy:delete:${auth.actor.uid}`, 5, 15 * 60_000);
+  if (!rate.allowed) {
+    return NextResponse.json(
+      { error: 'Too many account erasure requests. Please wait and try again.' },
+      { status: 429, headers: buildRateLimitHeaders(rate.limit, 0, rate.resetAt) }
+    );
+  }
 
   await logSecurityEvent({
     userUid: auth.actor.uid,

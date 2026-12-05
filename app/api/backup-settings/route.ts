@@ -1,7 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { requireAuth } from '@/lib/security';
-import { getSupabaseConfig } from '@/utils/supabase/config';
-import { createClient } from '@supabase/supabase-js';
+import { assertOwnerMatch, checkRateLimit, requireAuth } from '@/lib/security';
+import { createUserScopedSupabaseClient } from '@/lib/supabaseServer';
 
 export const dynamic = 'force-dynamic';
 
@@ -15,17 +14,27 @@ export async function GET(req: NextRequest) {
   const auth = await requireAuth(req, 'api/backup-settings');
   if (!auth.ok) return auth.response;
 
+  const ownerErr = await assertOwnerMatch(
+    req,
+    auth.actor,
+    req.nextUrl.searchParams.get('userId') ?? req.nextUrl.searchParams.get('user_id'),
+    'api/backup-settings'
+  );
+  if (ownerErr) return ownerErr;
+
+  const rate = checkRateLimit(`backup:get:${auth.actor.uid}`, 90, 60_000);
+  if (!rate.allowed) {
+    return NextResponse.json({ error: 'Rate limit exceeded.' }, { status: 429 });
+  }
+
   const uid = auth.actor.uid;
   const token = auth.actor.token;
   let permissions = { ...DEFAULT_PERMISSIONS };
   let syncedWithCloud = false;
 
   try {
-    const { url, key } = getSupabaseConfig();
-    if (url && key) {
-      const supabase = createClient(url, key, {
-        global: token ? { headers: { Authorization: `Bearer ${token}` } } : undefined,
-      });
+    const supabase = createUserScopedSupabaseClient(token);
+    if (supabase) {
 
       const { data, error } = await supabase
         .from('user_backup_settings')
@@ -63,9 +72,24 @@ export async function POST(req: NextRequest) {
   const auth = await requireAuth(req, 'api/backup-settings');
   if (!auth.ok) return auth.response;
 
+  const rate = checkRateLimit(`backup:post:${auth.actor.uid}`, 60, 60_000);
+  if (!rate.allowed) {
+    return NextResponse.json({ error: 'Rate limit exceeded.' }, { status: 429 });
+  }
+
   const uid = auth.actor.uid;
   const token = auth.actor.token;
   const body = await req.json().catch(() => ({}));
+
+  if (body && typeof body === 'object') {
+    const ownerErr = await assertOwnerMatch(
+      req,
+      auth.actor,
+      (body as Record<string, unknown>).userId ?? (body as Record<string, unknown>).user_id,
+      'api/backup-settings'
+    );
+    if (ownerErr) return ownerErr;
+  }
 
   const permissions = {
     calculatorHistory:
@@ -77,12 +101,8 @@ export async function POST(req: NextRequest) {
   let syncedWithCloud = false;
 
   try {
-    const { url, key } = getSupabaseConfig();
-    if (url && key) {
-      const supabase = createClient(url, key, {
-        global: token ? { headers: { Authorization: `Bearer ${token}` } } : undefined,
-      });
-
+    const supabase = createUserScopedSupabaseClient(token);
+    if (supabase) {
       const { error } = await supabase.from('user_backup_settings').upsert(
         {
           user_id: uid,

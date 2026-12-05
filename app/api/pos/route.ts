@@ -1,8 +1,10 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getSupabaseConfig } from '@/utils/supabase/config';
 import { createClient } from '@supabase/supabase-js';
-import { checkRateLimit, requireAuth } from '@/lib/security';
+import { assertOwnerMatch, checkRateLimit, getClientIp, requireAuth } from '@/lib/security';
 import { sanitizePlainText, validateResourceId } from '@/lib/validation';
+import { verifyRowOwnership } from '@/lib/supabaseServer';
+import { logSecurityEvent } from '@/lib/auditLog';
 
 export const dynamic = 'force-dynamic';
 
@@ -405,6 +407,14 @@ export async function GET(req: NextRequest) {
     const auth = await requireAuth(req, 'api/pos');
     if (!auth.ok) return auth.response;
 
+    const ownerErr = await assertOwnerMatch(
+      req,
+      auth.actor,
+      req.nextUrl.searchParams.get('userId') ?? req.nextUrl.searchParams.get('user_id'),
+      'api/pos'
+    );
+    if (ownerErr) return ownerErr;
+
     const rate = checkRateLimit(`pos:get:${auth.actor.uid}`, 180, 60_000);
     if (!rate.allowed) {
       return NextResponse.json({ error: 'Rate limit exceeded.' }, { status: 429 });
@@ -727,6 +737,19 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: 'Invalid JSON request body.' }, { status: 400 });
     }
 
+    const bodyRecord = body as Record<string, any>;
+    const claimedOwner =
+      bodyRecord.userId ??
+      bodyRecord.user_id ??
+      bodyRecord.product?.userId ??
+      bodyRecord.product?.user_id ??
+      bodyRecord.invoice?.userId ??
+      bodyRecord.invoice?.user_id ??
+      bodyRecord.profile?.userId ??
+      bodyRecord.profile?.user_id;
+    const ownerErr = await assertOwnerMatch(req, auth.actor, claimedOwner, 'api/pos');
+    if (ownerErr) return ownerErr;
+
     const action = String(body.action || '');
     const { url, key } = getSupabaseConfig();
     const supabase = createClient(url, key, {
@@ -760,8 +783,33 @@ export async function POST(req: NextRequest) {
         return NextResponse.json({ error: 'Invalid product payload.' }, { status: 400 });
       }
 
-      // Fast single-round-trip upsert; DB trigger trg_pos_products_limit_50 enforces the 50-item cap atomically
-      const { error } = await supabase.from('pos_products').upsert(row, { onConflict: 'id' });
+      const ownership = await verifyRowOwnership(supabase, 'pos_products', row.id, auth.actor.uid);
+      if (ownership.exists && !ownership.owned) {
+        await logSecurityEvent({
+          userUid: auth.actor.uid,
+          actorRole: auth.actor.role,
+          action: 'ownership_violation_blocked',
+          resource: 'api/pos',
+          status: 'denied',
+          ipAddress: getClientIp(req),
+          details: `Attempted to modify POS product owned by another user (${row.id})`,
+        });
+        return NextResponse.json(
+          { error: 'Forbidden: You do not own this inventory item.' },
+          { status: 403 }
+        );
+      }
+
+      const { id: _prodId, user_id: _prodUid, ...updateFields } = row;
+      void _prodId;
+      void _prodUid;
+      const { error } = ownership.exists
+        ? await supabase
+            .from('pos_products')
+            .update(updateFields)
+            .eq('id', row.id)
+            .eq('user_id', auth.actor.uid)
+        : await supabase.from('pos_products').insert(row);
 
       if (error) {
         if (isInventoryLimitDbError(error)) {
@@ -790,6 +838,31 @@ export async function POST(req: NextRequest) {
 
       if (rows.length === 0) {
         return NextResponse.json({ success: true, count: 0 });
+      }
+
+      // Verify none of the target product IDs belong to another user
+      const targetIds = rows.map((r) => r.id);
+      const { data: existingRows } = await supabase
+        .from('pos_products')
+        .select('id, user_id')
+        .in('id', targetIds);
+      if (
+        Array.isArray(existingRows) &&
+        existingRows.some((r: any) => String(r.user_id || '') !== auth.actor.uid)
+      ) {
+        await logSecurityEvent({
+          userUid: auth.actor.uid,
+          actorRole: auth.actor.role,
+          action: 'ownership_violation_blocked',
+          resource: 'api/pos',
+          status: 'denied',
+          ipAddress: getClientIp(req),
+          details: 'Blocked batch upsert containing product IDs owned by another user',
+        });
+        return NextResponse.json(
+          { error: 'Forbidden: One or more products belong to another account.' },
+          { status: 403 }
+        );
       }
 
       const { error } = await supabase.from('pos_products').upsert(rows, { onConflict: 'id' });
@@ -833,6 +906,28 @@ export async function POST(req: NextRequest) {
         return NextResponse.json({ error: 'Invalid invoice payload.' }, { status: 400 });
       }
 
+      const invoiceOwnership = await verifyRowOwnership(
+        supabase,
+        'pos_invoices',
+        invoiceRow.id,
+        auth.actor.uid
+      );
+      if (invoiceOwnership.exists && !invoiceOwnership.owned) {
+        await logSecurityEvent({
+          userUid: auth.actor.uid,
+          actorRole: auth.actor.role,
+          action: 'ownership_violation_blocked',
+          resource: 'api/pos',
+          status: 'denied',
+          ipAddress: getClientIp(req),
+          details: `Attempted to modify POS invoice owned by another user (${invoiceRow.id})`,
+        });
+        return NextResponse.json(
+          { error: 'Forbidden: You do not own this invoice.' },
+          { status: 403 }
+        );
+      }
+
       // Also persist customer profile (phone -> name) in pos_customers table so it syncs reliably across devices
       const customerEntry = sanitizeCustomerProfileEntry({
         customer_phone: invoiceRow.customer_phone,
@@ -858,9 +953,16 @@ export async function POST(req: NextRequest) {
         });
       }
 
-      const { error: invError } = await supabase
-        .from('pos_invoices')
-        .upsert(invoiceRow);
+      const { id: _invId, user_id: _invUid, ...invUpdateFields } = invoiceRow;
+      void _invId;
+      void _invUid;
+      const { error: invError } = invoiceOwnership.exists
+        ? await supabase
+            .from('pos_invoices')
+            .update(invUpdateFields)
+            .eq('id', invoiceRow.id)
+            .eq('user_id', auth.actor.uid)
+        : await supabase.from('pos_invoices').insert(invoiceRow);
 
       if (invError) {
         return NextResponse.json({ success: false, error: invError.message }, { status: 400 });

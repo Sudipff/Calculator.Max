@@ -1,8 +1,32 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { createClient } from '@/utils/supabase/server';
-import { checkRateLimit, requireAuth } from '@/lib/security';
+import { createClient as createSsrClient } from '@/utils/supabase/server';
+import { assertOwnerMatch, checkRateLimit, requireAuth } from '@/lib/security';
+import { createUserScopedSupabaseClient } from '@/lib/supabaseServer';
 
 export const dynamic = 'force-dynamic';
+
+function isValidHttpsPushEndpoint(raw: string): boolean {
+  if (!raw || raw.length > 2000) return false;
+  try {
+    const parsed = new URL(raw);
+    if (parsed.protocol !== 'https:') return false;
+    const host = parsed.hostname.toLowerCase();
+    if (
+      host === 'localhost' ||
+      host === '127.0.0.1' ||
+      host === '::1' ||
+      host.startsWith('10.') ||
+      host.startsWith('192.168.') ||
+      host.startsWith('169.254.') ||
+      /^172\.(1[6-9]|2\d|3[0-1])\./.test(host)
+    ) {
+      return false;
+    }
+    return true;
+  } catch {
+    return false;
+  }
+}
 
 export async function POST(req: NextRequest) {
   try {
@@ -15,15 +39,31 @@ export async function POST(req: NextRequest) {
     }
 
     const body = await req.json().catch(() => null);
+    if (body && typeof body === 'object') {
+      const ownerErr = await assertOwnerMatch(
+        req,
+        auth.actor,
+        (body as Record<string, unknown>).userId ?? (body as Record<string, unknown>).user_id,
+        'api/push/subscribe'
+      );
+      if (ownerErr) return ownerErr;
+    }
+
     const endpoint = typeof body?.endpoint === 'string' ? body.endpoint.trim() : '';
     const p256dh = typeof body?.keys?.p256dh === 'string' ? body.keys.p256dh.trim() : '';
     const authSecret = typeof body?.keys?.auth === 'string' ? body.keys.auth.trim() : '';
 
-    if (!endpoint || !p256dh || !authSecret || endpoint.length > 2000) {
+    if (!isValidHttpsPushEndpoint(endpoint) || !p256dh || !authSecret || p256dh.length > 512 || authSecret.length > 512) {
       return NextResponse.json({ error: 'Invalid push subscription payload.' }, { status: 400 });
     }
 
-    const supabase = await createClient();
+    const supabase = auth.actor.token
+      ? createUserScopedSupabaseClient(auth.actor.token)
+      : await createSsrClient();
+    if (!supabase) {
+      return NextResponse.json({ stored: false, reason: 'unavailable' }, { status: 200 });
+    }
+
     const { error } = await supabase.from('push_subscriptions').upsert(
       {
         user_id: auth.actor.uid,
@@ -47,9 +87,9 @@ export async function POST(req: NextRequest) {
     }
 
     return NextResponse.json({ stored: true });
-  } catch (error: any) {
+  } catch {
     return NextResponse.json(
-      { error: error?.message || 'Failed to save push subscription' },
+      { error: 'Failed to save push subscription.' },
       { status: 500 }
     );
   }
@@ -60,23 +100,42 @@ export async function DELETE(req: NextRequest) {
     const auth = await requireAuth(req, 'api/push/subscribe');
     if (!auth.ok) return auth.response;
 
+    const rate = checkRateLimit(`push:del:${auth.actor.uid}`, 30, 60_000);
+    if (!rate.allowed) {
+      return NextResponse.json({ error: 'Rate limit exceeded.' }, { status: 429 });
+    }
+
     const body = await req.json().catch(() => null);
+    if (body && typeof body === 'object') {
+      const ownerErr = await assertOwnerMatch(
+        req,
+        auth.actor,
+        (body as Record<string, unknown>).userId ?? (body as Record<string, unknown>).user_id,
+        'api/push/subscribe'
+      );
+      if (ownerErr) return ownerErr;
+    }
+
     const endpoint = typeof body?.endpoint === 'string' ? body.endpoint.trim() : '';
     if (!endpoint) {
       return NextResponse.json({ error: 'Missing subscription endpoint.' }, { status: 400 });
     }
 
-    const supabase = await createClient();
-    await supabase
-      .from('push_subscriptions')
-      .delete()
-      .eq('user_id', auth.actor.uid)
-      .eq('endpoint', endpoint);
+    const supabase = auth.actor.token
+      ? createUserScopedSupabaseClient(auth.actor.token)
+      : await createSsrClient();
+    if (supabase) {
+      await supabase
+        .from('push_subscriptions')
+        .delete()
+        .eq('user_id', auth.actor.uid)
+        .eq('endpoint', endpoint);
+    }
 
     return NextResponse.json({ removed: true });
-  } catch (error: any) {
+  } catch {
     return NextResponse.json(
-      { error: error?.message || 'Failed to remove push subscription' },
+      { error: 'Failed to remove push subscription.' },
       { status: 500 }
     );
   }

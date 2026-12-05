@@ -23,6 +23,10 @@ export interface AuthenticatedActor {
 export const SESSION_COOKIE_NAME = 'cm_session';
 const SESSION_TTL_SECONDS = 60 * 60 * 24 * 7; // 7 days
 
+declare global {
+  var _calcmaxEphemeralSessionSecret: Buffer | undefined;
+}
+
 let cachedSessionSecret: Buffer | null = null;
 let secretWarningLogged = false;
 
@@ -37,15 +41,21 @@ function getSessionSecret(): Buffer {
     ''
   ).trim();
 
-  if (!raw && !secretWarningLogged) {
-    secretWarningLogged = true;
-    console.warn(
-      '[Security] AUTH_SESSION_SECRET is not set; using process-scoped fallback signing key. Configure AUTH_SESSION_SECRET in production.'
-    );
+  if (!raw) {
+    if (!secretWarningLogged) {
+      secretWarningLogged = true;
+      console.warn(
+        '[Security] AUTH_SESSION_SECRET is not set; using ephemeral random in-memory signing key. Configure AUTH_SESSION_SECRET in production.'
+      );
+    }
+    if (!global._calcmaxEphemeralSessionSecret) {
+      global._calcmaxEphemeralSessionSecret = crypto.randomBytes(32);
+    }
+    cachedSessionSecret = global._calcmaxEphemeralSessionSecret;
+    return cachedSessionSecret;
   }
 
-  const material = raw || `calculator-max-session-dev-secret:${process.cwd()}`;
-  cachedSessionSecret = crypto.createHash('sha256').update(material).digest();
+  cachedSessionSecret = crypto.createHash('sha256').update(raw).digest();
   return cachedSessionSecret;
 }
 
@@ -123,20 +133,24 @@ export function attachSessionCookie(
     name: actor.name,
   });
 
+  const secure = isHttpsRequest(req);
   res.cookies.set(SESSION_COOKIE_NAME, token, {
     httpOnly: true,
-    sameSite: 'lax',
-    secure: isHttpsRequest(req),
+    sameSite: secure ? 'none' : 'lax',
+    secure,
+    partitioned: secure,
     path: '/',
     maxAge: SESSION_TTL_SECONDS,
   });
 }
 
 export function clearSessionCookie(res: NextResponse, req: NextRequest): void {
+  const secure = isHttpsRequest(req);
   res.cookies.set(SESSION_COOKIE_NAME, '', {
     httpOnly: true,
-    sameSite: 'lax',
-    secure: isHttpsRequest(req),
+    sameSite: secure ? 'none' : 'lax',
+    secure,
+    partitioned: secure,
     path: '/',
     maxAge: 0,
   });
@@ -192,16 +206,37 @@ export function verifyCsrfAndOrigin(req: NextRequest): { ok: true } | { ok: fals
   return { ok: true };
 }
 
-// Memory-bounded sliding window rate limiter
+// Memory-bounded sliding window rate limiter & login brute-force tracker
+interface LoginFailureBucket {
+  failures: number;
+  lockedUntil: number;
+  resetAt: number;
+}
+
 declare global {
   var _rateLimitBuckets: Map<string, { count: number; resetAt: number }> | undefined;
+  var _loginFailureBuckets: Map<string, LoginFailureBucket> | undefined;
+}
+
+export function buildRateLimitHeaders(
+  limit: number,
+  remaining: number,
+  resetAt: number
+): Record<string, string> {
+  const retryAfterSec = Math.max(1, Math.ceil((resetAt - Date.now()) / 1000));
+  return {
+    'X-RateLimit-Limit': String(limit),
+    'X-RateLimit-Remaining': String(Math.max(0, remaining)),
+    'X-RateLimit-Reset': String(Math.ceil(resetAt / 1000)),
+    ...(remaining <= 0 ? { 'Retry-After': String(retryAfterSec) } : {}),
+  };
 }
 
 export function checkRateLimit(
   key: string,
   maxRequests = 60,
   windowMs = 60_000
-): { allowed: boolean; remaining: number; resetAt: number } {
+): { allowed: boolean; remaining: number; resetAt: number; limit: number } {
   if (!global._rateLimitBuckets) {
     global._rateLimitBuckets = new Map();
   }
@@ -221,19 +256,168 @@ export function checkRateLimit(
   if (!existing || existing.resetAt <= now) {
     const next = { count: 1, resetAt: now + windowMs };
     buckets.set(key, next);
-    return { allowed: true, remaining: maxRequests - 1, resetAt: next.resetAt };
+    return { allowed: true, remaining: maxRequests - 1, resetAt: next.resetAt, limit: maxRequests };
   }
 
   existing.count += 1;
   if (existing.count > maxRequests) {
-    return { allowed: false, remaining: 0, resetAt: existing.resetAt };
+    return { allowed: false, remaining: 0, resetAt: existing.resetAt, limit: maxRequests };
   }
 
   return {
     allowed: true,
     remaining: Math.max(0, maxRequests - existing.count),
     resetAt: existing.resetAt,
+    limit: maxRequests,
   };
+}
+
+const LOGIN_MAX_FAILED_ATTEMPTS = 5;
+const LOGIN_LOCKOUT_WINDOW_MS = 15 * 60_000; // 15 minutes
+
+function getLoginFailureBuckets(): Map<string, LoginFailureBucket> {
+  if (!global._loginFailureBuckets) {
+    global._loginFailureBuckets = new Map();
+  }
+  const now = Date.now();
+  if (global._loginFailureBuckets.size > 2000) {
+    global._loginFailureBuckets.forEach((v, k) => {
+      if (v.resetAt <= now && v.lockedUntil <= now) {
+        global._loginFailureBuckets?.delete(k);
+      }
+    });
+  }
+  return global._loginFailureBuckets;
+}
+
+export function checkLoginLockout(
+  ip: string,
+  email?: string
+): { locked: boolean; retryAfterSeconds: number; resetAt: number } {
+  const buckets = getLoginFailureBuckets();
+  const now = Date.now();
+  const keys = [`ip:${ip}`];
+  if (email) {
+    const normEmail = email.trim().toLowerCase();
+    keys.push(`acct:${normEmail}`);
+    keys.push(`pair:${ip}:${normEmail}`);
+  }
+
+  let latestLockUntil = 0;
+  for (const key of keys) {
+    const entry = buckets.get(key);
+    if (entry && entry.lockedUntil > now && entry.lockedUntil > latestLockUntil) {
+      latestLockUntil = entry.lockedUntil;
+    }
+  }
+
+  if (latestLockUntil > now) {
+    return {
+      locked: true,
+      retryAfterSeconds: Math.max(1, Math.ceil((latestLockUntil - now) / 1000)),
+      resetAt: latestLockUntil,
+    };
+  }
+
+  return { locked: false, retryAfterSeconds: 0, resetAt: now };
+}
+
+export function recordFailedLoginAttempt(
+  ip: string,
+  email?: string
+): { locked: boolean; failures: number; retryAfterSeconds: number; resetAt: number } {
+  const buckets = getLoginFailureBuckets();
+  const now = Date.now();
+  const keys = [`ip:${ip}`];
+  if (email) {
+    const normEmail = email.trim().toLowerCase();
+    keys.push(`acct:${normEmail}`);
+    keys.push(`pair:${ip}:${normEmail}`);
+  }
+
+  let maxFailures = 0;
+  let latestLockUntil = 0;
+
+  for (const key of keys) {
+    // Allow higher threshold for shared NAT IPs (10 failures) vs specific account/pair (5 failures)
+    const threshold = key.startsWith('ip:') ? LOGIN_MAX_FAILED_ATTEMPTS * 2 : LOGIN_MAX_FAILED_ATTEMPTS;
+    const prev = buckets.get(key);
+    if (!prev || prev.resetAt <= now) {
+      const next: LoginFailureBucket = {
+        failures: 1,
+        lockedUntil: 0,
+        resetAt: now + LOGIN_LOCKOUT_WINDOW_MS,
+      };
+      buckets.set(key, next);
+      maxFailures = Math.max(maxFailures, 1);
+    } else {
+      prev.failures += 1;
+      prev.resetAt = now + LOGIN_LOCKOUT_WINDOW_MS;
+      if (prev.failures >= threshold) {
+        // Progressive lockout: 15m -> 30m -> 60m max
+        const multiplier = Math.min(4, Math.pow(2, Math.floor((prev.failures - threshold) / 3)));
+        prev.lockedUntil = now + LOGIN_LOCKOUT_WINDOW_MS * multiplier;
+      }
+      maxFailures = Math.max(maxFailures, prev.failures);
+      if (prev.lockedUntil > latestLockUntil) {
+        latestLockUntil = prev.lockedUntil;
+      }
+    }
+  }
+
+  if (latestLockUntil > now) {
+    return {
+      locked: true,
+      failures: maxFailures,
+      retryAfterSeconds: Math.max(1, Math.ceil((latestLockUntil - now) / 1000)),
+      resetAt: latestLockUntil,
+    };
+  }
+
+  return { locked: false, failures: maxFailures, retryAfterSeconds: 0, resetAt: now };
+}
+
+export function clearFailedLoginAttempts(ip: string, email?: string): void {
+  const buckets = getLoginFailureBuckets();
+  if (email) {
+    const normEmail = email.trim().toLowerCase();
+    buckets.delete(`acct:${normEmail}`);
+    buckets.delete(`pair:${ip}:${normEmail}`);
+  }
+}
+
+/**
+ * Ownership guard: rejects any request where the client attempts to target a different user's ID
+ * in query params or JSON body (prevents IDOR / horizontal privilege escalation).
+ */
+export async function assertOwnerMatch(
+  req: NextRequest,
+  actor: AuthenticatedActor,
+  claimedOwnerId: unknown,
+  resource: string
+): Promise<NextResponse | null> {
+  if (claimedOwnerId === undefined || claimedOwnerId === null || claimedOwnerId === '') {
+    return null;
+  }
+  const normalized = String(claimedOwnerId).trim();
+  if (!normalized || normalized === actor.uid) {
+    return null;
+  }
+
+  await logSecurityEvent({
+    userUid: actor.uid,
+    actorRole: actor.role,
+    action: 'ownership_violation_blocked',
+    resource,
+    status: 'denied',
+    ipAddress: getClientIp(req),
+    details: 'Blocked cross-user resource access attempt',
+  });
+
+  return NextResponse.json(
+    { error: 'Forbidden: You can only view or modify your own data.' },
+    { status: 403 }
+  );
 }
 
 async function resolveUserRole(uid: string): Promise<AppRole> {

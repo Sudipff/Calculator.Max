@@ -8,7 +8,7 @@ const nextConfig = {
     webpackBuildWorker: false,
     cpus: 1,
     workerThreads: false,
-    optimizePackageImports: ['lucide-react', 'recharts'],
+    optimizePackageImports: ['lucide-react', 'recharts', 'motion'],
   },
   allowedDevOrigins: [
     'ais-dev-e6ozjhcsj3jcjn2wushno5-901334434410.asia-southeast1.run.app',
@@ -19,6 +19,22 @@ const nextConfig = {
   },
   typescript: {
     ignoreBuildErrors: true,
+  },
+  webpack(config: any, { dev }: { dev: boolean }) {
+    if (!dev) {
+      // Disable persistent webpack pack-file caching & source maps during production builds
+      // to prevent large in-memory serialization buffers and OOM crashes.
+      config.cache = false;
+      config.devtool = false;
+      config.parallelism = 1;
+    } else if (config.cache) {
+      // Bound dev-mode webpack cache to a single generation to curb RSS growth over time
+      config.cache = {
+        type: 'memory',
+        maxGenerations: 1,
+      };
+    }
+    return config;
   },
   async headers() {
     const csp = [

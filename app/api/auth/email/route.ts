@@ -7,8 +7,12 @@ import {
 } from '@/lib/emailAuthStore';
 import {
   attachSessionCookie,
+  buildRateLimitHeaders,
+  checkLoginLockout,
   checkRateLimit,
+  clearFailedLoginAttempts,
   getClientIp,
+  recordFailedLoginAttempt,
   verifyCsrfAndOrigin,
 } from '@/lib/security';
 import { sanitizeEmail, sanitizePlainText, validatePasswordInput } from '@/lib/validation';
@@ -16,6 +20,9 @@ import { verifyOrDecodeToken } from '@/lib/auth-helper';
 import { logSecurityEvent } from '@/lib/auditLog';
 
 export const dynamic = 'force-dynamic';
+
+const LOGIN_IP_MAX_ATTEMPTS = 10;
+const LOGIN_IP_WINDOW_MS = 15 * 60_000; // 15 minutes
 
 function toClientUser(u: StoredEmailUser) {
   return {
@@ -52,23 +59,6 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: 'Forbidden: Cross-origin request rejected.' }, { status: 403 });
     }
 
-    const rate = checkRateLimit(`auth:${ip}`, 25, 5 * 60_000);
-    if (!rate.allowed) {
-      await logSecurityEvent({
-        userUid: null,
-        actorRole: 'anonymous',
-        action: 'auth_rate_limited',
-        resource: 'api/auth/email',
-        status: 'denied',
-        ipAddress: ip,
-        details: 'Too many authentication attempts',
-      });
-      return NextResponse.json(
-        { error: 'Too many authentication attempts. Please wait a few minutes and try again.' },
-        { status: 429 }
-      );
-    }
-
     const body = await req.json().catch(() => null);
     if (!body || typeof body !== 'object') {
       return NextResponse.json({ error: 'Invalid JSON body.' }, { status: 400 });
@@ -79,24 +69,98 @@ export async function POST(req: NextRequest) {
       email,
       password,
       displayName,
-      supabaseUid,
       supabaseAccessToken,
       forceSync,
     } = body as Record<string, unknown>;
 
     const cleanEmail = sanitizeEmail(email);
+
+    // 1. Check existing brute-force lockout for IP / account before processing
+    const lockout = checkLoginLockout(ip, cleanEmail || undefined);
+    if (lockout.locked) {
+      await logSecurityEvent({
+        userUid: null,
+        actorRole: 'anonymous',
+        action: 'auth_brute_force_locked',
+        resource: 'api/auth/email',
+        status: 'denied',
+        ipAddress: ip,
+        details: `Login temporarily locked (${lockout.retryAfterSeconds}s remaining)`,
+      });
+      return NextResponse.json(
+        {
+          error: `Too many failed login attempts. Please wait ${Math.ceil(
+            lockout.retryAfterSeconds / 60
+          )} minute(s) before trying again.`,
+          retryAfterSeconds: lockout.retryAfterSeconds,
+        },
+        {
+          status: 429,
+          headers: buildRateLimitHeaders(LOGIN_IP_MAX_ATTEMPTS, 0, lockout.resetAt),
+        }
+      );
+    }
+
+    // 2. Enforce strict IP-based sliding window rate limit on auth actions
+    const rate = checkRateLimit(`auth:ip:${ip}`, LOGIN_IP_MAX_ATTEMPTS, LOGIN_IP_WINDOW_MS);
+    const rateHeaders = buildRateLimitHeaders(rate.limit, rate.remaining, rate.resetAt);
+    if (!rate.allowed) {
+      await logSecurityEvent({
+        userUid: null,
+        actorRole: 'anonymous',
+        action: 'auth_rate_limited',
+        resource: 'api/auth/email',
+        status: 'denied',
+        ipAddress: ip,
+        details: 'Too many authentication attempts from IP',
+      });
+      return NextResponse.json(
+        { error: 'Too many authentication attempts. Please wait a few minutes and try again.' },
+        { status: 429, headers: rateHeaders }
+      );
+    }
+
     if (!cleanEmail) {
       return NextResponse.json(
         { error: 'Please enter a valid email address.' },
-        { status: 400 }
+        { status: 400, headers: rateHeaders }
       );
+    }
+
+    // 3. Per-email rate limit to prevent distributed credential stuffing across multiple IPs
+    const emailRate = checkRateLimit(
+      `auth:email:${cleanEmail}`,
+      LOGIN_IP_MAX_ATTEMPTS,
+      LOGIN_IP_WINDOW_MS
+    );
+    if (!emailRate.allowed) {
+      await logSecurityEvent({
+        userUid: null,
+        actorRole: 'anonymous',
+        action: 'auth_email_rate_limited',
+        resource: 'api/auth/email',
+        status: 'denied',
+        ipAddress: ip,
+        details: 'Too many login attempts for account',
+      });
+      return NextResponse.json(
+        { error: 'Too many login attempts for this account. Please try again later.' },
+        {
+          status: 429,
+          headers: buildRateLimitHeaders(emailRate.limit, 0, emailRate.resetAt),
+        }
+      );
+    }
+
+    // Lightweight pre-login rate-limit check for client-initiated Supabase sign-in
+    if (action === 'login_gate') {
+      return NextResponse.json({ allowed: true }, { headers: rateHeaders });
     }
 
     const cleanDisplayName = sanitizePlainText(displayName, 80);
     const existing = await findStoredUserByEmail(cleanEmail);
 
     if (action === 'forgot_password') {
-      // Do not reveal account existence or mint unverified reset privileges
       await logSecurityEvent({
         userUid: existing?.uid || null,
         actorRole: existing?.role || 'anonymous',
@@ -106,19 +170,23 @@ export async function POST(req: NextRequest) {
         ipAddress: ip,
         details: 'Password reset requested via email flow',
       });
-      return NextResponse.json({
-        success: true,
-        message: 'If an account matches this email, recovery instructions have been initialized.',
-      });
+      return NextResponse.json(
+        {
+          success: true,
+          message: 'If an account matches this email, recovery instructions have been initialized.',
+        },
+        { headers: rateHeaders }
+      );
     }
 
     const pwCheck = validatePasswordInput(password);
     if (!pwCheck.valid) {
-      return NextResponse.json({ error: pwCheck.error }, { status: 400 });
+      return NextResponse.json({ error: pwCheck.error }, { status: 400, headers: rateHeaders });
     }
     const rawPassword = password as string;
 
-    // Verify Supabase token if caller claims an authenticated Supabase session sync
+    // Cryptographically verify Supabase JWT if caller claims an authenticated Supabase session sync.
+    // NEVER trust an unverified client-supplied supabaseUid.
     let verifiedSupabaseUid: string | undefined;
     if (typeof supabaseAccessToken === 'string' && supabaseAccessToken.trim()) {
       const verified = await verifyOrDecodeToken(supabaseAccessToken.trim());
@@ -130,11 +198,15 @@ export async function POST(req: NextRequest) {
     if (action === 'signup') {
       if (existing && existing.passwordHash && !(forceSync && verifiedSupabaseUid)) {
         if (verifyPasswordScrypt(rawPassword, existing.passwordHash)) {
-          const res = NextResponse.json({
-            success: true,
-            signedIn: true,
-            user: toClientUser(existing),
-          });
+          clearFailedLoginAttempts(ip, cleanEmail);
+          const res = NextResponse.json(
+            {
+              success: true,
+              signedIn: true,
+              user: toClientUser(existing),
+            },
+            { headers: rateHeaders }
+          );
           attachSessionCookie(res, req, {
             uid: existing.uid,
             email: existing.email,
@@ -152,6 +224,8 @@ export async function POST(req: NextRequest) {
           });
           return res;
         }
+
+        const failStatus = recordFailedLoginAttempt(ip, cleanEmail);
         await logSecurityEvent({
           userUid: existing.uid,
           actorRole: existing.role,
@@ -168,7 +242,12 @@ export async function POST(req: NextRequest) {
             error:
               'An account with this email already exists. Please sign in with your password, or use "Forgot Password?" to reset it.',
           },
-          { status: 409 }
+          {
+            status: failStatus.locked ? 429 : 409,
+            headers: failStatus.locked
+              ? buildRateLimitHeaders(LOGIN_IP_MAX_ATTEMPTS, 0, failStatus.resetAt)
+              : rateHeaders,
+          }
         );
       }
 
@@ -176,14 +255,18 @@ export async function POST(req: NextRequest) {
         email: cleanEmail,
         password: rawPassword,
         displayName: cleanDisplayName || undefined,
-        uid: verifiedSupabaseUid || (typeof supabaseUid === 'string' && !existing ? sanitizePlainText(supabaseUid, 80) : undefined),
+        uid: verifiedSupabaseUid,
       });
 
-      const res = NextResponse.json({
-        success: true,
-        signedIn: true,
-        user: toClientUser(saved),
-      });
+      clearFailedLoginAttempts(ip, cleanEmail);
+      const res = NextResponse.json(
+        {
+          success: true,
+          signedIn: true,
+          user: toClientUser(saved),
+        },
+        { headers: rateHeaders }
+      );
       attachSessionCookie(res, req, {
         uid: saved.uid,
         email: saved.email,
@@ -205,16 +288,20 @@ export async function POST(req: NextRequest) {
     if (action === 'signin') {
       if (existing && existing.passwordHash) {
         if (forceSync && verifiedSupabaseUid) {
+          clearFailedLoginAttempts(ip, cleanEmail);
           const updated = await upsertStoredUser({
             email: cleanEmail,
             password: rawPassword,
             displayName: cleanDisplayName || undefined,
-            uid: verifiedSupabaseUid || existing.uid,
+            uid: verifiedSupabaseUid,
           });
-          const res = NextResponse.json({
-            success: true,
-            user: toClientUser(updated),
-          });
+          const res = NextResponse.json(
+            {
+              success: true,
+              user: toClientUser(updated),
+            },
+            { headers: rateHeaders }
+          );
           attachSessionCookie(res, req, {
             uid: updated.uid,
             email: updated.email,
@@ -235,29 +322,51 @@ export async function POST(req: NextRequest) {
 
         const isValid = verifyPasswordScrypt(rawPassword, existing.passwordHash);
         if (!isValid) {
+          const failStatus = recordFailedLoginAttempt(ip, cleanEmail);
           await logSecurityEvent({
             userUid: existing.uid,
             actorRole: existing.role,
-            action: 'auth_signin_failed',
+            action: failStatus.locked ? 'auth_brute_force_locked' : 'auth_signin_failed',
             resource: 'api/auth/email',
             status: 'denied',
             ipAddress: ip,
-            details: 'Invalid password attempt',
+            details: failStatus.locked
+              ? `Account locked after ${failStatus.failures} failed attempts`
+              : 'Invalid password attempt',
           });
+          if (failStatus.locked) {
+            return NextResponse.json(
+              {
+                success: false,
+                error: `Too many failed login attempts. Please wait ${Math.ceil(
+                  failStatus.retryAfterSeconds / 60
+                )} minute(s) before trying again.`,
+                retryAfterSeconds: failStatus.retryAfterSeconds,
+              },
+              {
+                status: 429,
+                headers: buildRateLimitHeaders(LOGIN_IP_MAX_ATTEMPTS, 0, failStatus.resetAt),
+              }
+            );
+          }
           return NextResponse.json(
             {
               success: false,
               error:
                 'Invalid email or password. Please check your credentials or use "Forgot Password?" to reset it.',
             },
-            { status: 401 }
+            { status: 401, headers: rateHeaders }
           );
         }
 
-        const res = NextResponse.json({
-          success: true,
-          user: toClientUser(existing),
-        });
+        clearFailedLoginAttempts(ip, cleanEmail);
+        const res = NextResponse.json(
+          {
+            success: true,
+            user: toClientUser(existing),
+          },
+          { headers: rateHeaders }
+        );
         attachSessionCookie(res, req, {
           uid: existing.uid,
           email: existing.email,
@@ -278,16 +387,20 @@ export async function POST(req: NextRequest) {
 
       // Only initialize a missing local record if caller proved authentication via Supabase JWT
       if (verifiedSupabaseUid) {
+        clearFailedLoginAttempts(ip, cleanEmail);
         const initialized = await upsertStoredUser({
           email: cleanEmail,
           password: rawPassword,
           displayName: cleanDisplayName || undefined,
           uid: verifiedSupabaseUid,
         });
-        const res = NextResponse.json({
-          success: true,
-          user: toClientUser(initialized),
-        });
+        const res = NextResponse.json(
+          {
+            success: true,
+            user: toClientUser(initialized),
+          },
+          { headers: rateHeaders }
+        );
         attachSessionCookie(res, req, {
           uid: initialized.uid,
           email: initialized.email,
@@ -306,29 +419,46 @@ export async function POST(req: NextRequest) {
         return res;
       }
 
+      const failStatus = recordFailedLoginAttempt(ip, cleanEmail);
       await logSecurityEvent({
         userUid: null,
         actorRole: 'anonymous',
-        action: 'auth_signin_failed',
+        action: failStatus.locked ? 'auth_brute_force_locked' : 'auth_signin_failed',
         resource: 'api/auth/email',
         status: 'denied',
         ipAddress: ip,
         details: 'Unknown account sign-in attempt',
       });
 
+      if (failStatus.locked) {
+        return NextResponse.json(
+          {
+            success: false,
+            error: `Too many failed login attempts. Please wait ${Math.ceil(
+              failStatus.retryAfterSeconds / 60
+            )} minute(s) before trying again.`,
+            retryAfterSeconds: failStatus.retryAfterSeconds,
+          },
+          {
+            status: 429,
+            headers: buildRateLimitHeaders(LOGIN_IP_MAX_ATTEMPTS, 0, failStatus.resetAt),
+          }
+        );
+      }
+
       return NextResponse.json(
         {
           success: false,
-          error: 'Invalid email or password. Please sign up first if you are a new user.',
+          error: 'Invalid email or password. Please check your credentials or sign up first.',
         },
-        { status: 401 }
+        { status: 401, headers: rateHeaders }
       );
     }
 
-    return NextResponse.json({ error: 'Invalid auth action.' }, { status: 400 });
-  } catch (err: any) {
+    return NextResponse.json({ error: 'Invalid auth action.' }, { status: 400, headers: rateHeaders });
+  } catch {
     return NextResponse.json(
-      { error: err?.message || 'Authentication service failed.' },
+      { error: 'Authentication service failed. Please try again.' },
       { status: 500 }
     );
   }

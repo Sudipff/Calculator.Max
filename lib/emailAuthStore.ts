@@ -45,7 +45,10 @@ function getMemoryStore(): Record<string, StoredEmailUser> {
 function saveMemoryStore(store: Record<string, StoredEmailUser>) {
   global._inMemoryEmailUsers = store;
   try {
-    fs.writeFileSync(STORE_FILE_PATH, JSON.stringify(store, null, 2), 'utf-8');
+    fs.writeFileSync(STORE_FILE_PATH, JSON.stringify(store, null, 2), {
+      encoding: 'utf-8',
+      mode: 0o600,
+    });
   } catch {
     // Ignore file write errors
   }

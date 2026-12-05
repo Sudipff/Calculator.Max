@@ -4,7 +4,7 @@ import {
   getUserCalculations,
   deleteUserCalculation,
 } from '../../../lib/db/users';
-import { checkRateLimit, getClientIp, requireAuth } from '@/lib/security';
+import { assertOwnerMatch, checkRateLimit, getClientIp, requireAuth } from '@/lib/security';
 import { validateCalculationPayload, validateResourceId } from '@/lib/validation';
 import { logSecurityEvent } from '@/lib/auditLog';
 import { getSupabaseConfig } from '@/utils/supabase/config';
@@ -17,6 +17,14 @@ export async function GET(req: NextRequest) {
   try {
     const auth = await requireAuth(req, 'api/calculations');
     if (!auth.ok) return auth.response;
+
+    const ownerErr = await assertOwnerMatch(
+      req,
+      auth.actor,
+      req.nextUrl.searchParams.get('userId') ?? req.nextUrl.searchParams.get('user_id'),
+      'api/calculations'
+    );
+    if (ownerErr) return ownerErr;
 
     const rate = checkRateLimit(`calc:get:${auth.actor.uid}`, 120, 60_000);
     if (!rate.allowed) {
@@ -45,6 +53,15 @@ export async function POST(req: NextRequest) {
     }
 
     const body = await req.json().catch(() => null);
+    if (body && typeof body === 'object') {
+      const ownerErr = await assertOwnerMatch(
+        req,
+        auth.actor,
+        (body as Record<string, unknown>).userId ?? (body as Record<string, unknown>).user_id,
+        'api/calculations'
+      );
+      if (ownerErr) return ownerErr;
+    }
     const validated = validateCalculationPayload(body);
     if (!validated.valid) {
       return NextResponse.json({ error: validated.error }, { status: 400 });
@@ -100,6 +117,14 @@ export async function DELETE(req: NextRequest) {
   try {
     const auth = await requireAuth(req, 'api/calculations');
     if (!auth.ok) return auth.response;
+
+    const queryOwnerErr = await assertOwnerMatch(
+      req,
+      auth.actor,
+      req.nextUrl.searchParams.get('userId') ?? req.nextUrl.searchParams.get('user_id'),
+      'api/calculations'
+    );
+    if (queryOwnerErr) return queryOwnerErr;
 
     const rate = checkRateLimit(`calc:del:${auth.actor.uid}`, 60, 60_000);
     if (!rate.allowed) {

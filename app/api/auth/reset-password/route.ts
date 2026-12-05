@@ -7,6 +7,7 @@ import { getSupabaseConfig } from '@/utils/supabase/config';
 import { createClient } from '@supabase/supabase-js';
 import {
   authenticateRequest,
+  buildRateLimitHeaders,
   checkRateLimit,
   getClientIp,
   verifyCsrfAndOrigin,
@@ -31,11 +32,14 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: 'Forbidden: Cross-origin request blocked.' }, { status: 403 });
     }
 
-    const rate = checkRateLimit(`reset-pw:${ip}`, 10, 10 * 60_000);
+    const rate = checkRateLimit(`reset-pw:${ip}`, 5, 15 * 60_000);
     if (!rate.allowed) {
       return NextResponse.json(
         { error: 'Too many password reset requests. Please try again later.' },
-        { status: 429 }
+        {
+          status: 429,
+          headers: buildRateLimitHeaders(rate.limit, 0, rate.resetAt),
+        }
       );
     }
 

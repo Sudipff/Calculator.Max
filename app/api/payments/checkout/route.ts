@@ -1,8 +1,15 @@
 import crypto from 'crypto';
 import { NextRequest, NextResponse } from 'next/server';
-import { createClient } from '@supabase/supabase-js';
-import { requireAuth } from '@/lib/security';
-import { getSupabaseConfig } from '@/utils/supabase/config';
+import {
+  assertOwnerMatch,
+  buildRateLimitHeaders,
+  checkRateLimit,
+  requireAuth,
+} from '@/lib/security';
+import {
+  createServerAdminSupabaseClient,
+  createUserScopedSupabaseClient,
+} from '@/lib/supabaseServer';
 import {
   PLAN_PRICE_CENTS,
   SubscriptionPlanId,
@@ -53,7 +60,25 @@ export async function POST(req: NextRequest) {
 
   const uid = auth.actor.uid;
   const token = auth.actor.token;
+
+  const rate = checkRateLimit(`pay:checkout:${uid}`, 10, 15 * 60_000);
+  if (!rate.allowed) {
+    return NextResponse.json(
+      { error: 'Too many checkout attempts. Please wait a few minutes and try again.' },
+      { status: 429, headers: buildRateLimitHeaders(rate.limit, 0, rate.resetAt) }
+    );
+  }
+
   const body = await req.json().catch(() => ({}));
+  if (body && typeof body === 'object') {
+    const ownerErr = await assertOwnerMatch(
+      req,
+      auth.actor,
+      (body as Record<string, unknown>).userId ?? (body as Record<string, unknown>).user_id,
+      'api/payments/checkout'
+    );
+    if (ownerErr) return ownerErr;
+  }
 
   const targetPlan = body.planId as SubscriptionPlanId;
   if (targetPlan !== 'pro' && targetPlan !== 'team' && targetPlan !== 'enterprise') {
@@ -137,11 +162,8 @@ export async function POST(req: NextRequest) {
   let dbPersisted = false;
 
   try {
-    const { url, key } = getSupabaseConfig();
-    if (url && key) {
-      const supabase = createClient(url, key, {
-        global: token ? { headers: { Authorization: `Bearer ${token}` } } : undefined,
-      });
+    const supabase = createServerAdminSupabaseClient() || createUserScopedSupabaseClient(token);
+    if (supabase) {
 
       const subPayload: Record<string, unknown> = {
         user_id: uid,

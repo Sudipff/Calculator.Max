@@ -3,6 +3,8 @@ import { verifyOrDecodeToken } from '../../../../lib/auth-helper';
 import { getOrCreateUser } from '../../../../lib/db/users';
 import {
   attachSessionCookie,
+  buildRateLimitHeaders,
+  checkRateLimit,
   getClientIp,
   verifyCsrfAndOrigin,
   AppRole,
@@ -18,6 +20,17 @@ export async function POST(req: NextRequest) {
     const csrf = verifyCsrfAndOrigin(req);
     if (!csrf.ok) {
       return NextResponse.json({ error: 'Forbidden: Cross-origin request rejected' }, { status: 403 });
+    }
+
+    const rate = checkRateLimit(`auth:sync:${ip}`, 20, 15 * 60_000);
+    if (!rate.allowed) {
+      return NextResponse.json(
+        { error: 'Too many authentication sync requests. Please wait and try again.' },
+        {
+          status: 429,
+          headers: buildRateLimitHeaders(rate.limit, 0, rate.resetAt),
+        }
+      );
     }
 
     const authHeader = req.headers.get('authorization');
