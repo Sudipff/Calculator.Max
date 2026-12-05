@@ -78,7 +78,7 @@ import {
 } from '@/lib/reminderService';
 import { useTheme } from '@/components/ThemeProvider';
 import { OfflineWifiIndicator } from '@/components/PwaRuntime';
-import { LinkifiedText, DetectedLinksBar } from '@/components/LinkifiedText';
+import { LinkifiedText } from '@/components/LinkifiedText';
 import { UI_INPUT_LIMITS, clampChars, handleClampedPaste } from '@/lib/inputLimits';
 import {
   resolveTaskSourceHistory,
@@ -1944,11 +1944,6 @@ export default function TasksView({
                         }`}
                       />
                     </div>
-                    <DetectedLinksBar
-                      texts={[newTaskTitle, newTaskDesc]}
-                      isDark={isDark}
-                      className="pt-1"
-                    />
                   </div>
 
                   <div className="grid grid-cols-1 lg:grid-cols-2 gap-5 items-start">
@@ -2146,9 +2141,9 @@ export default function TasksView({
               </time>
             </div>
 
-            {/* Right Controls: Save pill (when editing) + Three-Dot Menu */}
+            {/* Right Controls: Edit / Save pill + Three-Dot Menu */}
             <div className="flex items-center gap-2 shrink-0">
-              {isEditingDetail && (
+              {isEditingDetail ? (
                 <button
                   type="button"
                   onClick={async () => {
@@ -2164,6 +2159,18 @@ export default function TasksView({
                 >
                   <Check className="w-[18px] h-[18px] stroke-[2.6]" />
                   <span>Save</span>
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  data-glass="control"
+                  onClick={() => setIsEditingDetail(true)}
+                  className="min-h-[42px] px-3.5 rounded-2xl text-slate-800 text-[15px] font-bold flex items-center gap-1.5 transition-all cursor-pointer active:scale-95"
+                  aria-label="Edit task"
+                  title="Edit task"
+                >
+                  <Edit3 className="w-[17px] h-[17px] stroke-[2.2]" />
+                  <span>Edit</span>
                 </button>
               )}
 
@@ -2661,7 +2668,6 @@ export default function TasksView({
                       isDark ? 'text-slate-100' : 'text-slate-800'
                     }`}
                   />
-                  <DetectedLinksBar texts={[editTitle, editDesc]} isDark={isDark} />
                 </div>
               ) : (
                 (() => {
@@ -2704,7 +2710,7 @@ export default function TasksView({
                               {line.label}:{' '}
                             </span>
                             <span className="font-normal">
-                              <LinkifiedText text={line.text} />
+                              <LinkifiedText text={line.text} stopPropagation />
                             </span>
                           </div>
                         ) : (
@@ -2714,7 +2720,7 @@ export default function TasksView({
                               isDark ? 'text-slate-100' : 'text-slate-800'
                             }`}
                           >
-                            <LinkifiedText text={line.text} />
+                            <LinkifiedText text={line.text} stopPropagation />
                           </p>
                         )
                       )}

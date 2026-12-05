@@ -1,18 +1,13 @@
 'use client';
 
 import React, { useMemo } from 'react';
-import { ExternalLink, Phone } from 'lucide-react';
+import { Phone } from 'lucide-react';
+import { handleSocialDeepLinkClick, resolveSocialDeepLink } from '@/lib/deepLinking';
 
 export interface LinkSegment {
   type: 'text' | 'url' | 'phone';
   text: string;
   href?: string;
-}
-
-export interface DetectedActionLink {
-  type: 'url' | 'phone';
-  label: string;
-  href: string;
 }
 
 const TRAILING_PUNCTUATION_RE = /[.,;:!?'"}\]>]+$/;
@@ -207,35 +202,6 @@ export function parseLinkSegments(text: string): LinkSegment[] {
   return segments;
 }
 
-/**
- * Extracts unique, validated URLs and phone numbers from one or more strings
- * (used to render quick-tap link & call chips inside active editors).
- */
-export function extractDetectedLinks(texts: Array<string | null | undefined>): DetectedActionLink[] {
-  const seen = new Set<string>();
-  const results: DetectedActionLink[] = [];
-
-  for (const text of texts) {
-    if (!text) continue;
-    const segments = parseLinkSegments(text);
-    for (const seg of segments) {
-      if ((seg.type === 'url' || seg.type === 'phone') && seg.href) {
-        const key = `${seg.type}:${seg.href}`;
-        if (!seen.has(key)) {
-          seen.add(key);
-          results.push({
-            type: seg.type,
-            label: seg.text.trim(),
-            href: seg.href,
-          });
-        }
-      }
-    }
-  }
-
-  return results;
-}
-
 interface LinkifiedTextProps {
   text: string | null | undefined;
   stopPropagation?: boolean;
@@ -268,19 +234,29 @@ export function LinkifiedText({
   };
 
   const defaultUrlClass =
-    'underline decoration-blue-500/60 underline-offset-2 text-blue-600 dark:text-sky-400 hover:text-blue-700 dark:hover:text-sky-300 font-semibold break-all cursor-pointer';
+    'underline decoration-[1.5px] decoration-blue-600/75 dark:decoration-sky-400/80 underline-offset-[3px] text-blue-600 dark:text-sky-400 hover:text-blue-700 dark:hover:text-sky-300 font-semibold break-all cursor-pointer';
   const defaultPhoneClass =
-    'underline decoration-emerald-500/60 underline-offset-2 text-emerald-700 dark:text-emerald-400 hover:text-emerald-800 dark:hover:text-emerald-300 font-semibold whitespace-nowrap cursor-pointer';
+    'underline decoration-[1.5px] decoration-emerald-600/75 dark:decoration-emerald-400/80 underline-offset-[3px] text-emerald-700 dark:text-emerald-400 hover:text-emerald-800 dark:hover:text-emerald-300 font-semibold whitespace-nowrap cursor-pointer';
 
   const content = segments.map((seg, idx) => {
     if (seg.type === 'url' && seg.href) {
+      const href = seg.href;
+      const deepLinkTarget = resolveSocialDeepLink(href);
       return (
         <a
-          key={`url-${idx}-${seg.href}`}
-          href={seg.href}
+          key={`url-${idx}-${href}`}
+          href={href}
           target="_blank"
           rel="noopener noreferrer"
-          onClick={handleInteractiveStop}
+          title={deepLinkTarget ? `Open in ${deepLinkTarget.platformLabel}` : href}
+          onClick={(e) => {
+            if (stopPropagation) {
+              e.stopPropagation();
+            }
+            if (handleSocialDeepLinkClick(href)) {
+              e.preventDefault();
+            }
+          }}
           onMouseDown={handleInteractiveStop}
           onTouchStart={handleInteractiveStop}
           onPointerDown={handleInteractiveStop}
@@ -358,76 +334,11 @@ export function ClickablePhoneLink({
       title={`Call ${trimmed}`}
       className={
         className ||
-        'inline-flex items-center gap-1 underline decoration-emerald-500/60 underline-offset-2 text-emerald-700 dark:text-emerald-400 hover:text-emerald-800 dark:hover:text-emerald-300 font-semibold cursor-pointer'
+        'inline-flex items-center gap-1 underline decoration-[1.5px] decoration-emerald-600/75 dark:decoration-emerald-400/80 underline-offset-[3px] text-emerald-700 dark:text-emerald-400 hover:text-emerald-800 dark:hover:text-emerald-300 font-semibold cursor-pointer'
       }
     >
       {showIcon && <Phone className="w-3.5 h-3.5 shrink-0" />}
       <span>{trimmed}</span>
     </a>
-  );
-}
-
-interface DetectedLinksBarProps {
-  texts: Array<string | null | undefined>;
-  isDark?: boolean;
-  className?: string;
-}
-
-/**
- * Compact bar of directly tappable URL & Call buttons shown inside editable Notes/Tasks
- * whenever links or phone numbers are detected in the text.
- */
-export function DetectedLinksBar({ texts, isDark = false, className = '' }: DetectedLinksBarProps) {
-  const detected = useMemo(() => extractDetectedLinks(texts), [texts]);
-
-  if (detected.length === 0) return null;
-
-  return (
-    <div
-      className={`flex flex-wrap items-center gap-2 pt-1 ${className}`}
-      aria-label="Detected links and phone numbers"
-    >
-      {detected.slice(0, 8).map((item) => {
-        const displayLabel =
-          item.type === 'url'
-            ? item.label.replace(/^https?:\/\//i, '').slice(0, 34) +
-              (item.label.replace(/^https?:\/\//i, '').length > 34 ? '…' : '')
-            : item.label;
-
-        return item.type === 'url' ? (
-          <a
-            key={`chip-url-${item.href}`}
-            href={item.href}
-            target="_blank"
-            rel="noopener noreferrer"
-            onClick={(e) => e.stopPropagation()}
-            className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs sm:text-[13px] font-bold border transition-colors cursor-pointer max-w-full ${
-              isDark
-                ? 'bg-sky-950/60 border-sky-500/40 text-sky-300 hover:bg-sky-900/70'
-                : 'bg-blue-50/90 border-blue-200 text-blue-700 hover:bg-blue-100/90'
-            }`}
-            title={`Open ${item.href}`}
-          >
-            <ExternalLink className="w-3.5 h-3.5 shrink-0" />
-            <span className="truncate">{displayLabel}</span>
-          </a>
-        ) : (
-          <a
-            key={`chip-tel-${item.href}`}
-            href={item.href}
-            onClick={(e) => e.stopPropagation()}
-            className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs sm:text-[13px] font-bold border transition-colors cursor-pointer ${
-              isDark
-                ? 'bg-emerald-950/60 border-emerald-500/40 text-emerald-300 hover:bg-emerald-900/70'
-                : 'bg-emerald-50/90 border-emerald-200 text-emerald-800 hover:bg-emerald-100/90'
-            }`}
-            title={`Call ${item.label}`}
-          >
-            <Phone className="w-3.5 h-3.5 shrink-0" />
-            <span className="tabular-nums">{displayLabel}</span>
-          </a>
-        );
-      })}
-    </div>
   );
 }

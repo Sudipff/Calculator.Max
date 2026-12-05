@@ -29,6 +29,7 @@ import {
   Share2,
   CloudOff,
   ListChecks,
+  Edit3,
 } from 'lucide-react';
 import { motion, AnimatePresence, LayoutGroup } from 'motion/react';
 import { NoteItem, NOTE_COLORS, type SourceHistoryMeta } from '@/lib/types/notes-tasks';
@@ -72,7 +73,7 @@ import {
 import { resolveNoteSourceHistory, formatCleanBodyText } from '@/lib/historyProvenance';
 import { getBackupPermissions } from '@/lib/backupPermissions';
 import FrostedMenuPortal from '@/components/FrostedMenuPortal';
-import { LinkifiedText, DetectedLinksBar } from '@/components/LinkifiedText';
+import { LinkifiedText } from '@/components/LinkifiedText';
 import { UI_INPUT_LIMITS, clampChars, handleClampedPaste } from '@/lib/inputLimits';
 
 interface NotesViewProps {
@@ -261,6 +262,7 @@ export default function NotesView({
 
   // Unified Full-Page Note Editing View State
   const [editingNote, setEditingNote] = useState<NoteItem | null>(null);
+  const [isEditingNoteContent, setIsEditingNoteContent] = useState(false);
   const [isNewDraft, setIsNewDraft] = useState(false);
   const [hasSavedCurrentNote, setHasSavedCurrentNote] = useState(false);
   const [hasUnsavedChanges, setHasUnsavedChanges] = useState(false);
@@ -345,21 +347,21 @@ export default function NotesView({
 
   useLayoutEffect(() => {
     const el = noteTitleRef.current;
-    if (!el || !isEditingNoteOpen) return;
+    if (!el || !isEditingNoteOpen || !isEditingNoteContent) return;
     const syncHeight = () => resizeTextareaPreservingScroll(el, 0);
     syncHeight();
     window.addEventListener('resize', syncHeight);
     return () => window.removeEventListener('resize', syncHeight);
-  }, [isEditingNoteOpen, editingNoteIdValue, editingNoteTitleValue]);
+  }, [isEditingNoteOpen, isEditingNoteContent, editingNoteIdValue, editingNoteTitleValue]);
 
   useLayoutEffect(() => {
     const el = noteContentRef.current;
-    if (!el || !isEditingNoteOpen || editingNoteIsChecklist) return;
+    if (!el || !isEditingNoteOpen || !isEditingNoteContent || editingNoteIsChecklist) return;
     const syncHeight = () => resizeTextareaPreservingScroll(el, 280);
     syncHeight();
     window.addEventListener('resize', syncHeight);
     return () => window.removeEventListener('resize', syncHeight);
-  }, [isEditingNoteOpen, editingNoteIdValue, editingNoteIsChecklist, editingNoteContentValue]);
+  }, [isEditingNoteOpen, isEditingNoteContent, editingNoteIdValue, editingNoteIsChecklist, editingNoteContentValue]);
 
   const hasOpenSubOverlay = Boolean(editingNote || confirmDeleteTarget || selectedNoteIds.length > 0);
   useEffect(() => {
@@ -512,6 +514,7 @@ export default function NotesView({
       updatedAt: nowIso,
     };
     setEditingNote(blankDraft);
+    setIsEditingNoteContent(true);
     setIsNewDraft(true);
     setHasSavedCurrentNote(false);
     setHasUnsavedChanges(false);
@@ -532,6 +535,7 @@ export default function NotesView({
       labels: [...note.labels],
       sourceHistory: note.sourceHistory ? { ...note.sourceHistory } : null,
     });
+    setIsEditingNoteContent(false);
     setIsNewDraft(false);
     setHasSavedCurrentNote(true);
     setHasUnsavedChanges(false);
@@ -1523,7 +1527,36 @@ export default function NotesView({
               </time>
             </div>
 
-            {/* Three-Dot Overflow Menu (Delete, Pin, Save, Add Label/Tags, Set Reminder, Note Color, Return to History) */}
+            {/* Right Controls: Edit / Done toggle + Three-Dot Overflow Menu */}
+            <div className="flex items-center gap-2 shrink-0">
+              {isEditingNoteContent ? (
+                <button
+                  type="button"
+                  onClick={async () => {
+                    if (hasUnsavedChanges) {
+                      await persistNoteInEditor(false);
+                    }
+                    setIsEditingNoteContent(false);
+                  }}
+                  className="min-h-[42px] px-4 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-base font-bold flex items-center gap-1.5 shadow-2xs cursor-pointer active:scale-95"
+                >
+                  <Check className="w-[18px] h-[18px] stroke-[2.6]" />
+                  <span>Done</span>
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  data-glass="control"
+                  onClick={() => setIsEditingNoteContent(true)}
+                  className="min-h-[42px] px-3.5 rounded-2xl text-slate-800 text-[15px] font-bold flex items-center gap-1.5 transition-all cursor-pointer active:scale-95"
+                  aria-label="Edit note"
+                  title="Edit note"
+                >
+                  <Edit3 className="w-[17px] h-[17px] stroke-[2.2]" />
+                  <span>Edit</span>
+                </button>
+              )}
+
             <div className="relative z-10 shrink-0">
               <button
                 ref={threeDotMenuBtnRef}
@@ -1786,6 +1819,7 @@ export default function NotesView({
               </FrostedMenuPortal>
             </div>
             </div>
+            </div>
           </header>
 
           {/* Scrollable Note Content Workspace with Top Padding Matching Task View Layout */}
@@ -1943,221 +1977,253 @@ export default function NotesView({
                 return (
                   <>
                     <div className="space-y-1">
-                      <textarea
-                        ref={noteTitleRef}
-                        rows={1}
-                        autoFocus={isNewDraft}
-                        maxLength={UI_INPUT_LIMITS.noteTitleChars}
-                        value={editingNote.title}
-                        onKeyDown={(e) => {
-                          if (e.ctrlKey || e.metaKey || e.altKey) return;
-                          const insertChar =
-                            e.key === 'Enter' ? '\n' : e.key === 'Tab' ? ' ' : e.key.length === 1 ? e.key : '';
-                          if (!insertChar) return;
-                          const target = e.currentTarget;
-                          if (
-                            shouldBlockWordLimitInput(
-                              editingNote.title,
-                              target.selectionStart,
-                              target.selectionEnd,
-                              insertChar,
-                              MAX_TITLE_WORDS,
-                              UI_INPUT_LIMITS.noteTitleChars
-                            )
-                          ) {
-                            e.preventDefault();
-                            notifyTitleLimit(editingNote.title.length >= UI_INPUT_LIMITS.noteTitleChars);
-                          }
-                        }}
-                        onBeforeInput={(e) => {
-                          const data = (e as unknown as InputEvent).data;
-                          if (!data) return;
-                          const target = e.currentTarget;
-                          if (
-                            shouldBlockWordLimitInput(
-                              editingNote.title,
-                              target.selectionStart,
-                              target.selectionEnd,
-                              data,
-                              MAX_TITLE_WORDS,
-                              UI_INPUT_LIMITS.noteTitleChars
-                            )
-                          ) {
-                            e.preventDefault();
-                            notifyTitleLimit(editingNote.title.length >= UI_INPUT_LIMITS.noteTitleChars);
-                          }
-                        }}
-                        onPaste={(e) => {
-                          const pasted = e.clipboardData?.getData('text/plain');
-                          if (typeof pasted !== 'string') return;
-                          e.preventDefault();
-                          const target = e.currentTarget;
-                          const start = target.selectionStart ?? editingNote.title.length;
-                          const end = target.selectionEnd ?? start;
-                          const scrollSnaps = captureAncestorScrolls(target);
-                          const candidate =
-                            editingNote.title.slice(0, start) + pasted + editingNote.title.slice(end);
-                          const result = enforceWordLimitEdit(
-                            editingNote.title,
-                            candidate,
-                            MAX_TITLE_WORDS,
-                            start + pasted.length,
-                            UI_INPUT_LIMITS.noteTitleChars
-                          );
-                          if (result.blocked) {
-                            notifyTitleLimit(Boolean(result.charLimitBlocked));
-                            lockCursorAndScroll(target, result.cursorPos, scrollSnaps);
-                          }
-                          if (result.value !== editingNote.title) {
-                            updateEditingNote((prev) => ({ ...prev, title: result.value }));
-                          }
-                        }}
-                        onChange={(e) => {
-                          const target = e.target;
-                          const scrollSnaps = captureAncestorScrolls(target);
-                          const result = enforceWordLimitEdit(
-                            editingNote.title,
-                            target.value,
-                            MAX_TITLE_WORDS,
-                            target.selectionEnd,
-                            UI_INPUT_LIMITS.noteTitleChars
-                          );
-                          if (result.blocked) {
-                            notifyTitleLimit(Boolean(result.charLimitBlocked));
-                            lockCursorAndScroll(target, result.cursorPos, scrollSnaps);
-                          }
-                          if (result.value !== editingNote.title) {
-                            updateEditingNote((prev) => ({ ...prev, title: result.value }));
-                          }
-                        }}
-                        placeholder="Title"
-                        aria-label="Note title"
-                        className={`w-full bg-transparent font-black text-[28px] sm:text-[34px] leading-snug py-0.5 placeholder:text-slate-400 focus:outline-none tracking-tight resize-none overflow-hidden whitespace-pre-wrap break-words ${
-                          isDark ? 'text-slate-100' : 'text-slate-900'
-                        }`}
-                      />
-                      <div className="flex items-center justify-between gap-2 text-sm sm:text-[15px] font-semibold tabular-nums">
-                        <span
-                          className={
-                            titleWords >= MAX_TITLE_WORDS || editingNote.title.length >= UI_INPUT_LIMITS.noteTitleChars
-                              ? 'text-rose-600'
-                              : titleWords >= Math.floor(MAX_TITLE_WORDS * 0.85)
-                              ? 'text-amber-600'
-                              : isDark
-                              ? 'text-slate-400'
-                              : 'text-slate-500'
-                          }
+                      {isEditingNoteContent ? (
+                        <>
+                          <textarea
+                            ref={noteTitleRef}
+                            rows={1}
+                            autoFocus={isNewDraft}
+                            maxLength={UI_INPUT_LIMITS.noteTitleChars}
+                            value={editingNote.title}
+                            onKeyDown={(e) => {
+                              if (e.ctrlKey || e.metaKey || e.altKey) return;
+                              const insertChar =
+                                e.key === 'Enter' ? '\n' : e.key === 'Tab' ? ' ' : e.key.length === 1 ? e.key : '';
+                              if (!insertChar) return;
+                              const target = e.currentTarget;
+                              if (
+                                shouldBlockWordLimitInput(
+                                  editingNote.title,
+                                  target.selectionStart,
+                                  target.selectionEnd,
+                                  insertChar,
+                                  MAX_TITLE_WORDS,
+                                  UI_INPUT_LIMITS.noteTitleChars
+                                )
+                              ) {
+                                e.preventDefault();
+                                notifyTitleLimit(editingNote.title.length >= UI_INPUT_LIMITS.noteTitleChars);
+                              }
+                            }}
+                            onBeforeInput={(e) => {
+                              const data = (e as unknown as InputEvent).data;
+                              if (!data) return;
+                              const target = e.currentTarget;
+                              if (
+                                shouldBlockWordLimitInput(
+                                  editingNote.title,
+                                  target.selectionStart,
+                                  target.selectionEnd,
+                                  data,
+                                  MAX_TITLE_WORDS,
+                                  UI_INPUT_LIMITS.noteTitleChars
+                                )
+                              ) {
+                                e.preventDefault();
+                                notifyTitleLimit(editingNote.title.length >= UI_INPUT_LIMITS.noteTitleChars);
+                              }
+                            }}
+                            onPaste={(e) => {
+                              const pasted = e.clipboardData?.getData('text/plain');
+                              if (typeof pasted !== 'string') return;
+                              e.preventDefault();
+                              const target = e.currentTarget;
+                              const start = target.selectionStart ?? editingNote.title.length;
+                              const end = target.selectionEnd ?? start;
+                              const scrollSnaps = captureAncestorScrolls(target);
+                              const candidate =
+                                editingNote.title.slice(0, start) + pasted + editingNote.title.slice(end);
+                              const result = enforceWordLimitEdit(
+                                editingNote.title,
+                                candidate,
+                                MAX_TITLE_WORDS,
+                                start + pasted.length,
+                                UI_INPUT_LIMITS.noteTitleChars
+                              );
+                              if (result.blocked) {
+                                notifyTitleLimit(Boolean(result.charLimitBlocked));
+                                lockCursorAndScroll(target, result.cursorPos, scrollSnaps);
+                              }
+                              if (result.value !== editingNote.title) {
+                                updateEditingNote((prev) => ({ ...prev, title: result.value }));
+                              }
+                            }}
+                            onChange={(e) => {
+                              const target = e.target;
+                              const scrollSnaps = captureAncestorScrolls(target);
+                              const result = enforceWordLimitEdit(
+                                editingNote.title,
+                                target.value,
+                                MAX_TITLE_WORDS,
+                                target.selectionEnd,
+                                UI_INPUT_LIMITS.noteTitleChars
+                              );
+                              if (result.blocked) {
+                                notifyTitleLimit(Boolean(result.charLimitBlocked));
+                                lockCursorAndScroll(target, result.cursorPos, scrollSnaps);
+                              }
+                              if (result.value !== editingNote.title) {
+                                updateEditingNote((prev) => ({ ...prev, title: result.value }));
+                              }
+                            }}
+                            placeholder="Title"
+                            aria-label="Note title"
+                            className={`w-full bg-transparent font-black text-[28px] sm:text-[34px] leading-snug py-0.5 placeholder:text-slate-400 focus:outline-none tracking-tight resize-none overflow-hidden whitespace-pre-wrap break-words ${
+                              isDark ? 'text-slate-100' : 'text-slate-900'
+                            }`}
+                          />
+                          <div className="flex items-center justify-between gap-2 text-sm sm:text-[15px] font-semibold tabular-nums">
+                            <span
+                              className={
+                                titleWords >= MAX_TITLE_WORDS || editingNote.title.length >= UI_INPUT_LIMITS.noteTitleChars
+                                  ? 'text-rose-600'
+                                  : titleWords >= Math.floor(MAX_TITLE_WORDS * 0.85)
+                                  ? 'text-amber-600'
+                                  : isDark
+                                  ? 'text-slate-400'
+                                  : 'text-slate-500'
+                              }
+                            >
+                              Title: {titleWords} / {MAX_TITLE_WORDS} words
+                            </span>
+                            <span
+                              className={
+                                bodyWords >= MAX_BODY_WORDS || editingNote.content.length >= UI_INPUT_LIMITS.noteContentChars
+                                  ? 'text-rose-600'
+                                  : bodyWords >= Math.floor(MAX_BODY_WORDS * 0.85)
+                                  ? 'text-amber-600'
+                                  : isDark
+                                  ? 'text-slate-400'
+                                  : 'text-slate-500'
+                              }
+                            >
+                              Body: {bodyWords} / {MAX_BODY_WORDS} words
+                            </span>
+                          </div>
+                        </>
+                      ) : (
+                        <h2
+                          onClick={() => setIsEditingNoteContent(true)}
+                          className={`w-full font-black text-[28px] sm:text-[34px] leading-snug py-0.5 tracking-tight whitespace-pre-wrap break-words cursor-text ${
+                            isDark ? 'text-slate-100' : 'text-slate-900'
+                          }`}
                         >
-                          Title: {titleWords} / {MAX_TITLE_WORDS} words
-                        </span>
-                        <span
-                          className={
-                            bodyWords >= MAX_BODY_WORDS || editingNote.content.length >= UI_INPUT_LIMITS.noteContentChars
-                              ? 'text-rose-600'
-                              : bodyWords >= Math.floor(MAX_BODY_WORDS * 0.85)
-                              ? 'text-amber-600'
-                              : isDark
-                              ? 'text-slate-400'
-                              : 'text-slate-500'
-                          }
-                        >
-                          Body: {bodyWords} / {MAX_BODY_WORDS} words
-                        </span>
-                      </div>
+                          {editingNote.title ? (
+                            <LinkifiedText text={editingNote.title} stopPropagation />
+                          ) : (
+                            <span className="text-slate-400">Title</span>
+                          )}
+                        </h2>
+                      )}
                     </div>
 
                     {!editingNote.isChecklist ? (
-                      <textarea
-                        ref={noteContentRef}
-                        maxLength={UI_INPUT_LIMITS.noteContentChars}
-                        value={editingNote.content}
-                        onKeyDown={(e) => {
-                          if (e.ctrlKey || e.metaKey || e.altKey) return;
-                          const insertChar =
-                            e.key === 'Enter' ? '\n' : e.key === 'Tab' ? ' ' : e.key.length === 1 ? e.key : '';
-                          if (!insertChar) return;
-                          const target = e.currentTarget;
-                          if (
-                            shouldBlockWordLimitInput(
-                              editingNote.content,
-                              target.selectionStart,
-                              target.selectionEnd,
-                              insertChar,
-                              MAX_BODY_WORDS,
-                              UI_INPUT_LIMITS.noteContentChars
-                            )
-                          ) {
+                      isEditingNoteContent ? (
+                        <textarea
+                          ref={noteContentRef}
+                          maxLength={UI_INPUT_LIMITS.noteContentChars}
+                          value={editingNote.content}
+                          onKeyDown={(e) => {
+                            if (e.ctrlKey || e.metaKey || e.altKey) return;
+                            const insertChar =
+                              e.key === 'Enter' ? '\n' : e.key === 'Tab' ? ' ' : e.key.length === 1 ? e.key : '';
+                            if (!insertChar) return;
+                            const target = e.currentTarget;
+                            if (
+                              shouldBlockWordLimitInput(
+                                editingNote.content,
+                                target.selectionStart,
+                                target.selectionEnd,
+                                insertChar,
+                                MAX_BODY_WORDS,
+                                UI_INPUT_LIMITS.noteContentChars
+                              )
+                            ) {
+                              e.preventDefault();
+                              notifyBodyLimit(editingNote.content.length >= UI_INPUT_LIMITS.noteContentChars);
+                            }
+                          }}
+                          onBeforeInput={(e) => {
+                            const data = (e as unknown as InputEvent).data;
+                            if (!data) return;
+                            const target = e.currentTarget;
+                            if (
+                              shouldBlockWordLimitInput(
+                                editingNote.content,
+                                target.selectionStart,
+                                target.selectionEnd,
+                                data,
+                                MAX_BODY_WORDS,
+                                UI_INPUT_LIMITS.noteContentChars
+                              )
+                            ) {
+                              e.preventDefault();
+                              notifyBodyLimit(editingNote.content.length >= UI_INPUT_LIMITS.noteContentChars);
+                            }
+                          }}
+                          onPaste={(e) => {
+                            const pasted = e.clipboardData?.getData('text/plain');
+                            if (typeof pasted !== 'string') return;
                             e.preventDefault();
-                            notifyBodyLimit(editingNote.content.length >= UI_INPUT_LIMITS.noteContentChars);
-                          }
-                        }}
-                        onBeforeInput={(e) => {
-                          const data = (e as unknown as InputEvent).data;
-                          if (!data) return;
-                          const target = e.currentTarget;
-                          if (
-                            shouldBlockWordLimitInput(
+                            const target = e.currentTarget;
+                            const start = target.selectionStart ?? editingNote.content.length;
+                            const end = target.selectionEnd ?? start;
+                            const scrollSnaps = captureAncestorScrolls(target);
+                            const candidate =
+                              editingNote.content.slice(0, start) + pasted + editingNote.content.slice(end);
+                            const result = enforceWordLimitEdit(
                               editingNote.content,
-                              target.selectionStart,
-                              target.selectionEnd,
-                              data,
+                              candidate,
                               MAX_BODY_WORDS,
+                              start + pasted.length,
                               UI_INPUT_LIMITS.noteContentChars
-                            )
-                          ) {
-                            e.preventDefault();
-                            notifyBodyLimit(editingNote.content.length >= UI_INPUT_LIMITS.noteContentChars);
-                          }
-                        }}
-                        onPaste={(e) => {
-                          const pasted = e.clipboardData?.getData('text/plain');
-                          if (typeof pasted !== 'string') return;
-                          e.preventDefault();
-                          const target = e.currentTarget;
-                          const start = target.selectionStart ?? editingNote.content.length;
-                          const end = target.selectionEnd ?? start;
-                          const scrollSnaps = captureAncestorScrolls(target);
-                          const candidate =
-                            editingNote.content.slice(0, start) + pasted + editingNote.content.slice(end);
-                          const result = enforceWordLimitEdit(
-                            editingNote.content,
-                            candidate,
-                            MAX_BODY_WORDS,
-                            start + pasted.length,
-                            UI_INPUT_LIMITS.noteContentChars
-                          );
-                          if (result.blocked) {
-                            notifyBodyLimit(Boolean(result.charLimitBlocked));
-                            lockCursorAndScroll(target, result.cursorPos, scrollSnaps);
-                          }
-                          if (result.value !== editingNote.content) {
-                            updateEditingNote((prev) => ({ ...prev, content: result.value }));
-                          }
-                        }}
-                        onChange={(e) => {
-                          const target = e.target;
-                          const scrollSnaps = captureAncestorScrolls(target);
-                          const result = enforceWordLimitEdit(
-                            editingNote.content,
-                            target.value,
-                            MAX_BODY_WORDS,
-                            target.selectionEnd,
-                            UI_INPUT_LIMITS.noteContentChars
-                          );
-                          if (result.blocked) {
-                            notifyBodyLimit(Boolean(result.charLimitBlocked));
-                            lockCursorAndScroll(target, result.cursorPos, scrollSnaps);
-                          }
-                          if (result.value !== editingNote.content) {
-                            updateEditingNote((prev) => ({ ...prev, content: result.value }));
-                          }
-                        }}
-                        placeholder="Start writing your note..."
-                        rows={10}
-                        className={`w-full min-h-[280px] bg-transparent text-[21px] sm:text-[23px] placeholder:text-slate-400 focus:outline-none resize-none overflow-hidden leading-[1.65] whitespace-pre-wrap break-words ${
-                          isDark ? 'text-slate-100' : 'text-slate-800'
-                        }`}
-                      />
+                            );
+                            if (result.blocked) {
+                              notifyBodyLimit(Boolean(result.charLimitBlocked));
+                              lockCursorAndScroll(target, result.cursorPos, scrollSnaps);
+                            }
+                            if (result.value !== editingNote.content) {
+                              updateEditingNote((prev) => ({ ...prev, content: result.value }));
+                            }
+                          }}
+                          onChange={(e) => {
+                            const target = e.target;
+                            const scrollSnaps = captureAncestorScrolls(target);
+                            const result = enforceWordLimitEdit(
+                              editingNote.content,
+                              target.value,
+                              MAX_BODY_WORDS,
+                              target.selectionEnd,
+                              UI_INPUT_LIMITS.noteContentChars
+                            );
+                            if (result.blocked) {
+                              notifyBodyLimit(Boolean(result.charLimitBlocked));
+                              lockCursorAndScroll(target, result.cursorPos, scrollSnaps);
+                            }
+                            if (result.value !== editingNote.content) {
+                              updateEditingNote((prev) => ({ ...prev, content: result.value }));
+                            }
+                          }}
+                          placeholder="Start writing your note..."
+                          rows={10}
+                          className={`w-full min-h-[280px] bg-transparent text-[21px] sm:text-[23px] placeholder:text-slate-400 focus:outline-none resize-none overflow-hidden leading-[1.65] whitespace-pre-wrap break-words ${
+                            isDark ? 'text-slate-100' : 'text-slate-800'
+                          }`}
+                        />
+                      ) : (
+                        <div
+                          onClick={() => setIsEditingNoteContent(true)}
+                          className={`w-full min-h-[280px] text-[21px] sm:text-[23px] leading-[1.65] whitespace-pre-wrap break-words cursor-text ${
+                            isDark ? 'text-slate-100' : 'text-slate-800'
+                          }`}
+                        >
+                          {editingNote.content ? (
+                            <LinkifiedText text={editingNote.content} stopPropagation />
+                          ) : (
+                            <span className="text-slate-400">Tap to start writing your note...</span>
+                          )}
+                        </div>
+                      )
                     ) : (
                       <div
                         className={`rounded-2xl border divide-y overflow-hidden shadow-[0_1px_4px_rgba(15,23,42,0.03)] ${
@@ -2200,125 +2266,146 @@ export default function NotesView({
                                   <Square className="w-5 h-5 stroke-[2.15]" />
                                 )}
                               </button>
-                              <input
-                                type="text"
-                                maxLength={UI_INPUT_LIMITS.noteChecklistItemChars}
-                                value={ci.text}
-                                onKeyDown={(e) => {
-                                  if (e.ctrlKey || e.metaKey || e.altKey) return;
-                                  const insertChar =
-                                    e.key === 'Tab' ? ' ' : e.key.length === 1 ? e.key : '';
-                                  if (!insertChar) return;
-                                  const target = e.currentTarget;
-                                  if (
-                                    shouldBlockWordLimitInput(
-                                      ci.text,
-                                      target.selectionStart,
-                                      target.selectionEnd,
-                                      insertChar,
-                                      allowedForThisItem,
-                                      UI_INPUT_LIMITS.noteChecklistItemChars
-                                    )
-                                  ) {
-                                    e.preventDefault();
-                                    notifyBodyLimit(ci.text.length >= UI_INPUT_LIMITS.noteChecklistItemChars);
-                                  }
-                                }}
-                                onBeforeInput={(e) => {
-                                  const data = (e as unknown as InputEvent).data;
-                                  if (!data) return;
-                                  const target = e.currentTarget;
-                                  if (
-                                    shouldBlockWordLimitInput(
-                                      ci.text,
-                                      target.selectionStart,
-                                      target.selectionEnd,
-                                      data,
-                                      allowedForThisItem,
-                                      UI_INPUT_LIMITS.noteChecklistItemChars
-                                    )
-                                  ) {
-                                    e.preventDefault();
-                                    notifyBodyLimit(ci.text.length >= UI_INPUT_LIMITS.noteChecklistItemChars);
-                                  }
-                                }}
-                                onPaste={(e) => {
-                                  const pasted = e.clipboardData?.getData('text/plain');
-                                  if (typeof pasted !== 'string') return;
-                                  e.preventDefault();
-                                  const target = e.currentTarget;
-                                  const start = target.selectionStart ?? ci.text.length;
-                                  const end = target.selectionEnd ?? start;
-                                  const scrollSnaps = captureAncestorScrolls(target);
-                                  const candidate = ci.text.slice(0, start) + pasted + ci.text.slice(end);
-                                  const result = enforceWordLimitEdit(
-                                    ci.text,
-                                    candidate,
-                                    allowedForThisItem,
-                                    start + pasted.length,
-                                    UI_INPUT_LIMITS.noteChecklistItemChars
-                                  );
-                                  if (result.blocked) {
-                                    notifyBodyLimit(Boolean(result.charLimitBlocked));
-                                    lockCursorAndScroll(target, result.cursorPos, scrollSnaps);
-                                  }
-                                  if (result.value !== ci.text) {
-                                    updateEditingNote((prev) => ({
-                                      ...prev,
-                                      checklistItems: prev.checklistItems.map((item) =>
-                                        item.id === ci.id ? { ...item, text: result.value } : item
-                                      ),
-                                    }));
-                                  }
-                                }}
-                                onChange={(e) => {
-                                  const target = e.target;
-                                  const scrollSnaps = captureAncestorScrolls(target);
-                                  const result = enforceWordLimitEdit(
-                                    ci.text,
-                                    target.value,
-                                    allowedForThisItem,
-                                    target.selectionEnd,
-                                    UI_INPUT_LIMITS.noteChecklistItemChars
-                                  );
-                                  if (result.blocked) {
-                                    notifyBodyLimit(Boolean(result.charLimitBlocked));
-                                    lockCursorAndScroll(target, result.cursorPos, scrollSnaps);
-                                  }
-                                  if (result.value !== ci.text) {
-                                    updateEditingNote((prev) => ({
-                                      ...prev,
-                                      checklistItems: prev.checklistItems.map((item) =>
-                                        item.id === ci.id ? { ...item, text: result.value } : item
-                                      ),
-                                    }));
-                                  }
-                                }}
-                                className={`flex-1 min-w-0 bg-transparent text-[20px] sm:text-[22px] leading-snug focus:outline-none ${
-                                  ci.completed
-                                    ? 'line-through text-slate-400'
-                                    : isDark
-                                    ? 'text-slate-100 font-medium'
-                                    : 'text-slate-900 font-medium'
-                                }`}
-                              />
-                              <button
-                                type="button"
-                                onClick={() => {
-                                  updateEditingNote((prev) => ({
-                                    ...prev,
-                                    checklistItems: prev.checklistItems.filter((item) => item.id !== ci.id),
-                                  }));
-                                }}
-                                className={`min-h-[36px] min-w-[36px] flex items-center justify-center cursor-pointer shrink-0 ${
-                                  isDark
-                                    ? 'text-slate-400 hover:text-rose-400'
-                                    : 'text-slate-400 hover:text-rose-600'
-                                }`}
-                                aria-label="Remove checklist item"
-                              >
-                                <X className="w-[18px] h-[18px] stroke-[2.2]" />
-                              </button>
+                              {isEditingNoteContent ? (
+                                <>
+                                  <input
+                                    type="text"
+                                    maxLength={UI_INPUT_LIMITS.noteChecklistItemChars}
+                                    value={ci.text}
+                                    onKeyDown={(e) => {
+                                      if (e.ctrlKey || e.metaKey || e.altKey) return;
+                                      const insertChar =
+                                        e.key === 'Tab' ? ' ' : e.key.length === 1 ? e.key : '';
+                                      if (!insertChar) return;
+                                      const target = e.currentTarget;
+                                      if (
+                                        shouldBlockWordLimitInput(
+                                          ci.text,
+                                          target.selectionStart,
+                                          target.selectionEnd,
+                                          insertChar,
+                                          allowedForThisItem,
+                                          UI_INPUT_LIMITS.noteChecklistItemChars
+                                        )
+                                      ) {
+                                        e.preventDefault();
+                                        notifyBodyLimit(ci.text.length >= UI_INPUT_LIMITS.noteChecklistItemChars);
+                                      }
+                                    }}
+                                    onBeforeInput={(e) => {
+                                      const data = (e as unknown as InputEvent).data;
+                                      if (!data) return;
+                                      const target = e.currentTarget;
+                                      if (
+                                        shouldBlockWordLimitInput(
+                                          ci.text,
+                                          target.selectionStart,
+                                          target.selectionEnd,
+                                          data,
+                                          allowedForThisItem,
+                                          UI_INPUT_LIMITS.noteChecklistItemChars
+                                        )
+                                      ) {
+                                        e.preventDefault();
+                                        notifyBodyLimit(ci.text.length >= UI_INPUT_LIMITS.noteChecklistItemChars);
+                                      }
+                                    }}
+                                    onPaste={(e) => {
+                                      const pasted = e.clipboardData?.getData('text/plain');
+                                      if (typeof pasted !== 'string') return;
+                                      e.preventDefault();
+                                      const target = e.currentTarget;
+                                      const start = target.selectionStart ?? ci.text.length;
+                                      const end = target.selectionEnd ?? start;
+                                      const scrollSnaps = captureAncestorScrolls(target);
+                                      const candidate = ci.text.slice(0, start) + pasted + ci.text.slice(end);
+                                      const result = enforceWordLimitEdit(
+                                        ci.text,
+                                        candidate,
+                                        allowedForThisItem,
+                                        start + pasted.length,
+                                        UI_INPUT_LIMITS.noteChecklistItemChars
+                                      );
+                                      if (result.blocked) {
+                                        notifyBodyLimit(Boolean(result.charLimitBlocked));
+                                        lockCursorAndScroll(target, result.cursorPos, scrollSnaps);
+                                      }
+                                      if (result.value !== ci.text) {
+                                        updateEditingNote((prev) => ({
+                                          ...prev,
+                                          checklistItems: prev.checklistItems.map((item) =>
+                                            item.id === ci.id ? { ...item, text: result.value } : item
+                                          ),
+                                        }));
+                                      }
+                                    }}
+                                    onChange={(e) => {
+                                      const target = e.target;
+                                      const scrollSnaps = captureAncestorScrolls(target);
+                                      const result = enforceWordLimitEdit(
+                                        ci.text,
+                                        target.value,
+                                        allowedForThisItem,
+                                        target.selectionEnd,
+                                        UI_INPUT_LIMITS.noteChecklistItemChars
+                                      );
+                                      if (result.blocked) {
+                                        notifyBodyLimit(Boolean(result.charLimitBlocked));
+                                        lockCursorAndScroll(target, result.cursorPos, scrollSnaps);
+                                      }
+                                      if (result.value !== ci.text) {
+                                        updateEditingNote((prev) => ({
+                                          ...prev,
+                                          checklistItems: prev.checklistItems.map((item) =>
+                                            item.id === ci.id ? { ...item, text: result.value } : item
+                                          ),
+                                        }));
+                                      }
+                                    }}
+                                    className={`flex-1 min-w-0 bg-transparent text-[20px] sm:text-[22px] leading-snug focus:outline-none ${
+                                      ci.completed
+                                        ? 'line-through text-slate-400'
+                                        : isDark
+                                        ? 'text-slate-100 font-medium'
+                                        : 'text-slate-900 font-medium'
+                                    }`}
+                                  />
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      updateEditingNote((prev) => ({
+                                        ...prev,
+                                        checklistItems: prev.checklistItems.filter((item) => item.id !== ci.id),
+                                      }));
+                                    }}
+                                    className={`min-h-[36px] min-w-[36px] flex items-center justify-center cursor-pointer shrink-0 ${
+                                      isDark
+                                        ? 'text-slate-400 hover:text-rose-400'
+                                        : 'text-slate-400 hover:text-rose-600'
+                                    }`}
+                                    aria-label="Remove checklist item"
+                                  >
+                                    <X className="w-[18px] h-[18px] stroke-[2.2]" />
+                                  </button>
+                                </>
+                              ) : (
+                                <span
+                                  onClick={() => setIsEditingNoteContent(true)}
+                                  className={`flex-1 min-w-0 text-[20px] sm:text-[22px] leading-snug break-words cursor-text ${
+                                    ci.completed
+                                      ? 'line-through text-slate-400'
+                                      : isDark
+                                      ? 'text-slate-100 font-medium'
+                                      : 'text-slate-900 font-medium'
+                                  }`}
+                                >
+                                  {ci.text ? (
+                                    <LinkifiedText text={ci.text} stopPropagation />
+                                  ) : (
+                                    <span className="text-slate-400">Empty item</span>
+                                  )}
+                                </span>
+                              )}
                             </div>
                           );
                         })}
@@ -2448,16 +2535,6 @@ export default function NotesView({
                         </div>
                       </div>
                     )}
-
-                    {/* Direct Tappable Links & Phone Numbers detected in this note */}
-                    <DetectedLinksBar
-                      texts={[
-                        editingNote.title,
-                        editingNote.content,
-                        ...editingNote.checklistItems.map((ci) => ci.text),
-                      ]}
-                      isDark={isDark}
-                    />
                   </>
                 );
               })()}
