@@ -2,7 +2,7 @@ import { createServerClient } from "@supabase/ssr";
 import { type NextRequest, NextResponse } from "next/server";
 import { getSupabaseConfig } from "./config";
 
-export const createClient = (request: NextRequest) => {
+export const createClient = async (request: NextRequest) => {
   // Create an unmodified response
   let supabaseResponse = NextResponse.next({
     request: {
@@ -29,8 +29,8 @@ export const createClient = (request: NextRequest) => {
       },
     });
 
-    // Refresh auth session
-    supabase.auth.getUser();
+    // Await session refresh so updated Supabase auth cookies are written onto the outgoing response
+    await supabase.auth.getUser();
   } catch (err) {
     console.warn('Supabase middleware client init warning:', err);
   }

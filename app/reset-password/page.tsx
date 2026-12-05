@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useEffect, useMemo, Suspense } from 'react';
+import React, { useState, useEffect, useMemo, useRef, Suspense } from 'react';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import {
@@ -31,7 +31,9 @@ function ResetPasswordFormContent() {
   // Interaction states
   const [isSubmitted, setIsSubmitted] = useState(false);
   const [loading, setLoading] = useState(false);
+  const [verifyingLink, setVerifyingLink] = useState(true);
   const [apiError, setApiError] = useState<string | null>(null);
+  const [linkError, setLinkError] = useState<string | null>(null);
   const [successMessage, setSuccessMessage] = useState<string | null>(null);
   const [countdown, setCountdown] = useState(5);
 
@@ -41,84 +43,194 @@ function ResetPasswordFormContent() {
   const [hasValidSession, setHasValidSession] = useState(false);
 
   const supabase = useMemo(() => createClient(), []);
+  const processedRecoveryRef = useRef(false);
 
-  // Detect recovery tokens from query params or URL hash
+  // Safely resolve recovery token / PKCE code / token_hash / hash fragment ONCE without double-exchange loops
   useEffect(() => {
-    // 1. Check searchParams
-    const queryToken = searchParams.get('token') || '';
-    const queryCode = searchParams.get('code') || '';
-    const queryEmail = searchParams.get('email') || '';
-    if (queryToken) setRecoveryToken(queryToken);
-    if (queryEmail) setUserEmail(queryEmail);
+    let isMounted = true;
 
-    // If PKCE code is provided, exchange it for a session
-    if (queryCode) {
-      supabase.auth.exchangeCodeForSession(queryCode).then(({ data, error }) => {
-        if (!error && data?.session) {
-          setHasValidSession(true);
-          setRecoveryToken(data.session.access_token);
-          if (data.session.user?.email) {
-            setUserEmail(data.session.user.email);
+    const cleanUrlBar = () => {
+      if (typeof window === 'undefined') return;
+      try {
+        window.history.replaceState({}, document.title, '/reset-password');
+      } catch {
+        // Ignore history restrictions in embedded sandboxes
+      }
+    };
+
+    const resolveRecoverySession = async () => {
+      if (processedRecoveryRef.current) return;
+      processedRecoveryRef.current = true;
+
+      try {
+        const hashStr = typeof window !== 'undefined' ? window.location.hash || '' : '';
+        const hashParams = new URLSearchParams(hashStr.replace(/^#/, ''));
+
+        const queryError = searchParams.get('error') || searchParams.get('error_code') || hashParams.get('error') || hashParams.get('error_code');
+        const queryErrorDesc = searchParams.get('error_description') || hashParams.get('error_description');
+
+        if (queryError) {
+          if (isMounted) {
+            const friendly =
+              queryError === 'otp_expired' || (queryErrorDesc || '').toLowerCase().includes('expired')
+                ? 'This password reset link has expired or has already been used. Please request a new reset link.'
+                : queryErrorDesc || 'This password reset link is invalid. Please request a new reset link.';
+            setLinkError(friendly);
+            setVerifyingLink(false);
           }
+          cleanUrlBar();
+          return;
         }
-      }).catch((e) => console.warn('Code exchange note:', e));
-    }
 
-    // 2. Check hash fragments from Supabase recovery redirect
-    if (typeof window !== 'undefined') {
-      const hash = window.location.hash || '';
-      if (hash.includes('access_token=')) {
-        const params = new URLSearchParams(hash.replace(/^#/, ''));
-        const accessToken = params.get('access_token');
-        const refreshToken = params.get('refresh_token') || '';
-        if (accessToken) {
-          setRecoveryToken(accessToken);
+        const queryEmail = searchParams.get('email') || '';
+        if (queryEmail && isMounted) {
+          setUserEmail(queryEmail);
+        }
+
+        const tokenHash = searchParams.get('token_hash') || '';
+        const queryType = (searchParams.get('type') || 'recovery').toLowerCase();
+        const queryCode = searchParams.get('code') || '';
+        const hashAccessToken = hashParams.get('access_token') || '';
+        const hashRefreshToken = hashParams.get('refresh_token') || '';
+
+        // 1. Token Hash flow (cross-device / cross-browser safe)
+        if (tokenHash) {
+          const { data, error } = await supabase.auth.verifyOtp({
+            token_hash: tokenHash,
+            type: queryType === 'email' ? 'email' : 'recovery',
+          });
+          cleanUrlBar();
+          if (!isMounted) return;
+          if (!error && data?.session) {
+            setHasValidSession(true);
+            setRecoveryToken(data.session.access_token);
+            if (data.session.user?.email) setUserEmail(data.session.user.email);
+            setVerifyingLink(false);
+            return;
+          }
+          setLinkError(
+            error?.message ||
+              'This password reset link is invalid or has expired. Please request a new reset link.'
+          );
+          setVerifyingLink(false);
+          return;
+        }
+
+        // 2. Implicit hash fragment flow (#access_token=...&refresh_token=...)
+        if (hashAccessToken) {
+          const { data, error } = await supabase.auth.setSession({
+            access_token: hashAccessToken,
+            refresh_token: hashRefreshToken,
+          });
+          cleanUrlBar();
+          if (!isMounted) return;
+          if (!error && data?.session) {
+            setHasValidSession(true);
+            setRecoveryToken(data.session.access_token);
+            if (data.session.user?.email) setUserEmail(data.session.user.email);
+            setVerifyingLink(false);
+            return;
+          }
+          setLinkError(
+            error?.message ||
+              'Could not verify your recovery session. Please request a new password reset link.'
+          );
+          setVerifyingLink(false);
+          return;
+        }
+
+        // 3. Check if SSR callback (/auth/callback) or createBrowserClient already established a valid session
+        const { data: initialSessionData } = await supabase.auth.getSession();
+        if (initialSessionData?.session) {
+          if (queryCode || searchParams.get('verified')) {
+            cleanUrlBar();
+          }
+          if (!isMounted) return;
           setHasValidSession(true);
-          // Set the session explicitly so supabase.auth.updateUser works without 'Auth session missing'
-          supabase.auth.setSession({
-            access_token: accessToken,
-            refresh_token: refreshToken,
-          }).then(({ data, error }) => {
-            if (!error && data?.user?.email) {
-              setUserEmail(data.user.email);
-            }
-          }).catch((e) => console.warn('setSession note:', e));
+          setRecoveryToken(initialSessionData.session.access_token);
+          if (initialSessionData.session.user?.email) {
+            setUserEmail(initialSessionData.session.user.email);
+          }
+          setVerifyingLink(false);
+          return;
+        }
+
+        // 4. PKCE authorization code exchange (only if no session was already established above)
+        if (queryCode) {
+          const { data, error } = await supabase.auth.exchangeCodeForSession(queryCode);
+          cleanUrlBar();
+          if (!isMounted) return;
+          if (!error && data?.session) {
+            setHasValidSession(true);
+            setRecoveryToken(data.session.access_token);
+            if (data.session.user?.email) setUserEmail(data.session.user.email);
+            setVerifyingLink(false);
+            return;
+          }
+
+          // Re-check session once in case createBrowserClient finished auto-exchanging the same code concurrently
+          const { data: retrySession } = await supabase.auth.getSession();
+          if (!isMounted) return;
+          if (retrySession?.session) {
+            setHasValidSession(true);
+            setRecoveryToken(retrySession.session.access_token);
+            if (retrySession.session.user?.email) setUserEmail(retrySession.session.user.email);
+            setVerifyingLink(false);
+            return;
+          }
+
+          const isVerifierMissing =
+            (error?.message || '').toLowerCase().includes('code verifier') ||
+            (error?.message || '').toLowerCase().includes('non-empty');
+          setLinkError(
+            isVerifierMissing
+              ? 'Please open the password reset link in the same browser where you requested it, or request a new reset link.'
+              : error?.message ||
+                  'This password reset link is invalid or has expired. Please request a new reset link.'
+          );
+          setVerifyingLink(false);
+          return;
+        }
+
+        // 5. No tokens in URL and no active session
+        if (isMounted) {
+          setLinkError(
+            'No active password recovery session was found. Please open the link from your reset email or request a new reset link.'
+          );
+          setVerifyingLink(false);
+        }
+      } catch (err: any) {
+        if (isMounted) {
+          setLinkError(
+            err?.message || 'Could not verify your recovery link. Please request a new reset link.'
+          );
+          setVerifyingLink(false);
         }
       }
-    }
+    };
 
-    // 3. Listen to Supabase Auth state change for PASSWORD_RECOVERY
     const {
       data: { subscription },
     } = supabase.auth.onAuthStateChange((event, session) => {
-      if (event === 'PASSWORD_RECOVERY' || session?.access_token) {
+      if (!isMounted) return;
+      if ((event === 'PASSWORD_RECOVERY' || event === 'SIGNED_IN') && session?.access_token) {
         setHasValidSession(true);
-        if (session?.access_token) {
-          setRecoveryToken(session.access_token);
-        }
-        if (session?.user?.email) {
+        setLinkError(null);
+        setRecoveryToken(session.access_token);
+        if (session.user?.email) {
           setUserEmail(session.user.email);
         }
+        setVerifyingLink(false);
       }
     });
 
-    // Check existing session
-    supabase.auth.getSession().then(({ data: { session } }) => {
-      if (session) {
-        setHasValidSession(true);
-        if (session.access_token && !recoveryToken) {
-          setRecoveryToken(session.access_token);
-        }
-        if (session.user?.email && !userEmail) {
-          setUserEmail(session.user.email);
-        }
-      }
-    });
+    void resolveRecoverySession();
 
     return () => {
+      isMounted = false;
       subscription.unsubscribe();
     };
-  }, [searchParams, supabase, recoveryToken, userEmail]);
+  }, [searchParams, supabase]);
 
   // Validation rules
   const validation = useMemo(() => {
@@ -168,6 +280,21 @@ function ResetPasswordFormContent() {
     };
   }, [newPassword, confirmPassword]);
 
+  const navigateToLoginAfterReset = async () => {
+    try {
+      if (typeof window !== 'undefined') {
+        localStorage.removeItem('retail_calc_auth_user');
+      }
+      await Promise.allSettled([
+        fetch('/api/auth/logout', { method: 'POST' }),
+        supabase.auth.signOut(),
+      ]);
+    } catch {
+      // Ignore signout cleanup errors
+    }
+    router.push('/login?reset=success');
+  };
+
   // Handle countdown redirection on success
   useEffect(() => {
     if (!successMessage) return;
@@ -176,7 +303,7 @@ function ResetPasswordFormContent() {
       setCountdown((prev) => {
         if (prev <= 1) {
           clearInterval(timer);
-          router.push('/login');
+          void navigateToLoginAfterReset();
           return 0;
         }
         return prev - 1;
@@ -184,13 +311,18 @@ function ResetPasswordFormContent() {
     }, 1000);
 
     return () => clearInterval(timer);
-  }, [successMessage, router]);
+  }, [successMessage]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Form submission
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setIsSubmitted(true);
     setApiError(null);
+
+    if (!hasValidSession) {
+      setApiError('Your password recovery session is missing or expired. Please request a new reset link.');
+      return;
+    }
 
     if (!validation.isValid) {
       return;
@@ -199,56 +331,68 @@ function ResetPasswordFormContent() {
     setLoading(true);
 
     try {
-      let updateOk = false;
+      let supabaseUpdated = false;
       let updateErrMsg = '';
 
-      // 1. Update password in Supabase Auth if client session is active
+      // 1. Update password directly in Supabase Auth using the verified recovery session
       try {
-        const { error: supabaseError } = await supabase.auth.updateUser({
+        const { data: updatedData, error: supabaseError } = await supabase.auth.updateUser({
           password: newPassword,
         });
-        if (!supabaseError) {
-          updateOk = true;
-        } else {
-          console.warn('Supabase client update warning:', supabaseError.message);
+        if (!supabaseError && updatedData?.user) {
+          supabaseUpdated = true;
+        } else if (supabaseError) {
           updateErrMsg = supabaseError.message;
         }
       } catch (authErr: any) {
-        console.warn('Supabase auth update notice:', authErr);
         updateErrMsg = authErr?.message || '';
       }
 
-      // 2. Call backend Next.js API route to securely hash password and update user database
+      // 2. Sync password hash & audit event in backend API (and attempt admin update if configured)
+      let activeToken = recoveryToken;
+      try {
+        const { data: { session } } = await supabase.auth.getSession();
+        if (session?.access_token) {
+          activeToken = session.access_token;
+        }
+      } catch {
+        // Use existing recoveryToken
+      }
+
+      let serverAdminUpdated = false;
       try {
         const response = await fetch('/api/auth/reset-password', {
           method: 'POST',
           headers: {
             'Content-Type': 'application/json',
-            ...(recoveryToken ? { Authorization: `Bearer ${recoveryToken}` } : {}),
+            ...(activeToken ? { Authorization: `Bearer ${activeToken}` } : {}),
           },
           body: JSON.stringify({
             newPassword,
             confirmPassword,
-            token: recoveryToken,
+            token: activeToken,
             email: userEmail,
           }),
         });
 
-        const data = await response.json();
-
-        if (response.ok) {
-          updateOk = true;
-        } else if (!updateOk) {
-          throw new Error(data.error || updateErrMsg || 'Failed to reset password. Please try again.');
+        const data = await response.json().catch(() => ({}));
+        if (response.ok && data?.supabaseAdminUpdated) {
+          serverAdminUpdated = true;
+        } else if (!response.ok && !supabaseUpdated) {
+          throw new Error(data?.error || updateErrMsg || 'Failed to reset password. Please try again.');
         }
       } catch (backendErr: any) {
-        if (!updateOk) {
+        if (!supabaseUpdated) {
           throw backendErr;
         }
       }
 
-      if (!updateOk) {
-        throw new Error(updateErrMsg || 'Failed to update password. Your recovery link may have expired.');
+      // Do NOT report false success if Supabase Auth rejected the password update
+      if (!supabaseUpdated && !serverAdminUpdated) {
+        throw new Error(
+          updateErrMsg ||
+            'Could not update your password in Supabase Auth. Your recovery link may have expired — please request a new link.'
+        );
       }
 
       setSuccessMessage(
@@ -264,7 +408,15 @@ function ResetPasswordFormContent() {
   return (
     <div className={styles.pageContainer}>
       <div className={styles.card}>
-        {successMessage ? (
+        {verifyingLink ? (
+          <div className="flex flex-col items-center justify-center p-8 space-y-3 text-slate-600 text-center">
+            <RefreshCw className="w-7 h-7 animate-spin text-blue-600" />
+            <h1 className="text-lg font-bold text-slate-800">Verifying Recovery Link</h1>
+            <p className="text-xs text-slate-500 max-w-xs">
+              Please wait while we securely verify your password reset session...
+            </p>
+          </div>
+        ) : successMessage ? (
           <div className={styles.successCard}>
             <div className={styles.successIconWrapper}>
               <CheckCircle2 className="w-8 h-8 text-emerald-500" />
@@ -276,11 +428,34 @@ function ResetPasswordFormContent() {
             </p>
             <button
               type="button"
-              onClick={() => router.push('/login')}
+              onClick={() => void navigateToLoginAfterReset()}
               className={styles.submitButton}
             >
               <span>Go to Login Now</span>
             </button>
+          </div>
+        ) : linkError && !hasValidSession ? (
+          <div className={styles.successCard}>
+            <div className="w-14 h-14 rounded-2xl bg-red-50 border border-red-200 flex items-center justify-center mx-auto mb-3 text-red-600">
+              <AlertCircle className="w-7 h-7" />
+            </div>
+            <h1 className={styles.title}>Reset Link Unavailable</h1>
+            <p className={styles.subtitle}>{linkError}</p>
+            <div className="flex flex-col gap-2.5 w-full mt-4">
+              <Link
+                href="/login?tab=forgot_password"
+                className={`${styles.submitButton} no-underline text-center`}
+              >
+                <span>Request New Reset Link</span>
+              </Link>
+              <Link
+                href="/login"
+                className={`${styles.backLink} inline-flex items-center justify-center gap-1.5 px-3.5 py-2.5 rounded-xl`}
+              >
+                <ArrowLeft className="w-3.5 h-3.5" />
+                <span>Back to Login</span>
+              </Link>
+            </div>
           </div>
         ) : (
           <>
@@ -436,7 +611,7 @@ function ResetPasswordFormContent() {
                         : 'text-slate-300'
                     }`}
                   />
-                  <span>Upper & lowercase letters</span>
+                  <span>Upper &amp; lowercase letters</span>
                 </div>
                 <div
                   className={`${styles.requirementItem} ${

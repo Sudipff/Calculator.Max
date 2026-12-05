@@ -75,9 +75,26 @@ export async function POST(req: NextRequest) {
 
     const cleanEmail = sanitizeEmail(email);
 
+    // Pre-verify Supabase JWT if caller is syncing an already-authenticated Supabase session
+    // so successful post-login cookie syncs do not double-charge the brute-force rate limiter.
+    let preVerifiedSupabaseUid: string | undefined;
+    const isVerifiedSyncAttempt =
+      Boolean(forceSync) &&
+      (action === 'signin' || action === 'signup') &&
+      typeof supabaseAccessToken === 'string' &&
+      supabaseAccessToken.trim().length > 0 &&
+      Boolean(cleanEmail);
+
+    if (isVerifiedSyncAttempt) {
+      const verified = await verifyOrDecodeToken((supabaseAccessToken as string).trim());
+      if (verified && verified.email?.toLowerCase() === cleanEmail) {
+        preVerifiedSupabaseUid = verified.uid;
+      }
+    }
+
     // 1. Check existing brute-force lockout for IP / account before processing
     const lockout = checkLoginLockout(ip, cleanEmail || undefined);
-    if (lockout.locked) {
+    if (lockout.locked && !preVerifiedSupabaseUid) {
       await logSecurityEvent({
         userUid: null,
         actorRole: 'anonymous',
@@ -102,22 +119,25 @@ export async function POST(req: NextRequest) {
     }
 
     // 2. Enforce strict IP-based sliding window rate limit on auth actions
-    const rate = checkRateLimit(`auth:ip:${ip}`, LOGIN_IP_MAX_ATTEMPTS, LOGIN_IP_WINDOW_MS);
-    const rateHeaders = buildRateLimitHeaders(rate.limit, rate.remaining, rate.resetAt);
-    if (!rate.allowed) {
-      await logSecurityEvent({
-        userUid: null,
-        actorRole: 'anonymous',
-        action: 'auth_rate_limited',
-        resource: 'api/auth/email',
-        status: 'denied',
-        ipAddress: ip,
-        details: 'Too many authentication attempts from IP',
-      });
-      return NextResponse.json(
-        { error: 'Too many authentication attempts. Please wait a few minutes and try again.' },
-        { status: 429, headers: rateHeaders }
-      );
+    let rateHeaders: Record<string, string> = {};
+    if (!preVerifiedSupabaseUid) {
+      const rate = checkRateLimit(`auth:ip:${ip}`, LOGIN_IP_MAX_ATTEMPTS, LOGIN_IP_WINDOW_MS);
+      rateHeaders = buildRateLimitHeaders(rate.limit, rate.remaining, rate.resetAt);
+      if (!rate.allowed) {
+        await logSecurityEvent({
+          userUid: null,
+          actorRole: 'anonymous',
+          action: 'auth_rate_limited',
+          resource: 'api/auth/email',
+          status: 'denied',
+          ipAddress: ip,
+          details: 'Too many authentication attempts from IP',
+        });
+        return NextResponse.json(
+          { error: 'Too many authentication attempts. Please wait a few minutes and try again.' },
+          { status: 429, headers: rateHeaders }
+        );
+      }
     }
 
     if (!cleanEmail) {
@@ -128,28 +148,30 @@ export async function POST(req: NextRequest) {
     }
 
     // 3. Per-email rate limit to prevent distributed credential stuffing across multiple IPs
-    const emailRate = checkRateLimit(
-      `auth:email:${cleanEmail}`,
-      LOGIN_IP_MAX_ATTEMPTS,
-      LOGIN_IP_WINDOW_MS
-    );
-    if (!emailRate.allowed) {
-      await logSecurityEvent({
-        userUid: null,
-        actorRole: 'anonymous',
-        action: 'auth_email_rate_limited',
-        resource: 'api/auth/email',
-        status: 'denied',
-        ipAddress: ip,
-        details: 'Too many login attempts for account',
-      });
-      return NextResponse.json(
-        { error: 'Too many login attempts for this account. Please try again later.' },
-        {
-          status: 429,
-          headers: buildRateLimitHeaders(emailRate.limit, 0, emailRate.resetAt),
-        }
+    if (!preVerifiedSupabaseUid) {
+      const emailRate = checkRateLimit(
+        `auth:email:${cleanEmail}`,
+        LOGIN_IP_MAX_ATTEMPTS,
+        LOGIN_IP_WINDOW_MS
       );
+      if (!emailRate.allowed) {
+        await logSecurityEvent({
+          userUid: null,
+          actorRole: 'anonymous',
+          action: 'auth_email_rate_limited',
+          resource: 'api/auth/email',
+          status: 'denied',
+          ipAddress: ip,
+          details: 'Too many login attempts for account',
+        });
+        return NextResponse.json(
+          { error: 'Too many login attempts for this account. Please try again later.' },
+          {
+            status: 429,
+            headers: buildRateLimitHeaders(emailRate.limit, 0, emailRate.resetAt),
+          }
+        );
+      }
     }
 
     // Lightweight pre-login rate-limit check for client-initiated Supabase sign-in
@@ -187,8 +209,8 @@ export async function POST(req: NextRequest) {
 
     // Cryptographically verify Supabase JWT if caller claims an authenticated Supabase session sync.
     // NEVER trust an unverified client-supplied supabaseUid.
-    let verifiedSupabaseUid: string | undefined;
-    if (typeof supabaseAccessToken === 'string' && supabaseAccessToken.trim()) {
+    let verifiedSupabaseUid: string | undefined = preVerifiedSupabaseUid;
+    if (!verifiedSupabaseUid && typeof supabaseAccessToken === 'string' && supabaseAccessToken.trim()) {
       const verified = await verifyOrDecodeToken(supabaseAccessToken.trim());
       if (verified && verified.email?.toLowerCase() === cleanEmail) {
         verifiedSupabaseUid = verified.uid;

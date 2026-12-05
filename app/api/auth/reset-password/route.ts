@@ -3,8 +3,6 @@ import crypto from 'crypto';
 import { verifyOrDecodeToken } from '../../../../lib/auth-helper';
 import { updateUserPassword } from '../../../../lib/db/users';
 import { upsertStoredUser } from '@/lib/emailAuthStore';
-import { getSupabaseConfig } from '@/utils/supabase/config';
-import { createClient } from '@supabase/supabase-js';
 import {
   authenticateRequest,
   buildRateLimitHeaders,
@@ -108,18 +106,25 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    if (token) {
+    let supabaseAdminUpdated = false;
+    const isUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(verifiedUid);
+
+    if (isUuid) {
       try {
-        const { url, key } = getSupabaseConfig();
-        if (url && key) {
-          const supabaseClient = createClient(url, key, {
-            auth: { persistSession: false },
-            global: { headers: { Authorization: `Bearer ${token}` } },
+        const { createServerAdminSupabaseClient } = await import('@/lib/supabaseServer');
+        const adminClient = createServerAdminSupabaseClient();
+        if (adminClient) {
+          const { error: adminErr } = await adminClient.auth.admin.updateUserById(verifiedUid, {
+            password: newPassword as string,
           });
-          await supabaseClient.auth.updateUser({ password: newPassword as string });
+          if (!adminErr) {
+            supabaseAdminUpdated = true;
+          } else {
+            console.warn('Supabase admin password update warning:', adminErr.message);
+          }
         }
       } catch (err) {
-        console.warn('Supabase auth update note:', err);
+        console.warn('Supabase auth admin update note:', err);
       }
     }
 
@@ -141,13 +146,16 @@ export async function POST(req: NextRequest) {
       resource: 'api/auth/reset-password',
       status: 'success',
       ipAddress: ip,
-      details: 'Password updated securely via verified token',
+      details: supabaseAdminUpdated
+        ? 'Password updated in Supabase Auth and local store via verified session'
+        : 'Password hash synchronized in backend store via verified session',
     });
 
     return NextResponse.json({
       success: true,
       message: 'Your password has been changed successfully. You can now log in.',
       uid: verifiedUid,
+      supabaseAdminUpdated,
       databaseUpdated: !!dbResult,
     });
   } catch (error: any) {

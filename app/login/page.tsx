@@ -50,6 +50,8 @@ export default function LoginPage() {
   const [successMsg, setSuccessMsg] = useState<string | null>(null);
   const [resetSent, setResetSent] = useState(false);
   const [otpCode, setOtpCode] = useState('');
+  const [pendingVerificationEmail, setPendingVerificationEmail] = useState<string | null>(null);
+  const [resendingVerification, setResendingVerification] = useState(false);
   const [currentUser, setCurrentUser] = useState<any>(null);
   const [showSignOutConfirm, setShowSignOutConfirm] = useState(false);
   const [isConfirmingSignOut, setIsConfirmingSignOut] = useState(false);
@@ -84,13 +86,39 @@ export default function LoginPage() {
   }, [activeTab, clearGoogleOAuthWatchers]);
 
   useEffect(() => {
-    // Check if user came from a password recovery link
+    // Check query/hash params for password recovery, confirmation, or auth callback feedback
     if (typeof window !== 'undefined') {
       const hash = window.location.hash || '';
       const search = window.location.search || '';
-      if (hash.includes('type=recovery') || search.includes('type=recovery')) {
-        router.push('/reset-password' + (hash || search));
+      const searchParams = new URLSearchParams(search);
+      const hashParams = new URLSearchParams(hash.replace(/^#/, ''));
+      const searchType = (searchParams.get('type') || '').toLowerCase();
+      const hashType = (hashParams.get('type') || '').toLowerCase();
+
+      if (hashType === 'recovery' || searchType === 'recovery') {
+        router.push('/reset-password' + search + hash);
         return;
+      }
+
+      const tabParam = searchParams.get('tab');
+      if (tabParam === 'forgot_password') {
+        setActiveTab('forgot_password');
+      } else if (tabParam === 'signup') {
+        setActiveTab('email_signup');
+      }
+
+      if (searchParams.get('reset') === 'success') {
+        setSuccessMsg('Your password has been updated! Please sign in with your new password.');
+        setActiveTab('email_login');
+      } else if (searchParams.get('confirmed') === '1') {
+        setSuccessMsg('Your email has been confirmed! You can now sign in with your account.');
+        setActiveTab('email_login');
+      }
+
+      const urlError = searchParams.get('error') || hashParams.get('error');
+      const urlErrorDesc = searchParams.get('error_description') || hashParams.get('error_description');
+      if (urlError) {
+        setError(urlErrorDesc || 'Authentication could not be completed. Please try again.');
       }
     }
 
@@ -280,6 +308,59 @@ export default function LoginPage() {
     }
   };
 
+  const formatSupabaseEmailError = (err: any, fallback: string): string => {
+    const raw = String(err?.message || '').trim();
+    const lower = raw.toLowerCase();
+    const status = Number(err?.status || 0);
+    if (
+      status === 429 ||
+      lower.includes('rate limit') ||
+      lower.includes('over_email_send_rate_limit') ||
+      lower.includes('email rate limit')
+    ) {
+      return 'Email rate limit reached on Supabase built-in email service (free tier allows only 2 emails/hour). Please wait a while, or configure Custom SMTP in Supabase Dashboard.';
+    }
+    if (lower.includes('for security purposes, you can only request this after')) {
+      return raw;
+    }
+    if (lower.includes('email not confirmed')) {
+      return 'Your email address is not confirmed yet. Please click the verification link sent to your inbox (or spam folder), or click "Resend Verification Email" below.';
+    }
+    return raw || fallback;
+  };
+
+  const handleResendVerification = async () => {
+    const targetEmail = (pendingVerificationEmail || email || '').trim();
+    if (!targetEmail) {
+      setError('Please enter your email address first.');
+      return;
+    }
+    try {
+      setResendingVerification(true);
+      setError(null);
+      const emailRedirectTo =
+        typeof window !== 'undefined'
+          ? `${window.location.origin}/auth/callback?next=${encodeURIComponent('/login?confirmed=1')}`
+          : undefined;
+      const { error: resendError } = await supabase.auth.resend({
+        type: 'signup',
+        email: targetEmail,
+        options: {
+          emailRedirectTo,
+        },
+      });
+      if (resendError) {
+        setError(formatSupabaseEmailError(resendError, 'Could not resend verification email.'));
+        return;
+      }
+      setSuccessMsg(`Verification email re-sent to ${targetEmail}. Please check your inbox and spam folder.`);
+    } catch (err: any) {
+      setError(formatSupabaseEmailError(err, 'Could not resend verification email.'));
+    } finally {
+      setResendingVerification(false);
+    }
+  };
+
   const handleEmailSignIn = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!email || !password) {
@@ -291,7 +372,27 @@ export default function LoginPage() {
       setError(null);
       setSuccessMsg(null);
       setResetSent(false);
+      setPendingVerificationEmail(null);
       const cleanEmail = email.trim();
+
+      // Server-side brute-force rate-limit gate before attempting sign-in
+      const gateRes = await fetch('/api/auth/email', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          action: 'login_gate',
+          email: cleanEmail,
+        }),
+      }).catch(() => null);
+
+      if (gateRes && gateRes.status === 429) {
+        const gateData = await gateRes.json().catch(() => ({}));
+        setError(
+          gateData?.error ||
+            'Too many login attempts. Please wait a few minutes and try again.'
+        );
+        return;
+      }
 
       const { data, error } = await supabase.auth.signInWithPassword({
         email: cleanEmail,
@@ -299,7 +400,7 @@ export default function LoginPage() {
       });
 
       if (!error && data?.user) {
-        fetch('/api/auth/email', {
+        await fetch('/api/auth/email', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
@@ -307,16 +408,31 @@ export default function LoginPage() {
             email: cleanEmail,
             password,
             displayName: data.user.user_metadata?.full_name,
-            supabaseUid: data.user.id,
             supabaseAccessToken: data.session?.access_token,
             forceSync: true,
           }),
         }).catch(() => {});
 
+        if (data.session?.access_token) {
+          await fetch('/api/auth/sync', {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              Authorization: `Bearer ${data.session.access_token}`,
+            },
+          }).catch(() => {});
+        }
+
         if (typeof window !== 'undefined') {
           localStorage.setItem('retail_calc_auth_user', JSON.stringify(data.user));
         }
         router.push('/');
+        return;
+      }
+
+      if (error && (error.message || '').toLowerCase().includes('email not confirmed')) {
+        setPendingVerificationEmail(cleanEmail);
+        setError(formatSupabaseEmailError(error, 'Email not confirmed.'));
         return;
       }
 
@@ -340,9 +456,14 @@ export default function LoginPage() {
         return;
       }
 
-      setError(fallbackData?.error || error?.message || 'Invalid email or password.');
+      if (fallbackRes.status === 429) {
+        setError(fallbackData?.error || 'Too many failed login attempts. Please try again later.');
+        return;
+      }
+
+      setError(formatSupabaseEmailError(error, fallbackData?.error || 'Invalid email or password.'));
     } catch (err: any) {
-      setError(err?.message || 'Invalid email or password.');
+      setError(formatSupabaseEmailError(err, 'Invalid email or password.'));
     } finally {
       setLoading(false);
     }
@@ -363,13 +484,19 @@ export default function LoginPage() {
       setError(null);
       setSuccessMsg(null);
       setResetSent(false);
+      setPendingVerificationEmail(null);
       const cleanEmail = email.trim();
       const cleanName = displayName.trim() || cleanEmail.split('@')[0] || 'Store Retailer';
+      const emailRedirectTo =
+        typeof window !== 'undefined'
+          ? `${window.location.origin}/auth/callback?next=${encodeURIComponent('/login?confirmed=1')}`
+          : undefined;
 
       const { data, error } = await supabase.auth.signUp({
         email: cleanEmail,
         password,
         options: {
+          emailRedirectTo,
           data: { full_name: cleanName },
         },
       });
@@ -386,7 +513,7 @@ export default function LoginPage() {
           password,
         });
         if (!signInErr && signInData?.user) {
-          fetch('/api/auth/email', {
+          await fetch('/api/auth/email', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({
@@ -394,7 +521,6 @@ export default function LoginPage() {
               email: cleanEmail,
               password,
               displayName: cleanName,
-              supabaseUid: signInData.user.id,
               supabaseAccessToken: signInData.session?.access_token,
               forceSync: true,
             }),
@@ -407,38 +533,25 @@ export default function LoginPage() {
           return;
         }
 
-        const fallbackRes = await fetch('/api/auth/email', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            action: 'signup',
-            email: cleanEmail,
-            password,
-            displayName: cleanName,
-            supabaseUid: data?.user?.id,
-          }),
-        });
-        const fallbackData = await fallbackRes.json().catch(() => ({}));
-
-        if (fallbackRes.ok && fallbackData?.success && fallbackData?.user) {
-          if (typeof window !== 'undefined') {
-            localStorage.setItem('retail_calc_auth_user', JSON.stringify(fallbackData.user));
-          }
-          setCurrentUser(fallbackData.user);
-          router.push('/');
+        if (signInErr && (signInErr.message || '').toLowerCase().includes('email not confirmed')) {
+          setPendingVerificationEmail(cleanEmail);
+          setError(formatSupabaseEmailError(signInErr, 'This email is already registered but not confirmed yet.'));
+          setActiveTab('email_login');
           return;
         }
 
-        setError(
-          fallbackData?.error ||
-            'An account with this email already exists. Please sign in with your password.'
-        );
+        setError('An account with this email already exists. Please sign in with your password, or use "Forgot Password?".');
         setActiveTab('email_login');
         return;
       }
 
       if (error) {
-        const fallbackRes = await fetch('/api/auth/email', {
+        setError(formatSupabaseEmailError(error, 'Unable to register.'));
+        return;
+      }
+
+      if (data?.session && data?.user) {
+        await fetch('/api/auth/email', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
@@ -446,57 +559,27 @@ export default function LoginPage() {
             email: cleanEmail,
             password,
             displayName: cleanName,
+            supabaseAccessToken: data.session.access_token,
+            forceSync: true,
           }),
-        });
-        const fallbackData = await fallbackRes.json().catch(() => ({}));
-        if (fallbackRes.ok && fallbackData?.success && fallbackData?.user) {
-          if (typeof window !== 'undefined') {
-            localStorage.setItem('retail_calc_auth_user', JSON.stringify(fallbackData.user));
-          }
-          setCurrentUser(fallbackData.user);
-          router.push('/');
-          return;
-        }
-        setError(fallbackData?.error || error.message || 'Unable to register.');
-        return;
-      }
+        }).catch(() => null);
 
-      const syncRes = await fetch('/api/auth/email', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          action: 'signup',
-          email: cleanEmail,
-          password,
-          displayName: cleanName,
-          supabaseUid: data?.user?.id,
-          supabaseAccessToken: data?.session?.access_token,
-          forceSync: true,
-        }),
-      }).catch(() => null);
-      const syncData = syncRes ? await syncRes.json().catch(() => ({})) : {};
-
-      if (data?.session && data?.user) {
         if (typeof window !== 'undefined') {
           localStorage.setItem('retail_calc_auth_user', JSON.stringify(data.user));
         }
         router.push('/');
-      } else {
-        const activeUser = data?.user || syncData?.user;
-        if (activeUser) {
-          if (typeof window !== 'undefined') {
-            localStorage.setItem('retail_calc_auth_user', JSON.stringify(activeUser));
-          }
-          setCurrentUser(activeUser);
-          router.push('/');
-        } else {
-          setSuccessMsg('Account created successfully! You can now sign in.');
-          setResetSent(false);
-          setActiveTab('email_login');
-        }
+        return;
       }
+
+      // Email confirmation required in Supabase (data.session is null)
+      setPendingVerificationEmail(cleanEmail);
+      setSuccessMsg(
+        `Account created! We sent a verification link to ${cleanEmail}. Please open your inbox (or spam folder) and confirm your email before signing in.`
+      );
+      setResetSent(false);
+      setActiveTab('email_login');
     } catch (err: any) {
-      setError(err?.message || 'Unable to register.');
+      setError(formatSupabaseEmailError(err, 'Unable to register.'));
     } finally {
       setLoading(false);
     }
@@ -511,15 +594,19 @@ export default function LoginPage() {
     try {
       setLoading(true);
       setError(null);
-      const redirectUrl = typeof window !== 'undefined' ? `${window.location.origin}/reset-password` : undefined;
+      setSuccessMsg(null);
+      const redirectUrl =
+        typeof window !== 'undefined'
+          ? `${window.location.origin}/auth/callback?next=/reset-password&type=recovery`
+          : undefined;
       const { error } = await supabase.auth.resetPasswordForEmail(email.trim(), {
         redirectTo: redirectUrl,
       });
       if (error) throw error;
       setResetSent(true);
-      setSuccessMsg(`Password reset email sent to ${email.trim()}! Please check your inbox.`);
+      setSuccessMsg(`Password reset email sent to ${email.trim()}! Please check your inbox or spam folder.`);
     } catch (err: any) {
-      setError(err?.message || 'Failed to send password reset email.');
+      setError(formatSupabaseEmailError(err, 'Failed to send password reset email.'));
     } finally {
       setLoading(false);
     }
@@ -540,21 +627,19 @@ export default function LoginPage() {
       setError(null);
       const cleanToken = otpCode.trim();
 
-      // If user pasted a full URL, extract token or access_token
       let tokenToVerify = cleanToken;
       if (cleanToken.includes('token=')) {
         const match = cleanToken.match(/token=([a-zA-Z0-9_-]+)/);
         if (match && match[1]) tokenToVerify = match[1];
       }
 
-      const { data, error: otpError } = await supabase.auth.verifyOtp({
+      const { error: otpError } = await supabase.auth.verifyOtp({
         email: email.trim(),
         token: tokenToVerify,
         type: 'recovery',
       });
 
       if (otpError) {
-        // Attempt 'email' type fallback
         const { error: emailError } = await supabase.auth.verifyOtp({
           email: email.trim(),
           token: tokenToVerify,
@@ -586,17 +671,17 @@ export default function LoginPage() {
       setLoading(true);
       setError(null);
 
-      let updateOk = false;
+      let supabaseUpdated = false;
       let updateErrMsg = '';
 
-      // 1. Try Supabase updateUser
+      // 1. Update password in Supabase Auth
       try {
-        const { error } = await supabase.auth.updateUser({
+        const { data: updatedData, error } = await supabase.auth.updateUser({
           password: newPassword,
         });
-        if (!error) {
-          updateOk = true;
-        } else {
+        if (!error && updatedData?.user) {
+          supabaseUpdated = true;
+        } else if (error) {
           console.warn('Supabase client updateUser warning:', error.message);
           updateErrMsg = error.message;
         }
@@ -606,6 +691,7 @@ export default function LoginPage() {
       }
 
       // 2. Call backend /api/auth/reset-password API
+      let serverAdminUpdated = false;
       try {
         const { data: { session } } = await supabase.auth.getSession();
         const token = session?.access_token;
@@ -622,30 +708,32 @@ export default function LoginPage() {
             confirmPassword,
             token,
             email: currentEmail,
-            uid: currentUser?.id || session?.user?.id,
           }),
         });
 
-        if (res.ok) {
-          updateOk = true;
-        } else if (!updateOk) {
-          const data = await res.json().catch(() => ({}));
+        const data = await res.json().catch(() => ({}));
+        if (res.ok && data?.supabaseAdminUpdated) {
+          serverAdminUpdated = true;
+        } else if (!res.ok && !supabaseUpdated) {
           throw new Error(data.error || updateErrMsg || 'Failed to update password.');
         }
       } catch (backendErr: any) {
-        if (!updateOk) {
+        if (!supabaseUpdated) {
           throw backendErr;
         }
       }
 
-      if (!updateOk) {
-        throw new Error(updateErrMsg || 'Failed to update password. Link may have expired.');
+      if (!supabaseUpdated && !serverAdminUpdated) {
+        throw new Error(
+          updateErrMsg || 'Failed to update password in Supabase Auth. Your recovery session may have expired.'
+        );
       }
 
       setSuccessMsg('Your password has been successfully updated!');
       setPassword(newPassword);
       setNewPassword('');
       setConfirmPassword('');
+      setOtpCode('');
       if (currentUser) {
         setActiveTab('google');
       } else {
@@ -1056,6 +1144,22 @@ export default function LoginPage() {
                     )}
                   </div>
 
+                  {pendingVerificationEmail && activeTab === 'email_login' && (
+                    <div className="bg-amber-50 border border-amber-200 rounded-xl p-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs text-amber-900">
+                      <span className="leading-relaxed">
+                        Didn&apos;t receive the confirmation email for <strong>{pendingVerificationEmail}</strong>?
+                      </span>
+                      <button
+                        type="button"
+                        onClick={handleResendVerification}
+                        disabled={resendingVerification}
+                        className="px-3 py-1.5 bg-white border border-amber-300 text-amber-900 font-bold rounded-lg hover:bg-amber-100/60 transition-colors cursor-pointer disabled:opacity-50 shrink-0"
+                      >
+                        {resendingVerification ? 'Sending...' : 'Resend Verification Email'}
+                      </button>
+                    </div>
+                  )}
+
                   <button
                     type="submit"
                     disabled={loading}
@@ -1131,8 +1235,31 @@ export default function LoginPage() {
                       </div>
                       <h4 className="font-bold text-emerald-900 text-base">Reset Link Sent</h4>
                       <p className="text-xs text-emerald-700 max-w-xs mx-auto leading-relaxed">
-                        We sent a password reset link to <strong className="font-semibold">{email}</strong>. Please check your inbox.
+                        We sent a password reset link to <strong className="font-semibold">{email}</strong>. Please check your inbox or spam folder and open the link in this browser.
                       </p>
+
+                      <form onSubmit={handleVerifyOtp} className="pt-2 border-t border-emerald-200/80 text-left space-y-2">
+                        <label className="block text-[11px] font-bold text-emerald-900">
+                          Have a 6-digit recovery code from the email?
+                        </label>
+                        <div className="flex gap-2">
+                          <input
+                            type="text"
+                            inputMode="numeric"
+                            value={otpCode}
+                            onChange={(e) => setOtpCode(e.target.value)}
+                            placeholder="Enter 6-digit code"
+                            className="flex-1 bg-white text-slate-900 font-medium placeholder:text-slate-400 border border-emerald-300 rounded-xl py-2 px-3 text-xs focus:outline-none focus:border-emerald-600"
+                          />
+                          <button
+                            type="submit"
+                            disabled={loading || !otpCode.trim()}
+                            className="px-3.5 py-2 bg-emerald-700 hover:bg-emerald-800 text-white font-bold text-xs rounded-xl transition-colors cursor-pointer disabled:opacity-50 shrink-0"
+                          >
+                            Verify Code
+                          </button>
+                        </div>
+                      </form>
 
                       <div className="pt-2 flex flex-col sm:flex-row gap-2">
                         <button

@@ -91,6 +91,8 @@ export default function AuthHeader({
   const [displayName, setDisplayName] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [resetSent, setResetSent] = useState(false);
+  const [pendingVerificationEmail, setPendingVerificationEmail] = useState<string | null>(null);
+  const [resendingVerification, setResendingVerification] = useState(false);
   const [syncing, setSyncing] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [successMsg, setSuccessMsg] = useState<string | null>(null);
@@ -477,6 +479,59 @@ export default function AuthHeader({
     }
   };
 
+  const formatSupabaseEmailError = (err: any, fallback: string): string => {
+    const raw = String(err?.message || '').trim();
+    const lower = raw.toLowerCase();
+    const status = Number(err?.status || 0);
+    if (
+      status === 429 ||
+      lower.includes('rate limit') ||
+      lower.includes('over_email_send_rate_limit') ||
+      lower.includes('email rate limit')
+    ) {
+      return 'Email rate limit reached on Supabase built-in email service (free tier allows only 2 emails/hour). Please wait a while, or configure Custom SMTP in Supabase Dashboard.';
+    }
+    if (lower.includes('for security purposes, you can only request this after')) {
+      return raw;
+    }
+    if (lower.includes('email not confirmed')) {
+      return 'Your email address is not confirmed yet. Please click the verification link sent to your inbox (or spam folder), or click "Resend Verification Email" below.';
+    }
+    return raw || fallback;
+  };
+
+  const handleResendVerification = async () => {
+    const targetEmail = (pendingVerificationEmail || email || '').trim();
+    if (!targetEmail) {
+      setError('Please enter your email address first.');
+      return;
+    }
+    try {
+      setResendingVerification(true);
+      setError(null);
+      const emailRedirectTo =
+        typeof window !== 'undefined'
+          ? `${window.location.origin}/auth/callback?next=${encodeURIComponent('/login?confirmed=1')}`
+          : undefined;
+      const { error: resendError } = await supabase.auth.resend({
+        type: 'signup',
+        email: targetEmail,
+        options: {
+          emailRedirectTo,
+        },
+      });
+      if (resendError) {
+        setError(formatSupabaseEmailError(resendError, 'Could not resend verification email.'));
+        return;
+      }
+      setSuccessMsg(`Verification email re-sent to ${targetEmail}. Please check your inbox and spam folder.`);
+    } catch (err: any) {
+      setError(formatSupabaseEmailError(err, 'Could not resend verification email.'));
+    } finally {
+      setResendingVerification(false);
+    }
+  };
+
   const handleEmailSignIn = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!email || !password) {
@@ -488,6 +543,7 @@ export default function AuthHeader({
       setError(null);
       setSuccessMsg(null);
       setResetSent(false);
+      setPendingVerificationEmail(null);
       const cleanEmail = email.trim();
 
       // Server-side brute-force rate-limit gate before attempting sign-in
@@ -515,7 +571,7 @@ export default function AuthHeader({
       });
 
       if (!error && data?.user) {
-        fetch('/api/auth/email', {
+        await fetch('/api/auth/email', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
@@ -539,7 +595,14 @@ export default function AuthHeader({
         return;
       }
 
-      // Fallback to backend email auth store (handles accounts with pending email confirmation or reset passwords)
+      // Surface unconfirmed email error directly with resend option instead of masking it as invalid password
+      if (error && (error.message || '').toLowerCase().includes('email not confirmed')) {
+        setPendingVerificationEmail(cleanEmail);
+        setError(formatSupabaseEmailError(error, 'Email not confirmed.'));
+        return;
+      }
+
+      // Fallback to backend email auth store only for legacy locally stored credentials
       const fallbackRes = await fetch('/api/auth/email', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -563,9 +626,14 @@ export default function AuthHeader({
         return;
       }
 
-      setError(fallbackData?.error || error?.message || 'Invalid email or password.');
+      if (fallbackRes.status === 429) {
+        setError(fallbackData?.error || 'Too many failed login attempts. Please try again later.');
+        return;
+      }
+
+      setError(formatSupabaseEmailError(error, fallbackData?.error || 'Invalid email or password.'));
     } catch (err: any) {
-      setError(err?.message || 'Invalid email or password.');
+      setError(formatSupabaseEmailError(err, 'Invalid email or password.'));
     } finally {
       setActionLoading(false);
     }
@@ -586,13 +654,19 @@ export default function AuthHeader({
       setError(null);
       setSuccessMsg(null);
       setResetSent(false);
+      setPendingVerificationEmail(null);
       const cleanEmail = email.trim();
       const cleanName = displayName.trim() || cleanEmail.split('@')[0] || 'Store Retailer';
+      const emailRedirectTo =
+        typeof window !== 'undefined'
+          ? `${window.location.origin}/auth/callback?next=${encodeURIComponent('/login?confirmed=1')}`
+          : undefined;
 
       const { data, error } = await supabase.auth.signUp({
         email: cleanEmail,
         password,
         options: {
+          emailRedirectTo,
           data: {
             full_name: cleanName,
           },
@@ -612,7 +686,7 @@ export default function AuthHeader({
           password,
         });
         if (!signInErr && signInData?.user) {
-          fetch('/api/auth/email', {
+          await fetch('/api/auth/email', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({
@@ -620,7 +694,6 @@ export default function AuthHeader({
               email: cleanEmail,
               password,
               displayName: cleanName,
-              supabaseUid: signInData.user.id,
               supabaseAccessToken: signInData.session?.access_token,
               forceSync: true,
             }),
@@ -637,43 +710,26 @@ export default function AuthHeader({
           return;
         }
 
-        // 2. Check / initialize via backend email auth store
-        const fallbackRes = await fetch('/api/auth/email', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            action: 'signup',
-            email: cleanEmail,
-            password,
-            displayName: cleanName,
-            supabaseUid: data?.user?.id,
-          }),
-        });
-        const fallbackData = await fallbackRes.json().catch(() => ({}));
-
-        if (fallbackRes.ok && fallbackData?.success && fallbackData?.user) {
-          if (typeof window !== 'undefined') {
-            localStorage.setItem('retail_calc_auth_user', JSON.stringify(fallbackData.user));
-          }
-          setUser(fallbackData.user);
-          setShowModal(false);
-          setIsFullPage(false);
-          if (onUserChanged) onUserChanged(fallbackData.user);
-          onSyncHistoryRef.current?.();
+        if (signInErr && (signInErr.message || '').toLowerCase().includes('email not confirmed')) {
+          setPendingVerificationEmail(cleanEmail);
+          setError(formatSupabaseEmailError(signInErr, 'This email is already registered but not confirmed yet.'));
+          setActiveTab('email_login');
           return;
         }
 
-        setError(
-          fallbackData?.error ||
-            'An account with this email already exists. Please sign in with your password.'
-        );
+        setError('An account with this email already exists. Please sign in with your password, or use "Forgot Password?".');
         setActiveTab('email_login');
         return;
       }
 
       if (error) {
-        // Fallback to backend email registration if Supabase email rate-limit or config error occurs
-        const fallbackRes = await fetch('/api/auth/email', {
+        setError(formatSupabaseEmailError(error, 'Could not create account with this email.'));
+        return;
+      }
+
+      // If Supabase returned an active session (email auto-confirm is enabled), sign in immediately
+      if (data?.session && data?.user) {
+        await fetch('/api/auth/email', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
@@ -681,41 +737,11 @@ export default function AuthHeader({
             email: cleanEmail,
             password,
             displayName: cleanName,
+            supabaseAccessToken: data.session.access_token,
+            forceSync: true,
           }),
-        });
-        const fallbackData = await fallbackRes.json().catch(() => ({}));
-        if (fallbackRes.ok && fallbackData?.success && fallbackData?.user) {
-          if (typeof window !== 'undefined') {
-            localStorage.setItem('retail_calc_auth_user', JSON.stringify(fallbackData.user));
-          }
-          setUser(fallbackData.user);
-          setShowModal(false);
-          setIsFullPage(false);
-          if (onUserChanged) onUserChanged(fallbackData.user);
-          onSyncHistoryRef.current?.();
-          return;
-        }
-        setError(fallbackData?.error || error.message || 'Could not create account with this email.');
-        return;
-      }
+        }).catch(() => null);
 
-      // Sync new account credentials to backend store
-      const syncRes = await fetch('/api/auth/email', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          action: 'signup',
-          email: cleanEmail,
-          password,
-          displayName: cleanName,
-          supabaseUid: data?.user?.id,
-          supabaseAccessToken: data?.session?.access_token,
-          forceSync: true,
-        }),
-      }).catch(() => null);
-      const syncData = syncRes ? await syncRes.json().catch(() => ({})) : {};
-
-      if (data?.session && data?.user) {
         if (typeof window !== 'undefined') {
           localStorage.setItem('retail_calc_auth_user', JSON.stringify(data.user));
         }
@@ -724,26 +750,19 @@ export default function AuthHeader({
         setIsFullPage(false);
         if (onUserChanged) onUserChanged(data.user);
         await syncUserToCloudSql(data.user);
-      } else {
-        const activeUser = data?.user || syncData?.user;
-        if (activeUser) {
-          if (typeof window !== 'undefined') {
-            localStorage.setItem('retail_calc_auth_user', JSON.stringify(activeUser));
-          }
-          setUser(activeUser);
-          setShowModal(false);
-          setIsFullPage(false);
-          if (onUserChanged) onUserChanged(activeUser);
-          onSyncHistoryRef.current?.();
-        } else {
-          setSuccessMsg('Account created successfully! You can now sign in.');
-          setError(null);
-          setResetSent(false);
-          setActiveTab('email_login');
-        }
+        return;
       }
+
+      // Email confirmation is required in Supabase (data.session is null): inform user honestly
+      setPendingVerificationEmail(cleanEmail);
+      setSuccessMsg(
+        `Account created! We sent a verification link to ${cleanEmail}. Please open your inbox (or spam folder) and confirm your email before signing in.`
+      );
+      setError(null);
+      setResetSent(false);
+      setActiveTab('email_login');
     } catch (err: any) {
-      setError(err?.message || 'Could not create account with this email.');
+      setError(formatSupabaseEmailError(err, 'Could not create account with this email.'));
     } finally {
       setActionLoading(false);
     }
@@ -784,14 +803,18 @@ export default function AuthHeader({
     try {
       setActionLoading(true);
       setError(null);
-      const redirectUrl = typeof window !== 'undefined' ? `${window.location.origin}/reset-password` : undefined;
+      setSuccessMsg(null);
+      const redirectUrl =
+        typeof window !== 'undefined'
+          ? `${window.location.origin}/auth/callback?next=/reset-password&type=recovery`
+          : undefined;
       const { error } = await supabase.auth.resetPasswordForEmail(email.trim(), {
         redirectTo: redirectUrl,
       });
       if (error) throw error;
       setResetSent(true);
     } catch (err: any) {
-      setError(err?.message || 'Failed to send password reset email.');
+      setError(formatSupabaseEmailError(err, 'Failed to send password reset email.'));
     } finally {
       setActionLoading(false);
     }
@@ -818,7 +841,7 @@ export default function AuthHeader({
         if (match && match[1]) tokenToVerify = match[1];
       }
 
-      const { data, error: otpError } = await supabase.auth.verifyOtp({
+      const { error: otpError } = await supabase.auth.verifyOtp({
         email: email.trim(),
         token: tokenToVerify,
         type: 'recovery',
@@ -833,6 +856,7 @@ export default function AuthHeader({
         if (emailError) throw otpError;
       }
 
+      setSuccessMsg('Code verified! Please set your new password below.');
       setActiveTab('update_password');
     } catch (err: any) {
       setError(err?.message || 'Invalid or expired code. Please check your email and try again.');
@@ -855,17 +879,17 @@ export default function AuthHeader({
       setActionLoading(true);
       setError(null);
 
-      let updateOk = false;
+      let supabaseUpdated = false;
       let updateErrMsg = '';
 
-      // 1. Try Supabase Auth updateUser
+      // 1. Update password in Supabase Auth
       try {
-        const { error } = await supabase.auth.updateUser({
+        const { data: updatedData, error } = await supabase.auth.updateUser({
           password: newPassword,
         });
-        if (!error) {
-          updateOk = true;
-        } else {
+        if (!error && updatedData?.user) {
+          supabaseUpdated = true;
+        } else if (error) {
           console.warn('Supabase updateUser warning:', error.message);
           updateErrMsg = error.message;
         }
@@ -874,7 +898,8 @@ export default function AuthHeader({
         updateErrMsg = authErr?.message || '';
       }
 
-      // 2. Call backend /api/auth/reset-password API as fallback / sync
+      // 2. Sync password hash & audit log via backend API
+      let serverAdminUpdated = false;
       try {
         const { data: { session } } = await supabase.auth.getSession();
         const token = session?.access_token;
@@ -891,30 +916,32 @@ export default function AuthHeader({
             confirmPassword,
             token,
             email: currentEmail,
-            uid: user?.id || session?.user?.id,
           }),
         });
 
-        if (res.ok) {
-          updateOk = true;
-        } else if (!updateOk) {
-          const data = await res.json().catch(() => ({}));
+        const data = await res.json().catch(() => ({}));
+        if (res.ok && data?.supabaseAdminUpdated) {
+          serverAdminUpdated = true;
+        } else if (!res.ok && !supabaseUpdated) {
           throw new Error(data.error || updateErrMsg || 'Failed to update password.');
         }
       } catch (backendErr: any) {
-        if (!updateOk) {
+        if (!supabaseUpdated) {
           throw backendErr;
         }
       }
 
-      if (!updateOk) {
-        throw new Error(updateErrMsg || 'Failed to update password. Link may have expired.');
+      if (!supabaseUpdated && !serverAdminUpdated) {
+        throw new Error(
+          updateErrMsg || 'Failed to update password in Supabase Auth. Your recovery session may have expired.'
+        );
       }
 
       setSuccessMsg('Your password has been changed successfully!');
       setPassword(newPassword);
       setNewPassword('');
       setConfirmPassword('');
+      setOtpCode('');
       setResetSent(false);
       if (user) {
         setActiveTab('google');
@@ -1607,6 +1634,21 @@ export default function AuthHeader({
                           </div>
                         )}
                       </div>
+                      {pendingVerificationEmail && activeTab === 'email_login' && (
+                        <div className="bg-amber-50 dark:bg-amber-950/50 border border-amber-200 dark:border-amber-500/40 rounded-xl p-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs text-amber-900 dark:text-amber-200">
+                          <span className="leading-relaxed">
+                            Didn&apos;t receive the confirmation email for <strong>{pendingVerificationEmail}</strong>?
+                          </span>
+                          <button
+                            type="button"
+                            onClick={handleResendVerification}
+                            disabled={resendingVerification}
+                            className="px-3 py-1.5 bg-white dark:bg-slate-900 border border-amber-300 dark:border-amber-500/50 text-amber-900 dark:text-amber-200 font-bold rounded-lg hover:bg-amber-100/60 transition-colors cursor-pointer disabled:opacity-50 shrink-0"
+                          >
+                            {resendingVerification ? 'Sending...' : 'Resend Verification Email'}
+                          </button>
+                        </div>
+                      )}
                       <button
                         type="submit"
                         disabled={actionLoading}
@@ -1696,8 +1738,30 @@ export default function AuthHeader({
                           </div>
                           <h4 className="font-bold text-emerald-900 text-base">Reset Link Sent</h4>
                           <p className="text-xs text-emerald-700 max-w-xs mx-auto leading-relaxed">
-                            We sent a password reset link to <strong className="font-semibold">{email}</strong>. Please check your inbox and click the link to reset your password.
+                            We sent a password reset link to <strong className="font-semibold">{email}</strong>. Please check your inbox or spam folder and open the link in this browser.
                           </p>
+                          <form onSubmit={handleVerifyOtp} className="pt-2 border-t border-emerald-200/80 text-left space-y-2">
+                            <label className="block text-[11px] font-bold text-emerald-900">
+                              Have a 6-digit recovery code from the email?
+                            </label>
+                            <div className="flex gap-2">
+                              <input
+                                type="text"
+                                inputMode="numeric"
+                                value={otpCode}
+                                onChange={(e) => setOtpCode(e.target.value)}
+                                placeholder="Enter 6-digit code"
+                                className="flex-1 bg-white text-slate-900 font-medium placeholder:text-slate-400 border border-emerald-300 rounded-xl py-2 px-3 text-xs focus:outline-none focus:border-emerald-600"
+                              />
+                              <button
+                                type="submit"
+                                disabled={actionLoading || !otpCode.trim()}
+                                className="px-3.5 py-2 bg-emerald-700 hover:bg-emerald-800 text-white font-bold text-xs rounded-xl transition-colors cursor-pointer disabled:opacity-50 shrink-0"
+                              >
+                                Verify Code
+                              </button>
+                            </div>
+                          </form>
                           <div className="pt-2 flex flex-col sm:flex-row gap-2">
                             <button
                               type="button"

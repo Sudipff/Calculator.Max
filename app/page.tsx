@@ -631,14 +631,31 @@ export default function RetailCalc() {
     }
   }, [currentUser, loadUserHistory]);
 
-  // Intercept Supabase password recovery links and route to /reset-password
+  // Intercept Supabase password recovery & email verification links landing on root Site URL
   useEffect(() => {
     if (typeof window === 'undefined') return;
 
     const hash = window.location.hash || '';
     const search = window.location.search || '';
+    const searchParams = new URLSearchParams(search);
+    const hashParams = new URLSearchParams(hash.replace(/^#/, ''));
 
-    if (hash.includes('type=recovery') || search.includes('type=recovery')) {
+    const searchType = (searchParams.get('type') || '').toLowerCase();
+    const hashType = (hashParams.get('type') || '').toLowerCase();
+    const tokenHash = searchParams.get('token_hash');
+    const urlError = searchParams.get('error') || hashParams.get('error') || searchParams.get('error_code') || hashParams.get('error_code');
+
+    if (hashType === 'recovery' || searchType === 'recovery') {
+      window.location.replace('/reset-password' + search + hash);
+      return;
+    }
+
+    if (tokenHash && (searchType === 'signup' || searchType === 'email' || searchType === 'magiclink')) {
+      window.location.replace('/auth/callback' + search);
+      return;
+    }
+
+    if (urlError && (urlError === 'otp_expired' || urlError === 'access_denied' || hash.includes('error_description='))) {
       window.location.replace('/reset-password' + search + hash);
       return;
     }
@@ -666,9 +683,8 @@ export default function RetailCalc() {
         data: { subscription },
       } = supabase.auth.onAuthStateChange((event) => {
         if (event === 'PASSWORD_RECOVERY') {
-          const currentHash = typeof window !== 'undefined' ? window.location.hash : '';
-          const currentSearch = typeof window !== 'undefined' ? window.location.search : '';
-          window.location.replace('/reset-password' + currentSearch + currentHash);
+          // Strip consumed ?code= or hash tokens so /reset-password uses the active recovery session cleanly
+          window.location.replace('/reset-password?verified=1');
         }
       });
       return () => {
