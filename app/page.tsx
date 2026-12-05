@@ -192,38 +192,49 @@ const AnimatedDeleteButton = dynamic(() => import('../components/AnimatedDeleteB
 
 const prefetchedTabChunks = new Set<string>();
 function prefetchTabChunk(tab: string): void {
-  if (typeof window === 'undefined' || prefetchedTabChunks.has(tab)) return;
+  if (
+    process.env.NODE_ENV !== 'production' ||
+    typeof window === 'undefined' ||
+    prefetchedTabChunks.has(tab)
+  ) {
+    return;
+  }
   prefetchedTabChunks.add(tab);
+  const runImport = (loader: () => Promise<unknown>) => {
+    void loader().catch(() => {
+      prefetchedTabChunks.delete(tab);
+    });
+  };
   switch (tab) {
     case 'bill':
-      void import('../components/PosBillingView');
+      runImport(() => import('../components/PosBillingView'));
       break;
     case 'history':
-      void import('../components/HistoryView');
+      runImport(() => import('../components/HistoryView'));
       break;
     case 'notes':
-      void import('../components/NotesManager/NotesView');
+      runImport(() => import('../components/NotesManager/NotesView'));
       break;
     case 'tasks':
-      void import('../components/NotesManager/TasksView');
+      runImport(() => import('../components/NotesManager/TasksView'));
       break;
     case 'profile':
-      void import('../components/ProfileSettingsView');
+      runImport(() => import('../components/ProfileSettingsView'));
       break;
     case 'calculator':
-      void import('../components/ScientificCalculator');
+      runImport(() => import('../components/ScientificCalculator'));
       break;
     case 'age':
-      void import('../components/AgeCalculator');
+      runImport(() => import('../components/AgeCalculator'));
       break;
     case 'emi':
-      void import('../components/EmiCalculator');
+      runImport(() => import('../components/EmiCalculator'));
       break;
     case 'wishlist':
-      void import('../components/WishlistPlanner');
+      runImport(() => import('../components/WishlistPlanner'));
       break;
     case 'currency':
-      void import('../components/CurrencyExchange');
+      runImport(() => import('../components/CurrencyExchange'));
       break;
     default:
       break;

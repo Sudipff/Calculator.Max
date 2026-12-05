@@ -116,10 +116,12 @@ export function scheduleBackgroundSync(fn: () => void, timeoutMs = 400): () => v
 }
 
 /**
- * Checks whether the current network connection allows low-priority idle chunk prefetching.
- * Respects Data Saver mode and slow 2G connections to protect bandwidth and cold start.
+ * Checks whether the current environment and network connection allow low-priority idle chunk prefetching.
+ * Disabled in development so speculative imports do not saturate the single-threaded Next.js dev compiler,
+ * and respects Data Saver mode and slow 2G connections in production.
  */
 export function shouldPrefetchIdleChunks(): boolean {
+  if (process.env.NODE_ENV !== 'production') return false;
   if (typeof navigator === 'undefined') return false;
   if (navigator.onLine === false) return false;
   const conn = (

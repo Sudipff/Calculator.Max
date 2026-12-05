@@ -78,20 +78,31 @@ import { scheduleBackgroundSync, shouldPrefetchIdleChunks } from '@/lib/cacheFir
 
 const prefetchedProfileChunks = new Set<string>();
 function prefetchProfileSubView(name: 'subscription' | 'backup' | 'devices' | 'currency'): void {
-  if (typeof window === 'undefined' || prefetchedProfileChunks.has(name)) return;
+  if (
+    process.env.NODE_ENV !== 'production' ||
+    typeof window === 'undefined' ||
+    prefetchedProfileChunks.has(name)
+  ) {
+    return;
+  }
   prefetchedProfileChunks.add(name);
+  const runImport = (loader: () => Promise<unknown>) => {
+    void loader().catch(() => {
+      prefetchedProfileChunks.delete(name);
+    });
+  };
   switch (name) {
     case 'subscription':
-      void import('./SubscriptionView');
+      runImport(() => import('./SubscriptionView'));
       break;
     case 'backup':
-      void import('./BackupSettingsView');
+      runImport(() => import('./BackupSettingsView'));
       break;
     case 'devices':
-      void import('./ActiveDevicesPanel');
+      runImport(() => import('./ActiveDevicesPanel'));
       break;
     case 'currency':
-      void import('./CurrencySelectionModal');
+      runImport(() => import('./CurrencySelectionModal'));
       break;
   }
 }
