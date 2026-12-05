@@ -404,15 +404,49 @@ export default function AuthHeader({
   }, [supabase]);
 
   // Multi-device session heartbeat & real-time remote termination watcher
+  // Coordinated across browser tabs with debouncing + 429 backoff to prevent rate limiting
   useEffect(() => {
     const activeUid = user?.id;
     if (!activeUid || activeUid === 'demo-user-pro') return;
 
     let cancelled = false;
+    let inFlight = false;
+    let debounceTimer: number | null = null;
+    let backoffUntilMs = 0;
+    let consecutive429s = 0;
     const deviceId = getOrCreateClientDeviceId();
+    const heartbeatStorageKey = `calcmax_hb_ts_${activeUid}_${deviceId}`;
+    const HEARTBEAT_MIN_GAP_MS = 90_000; // Cross-tab minimum 90s between heartbeats
+    const HEARTBEAT_POLL_INTERVAL_MS = 180_000; // 3-minute steady-state visible polling
 
-    const runHeartbeat = async () => {
-      if (cancelled || remoteRevokeInProgressRef.current) return;
+    const readLastHeartbeatMs = (): number => {
+      try {
+        const raw = window.localStorage.getItem(heartbeatStorageKey);
+        const parsed = raw ? Number(raw) : 0;
+        return Number.isFinite(parsed) ? parsed : 0;
+      } catch {
+        return 0;
+      }
+    };
+
+    const writeLastHeartbeatMs = (ts: number) => {
+      try {
+        window.localStorage.setItem(heartbeatStorageKey, String(ts));
+      } catch {
+        // Ignore storage quota / private mode restrictions
+      }
+    };
+
+    const runHeartbeat = async (force = false) => {
+      if (cancelled || inFlight || remoteRevokeInProgressRef.current) return;
+      const now = Date.now();
+      if (now < backoffUntilMs) return;
+      if (!force && now - readLastHeartbeatMs() < HEARTBEAT_MIN_GAP_MS) {
+        return;
+      }
+
+      inFlight = true;
+      writeLastHeartbeatMs(now);
       try {
         const {
           data: { session },
@@ -430,35 +464,65 @@ export default function AuthHeader({
           body: JSON.stringify({ deviceId, mode: 'heartbeat' }),
         });
         if (cancelled) return;
+
+        if (res.status === 429) {
+          consecutive429s += 1;
+          const retryHeader = Number(res.headers.get('retry-after') || '0');
+          const backoffMs = Math.min(
+            10 * 60_000,
+            Math.max(retryHeader * 1000, 60_000 * Math.pow(2, consecutive429s - 1))
+          );
+          backoffUntilMs = Date.now() + backoffMs;
+          return;
+        }
+
+        consecutive429s = 0;
         const data = await res.json().catch(() => ({}));
         if (data?.revoked) {
           void handleRemoteRevokedSignOut();
         }
       } catch {
         // Ignore transient network errors during heartbeat
+      } finally {
+        inFlight = false;
       }
     };
 
-    void runHeartbeat();
+    const scheduleDebouncedHeartbeat = (delayMs = 1200) => {
+      if (cancelled) return;
+      if (debounceTimer !== null) {
+        window.clearTimeout(debounceTimer);
+      }
+      debounceTimer = window.setTimeout(() => {
+        debounceTimer = null;
+        if (document.visibilityState === 'visible') {
+          void runHeartbeat(false);
+        }
+      }, delayMs);
+    };
+
+    // Initial check (respects recent cross-tab heartbeat so opening new tabs doesn't spike traffic)
+    scheduleDebouncedHeartbeat(400);
+
     const intervalId = window.setInterval(() => {
       if (document.visibilityState === 'visible') {
-        void runHeartbeat();
+        void runHeartbeat(false);
       }
-    }, 60_000);
+    }, HEARTBEAT_POLL_INTERVAL_MS);
 
     const onWindowFocus = () => {
-      void runHeartbeat();
+      scheduleDebouncedHeartbeat(1200);
     };
     const onVisibility = () => {
       if (document.visibilityState === 'visible') {
-        void runHeartbeat();
+        scheduleDebouncedHeartbeat(1200);
       }
     };
 
     window.addEventListener('focus', onWindowFocus);
     document.addEventListener('visibilitychange', onVisibility);
 
-    // Real-time remote revocation listener via Supabase Realtime
+    // Real-time remote revocation listener via Supabase Realtime (instant, zero polling load)
     const channel = supabase
       .channel(`active-session-${activeUid}-${deviceId}`)
       .on(
@@ -481,6 +545,9 @@ export default function AuthHeader({
 
     return () => {
       cancelled = true;
+      if (debounceTimer !== null) {
+        window.clearTimeout(debounceTimer);
+      }
       window.clearInterval(intervalId);
       window.removeEventListener('focus', onWindowFocus);
       document.removeEventListener('visibilitychange', onVisibility);

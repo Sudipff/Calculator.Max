@@ -15,6 +15,7 @@ if (typeof window !== 'undefined') {
 const FALLBACK_FILE_PATH = '/tmp/retail_calc_active_sessions.json';
 const MAX_REVOKED_CACHE = 4000;
 const REVOKED_TTL_MS = 7 * 24 * 60 * 60 * 1000; // 7 days (matches cm_session TTL)
+const HEARTBEAT_WRITE_MIN_INTERVAL_MS = 2 * 60 * 1000; // Skip redundant DB writes within 2 minutes
 
 interface StoredSessionRecord {
   id: string;
@@ -215,6 +216,23 @@ export async function registerOrHeartbeatDeviceSession(params: {
         }
 
         if (existing) {
+          // Avoid redundant DB writes (and Realtime UPDATE storms) on frequent heartbeats
+          const lastActiveMs = Date.parse(String(existing.last_active_at || ''));
+          const recentlyUpdated =
+            !Number.isNaN(lastActiveMs) &&
+            Date.now() - lastActiveMs < HEARTBEAT_WRITE_MIN_INTERVAL_MS;
+          const metadataUnchanged =
+            String(existing.device_name || '') === ua.deviceName &&
+            String(existing.ip_address || '') === ipAddress;
+
+          if (params.mode === 'heartbeat' && recentlyUpdated && metadataUnchanged) {
+            return {
+              session: mapSupabaseRow(existing, cleanDeviceId),
+              revoked: false,
+              storageMode: 'supabase',
+            };
+          }
+
           const updatePayload: Record<string, unknown> = {
             device_name: ua.deviceName,
             device_type: ua.deviceType,
@@ -298,6 +316,22 @@ export async function registerOrHeartbeatDeviceSession(params: {
 
   if (params.mode === 'login') {
     clearDeviceRevocationInMemory(params.uid, cleanDeviceId);
+  }
+
+  if (params.mode === 'heartbeat' && existingLocal && !existingLocal.revokedAt) {
+    const localLastMs = Date.parse(existingLocal.lastActiveAt);
+    if (
+      !Number.isNaN(localLastMs) &&
+      Date.now() - localLastMs < HEARTBEAT_WRITE_MIN_INTERVAL_MS &&
+      existingLocal.deviceName === ua.deviceName &&
+      existingLocal.ipAddress === ipAddress
+    ) {
+      return {
+        session: { ...existingLocal, isCurrent: true },
+        revoked: false,
+        storageMode: 'local_fallback',
+      };
+    }
   }
 
   const record: StoredSessionRecord = {

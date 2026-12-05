@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertCircle,
   CheckCircle2,
@@ -29,6 +29,13 @@ interface ActiveDevicesPanelProps {
   onRemoteRevokedCurrent?: () => Promise<void> | void;
 }
 
+const MANUAL_REFRESH_COOLDOWN_MS = 2500;
+const SILENT_FETCH_MIN_GAP_MS = 4000;
+const REALTIME_FETCH_DEBOUNCE_MS = 900;
+const ACTION_DEBOUNCE_MS = 250;
+const FALLBACK_POLL_BASE_MS = 90_000;
+const FALLBACK_POLL_MAX_MS = 300_000;
+
 function DeviceTypeIcon({ type, isCurrent }: { type: DeviceCategory; isCurrent: boolean }) {
   const iconClass = isCurrent
     ? 'w-4 h-4 text-emerald-600 dark:text-emerald-400'
@@ -50,8 +57,65 @@ export default function ActiveDevicesPanel({
   const [revokingOthers, setRevokingOthers] = useState(false);
   const [confirmRevokeOthers, setConfirmRevokeOthers] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [cooldownUntilMs, setCooldownUntilMs] = useState<number>(0);
 
   const isDemoUser = !currentUser?.id || currentUser.id === 'demo-user-pro';
+
+  // Request coordination refs (prevent overlapping requests, rapid double-clicks, and rate limiting)
+  const mountedRef = useRef(true);
+  const fetchInFlightRef = useRef<Promise<void> | null>(null);
+  const lastFetchAtRef = useRef<number>(0);
+  const debouncedFetchTimerRef = useRef<number | null>(null);
+  const fallbackPollTimerRef = useRef<number | null>(null);
+  const fallbackPollDelayRef = useRef<number>(FALLBACK_POLL_BASE_MS);
+  const rateLimitUntilRef = useRef<number>(0);
+  const realtimeConnectedRef = useRef<boolean>(false);
+  const revokeTimersRef = useRef<Map<string, number>>(new Map());
+  const pendingRevokeIdsRef = useRef<Set<string>>(new Set());
+  const revokeOthersTimerRef = useRef<number | null>(null);
+  const revokeOthersInFlightRef = useRef<boolean>(false);
+
+  useEffect(() => {
+    mountedRef.current = true;
+    const revokeTimers = revokeTimersRef.current;
+    return () => {
+      mountedRef.current = false;
+      if (debouncedFetchTimerRef.current !== null) {
+        window.clearTimeout(debouncedFetchTimerRef.current);
+      }
+      if (fallbackPollTimerRef.current !== null) {
+        window.clearTimeout(fallbackPollTimerRef.current);
+      }
+      if (revokeOthersTimerRef.current !== null) {
+        window.clearTimeout(revokeOthersTimerRef.current);
+      }
+      revokeTimers.forEach((timerId) => window.clearTimeout(timerId));
+      revokeTimers.clear();
+    };
+  }, []);
+
+  // Automatically clear button cooldown visual once rate-limit/refresh cooldown expires
+  useEffect(() => {
+    if (cooldownUntilMs <= Date.now()) return;
+    const remaining = cooldownUntilMs - Date.now();
+    const timer = window.setTimeout(() => {
+      if (mountedRef.current) setCooldownUntilMs(0);
+    }, remaining + 50);
+    return () => window.clearTimeout(timer);
+  }, [cooldownUntilMs]);
+
+  const applyRateLimitBackoff = useCallback((res: Response, data: any) => {
+    const headerSec = Number(res.headers.get('retry-after') || '0');
+    const bodySec = Number(data?.retryAfterSeconds || 0);
+    const waitSec = Math.max(5, Math.min(300, Math.ceil(Math.max(headerSec, bodySec, 15))));
+    const until = Date.now() + waitSec * 1000;
+    rateLimitUntilRef.current = until;
+    fallbackPollDelayRef.current = Math.min(FALLBACK_POLL_MAX_MS, fallbackPollDelayRef.current * 2);
+    if (mountedRef.current) {
+      setCooldownUntilMs(until);
+    }
+    return waitSec;
+  }, []);
 
   const getAuthHeaders = useCallback(async (): Promise<Record<string, string>> => {
     const deviceId = getOrCreateClientDeviceId();
@@ -73,54 +137,146 @@ export default function ActiveDevicesPanel({
   }, [supabase]);
 
   const fetchSessions = useCallback(
-    async (silent = false) => {
+    async (options?: { silent?: boolean; force?: boolean }) => {
+      const silent = options?.silent ?? false;
+      const force = options?.force ?? false;
+
       if (isDemoUser) {
         setSessions([]);
         setLoading(false);
         return;
       }
-      try {
-        if (!silent) setRefreshing(true);
-        setError(null);
-        const headers = await getAuthHeaders();
-        const res = await fetch('/api/auth/sessions', {
-          method: 'GET',
-          headers,
-          cache: 'no-store',
-        });
-        const data = await res.json().catch(() => ({}));
 
-        if (res.status === 401 && data?.revoked) {
-          setSessions([]);
-          if (onRemoteRevokedCurrent) {
-            await onRemoteRevokedCurrent();
-          }
-          return;
+      const now = Date.now();
+      if (now < rateLimitUntilRef.current) {
+        if (!silent) {
+          const waitSec = Math.max(1, Math.ceil((rateLimitUntilRef.current - now) / 1000));
+          setError(`Please wait ${waitSec}s before refreshing again.`);
         }
-
-        if (!res.ok) {
-          setError(data?.error || 'Could not load active device sessions.');
-          return;
-        }
-
-        setSessions(Array.isArray(data?.sessions) ? data.sessions : []);
-      } catch {
-        setError('Unable to reach the session service right now.');
-      } finally {
-        setLoading(false);
-        setRefreshing(false);
+        return;
       }
+
+      // Deduplicate concurrent fetches
+      if (fetchInFlightRef.current) {
+        return fetchInFlightRef.current;
+      }
+
+      const minGap = silent ? SILENT_FETCH_MIN_GAP_MS : MANUAL_REFRESH_COOLDOWN_MS;
+      if (!force && lastFetchAtRef.current > 0 && now - lastFetchAtRef.current < minGap) {
+        return;
+      }
+
+      const run = (async () => {
+        try {
+          lastFetchAtRef.current = Date.now();
+          if (!silent) {
+            setRefreshing(true);
+            setCooldownUntilMs(Date.now() + MANUAL_REFRESH_COOLDOWN_MS);
+          }
+          setError(null);
+          const headers = await getAuthHeaders();
+          const res = await fetch('/api/auth/sessions', {
+            method: 'GET',
+            headers,
+            cache: 'no-store',
+          });
+          const data = await res.json().catch(() => ({}));
+          if (!mountedRef.current) return;
+
+          if (res.status === 429) {
+            const waitSec = applyRateLimitBackoff(res, data);
+            setError(`Too many requests. Automatic sync paused for ${waitSec}s.`);
+            return;
+          }
+
+          if (res.status === 401 && data?.revoked) {
+            setSessions([]);
+            if (onRemoteRevokedCurrent) {
+              await onRemoteRevokedCurrent();
+            }
+            return;
+          }
+
+          if (!res.ok) {
+            fallbackPollDelayRef.current = Math.min(
+              FALLBACK_POLL_MAX_MS,
+              Math.round(fallbackPollDelayRef.current * 1.5)
+            );
+            setError(data?.error || 'Could not load active device sessions.');
+            return;
+          }
+
+          fallbackPollDelayRef.current = FALLBACK_POLL_BASE_MS;
+          setSessions(Array.isArray(data?.sessions) ? data.sessions : []);
+        } catch {
+          fallbackPollDelayRef.current = Math.min(
+            FALLBACK_POLL_MAX_MS,
+            Math.round(fallbackPollDelayRef.current * 1.5)
+          );
+          if (mountedRef.current && !silent) {
+            setError('Unable to reach the session service right now.');
+          }
+        } finally {
+          fetchInFlightRef.current = null;
+          if (mountedRef.current) {
+            setLoading(false);
+            setRefreshing(false);
+          }
+        }
+      })();
+
+      fetchInFlightRef.current = run;
+      return run;
     },
-    [getAuthHeaders, isDemoUser, onRemoteRevokedCurrent]
+    [applyRateLimitBackoff, getAuthHeaders, isDemoUser, onRemoteRevokedCurrent]
   );
 
+  const scheduleDebouncedFetch = useCallback(
+    (delayMs: number, silent = true) => {
+      if (debouncedFetchTimerRef.current !== null) {
+        window.clearTimeout(debouncedFetchTimerRef.current);
+      }
+      debouncedFetchTimerRef.current = window.setTimeout(() => {
+        debouncedFetchTimerRef.current = null;
+        void fetchSessions({ silent });
+      }, delayMs);
+    },
+    [fetchSessions]
+  );
+
+  // Initial load on mount
   useEffect(() => {
-    void fetchSessions(true);
+    void fetchSessions({ silent: true, force: true });
   }, [fetchSessions]);
 
-  // Live updates when another device signs in or is terminated
+  // Live updates via Supabase Realtime (with in-place heartbeat updates & debounced structural refetches)
+  // Plus efficient fallback polling ONLY when Realtime is disconnected and tab is visible.
   useEffect(() => {
     if (isDemoUser || !currentUser?.id) return;
+    const currentDeviceId = getOrCreateClientDeviceId();
+
+    const scheduleNextFallbackPoll = () => {
+      if (fallbackPollTimerRef.current !== null) {
+        window.clearTimeout(fallbackPollTimerRef.current);
+      }
+      fallbackPollTimerRef.current = window.setTimeout(async () => {
+        fallbackPollTimerRef.current = null;
+        if (!mountedRef.current) return;
+        if (
+          document.visibilityState === 'visible' &&
+          !realtimeConnectedRef.current &&
+          Date.now() >= rateLimitUntilRef.current
+        ) {
+          await fetchSessions({ silent: true });
+        }
+        if (mountedRef.current) {
+          scheduleNextFallbackPoll();
+        }
+      }, fallbackPollDelayRef.current);
+    };
+
+    scheduleNextFallbackPoll();
+
     const channel = supabase
       .channel(`active-devices-panel-${currentUser.id}`)
       .on(
@@ -131,51 +287,159 @@ export default function ActiveDevicesPanel({
           table: 'user_active_sessions',
           filter: `user_id=eq.${currentUser.id}`,
         },
-        () => {
-          void fetchSessions(true);
+        (payload: any) => {
+          const eventType = payload?.eventType;
+          const nextRow = payload?.new;
+          const prevRow = payload?.old;
+
+          // 1. Heartbeat-only UPDATE (active session still active): patch in-place with ZERO API calls
+          if (eventType === 'UPDATE' && nextRow && !nextRow.revoked_at) {
+            const rowId = String(nextRow.id || '');
+            const rowDeviceId = String(nextRow.device_id || '');
+            setSessions((prev) => {
+              const exists = prev.some((s) => s.id === rowId || s.deviceId === rowDeviceId);
+              if (!exists) {
+                scheduleDebouncedFetch(REALTIME_FETCH_DEBOUNCE_MS, true);
+                return prev;
+              }
+              return prev.map((item) =>
+                item.id === rowId || item.deviceId === rowDeviceId
+                  ? {
+                      ...item,
+                      lastActiveAt: String(nextRow.last_active_at || item.lastActiveAt),
+                      ipAddress: String(nextRow.ip_address || item.ipAddress),
+                      deviceName: String(nextRow.device_name || item.deviceName),
+                    }
+                  : item
+              );
+            });
+            return;
+          }
+
+          // 2. Revocation or DELETE: update state immediately without unnecessary GET storms
+          if (eventType === 'DELETE' || Boolean(nextRow?.revoked_at)) {
+            const revokedRow = nextRow || prevRow;
+            const revokedId = String(revokedRow?.id || '');
+            const revokedDeviceId = String(revokedRow?.device_id || '');
+            if (revokedDeviceId && revokedDeviceId === currentDeviceId) {
+              setSessions([]);
+              if (onRemoteRevokedCurrent) {
+                void onRemoteRevokedCurrent();
+              }
+              return;
+            }
+            if (revokedId || revokedDeviceId) {
+              setSessions((prev) =>
+                prev.filter(
+                  (item) =>
+                    (revokedId ? item.id !== revokedId : true) &&
+                    (revokedDeviceId ? item.deviceId !== revokedDeviceId : true)
+                )
+              );
+            }
+            return;
+          }
+
+          // 3. New device INSERT: single debounced silent refresh
+          scheduleDebouncedFetch(REALTIME_FETCH_DEBOUNCE_MS, true);
         }
       )
-      .subscribe();
+      .subscribe((status) => {
+        realtimeConnectedRef.current = status === 'SUBSCRIBED';
+      });
 
     return () => {
+      realtimeConnectedRef.current = false;
+      if (fallbackPollTimerRef.current !== null) {
+        window.clearTimeout(fallbackPollTimerRef.current);
+        fallbackPollTimerRef.current = null;
+      }
       void supabase.removeChannel(channel);
     };
-  }, [currentUser?.id, isDemoUser, supabase, fetchSessions]);
+  }, [currentUser?.id, isDemoUser, supabase, fetchSessions, scheduleDebouncedFetch, onRemoteRevokedCurrent]);
 
-  const handleRevokeSession = async (target: ActiveDeviceSession) => {
-    try {
-      setRevokingId(target.id);
-      setError(null);
-      const headers = await getAuthHeaders();
-      const res = await fetch('/api/auth/sessions', {
-        method: 'DELETE',
-        headers,
-        body: JSON.stringify({
-          sessionId: target.id,
-          deviceId: target.deviceId,
-          currentDeviceId: getOrCreateClientDeviceId(),
-        }),
-      });
-      const data = await res.json().catch(() => ({}));
-      if (!res.ok) {
-        setError(data?.error || 'Could not sign out that device.');
+  const executeRevokeSession = useCallback(
+    async (target: ActiveDeviceSession) => {
+      if (pendingRevokeIdsRef.current.has(target.id)) return;
+      const now = Date.now();
+      if (now < rateLimitUntilRef.current) {
+        const waitSec = Math.max(1, Math.ceil((rateLimitUntilRef.current - now) / 1000));
+        setError(`Rate limit active. Please wait ${waitSec}s before signing out another device.`);
         return;
       }
 
-      setSessions((prev) => prev.filter((item) => item.id !== target.id));
-      showNotification(`Signed out ${target.deviceName}.`, 'success');
+      pendingRevokeIdsRef.current.add(target.id);
+      try {
+        setRevokingId(target.id);
+        setError(null);
+        const headers = await getAuthHeaders();
+        const res = await fetch('/api/auth/sessions', {
+          method: 'DELETE',
+          headers,
+          body: JSON.stringify({
+            sessionId: target.id,
+            deviceId: target.deviceId,
+            currentDeviceId: getOrCreateClientDeviceId(),
+          }),
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!mountedRef.current) return;
 
-      if (data?.revokedCurrentDevice && onRemoteRevokedCurrent) {
-        await onRemoteRevokedCurrent();
+        if (res.status === 429) {
+          const waitSec = applyRateLimitBackoff(res, data);
+          setError(`Too many sign-out requests. Please wait ${waitSec}s and try again.`);
+          return;
+        }
+
+        if (!res.ok) {
+          setError(data?.error || 'Could not sign out that device.');
+          return;
+        }
+
+        setSessions((prev) => prev.filter((item) => item.id !== target.id));
+        showNotification(`Signed out ${target.deviceName}.`, 'success');
+
+        if (data?.revokedCurrentDevice && onRemoteRevokedCurrent) {
+          await onRemoteRevokedCurrent();
+        }
+      } catch {
+        if (mountedRef.current) {
+          setError('Failed to terminate the device session.');
+        }
+      } finally {
+        pendingRevokeIdsRef.current.delete(target.id);
+        if (mountedRef.current) {
+          setRevokingId((prev) => (prev === target.id ? null : prev));
+        }
       }
-    } catch {
-      setError('Failed to terminate the device session.');
-    } finally {
-      setRevokingId(null);
+    },
+    [applyRateLimitBackoff, getAuthHeaders, onRemoteRevokedCurrent]
+  );
+
+  const handleRevokeSession = (target: ActiveDeviceSession) => {
+    if (pendingRevokeIdsRef.current.has(target.id) || revokeOthersInFlightRef.current) return;
+    const existingTimer = revokeTimersRef.current.get(target.id);
+    if (existingTimer !== undefined) {
+      window.clearTimeout(existingTimer);
     }
+    setRevokingId(target.id);
+    const timer = window.setTimeout(() => {
+      revokeTimersRef.current.delete(target.id);
+      void executeRevokeSession(target);
+    }, ACTION_DEBOUNCE_MS);
+    revokeTimersRef.current.set(target.id, timer);
   };
 
-  const handleRevokeAllOtherSessions = async () => {
+  const executeRevokeAllOtherSessions = useCallback(async () => {
+    if (revokeOthersInFlightRef.current) return;
+    const now = Date.now();
+    if (now < rateLimitUntilRef.current) {
+      const waitSec = Math.max(1, Math.ceil((rateLimitUntilRef.current - now) / 1000));
+      setError(`Rate limit active. Please wait ${waitSec}s and try again.`);
+      return;
+    }
+
+    revokeOthersInFlightRef.current = true;
     try {
       setRevokingOthers(true);
       setError(null);
@@ -190,6 +454,14 @@ export default function ActiveDevicesPanel({
         }),
       });
       const data = await res.json().catch(() => ({}));
+      if (!mountedRef.current) return;
+
+      if (res.status === 429) {
+        const waitSec = applyRateLimitBackoff(res, data);
+        setError(`Too many sign-out requests. Please wait ${waitSec}s and try again.`);
+        return;
+      }
+
       if (!res.ok) {
         setError(data?.error || 'Could not sign out other devices.');
         return;
@@ -205,10 +477,33 @@ export default function ActiveDevicesPanel({
         'success'
       );
     } catch {
-      setError('Failed to sign out other devices.');
+      if (mountedRef.current) {
+        setError('Failed to sign out other devices.');
+      }
     } finally {
-      setRevokingOthers(false);
+      revokeOthersInFlightRef.current = false;
+      if (mountedRef.current) {
+        setRevokingOthers(false);
+      }
     }
+  }, [applyRateLimitBackoff, getAuthHeaders]);
+
+  const handleRevokeAllOtherSessions = () => {
+    if (revokeOthersInFlightRef.current) return;
+    if (revokeOthersTimerRef.current !== null) {
+      window.clearTimeout(revokeOthersTimerRef.current);
+    }
+    setRevokingOthers(true);
+    revokeOthersTimerRef.current = window.setTimeout(() => {
+      revokeOthersTimerRef.current = null;
+      void executeRevokeAllOtherSessions();
+    }, ACTION_DEBOUNCE_MS);
+  };
+
+  const handleManualRefresh = () => {
+    if (refreshing || cooldownUntilMs > Date.now()) return;
+    setRefreshing(true);
+    scheduleDebouncedFetch(ACTION_DEBOUNCE_MS, false);
   };
 
   if (isDemoUser) {
@@ -226,6 +521,7 @@ export default function ActiveDevicesPanel({
   }
 
   const otherDevicesCount = sessions.filter((s) => !s.isCurrent).length;
+  const isRefreshDisabled = refreshing || cooldownUntilMs > Date.now();
 
   return (
     <div className="pt-3.5 border-t border-slate-200/80 dark:border-slate-800 space-y-3">
@@ -247,10 +543,10 @@ export default function ActiveDevicesPanel({
 
         <button
           type="button"
-          onClick={() => void fetchSessions(false)}
-          disabled={refreshing}
+          onClick={handleManualRefresh}
+          disabled={isRefreshDisabled}
           aria-label="Refresh active devices"
-          className="inline-flex items-center justify-center w-8 h-8 rounded-xl bg-white dark:bg-slate-800 hover:bg-slate-100 dark:hover:bg-slate-700 border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 transition-colors cursor-pointer disabled:opacity-50 shrink-0"
+          className="inline-flex items-center justify-center w-8 h-8 rounded-xl bg-white dark:bg-slate-800 hover:bg-slate-100 dark:hover:bg-slate-700 border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed shrink-0"
         >
           <RefreshCw className={`w-3.5 h-3.5 ${refreshing ? 'animate-spin' : ''}`} />
         </button>

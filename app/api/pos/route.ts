@@ -5,6 +5,13 @@ import { assertOwnerMatch, checkRateLimit, getClientIp, requireAuth } from '@/li
 import { sanitizePlainText, validateResourceId } from '@/lib/validation';
 import { verifyRowOwnership } from '@/lib/supabaseServer';
 import { logSecurityEvent } from '@/lib/auditLog';
+import {
+  POS_FIELD_LIMITS,
+  limitAlphanumeric,
+  limitChars,
+  limitDigits,
+  limitWords,
+} from '@/lib/posInputLimits';
 
 export const dynamic = 'force-dynamic';
 
@@ -27,8 +34,14 @@ function clampNumber(value: unknown, min: number, max: number, fallback = 0): nu
 function sanitizeProductRow(raw: any, userId: string) {
   if (!raw || typeof raw !== 'object') return null;
   const id = validateResourceId(raw.id, 100);
-  const sku = sanitizePlainText(raw.sku, 64).toUpperCase();
-  const name = sanitizePlainText(raw.name, 160);
+  const sku = limitChars(
+    sanitizePlainText(raw.sku, POS_FIELD_LIMITS.skuCodeChars).toUpperCase(),
+    POS_FIELD_LIMITS.skuCodeChars
+  );
+  const name = limitChars(
+    sanitizePlainText(raw.name, POS_FIELD_LIMITS.productNameChars),
+    POS_FIELD_LIMITS.productNameChars
+  );
   if (!id || !sku || !name) return null;
 
   return {
@@ -37,15 +50,19 @@ function sanitizeProductRow(raw: any, userId: string) {
     sku,
     name,
     category: sanitizePlainText(raw.category || 'General', 80) || 'General',
-    price: clampNumber(raw.price, 0, 100_000_000, 0),
-    cost_price: clampNumber(raw.costPrice ?? raw.cost_price, 0, 100_000_000, 0),
+    price: clampNumber(raw.price, 0, 999_999_999_999_999, 0),
+    cost_price: clampNumber(raw.costPrice ?? raw.cost_price, 0, 999_999_999_999_999, 0),
     tax_rate: clampNumber(raw.taxRate ?? raw.tax_rate, 0, 100, 0),
-    unit: sanitizePlainText(raw.unit || 'pcs', 24) || 'pcs',
-    stock_qty: clampNumber(raw.stockQty ?? raw.stock_qty, -1_000_000, 100_000_000, 0),
+    unit:
+      limitChars(
+        sanitizePlainText(raw.unit || 'pcs', POS_FIELD_LIMITS.unitChars),
+        POS_FIELD_LIMITS.unitChars
+      ) || 'pcs',
+    stock_qty: clampNumber(raw.stockQty ?? raw.stock_qty, -9_999_999_999, 9_999_999_999, 0),
     low_stock_threshold: clampNumber(
       raw.lowStockThreshold ?? raw.low_stock_threshold,
       0,
-      1_000_000,
+      9_999_999_999,
       5
     ),
     barcode: sanitizePlainText(raw.barcode || '', 80),
@@ -67,14 +84,14 @@ function sanitizeInvoiceRow(raw: any, userId: string) {
     sku: sanitizePlainText(item?.sku || 'CUSTOM', 64) || 'CUSTOM',
     name: sanitizePlainText(item?.name || 'Item', 160) || 'Item',
     unit: sanitizePlainText(item?.unit || 'pcs', 24) || 'pcs',
-    quantity: clampNumber(item?.quantity, 0.001, 1_000_000, 1),
-    unitPrice: clampNumber(item?.unitPrice, 0, 100_000_000, 0),
+    quantity: clampNumber(item?.quantity, 0.001, 9_999_999_999, 1),
+    unitPrice: clampNumber(item?.unitPrice, 0, 999_999_999_999_999, 0),
     taxRate: clampNumber(item?.taxRate, 0, 100, 0),
     discountPercent: clampNumber(item?.discountPercent, 0, 100, 0),
-    lineSubtotal: clampNumber(item?.lineSubtotal, 0, 1_000_000_000, 0),
-    lineDiscount: clampNumber(item?.lineDiscount, 0, 1_000_000_000, 0),
-    lineTax: clampNumber(item?.lineTax, 0, 1_000_000_000, 0),
-    lineTotal: clampNumber(item?.lineTotal, 0, 1_000_000_000, 0),
+    lineSubtotal: clampNumber(item?.lineSubtotal, 0, Number.MAX_SAFE_INTEGER, 0),
+    lineDiscount: clampNumber(item?.lineDiscount, 0, Number.MAX_SAFE_INTEGER, 0),
+    lineTax: clampNumber(item?.lineTax, 0, Number.MAX_SAFE_INTEGER, 0),
+    lineTotal: clampNumber(item?.lineTotal, 0, Number.MAX_SAFE_INTEGER, 0),
   }));
 
   const paymentModeRaw = String(raw.paymentMode ?? raw.payment_mode ?? 'cash').toLowerCase();
@@ -91,24 +108,43 @@ function sanitizeInvoiceRow(raw: any, userId: string) {
     id,
     user_id: userId,
     invoice_number: invoiceNumber,
-    customer_name: sanitizePlainText(raw.customerName ?? raw.customer_name ?? '', 120),
-    customer_phone: sanitizePlainText(raw.customerPhone ?? raw.customer_phone ?? '', 40),
+    customer_name: limitChars(
+      sanitizePlainText(
+        raw.customerName ?? raw.customer_name ?? '',
+        POS_FIELD_LIMITS.customerNameChars
+      ),
+      POS_FIELD_LIMITS.customerNameChars
+    ),
+    customer_phone: limitDigits(
+      sanitizePlainText(raw.customerPhone ?? raw.customer_phone ?? '', 40),
+      POS_FIELD_LIMITS.customerPhoneDigits
+    ),
     items,
-    subtotal: clampNumber(raw.subtotal, 0, 1_000_000_000, 0),
+    subtotal: clampNumber(raw.subtotal, 0, Number.MAX_SAFE_INTEGER, 0),
     discount_type:
       raw.discountType === 'flat' || raw.discount_type === 'flat' ? 'flat' : 'percent',
-    discount_value: clampNumber(raw.discountValue ?? raw.discount_value, 0, 1_000_000_000, 0),
-    discount_amount: clampNumber(raw.discountAmount ?? raw.discount_amount, 0, 1_000_000_000, 0),
+    discount_value: clampNumber(
+      raw.discountValue ?? raw.discount_value,
+      0,
+      Number.MAX_SAFE_INTEGER,
+      0
+    ),
+    discount_amount: clampNumber(
+      raw.discountAmount ?? raw.discount_amount,
+      0,
+      Number.MAX_SAFE_INTEGER,
+      0
+    ),
     tax_rate: clampNumber(raw.taxRate ?? raw.tax_rate, 0, 100, 0),
-    tax_amount: clampNumber(raw.taxAmount ?? raw.tax_amount, 0, 1_000_000_000, 0),
-    grand_total: clampNumber(raw.grandTotal ?? raw.grand_total, 0, 1_000_000_000, 0),
+    tax_amount: clampNumber(raw.taxAmount ?? raw.tax_amount, 0, Number.MAX_SAFE_INTEGER, 0),
+    grand_total: clampNumber(raw.grandTotal ?? raw.grand_total, 0, Number.MAX_SAFE_INTEGER, 0),
     payment_mode: paymentMode,
     payment_splits: Array.isArray(raw.paymentSplits ?? raw.payment_splits)
       ? (raw.paymentSplits ?? raw.payment_splits).slice(0, 10)
       : [],
-    amount_paid: clampNumber(raw.amountPaid ?? raw.amount_paid, 0, 1_000_000_000, 0),
-    change_due: clampNumber(raw.changeDue ?? raw.change_due, 0, 1_000_000_000, 0),
-    notes: sanitizePlainText(raw.notes || '', 500),
+    amount_paid: clampNumber(raw.amountPaid ?? raw.amount_paid, 0, Number.MAX_SAFE_INTEGER, 0),
+    change_due: clampNumber(raw.changeDue ?? raw.change_due, 0, Number.MAX_SAFE_INTEGER, 0),
+    notes: limitWords(sanitizePlainText(raw.notes || '', 500), POS_FIELD_LIMITS.invoiceNoteWords),
     store_snapshot:
       typeof (raw.storeSnapshot ?? raw.store_snapshot) === 'object' &&
       (raw.storeSnapshot ?? raw.store_snapshot) !== null
@@ -137,13 +173,32 @@ function sanitizeStoreProfileRow(raw: any, userId: string) {
 
   return {
     user_id: userId,
-    store_name: sanitizePlainText(raw.storeName ?? raw.store_name ?? '', 160),
+    store_name: limitChars(
+      sanitizePlainText(raw.storeName ?? raw.store_name ?? '', POS_FIELD_LIMITS.storeNameChars),
+      POS_FIELD_LIMITS.storeNameChars
+    ),
     tagline: sanitizePlainText(raw.tagline ?? '', 200),
-    address: sanitizePlainText(raw.address ?? '', 400),
-    phone: sanitizePlainText(raw.phone ?? '', 60),
-    tax_id: sanitizePlainText(raw.taxId ?? raw.tax_id ?? '', 100),
-    upi_id: sanitizePlainText(raw.upiId ?? raw.upi_id ?? '', 120),
-    currency_symbol: sanitizePlainText(raw.currencySymbol ?? raw.currency_symbol ?? '₹', 12) || '₹',
+    address: limitChars(
+      sanitizePlainText(raw.address ?? '', POS_FIELD_LIMITS.storeAddressChars),
+      POS_FIELD_LIMITS.storeAddressChars
+    ),
+    phone: limitDigits(sanitizePlainText(raw.phone ?? '', 40), POS_FIELD_LIMITS.storePhoneDigits),
+    tax_id: limitAlphanumeric(
+      sanitizePlainText(raw.taxId ?? raw.tax_id ?? '', POS_FIELD_LIMITS.taxIdChars),
+      POS_FIELD_LIMITS.taxIdChars
+    ).toUpperCase(),
+    upi_id: limitChars(
+      sanitizePlainText(raw.upiId ?? raw.upi_id ?? '', POS_FIELD_LIMITS.upiIdChars),
+      POS_FIELD_LIMITS.upiIdChars
+    ),
+    currency_symbol:
+      limitChars(
+        sanitizePlainText(
+          raw.currencySymbol ?? raw.currency_symbol ?? '₹',
+          POS_FIELD_LIMITS.currencySymbolChars
+        ),
+        POS_FIELD_LIMITS.currencySymbolChars
+      ) || '₹',
     default_tax_rate: clampNumber(raw.defaultTaxRate ?? raw.default_tax_rate, 0, 100, 0),
     enable_item_tax:
       raw.enableItemTax !== undefined
@@ -151,7 +206,10 @@ function sanitizeStoreProfileRow(raw: any, userId: string) {
         : raw.enable_item_tax !== undefined
           ? Boolean(raw.enable_item_tax)
           : true,
-    receipt_footer: sanitizePlainText(raw.receiptFooter ?? raw.receipt_footer ?? '', 300),
+    receipt_footer: limitWords(
+      sanitizePlainText(raw.receiptFooter ?? raw.receipt_footer ?? '', 500),
+      POS_FIELD_LIMITS.receiptFooterWords
+    ),
     preferred_print_width: preferredPrintWidth,
     updated_at: updatedAt,
   };
@@ -248,13 +306,19 @@ function sanitizeCustomerProfileEntry(raw: any): {
   updated_at: string;
 } | null {
   if (!raw || typeof raw !== 'object') return null;
-  const { trimmedPhone, phoneKey } = normalizePhoneKey(
-    raw.customerPhone ?? raw.customer_phone ?? raw.phone
+  const rawPhone = raw.customerPhone ?? raw.customer_phone ?? raw.phone;
+  const cappedPhone = limitDigits(
+    sanitizePlainText(rawPhone ?? '', 40),
+    POS_FIELD_LIMITS.customerPhoneDigits
   );
-  const customerName = sanitizePlainText(
-    raw.customerName ?? raw.customer_name ?? raw.name ?? '',
-    120
-  ).trim();
+  const { trimmedPhone, phoneKey } = normalizePhoneKey(cappedPhone);
+  const customerName = limitChars(
+    sanitizePlainText(
+      raw.customerName ?? raw.customer_name ?? raw.name ?? '',
+      POS_FIELD_LIMITS.customerNameChars
+    ).trim(),
+    POS_FIELD_LIMITS.customerNameChars
+  );
   if (!trimmedPhone || !phoneKey || !isMeaningfulCustomerNameServer(customerName)) {
     return null;
   }
@@ -763,7 +827,12 @@ export async function POST(req: NextRequest) {
       if (!id) {
         return NextResponse.json({ error: 'Invalid product ID.' }, { status: 400 });
       }
-      const stockQty = clampNumber(body.stockQty ?? body.stock_qty, -1_000_000, 100_000_000, 0);
+      const stockQty = clampNumber(
+        body.stockQty ?? body.stock_qty,
+        -9_999_999_999,
+        9_999_999_999,
+        0
+      );
       const updatedAt = new Date().toISOString();
       const { error } = await supabase
         .from('pos_products')
@@ -928,6 +997,62 @@ export async function POST(req: NextRequest) {
         );
       }
 
+      const productDeductions = new Map<string, number>();
+      for (const item of invoiceRow.items) {
+        if (item.productId && item.quantity > 0) {
+          productDeductions.set(
+            item.productId,
+            Number(((productDeductions.get(item.productId) || 0) + item.quantity).toFixed(3))
+          );
+        }
+      }
+
+      // Server-side zero-stock & sufficient-stock validation for linked inventory items
+      let fetchedProdRows: Array<{ id: string; name?: string; unit?: string; stock_qty: number }> = [];
+      if (!invoiceOwnership.exists && productDeductions.size > 0) {
+        const productIds = Array.from(productDeductions.keys());
+        const { data: prodRows, error: stockLookupErr } = await supabase
+          .from('pos_products')
+          .select('id, name, unit, stock_qty')
+          .in('id', productIds)
+          .eq('user_id', auth.actor.uid);
+
+        if (!stockLookupErr && Array.isArray(prodRows)) {
+          fetchedProdRows = prodRows as Array<{
+            id: string;
+            name?: string;
+            unit?: string;
+            stock_qty: number;
+          }>;
+          for (const row of fetchedProdRows) {
+            const requested = productDeductions.get(row.id) || 0;
+            const available = Number(row.stock_qty) || 0;
+            if (available <= 0) {
+              return NextResponse.json(
+                {
+                  success: false,
+                  code: 'OUT_OF_STOCK',
+                  productId: row.id,
+                  error: `${row.name || 'Item'} is out of stock. Update stock in Inventory before billing.`,
+                },
+                { status: 409 }
+              );
+            }
+            if (requested > available) {
+              return NextResponse.json(
+                {
+                  success: false,
+                  code: 'OUT_OF_STOCK',
+                  productId: row.id,
+                  error: `Only ${available} ${row.unit || 'pcs'} of ${row.name || 'item'} available in stock.`,
+                },
+                { status: 409 }
+              );
+            }
+          }
+        }
+      }
+
       // Also persist customer profile (phone -> name) in pos_customers table so it syncs reliably across devices
       const customerEntry = sanitizeCustomerProfileEntry({
         customer_phone: invoiceRow.customer_phone,
@@ -953,6 +1078,20 @@ export async function POST(req: NextRequest) {
         });
       }
 
+      if (
+        rpcRes.error?.code === 'P0002' ||
+        String(rpcRes.error?.message || '').includes('OUT_OF_STOCK')
+      ) {
+        return NextResponse.json(
+          {
+            success: false,
+            code: 'OUT_OF_STOCK',
+            error: rpcRes.error.message || 'One or more items are out of stock.',
+          },
+          { status: 409 }
+        );
+      }
+
       const { id: _invId, user_id: _invUid, ...invUpdateFields } = invoiceRow;
       void _invId;
       void _invUid;
@@ -968,28 +1107,22 @@ export async function POST(req: NextRequest) {
         return NextResponse.json({ success: false, error: invError.message }, { status: 400 });
       }
 
-      const productDeductions = new Map<string, number>();
-      for (const item of invoiceRow.items) {
-        if (item.productId && item.quantity > 0) {
-          productDeductions.set(
-            item.productId,
-            (productDeductions.get(item.productId) || 0) + item.quantity
-          );
-        }
-      }
-
       if (productDeductions.size > 0) {
-        const productIds = Array.from(productDeductions.keys());
-        const { data: prodRows } = await supabase
-          .from('pos_products')
-          .select('id, stock_qty')
-          .in('id', productIds)
-          .eq('user_id', auth.actor.uid);
+        const prodRowsToDeduct =
+          fetchedProdRows.length > 0
+            ? fetchedProdRows
+            : (
+                await supabase
+                  .from('pos_products')
+                  .select('id, stock_qty')
+                  .in('id', Array.from(productDeductions.keys()))
+                  .eq('user_id', auth.actor.uid)
+              ).data || [];
 
-        if (Array.isArray(prodRows) && prodRows.length > 0) {
+        if (Array.isArray(prodRowsToDeduct) && prodRowsToDeduct.length > 0) {
           const updatedAt = new Date().toISOString();
           await Promise.all(
-            prodRows.map((row: any) => {
+            prodRowsToDeduct.map((row: any) => {
               const deducted = productDeductions.get(row.id) || 0;
               if (deducted <= 0 || typeof row.stock_qty !== 'number') return Promise.resolve();
               const nextQty = Math.max(0, Number((row.stock_qty - deducted).toFixed(3)));

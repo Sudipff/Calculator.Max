@@ -41,6 +41,7 @@ import {
   MessageCircle,
   FileText,
   QrCode,
+  Ban,
 } from 'lucide-react';
 import QRCode from 'qrcode';
 import { createClient } from '@/utils/supabase/client';
@@ -53,6 +54,15 @@ import {
   requestNotificationPermission,
   sendServiceWorkerPushNotification,
 } from '@/lib/reminderService';
+import {
+  POS_FIELD_LIMITS,
+  countWords,
+  limitAlphanumeric,
+  limitChars,
+  limitDecimalDigits,
+  limitDigits,
+  limitWords,
+} from '@/lib/posInputLimits';
 import {
   PosProduct,
   PosInvoice,
@@ -467,6 +477,9 @@ export default function PosBillingView({
   // Store Settings Modal
   const [isStoreSettingsOpen, setIsStoreSettingsOpen] = useState(false);
   const [profileForm, setProfileForm] = useState<PosBusinessProfile>(businessProfile);
+  const [profileDefaultTaxInput, setProfileDefaultTaxInput] = useState<string>(() =>
+    businessProfile.defaultTaxRate ? String(businessProfile.defaultTaxRate) : '0'
+  );
 
   // Reports Filter
   const [internalReportRange, setInternalReportRange] = useState<PosReportRange>(
@@ -1365,26 +1378,55 @@ export default function PosBillingView({
     [businessProfile.enableItemTax]
   );
 
+  const productByIdMap = useMemo(
+    () => new Map(products.map((p) => [p.id, p])),
+    [products]
+  );
+
   const addProductToCart = (product: PosProduct) => {
+    const liveProduct = productByIdMap.get(product.id) ?? product;
+    const availableStock = Number(liveProduct.stockQty) || 0;
+    if (availableStock <= 0) {
+      showToast(
+        `${liveProduct.name} is out of stock. Update stock in Inventory to add it to billing.`,
+        'error'
+      );
+      return;
+    }
+
+    const existingLine = cartItems.find((item) => item.productId === liveProduct.id);
+    if (existingLine && existingLine.quantity >= availableStock) {
+      showToast(
+        `Only ${availableStock} ${liveProduct.unit} of ${liveProduct.name} available in stock.`,
+        'error'
+      );
+      return;
+    }
+
     setCartItems((prev) => {
-      const existingIdx = prev.findIndex((item) => item.productId === product.id);
+      const existingIdx = prev.findIndex((item) => item.productId === liveProduct.id);
       if (existingIdx >= 0) {
         const current = prev[existingIdx];
+        if (current.quantity >= availableStock) {
+          return prev;
+        }
+        const nextQty = Math.min(availableStock, Number((current.quantity + 1).toFixed(3)));
         const updated = computeLineItem({
           ...current,
-          quantity: Number((current.quantity + 1).toFixed(3)),
+          quantity: nextQty,
         });
         return prev.map((item, idx) => (idx === existingIdx ? updated : item));
       }
+      const initialQty = Math.min(availableStock, 1);
       const newItem = computeLineItem({
         id: `line_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
-        productId: product.id,
-        sku: product.sku,
-        name: product.name,
-        unit: product.unit || 'pcs',
-        quantity: 1,
-        unitPrice: product.price,
-        taxRate: product.taxRate,
+        productId: liveProduct.id,
+        sku: liveProduct.sku,
+        name: liveProduct.name,
+        unit: liveProduct.unit || 'pcs',
+        quantity: initialQty,
+        unitPrice: liveProduct.price,
+        taxRate: liveProduct.taxRate,
         discountPercent: 0,
       });
       return [...prev, newItem];
@@ -1392,12 +1434,42 @@ export default function PosBillingView({
   };
 
   const updateCartItemQuantity = (lineId: string, delta: number) => {
+    const targetItem = cartItems.find((item) => item.id === lineId);
+    if (!targetItem) return;
+
+    if (delta > 0 && targetItem.productId) {
+      const liveProduct = productByIdMap.get(targetItem.productId);
+      if (liveProduct) {
+        const availableStock = Number(liveProduct.stockQty) || 0;
+        if (availableStock <= 0) {
+          showToast(
+            `${liveProduct.name} is out of stock. Restock it in Inventory first.`,
+            'error'
+          );
+          return;
+        }
+        if (targetItem.quantity >= availableStock) {
+          showToast(
+            `Only ${availableStock} ${liveProduct.unit} of ${liveProduct.name} available in stock.`,
+            'error'
+          );
+          return;
+        }
+      }
+    }
+
     setCartItems((prev) =>
       prev
         .map((item) => {
           if (item.id !== lineId) return item;
-          const nextQty = Number((item.quantity + delta).toFixed(3));
+          let nextQty = Number((item.quantity + delta).toFixed(3));
           if (nextQty <= 0) return null;
+          if (delta > 0 && item.productId) {
+            const liveProduct = productByIdMap.get(item.productId);
+            if (liveProduct && liveProduct.stockQty > 0) {
+              nextQty = Math.min(liveProduct.stockQty, nextQty);
+            }
+          }
           return computeLineItem({ ...item, quantity: nextQty });
         })
         .filter((x): x is PosInvoiceItem => x !== null)
@@ -1407,10 +1479,34 @@ export default function PosBillingView({
   const setCartItemQuantityDirect = (lineId: string, rawQty: string) => {
     const parsed = parseFloat(rawQty);
     if (Number.isNaN(parsed) || parsed <= 0) return;
+    const targetItem = cartItems.find((item) => item.id === lineId);
+    let clampedQty = Number(parsed.toFixed(3));
+
+    if (targetItem?.productId) {
+      const liveProduct = productByIdMap.get(targetItem.productId);
+      if (liveProduct) {
+        const availableStock = Number(liveProduct.stockQty) || 0;
+        if (availableStock <= 0) {
+          showToast(
+            `${liveProduct.name} is out of stock. Remove it or restock in Inventory.`,
+            'error'
+          );
+          return;
+        }
+        if (clampedQty > availableStock) {
+          clampedQty = availableStock;
+          showToast(
+            `Adjusted to max available stock (${availableStock} ${liveProduct.unit}).`,
+            'error'
+          );
+        }
+      }
+    }
+
     setCartItems((prev) =>
       prev.map((item) =>
         item.id === lineId
-          ? computeLineItem({ ...item, quantity: Number(parsed.toFixed(3)) })
+          ? computeLineItem({ ...item, quantity: clampedQty })
           : item
       )
     );
@@ -1548,9 +1644,39 @@ export default function PosBillingView({
     };
   }, [isUpiQrOpen, upiDeepLinkUri]);
 
+  const findCartStockViolation = (): string | null => {
+    const requestedByProduct = new Map<string, number>();
+    for (const item of cartItems) {
+      if (!item.productId) continue;
+      requestedByProduct.set(
+        item.productId,
+        Number(((requestedByProduct.get(item.productId) || 0) + item.quantity).toFixed(3))
+      );
+    }
+
+    for (const [productId, requestedQty] of requestedByProduct.entries()) {
+      const liveProduct = productByIdMap.get(productId);
+      if (!liveProduct) continue;
+      const availableStock = Number(liveProduct.stockQty) || 0;
+      if (availableStock <= 0) {
+        return `${liveProduct.name} is out of stock. Remove it from the bill or update stock in Inventory.`;
+      }
+      if (requestedQty > availableStock) {
+        return `Only ${availableStock} ${liveProduct.unit} of ${liveProduct.name} available in stock.`;
+      }
+    }
+    return null;
+  };
+
   const handleOpenGetPaymentQr = () => {
     if (cartItems.length === 0) {
       showToast('Add at least one item to generate a bill');
+      return;
+    }
+    const stockViolation = findCartStockViolation();
+    if (stockViolation) {
+      showToast(stockViolation, 'error');
+      goToCheckoutStep(1);
       return;
     }
     if (!customerName.trim() || !customerPhone.trim()) {
@@ -1575,6 +1701,13 @@ export default function PosBillingView({
       return;
     }
 
+    const stockViolation = findCartStockViolation();
+    if (stockViolation) {
+      showToast(stockViolation, 'error');
+      goToCheckoutStep(1);
+      return;
+    }
+
     if (!customerName.trim() || !customerPhone.trim()) {
       setCheckoutValidationAttempted(true);
       showToast('Customer Name and Phone/Mobile are required');
@@ -1595,8 +1728,8 @@ export default function PosBillingView({
     const newInvoice: PosInvoice = {
       id: `inv_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
       invoiceNumber,
-      customerName: customerName.trim(),
-      customerPhone: customerPhone.trim(),
+      customerName: limitChars(customerName.trim(), POS_FIELD_LIMITS.customerNameChars),
+      customerPhone: limitDigits(customerPhone.trim(), POS_FIELD_LIMITS.customerPhoneDigits),
       items: cartItems,
       subtotal: billSummary.subtotal,
       discountType,
@@ -1615,7 +1748,7 @@ export default function PosBillingView({
           : [],
       amountPaid: billSummary.amountPaid,
       changeDue: billSummary.changeDue,
-      notes: invoiceNotes.trim(),
+      notes: limitWords(invoiceNotes.trim(), POS_FIELD_LIMITS.invoiceNoteWords),
       storeSnapshot: businessProfile,
       status: 'paid',
       createdAt: now,
@@ -1682,14 +1815,14 @@ export default function PosBillingView({
       return;
     }
     setEditingProduct(null);
-    setFormSku(generateNextSku(products));
+    setFormSku(limitChars(generateNextSku(products).toUpperCase(), POS_FIELD_LIMITS.skuCodeChars));
     setFormName('');
     setFormCategory('');
     setFormPrice('');
     setFormCostPrice('');
     setFormTaxRate(
       businessProfile.defaultTaxRate && businessProfile.defaultTaxRate > 0
-        ? String(businessProfile.defaultTaxRate)
+        ? limitDecimalDigits(String(businessProfile.defaultTaxRate), POS_FIELD_LIMITS.taxPercentDigits)
         : ''
     );
     setFormUnit('pcs');
@@ -1700,21 +1833,33 @@ export default function PosBillingView({
 
   const openEditProductModal = (prod: PosProduct) => {
     setEditingProduct(prod);
-    setFormSku(prod.sku);
-    setFormName(prod.name);
+    setFormSku(limitChars(prod.sku.toUpperCase(), POS_FIELD_LIMITS.skuCodeChars));
+    setFormName(limitChars(prod.name, POS_FIELD_LIMITS.productNameChars));
     setFormCategory(prod.category || '');
-    setFormPrice(String(prod.price));
-    setFormCostPrice(prod.costPrice ? String(prod.costPrice) : '');
-    setFormTaxRate(prod.taxRate ? String(prod.taxRate) : '');
-    setFormUnit(prod.unit || 'pcs');
-    setFormStockQty(String(prod.stockQty));
-    setFormLowStockThreshold(String(prod.lowStockThreshold));
+    setFormPrice(limitDecimalDigits(String(prod.price), POS_FIELD_LIMITS.sellingPriceDigits));
+    setFormCostPrice(
+      prod.costPrice
+        ? limitDecimalDigits(String(prod.costPrice), POS_FIELD_LIMITS.costPriceDigits)
+        : ''
+    );
+    setFormTaxRate(
+      prod.taxRate
+        ? limitDecimalDigits(String(prod.taxRate), POS_FIELD_LIMITS.taxPercentDigits)
+        : ''
+    );
+    setFormUnit(limitChars(prod.unit || 'pcs', POS_FIELD_LIMITS.unitChars) || 'pcs');
+    setFormStockQty(limitDecimalDigits(String(prod.stockQty), POS_FIELD_LIMITS.currentStockDigits));
+    setFormLowStockThreshold(
+      limitDecimalDigits(String(prod.lowStockThreshold), POS_FIELD_LIMITS.lowStockAlertDigits)
+    );
     setIsProductModalOpen(true);
   };
 
   const handleSaveProductForm = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!formName.trim() || !formSku.trim()) {
+    const cleanName = limitChars(formName.trim(), POS_FIELD_LIMITS.productNameChars);
+    const cleanSku = limitChars(formSku.trim().toUpperCase(), POS_FIELD_LIMITS.skuCodeChars);
+    if (!cleanName || !cleanSku) {
       showToast('Product Name and SKU are required');
       return;
     }
@@ -1734,15 +1879,33 @@ export default function PosBillingView({
     const now = new Date().toISOString();
     const product: PosProduct = {
       id: editingProduct?.id || `prod_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
-      sku: formSku.trim().toUpperCase(),
-      name: formName.trim(),
+      sku: cleanSku,
+      name: cleanName,
       category: formCategory.trim(),
-      price: Math.max(0, parseFloat(formPrice) || 0),
-      costPrice: Math.max(0, parseFloat(formCostPrice) || 0),
-      taxRate: Math.min(100, Math.max(0, parseFloat(formTaxRate) || 0)),
-      unit: formUnit || 'pcs',
-      stockQty: parseFloat(formStockQty) || 0,
-      lowStockThreshold: Math.max(0, parseFloat(formLowStockThreshold) || 0),
+      price: Math.max(
+        0,
+        parseFloat(limitDecimalDigits(formPrice, POS_FIELD_LIMITS.sellingPriceDigits)) || 0
+      ),
+      costPrice: Math.max(
+        0,
+        parseFloat(limitDecimalDigits(formCostPrice, POS_FIELD_LIMITS.costPriceDigits)) || 0
+      ),
+      taxRate: Math.min(
+        100,
+        Math.max(
+          0,
+          parseFloat(limitDecimalDigits(formTaxRate, POS_FIELD_LIMITS.taxPercentDigits)) || 0
+        )
+      ),
+      unit: limitChars(formUnit.trim(), POS_FIELD_LIMITS.unitChars) || 'pcs',
+      stockQty:
+        parseFloat(limitDecimalDigits(formStockQty, POS_FIELD_LIMITS.currentStockDigits)) || 0,
+      lowStockThreshold: Math.max(
+        0,
+        parseFloat(
+          limitDecimalDigits(formLowStockThreshold, POS_FIELD_LIMITS.lowStockAlertDigits)
+        ) || 0
+      ),
       isActive: true,
       createdAt: editingProduct?.createdAt || now,
       updatedAt: now,
@@ -2231,7 +2394,28 @@ export default function PosBillingView({
                 whileHover={{ scale: 1.04 }}
                 onClick={() => {
                   setIsHeaderMenuOpen(false);
-                  setProfileForm(businessProfile);
+                  const sanitizedOpenProfile: PosBusinessProfile = {
+                    ...businessProfile,
+                    storeName: limitChars(businessProfile.storeName || '', POS_FIELD_LIMITS.storeNameChars),
+                    phone: limitDigits(businessProfile.phone || '', POS_FIELD_LIMITS.storePhoneDigits),
+                    taxId: limitAlphanumeric(businessProfile.taxId || '', POS_FIELD_LIMITS.taxIdChars).toUpperCase(),
+                    upiId: limitChars(businessProfile.upiId || '', POS_FIELD_LIMITS.upiIdChars),
+                    address: limitChars(businessProfile.address || '', POS_FIELD_LIMITS.storeAddressChars),
+                    currencySymbol:
+                      limitChars(businessProfile.currencySymbol || '₹', POS_FIELD_LIMITS.currencySymbolChars) ||
+                      '₹',
+                    receiptFooter: limitWords(
+                      businessProfile.receiptFooter || '',
+                      POS_FIELD_LIMITS.receiptFooterWords
+                    ),
+                  };
+                  setProfileForm(sanitizedOpenProfile);
+                  setProfileDefaultTaxInput(
+                    limitDecimalDigits(
+                      String(sanitizedOpenProfile.defaultTaxRate ?? 0),
+                      POS_FIELD_LIMITS.defaultTaxDigits
+                    )
+                  );
                   setIsStoreSettingsOpen(true);
                 }}
                 className="w-[44px] h-[44px] min-w-[44px] min-h-[44px] flex items-center justify-center rounded-full text-slate-700 dark:text-slate-100 transition-all cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 shrink-0"
@@ -2822,43 +3006,74 @@ export default function PosBillingView({
                 const inCartLine = cartItems.find((c) => c.productId === product.id);
                 const isOut = product.stockQty <= 0;
                 const isLow = !isOut && product.stockQty <= product.lowStockThreshold;
+                const isAtStockCap = !isOut && Boolean(inCartLine && inCartLine.quantity >= product.stockQty);
                 return (
                   <button
                     key={product.id}
                     type="button"
+                    disabled={isOut}
+                    aria-disabled={isOut}
+                    title={
+                      isOut
+                        ? `${product.name} is out of stock — restock in Inventory to enable billing`
+                        : isAtStockCap
+                          ? `Maximum available stock (${product.stockQty} ${product.unit}) already in cart`
+                          : `Add ${product.name} to bill`
+                    }
                     data-glass="list-item"
-                    onClick={() => addProductToCart(product)}
-                    className={`group text-left p-4 rounded-2xl border backdrop-blur-[16px] transition-all active:scale-[0.98] relative flex flex-col justify-between min-h-[148px] cursor-pointer ${
-                      inCartLine
+                    onClick={() => {
+                      if (isOut) return;
+                      addProductToCart(product);
+                    }}
+                    className={`group text-left p-4 rounded-2xl border backdrop-blur-[16px] transition-all relative flex flex-col justify-between min-h-[148px] ${
+                      isOut
                         ? isDark
-                          ? 'bg-blue-950/45 border-blue-500/70 ring-1 ring-blue-500/40'
-                          : 'bg-blue-50/85 border-blue-500 ring-1 ring-blue-400/50'
-                        : isDark
-                          ? 'bg-slate-900/80 border-slate-800 hover:border-slate-700'
-                          : 'bg-white/80 border-white/90 hover:border-slate-300/80 shadow-[0_2px_10px_rgba(15,23,42,0.04)]'
+                          ? 'bg-slate-950/90 border-slate-800/80 opacity-55 saturate-[0.35] cursor-not-allowed'
+                          : 'bg-slate-200/90 border-slate-300/90 opacity-65 saturate-[0.35] cursor-not-allowed shadow-none'
+                        : inCartLine
+                          ? isDark
+                            ? 'bg-blue-950/45 border-blue-500/70 ring-1 ring-blue-500/40 active:scale-[0.98] cursor-pointer'
+                            : 'bg-blue-50/85 border-blue-500 ring-1 ring-blue-400/50 active:scale-[0.98] cursor-pointer'
+                          : isDark
+                            ? 'bg-slate-900/80 border-slate-800 hover:border-slate-700 active:scale-[0.98] cursor-pointer'
+                            : 'bg-white/80 border-white/90 hover:border-slate-300/80 shadow-[0_2px_10px_rgba(15,23,42,0.04)] active:scale-[0.98] cursor-pointer'
                     }`}
                   >
                     <div>
                       <div className="flex items-center justify-between gap-1.5 mb-2 text-[14px] sm:text-[14.5px]">
-                        <span className="font-mono font-extrabold text-slate-600 dark:text-slate-300 truncate">
-                          {product.sku}
-                        </span>
                         <span
-                          className={`font-extrabold whitespace-nowrap tabular-nums ${
+                          className={`font-mono font-extrabold truncate ${
                             isOut
-                              ? 'text-rose-600 dark:text-rose-400'
-                              : isLow
-                                ? 'text-amber-600 dark:text-amber-400'
-                                : 'text-emerald-600 dark:text-emerald-400'
+                              ? 'text-slate-500 dark:text-slate-500'
+                              : 'text-slate-600 dark:text-slate-300'
                           }`}
                         >
-                          {isOut ? 'Out' : `${product.stockQty} ${product.unit}`}
+                          {product.sku}
                         </span>
+                        {isOut ? (
+                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-rose-600/15 dark:bg-rose-500/20 text-rose-700 dark:text-rose-300 border border-rose-500/30 text-[11px] font-black uppercase tracking-wide whitespace-nowrap">
+                            Out of Stock
+                          </span>
+                        ) : (
+                          <span
+                            className={`font-extrabold whitespace-nowrap tabular-nums ${
+                              isLow
+                                ? 'text-amber-600 dark:text-amber-400'
+                                : 'text-emerald-600 dark:text-emerald-400'
+                            }`}
+                          >
+                            {product.stockQty} {product.unit}
+                          </span>
+                        )}
                       </div>
 
                       <p
                         className={`text-base sm:text-[17px] font-extrabold line-clamp-2 leading-snug ${
-                          isDark ? 'text-white' : 'text-slate-900'
+                          isOut
+                            ? 'text-slate-500 dark:text-slate-400 line-through decoration-rose-500/50'
+                            : isDark
+                              ? 'text-white'
+                              : 'text-slate-900'
                         }`}
                       >
                         {product.name}
@@ -2869,18 +3084,46 @@ export default function PosBillingView({
                       <div>
                         <p
                           className={`text-lg sm:text-xl font-black tabular-nums leading-tight ${
-                            isDark ? 'text-white' : 'text-slate-950'
+                            isOut
+                              ? 'text-slate-500 dark:text-slate-400'
+                              : isDark
+                                ? 'text-white'
+                                : 'text-slate-950'
                           }`}
                         >
                           {formatPosCurrency(product.price, currencySymbol)}
                         </p>
-                        <p className="text-[13.5px] sm:text-sm font-bold text-slate-600 dark:text-slate-300 mt-0.5">
-                          {product.taxRate > 0 ? `GST ${product.taxRate}%` : 'Tax Exempt'}
+                        <p
+                          className={`text-[13.5px] sm:text-sm font-bold mt-0.5 ${
+                            isOut
+                              ? 'text-rose-600/90 dark:text-rose-400/90'
+                              : 'text-slate-600 dark:text-slate-300'
+                          }`}
+                        >
+                          {isOut
+                            ? 'Restock to bill'
+                            : product.taxRate > 0
+                              ? `GST ${product.taxRate}%`
+                              : 'Tax Exempt'}
                         </p>
                       </div>
 
-                      {inCartLine ? (
-                        <span className="min-w-[38px] h-9 px-2.5 rounded-xl bg-blue-600 text-white text-[14.5px] sm:text-[15px] font-black tabular-nums flex items-center justify-center">
+                      {isOut ? (
+                        <span
+                          className={`w-9 h-9 rounded-xl flex items-center justify-center border ${
+                            isDark
+                              ? 'bg-slate-900 border-rose-800/60 text-rose-400'
+                              : 'bg-slate-300/80 border-rose-300/80 text-rose-700'
+                          }`}
+                        >
+                          <Ban className="w-4 h-4 stroke-[2.4]" />
+                        </span>
+                      ) : inCartLine ? (
+                        <span
+                          className={`min-w-[38px] h-9 px-2.5 rounded-xl text-white text-[14.5px] sm:text-[15px] font-black tabular-nums flex items-center justify-center ${
+                            isAtStockCap ? 'bg-amber-600' : 'bg-blue-600'
+                          }`}
+                        >
                           ×{inCartLine.quantity}
                         </span>
                       ) : (
@@ -3112,98 +3355,129 @@ export default function PosBillingView({
                         </div>
 
                         <div className="divide-y divide-slate-500/15">
-                          {cartItems.map((item) => (
-                            <div
-                              key={item.id}
-                              className="py-3.5 first:pt-1 last:pb-1 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2.5 sm:gap-3"
-                            >
-                              {/* Item Details & Mobile-Aligned Price Header */}
-                              <div className="flex items-start justify-between gap-3 min-w-0 sm:flex-1">
-                                <div className="min-w-0 flex-1">
-                                  <p
-                                    className={`text-[15.5px] sm:text-[17px] font-extrabold leading-snug break-words ${
-                                      isDark ? 'text-white' : 'text-slate-900'
-                                    }`}
-                                  >
-                                    {item.name}
-                                  </p>
-                                  <p className="text-[13px] sm:text-[14px] font-bold text-slate-600 dark:text-slate-300 tabular-nums mt-0.5 leading-snug break-words">
-                                    {item.sku} · {formatPosCurrency(item.unitPrice, currencySymbol)}/{item.unit}
-                                    {item.taxRate > 0 ? ` · GST ${item.taxRate}%` : ''}
-                                  </p>
+                          {cartItems.map((item) => {
+                            const linkedProduct = item.productId
+                              ? productByIdMap.get(item.productId)
+                              : undefined;
+                            const isItemOut = Boolean(linkedProduct && linkedProduct.stockQty <= 0);
+                            const isItemOverStock = Boolean(
+                              linkedProduct && !isItemOut && item.quantity > linkedProduct.stockQty
+                            );
+                            const isAtStockCap = Boolean(
+                              linkedProduct && item.quantity >= linkedProduct.stockQty
+                            );
+                            return (
+                              <div
+                                key={item.id}
+                                className={`py-3.5 first:pt-1 last:pb-1 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2.5 sm:gap-3 ${
+                                  isItemOut
+                                    ? 'opacity-70 bg-rose-500/5 -mx-2 px-2 rounded-xl'
+                                    : ''
+                                }`}
+                              >
+                                {/* Item Details & Mobile-Aligned Price Header */}
+                                <div className="flex items-start justify-between gap-3 min-w-0 sm:flex-1">
+                                  <div className="min-w-0 flex-1">
+                                    <p
+                                      className={`text-[15.5px] sm:text-[17px] font-extrabold leading-snug break-words ${
+                                        isItemOut
+                                          ? 'text-slate-500 dark:text-slate-400 line-through decoration-rose-500/50'
+                                          : isDark
+                                            ? 'text-white'
+                                            : 'text-slate-900'
+                                      }`}
+                                    >
+                                      {item.name}
+                                    </p>
+                                    <p className="text-[13px] sm:text-[14px] font-bold text-slate-600 dark:text-slate-300 tabular-nums mt-0.5 leading-snug break-words">
+                                      {item.sku} · {formatPosCurrency(item.unitPrice, currencySymbol)}/{item.unit}
+                                      {item.taxRate > 0 ? ` · GST ${item.taxRate}%` : ''}
+                                    </p>
+                                    {(isItemOut || isItemOverStock) && (
+                                      <p className="mt-1 inline-flex items-center gap-1 text-[12px] font-extrabold text-rose-600 dark:text-rose-400">
+                                        <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
+                                        {isItemOut
+                                          ? 'Out of stock — remove or restock in Inventory'
+                                          : `Exceeds stock (${linkedProduct?.stockQty} ${linkedProduct?.unit} left)`}
+                                      </p>
+                                    )}
+                                  </div>
+
+                                  <div className="sm:hidden text-right shrink-0 pl-1">
+                                    <p
+                                      className={`text-[16px] font-black tabular-nums whitespace-nowrap leading-snug ${
+                                        isDark ? 'text-white' : 'text-slate-900'
+                                      }`}
+                                    >
+                                      {formatPosCurrency(item.lineTotal, currencySymbol)}
+                                    </p>
+                                  </div>
                                 </div>
 
-                                <div className="sm:hidden text-right shrink-0 pl-1">
-                                  <p
-                                    className={`text-[16px] font-black tabular-nums whitespace-nowrap leading-snug ${
-                                      isDark ? 'text-white' : 'text-slate-900'
-                                    }`}
-                                  >
-                                    {formatPosCurrency(item.lineTotal, currencySymbol)}
-                                  </p>
+                                {/* Quantity Controls & Remove / Desktop Price Column */}
+                                <div className="flex items-center justify-between sm:justify-end gap-2.5 sm:gap-3 shrink-0">
+                                  <div className="flex items-center gap-1.5 shrink-0">
+                                    <button
+                                      type="button"
+                                      aria-label={`Decrease quantity for ${item.name}`}
+                                      onClick={() => updateCartItemQuantity(item.id, -1)}
+                                      className={`w-9 h-9 sm:w-10 sm:h-10 rounded-xl flex items-center justify-center border transition-colors cursor-pointer ${
+                                        isDark
+                                          ? 'bg-slate-800 border-slate-700 text-slate-200 hover:bg-slate-700'
+                                          : 'bg-slate-50 border-slate-200 text-slate-800 hover:bg-slate-100'
+                                      }`}
+                                    >
+                                      <Minus className="w-4 h-4 stroke-[2.4]" />
+                                    </button>
+                                    <input
+                                      type="number"
+                                      step="any"
+                                      min="0.01"
+                                      max={linkedProduct ? Math.max(0, linkedProduct.stockQty) : undefined}
+                                      disabled={isItemOut}
+                                      value={item.quantity}
+                                      onChange={(e) => setCartItemQuantityDirect(item.id, e.target.value)}
+                                      className={`w-14 h-9 sm:h-10 text-center text-[15px] sm:text-base font-extrabold rounded-xl border outline-none tabular-nums disabled:opacity-50 disabled:cursor-not-allowed ${
+                                        isDark
+                                          ? 'bg-slate-950 border-slate-700 text-white focus:border-blue-500'
+                                          : 'bg-white border-slate-200 text-slate-900 focus:border-blue-500'
+                                      }`}
+                                    />
+                                    <button
+                                      type="button"
+                                      disabled={isItemOut || isAtStockCap}
+                                      aria-label={`Increase quantity for ${item.name}`}
+                                      onClick={() => updateCartItemQuantity(item.id, 1)}
+                                      className={`w-9 h-9 sm:w-10 sm:h-10 rounded-xl flex items-center justify-center border transition-colors disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer ${
+                                        isDark
+                                          ? 'bg-slate-800 border-slate-700 text-slate-200 hover:bg-slate-700'
+                                          : 'bg-slate-50 border-slate-200 text-slate-800 hover:bg-slate-100'
+                                      }`}
+                                    >
+                                      <Plus className="w-4 h-4 stroke-[2.4]" />
+                                    </button>
+                                  </div>
+
+                                  <div className="text-right shrink-0 sm:min-w-[96px]">
+                                    <p
+                                      className={`hidden sm:block text-lg font-black tabular-nums whitespace-nowrap ${
+                                        isDark ? 'text-white' : 'text-slate-900'
+                                      }`}
+                                    >
+                                      {formatPosCurrency(item.lineTotal, currencySymbol)}
+                                    </p>
+                                    <button
+                                      type="button"
+                                      onClick={() => removeCartItem(item.id)}
+                                      className="min-h-[36px] sm:min-h-0 px-2.5 sm:px-0 rounded-lg sm:rounded-none text-[13.5px] sm:text-sm font-extrabold text-rose-600 dark:text-rose-400 hover:bg-rose-500/10 sm:hover:bg-transparent sm:hover:underline whitespace-nowrap transition-colors cursor-pointer"
+                                    >
+                                      Remove
+                                    </button>
+                                  </div>
                                 </div>
                               </div>
-
-                              {/* Quantity Controls & Remove / Desktop Price Column */}
-                              <div className="flex items-center justify-between sm:justify-end gap-2.5 sm:gap-3 shrink-0">
-                                <div className="flex items-center gap-1.5 shrink-0">
-                                  <button
-                                    type="button"
-                                    aria-label={`Decrease quantity for ${item.name}`}
-                                    onClick={() => updateCartItemQuantity(item.id, -1)}
-                                    className={`w-9 h-9 sm:w-10 sm:h-10 rounded-xl flex items-center justify-center border transition-colors cursor-pointer ${
-                                      isDark
-                                        ? 'bg-slate-800 border-slate-700 text-slate-200 hover:bg-slate-700'
-                                        : 'bg-slate-50 border-slate-200 text-slate-800 hover:bg-slate-100'
-                                    }`}
-                                  >
-                                    <Minus className="w-4 h-4 stroke-[2.4]" />
-                                  </button>
-                                  <input
-                                    type="number"
-                                    step="any"
-                                    min="0.01"
-                                    value={item.quantity}
-                                    onChange={(e) => setCartItemQuantityDirect(item.id, e.target.value)}
-                                    className={`w-14 h-9 sm:h-10 text-center text-[15px] sm:text-base font-extrabold rounded-xl border outline-none tabular-nums ${
-                                      isDark
-                                        ? 'bg-slate-950 border-slate-700 text-white focus:border-blue-500'
-                                        : 'bg-white border-slate-200 text-slate-900 focus:border-blue-500'
-                                    }`}
-                                  />
-                                  <button
-                                    type="button"
-                                    aria-label={`Increase quantity for ${item.name}`}
-                                    onClick={() => updateCartItemQuantity(item.id, 1)}
-                                    className={`w-9 h-9 sm:w-10 sm:h-10 rounded-xl flex items-center justify-center border transition-colors cursor-pointer ${
-                                      isDark
-                                        ? 'bg-slate-800 border-slate-700 text-slate-200 hover:bg-slate-700'
-                                        : 'bg-slate-50 border-slate-200 text-slate-800 hover:bg-slate-100'
-                                    }`}
-                                  >
-                                    <Plus className="w-4 h-4 stroke-[2.4]" />
-                                  </button>
-                                </div>
-
-                                <div className="text-right shrink-0 sm:min-w-[96px]">
-                                  <p
-                                    className={`hidden sm:block text-lg font-black tabular-nums whitespace-nowrap ${
-                                      isDark ? 'text-white' : 'text-slate-900'
-                                    }`}
-                                  >
-                                    {formatPosCurrency(item.lineTotal, currencySymbol)}
-                                  </p>
-                                  <button
-                                    type="button"
-                                    onClick={() => removeCartItem(item.id)}
-                                    className="min-h-[36px] sm:min-h-0 px-2.5 sm:px-0 rounded-lg sm:rounded-none text-[13.5px] sm:text-sm font-extrabold text-rose-600 dark:text-rose-400 hover:bg-rose-500/10 sm:hover:bg-transparent sm:hover:underline whitespace-nowrap transition-colors cursor-pointer"
-                                  >
-                                    Remove
-                                  </button>
-                                </div>
-                              </div>
-                            </div>
-                          ))}
+                            );
+                          })}
                         </div>
                       </div>
                     </motion.div>
@@ -3241,34 +3515,39 @@ export default function PosBillingView({
                         <div className="grid grid-cols-1 md:grid-cols-2 gap-4 items-start">
                           <div>
                             <div className="flex items-center justify-between gap-2 mb-1.5 min-h-[24px]">
-                              <label
-                                htmlFor="checkout-customer-name"
-                                className="block text-[14px] sm:text-[15px] font-bold text-slate-700 dark:text-slate-200"
-                              >
-                                Customer Name <span className="text-rose-500">*</span>
-                              </label>
-                              {matchedCustomerProfiles.length > 1 && (
-                                <button
-                                  type="button"
-                                  onClick={() =>
-                                    setIsCustomerMatchesDropdownOpen((prev) => !prev)
-                                  }
-                                  className={`inline-flex items-center gap-1 text-xs font-bold px-2 py-0.5 rounded-lg transition-colors cursor-pointer ${
-                                    isDark
-                                      ? 'text-blue-300 bg-blue-500/15 hover:bg-blue-500/25'
-                                      : 'text-blue-700 bg-blue-50 hover:bg-blue-100'
-                                  }`}
-                                  aria-expanded={isCustomerMatchesDropdownOpen}
+                                <label
+                                  htmlFor="checkout-customer-name"
+                                  className="block text-[14px] sm:text-[15px] font-bold text-slate-700 dark:text-slate-200"
                                 >
-                                  <span>{matchedCustomerProfiles.length} saved profiles</span>
-                                  <ChevronDown
-                                    className={`w-3.5 h-3.5 stroke-[2.5] transition-transform ${
-                                      isCustomerMatchesDropdownOpen ? 'rotate-180' : ''
-                                    }`}
-                                  />
-                                </button>
-                              )}
-                            </div>
+                                  Customer Name <span className="text-rose-500">*</span>
+                                </label>
+                                <div className="flex items-center gap-2">
+                                  <span className="text-[11px] font-semibold tabular-nums text-slate-400 dark:text-slate-500">
+                                    {customerName.length}/{POS_FIELD_LIMITS.customerNameChars}
+                                  </span>
+                                  {matchedCustomerProfiles.length > 1 && (
+                                    <button
+                                      type="button"
+                                      onClick={() =>
+                                        setIsCustomerMatchesDropdownOpen((prev) => !prev)
+                                      }
+                                      className={`inline-flex items-center gap-1 text-xs font-bold px-2 py-0.5 rounded-lg transition-colors cursor-pointer ${
+                                        isDark
+                                          ? 'text-blue-300 bg-blue-500/15 hover:bg-blue-500/25'
+                                          : 'text-blue-700 bg-blue-50 hover:bg-blue-100'
+                                      }`}
+                                      aria-expanded={isCustomerMatchesDropdownOpen}
+                                    >
+                                      <span>{matchedCustomerProfiles.length} saved profiles</span>
+                                      <ChevronDown
+                                        className={`w-3.5 h-3.5 stroke-[2.5] transition-transform ${
+                                          isCustomerMatchesDropdownOpen ? 'rotate-180' : ''
+                                        }`}
+                                      />
+                                    </button>
+                                  )}
+                                </div>
+                              </div>
                             <div className="relative">
                               <User className="w-[18px] h-[18px] stroke-[2.1] text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
                               <input
@@ -3276,10 +3555,13 @@ export default function PosBillingView({
                                 id="checkout-customer-name"
                                 type="text"
                                 required
+                                maxLength={POS_FIELD_LIMITS.customerNameChars}
                                 value={customerName}
                                 onChange={(e) => {
                                   customerNameManuallyEditedForPhoneRef.current = true;
-                                  setCustomerName(e.target.value);
+                                  setCustomerName(
+                                    limitChars(e.target.value, POS_FIELD_LIMITS.customerNameChars)
+                                  );
                                 }}
                                 placeholder="Enter customer name"
                                 className={`w-full min-h-[48px] pl-10 ${customerName ? 'pr-12' : 'pr-3.5'} py-2.5 rounded-xl text-[15px] sm:text-base font-medium border outline-none transition-colors ${
@@ -3319,23 +3601,32 @@ export default function PosBillingView({
                           </div>
 
                           <div>
-                            <label
-                              htmlFor="checkout-customer-phone"
-                              className="flex items-center text-[14px] sm:text-[15px] font-bold text-slate-700 dark:text-slate-200 mb-1.5 min-h-[24px]"
-                            >
-                              <span>Phone / Mobile <span className="text-rose-500">*</span></span>
-                            </label>
+                            <div className="flex items-center justify-between gap-2 mb-1.5 min-h-[24px]">
+                              <label
+                                htmlFor="checkout-customer-phone"
+                                className="flex items-center text-[14px] sm:text-[15px] font-bold text-slate-700 dark:text-slate-200"
+                              >
+                                <span>Phone / Mobile <span className="text-rose-500">*</span></span>
+                              </label>
+                              <span className="text-[11px] font-semibold tabular-nums text-slate-400 dark:text-slate-500">
+                                {customerPhone.length}/{POS_FIELD_LIMITS.customerPhoneDigits}
+                              </span>
+                            </div>
                             <div className="relative">
                               <Phone className="w-[18px] h-[18px] stroke-[2.1] text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
                               <input
                                 ref={customerPhoneInputRef}
                                 id="checkout-customer-phone"
                                 type="tel"
-                                inputMode="tel"
+                                inputMode="numeric"
+                                maxLength={POS_FIELD_LIMITS.customerPhoneDigits}
                                 required
                                 value={customerPhone}
                                 onChange={(e) => {
-                                  const nextPhone = e.target.value;
+                                  const nextPhone = limitDigits(
+                                    e.target.value,
+                                    POS_FIELD_LIMITS.customerPhoneDigits
+                                  );
                                   customerNameManuallyEditedForPhoneRef.current = false;
                                   setCustomerPhone(nextPhone);
                                   const localMatches = findCustomerMatchesByPhoneLocal(
@@ -3345,7 +3636,7 @@ export default function PosBillingView({
                                   );
                                   applyPhoneMatchesToForm(localMatches);
                                 }}
-                                placeholder="Enter phone / mobile number"
+                                placeholder="Enter 10-digit mobile number"
                                 className={`w-full min-h-[48px] pl-10 ${customerPhone ? 'pr-12' : 'pr-3.5'} py-2.5 rounded-xl text-[15px] sm:text-base font-medium border outline-none transition-colors ${
                                   checkoutValidationAttempted && !customerPhone.trim()
                                     ? 'border-rose-500 ring-2 ring-rose-500/20 bg-rose-50/40 dark:bg-rose-950/20 text-slate-900 dark:text-white'
@@ -3483,17 +3774,26 @@ export default function PosBillingView({
                           </div>
 
                           <div className="md:col-span-2">
-                            <label
-                              htmlFor="checkout-invoice-notes"
-                              className="block text-[14px] sm:text-[15px] font-bold text-slate-700 dark:text-slate-200 mb-1.5"
-                            >
-                              Invoice Note (Optional)
-                            </label>
+                            <div className="flex items-center justify-between gap-2 mb-1.5">
+                              <label
+                                htmlFor="checkout-invoice-notes"
+                                className="block text-[14px] sm:text-[15px] font-bold text-slate-700 dark:text-slate-200"
+                              >
+                                Invoice Note (Optional)
+                              </label>
+                              <span className="text-[11px] font-semibold tabular-nums text-slate-400 dark:text-slate-500">
+                                {countWords(invoiceNotes)}/{POS_FIELD_LIMITS.invoiceNoteWords} words
+                              </span>
+                            </div>
                             <input
                               id="checkout-invoice-notes"
                               type="text"
                               value={invoiceNotes}
-                              onChange={(e) => setInvoiceNotes(e.target.value)}
+                              onChange={(e) =>
+                                setInvoiceNotes(
+                                  limitWords(e.target.value, POS_FIELD_LIMITS.invoiceNoteWords)
+                                )
+                              }
                               placeholder="Add receipt note or delivery instructions..."
                               className={`w-full min-h-[48px] px-3.5 py-2.5 rounded-xl text-[15px] sm:text-base font-medium border outline-none ${
                                 isDark
@@ -4000,19 +4300,27 @@ export default function PosBillingView({
                       exit={{ opacity: 0, scale: 0.9, x: 28 }}
                       transition={{ duration: 0.2, ease: [0.22, 1, 0.36, 1] }}
                       data-glass="list-item"
-                      className={`min-w-0 w-full overflow-hidden p-3.5 sm:p-4 rounded-2xl border backdrop-blur-[16px] transition-colors flex flex-col justify-between ${
-                        isDark
-                          ? 'bg-slate-900/80 border-slate-800 hover:border-slate-700'
-                          : 'bg-white/80 border-white/90 hover:border-slate-300/80 shadow-[0_2px_10px_rgba(15,23,42,0.04)]'
+                      className={`min-w-0 w-full overflow-hidden p-3.5 sm:p-4 rounded-2xl border backdrop-blur-[16px] transition-all flex flex-col justify-between ${
+                        isOut
+                          ? isDark
+                            ? 'bg-slate-950/95 border-rose-900/60 shadow-inner'
+                            : 'bg-slate-200/85 border-slate-300/95 shadow-none'
+                          : isDark
+                            ? 'bg-slate-900/80 border-slate-800 hover:border-slate-700'
+                            : 'bg-white/80 border-white/90 hover:border-slate-300/80 shadow-[0_2px_10px_rgba(15,23,42,0.04)]'
                       }`}
                     >
-                      <div>
+                      <div className={isOut ? 'opacity-65 saturate-[0.35] transition-opacity' : ''}>
                         {/* Top Row: Product Title & SKU/Category on Left | Price & Stock Status on Right */}
                         <div className="flex items-start justify-between gap-2.5 min-w-0">
                           <div className="min-w-0 flex-1">
                             <p
                               className={`text-[15px] sm:text-[17px] font-extrabold truncate leading-snug ${
-                                isDark ? 'text-white' : 'text-slate-900'
+                                isOut
+                                  ? 'text-slate-500 dark:text-slate-400 line-through decoration-rose-500/50'
+                                  : isDark
+                                    ? 'text-white'
+                                    : 'text-slate-900'
                               }`}
                             >
                               {prod.name}
@@ -4026,25 +4334,34 @@ export default function PosBillingView({
                             </p>
                           </div>
 
-                          <div className="text-right shrink-0 max-w-[44%]">
+                          <div className="text-right shrink-0 max-w-[48%]">
                             <p
                               className={`text-[16px] sm:text-lg font-black tabular-nums leading-tight truncate ${
-                                isDark ? 'text-white' : 'text-slate-950'
+                                isOut
+                                  ? 'text-slate-500 dark:text-slate-400'
+                                  : isDark
+                                    ? 'text-white'
+                                    : 'text-slate-950'
                               }`}
                             >
                               {formatPosCurrency(prod.price, currencySymbol)}
                             </p>
-                            <p
-                              className={`text-[12px] sm:text-[13px] font-extrabold mt-0.5 tabular-nums whitespace-nowrap ${
-                                isOut
-                                  ? 'text-rose-600 dark:text-rose-400'
-                                  : isLow
+                            {isOut ? (
+                              <span className="mt-1 inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-rose-600/15 dark:bg-rose-500/20 text-rose-700 dark:text-rose-300 border border-rose-500/30 text-[11px] font-black uppercase tracking-wide whitespace-nowrap">
+                                <Ban className="w-3 h-3 shrink-0" />
+                                Out · Blocked
+                              </span>
+                            ) : (
+                              <p
+                                className={`text-[12px] sm:text-[13px] font-extrabold mt-0.5 tabular-nums whitespace-nowrap ${
+                                  isLow
                                     ? 'text-amber-600 dark:text-amber-400'
                                     : 'text-emerald-600 dark:text-emerald-400'
-                              }`}
-                            >
-                              {isOut ? 'Out of Stock' : isLow ? 'Low Stock' : 'In Stock'}
-                            </p>
+                                }`}
+                              >
+                                {isLow ? 'Low Stock' : 'In Stock'}
+                              </p>
+                            )}
                           </div>
                         </div>
 
@@ -4066,17 +4383,22 @@ export default function PosBillingView({
                       <div className="mt-3 pt-3 border-t border-slate-300/60 dark:border-slate-700/70 flex items-center justify-between gap-2 min-w-0">
                         <div
                           className={`flex items-center p-0.5 sm:p-1 rounded-xl border min-w-0 flex-1 max-w-[200px] ${
-                            isDark
-                              ? 'bg-slate-950/70 border-slate-800'
-                              : 'bg-slate-50 border-slate-200'
+                            isOut
+                              ? isDark
+                                ? 'bg-slate-900 border-rose-800/60'
+                                : 'bg-white border-rose-300/80'
+                              : isDark
+                                ? 'bg-slate-950/70 border-slate-800'
+                                : 'bg-slate-50 border-slate-200'
                           }`}
                         >
                           <button
                             type="button"
+                            disabled={isOut}
                             onClick={() => void handleQuickAdjustStock(prod, -1)}
                             aria-label={`Decrease stock for ${prod.name}`}
                             title="Decrease stock by 1"
-                            className={`w-9 h-9 sm:w-10 sm:h-10 shrink-0 rounded-lg flex items-center justify-center transition-colors cursor-pointer ${
+                            className={`w-9 h-9 sm:w-10 sm:h-10 shrink-0 rounded-lg flex items-center justify-center transition-colors disabled:opacity-35 disabled:cursor-not-allowed cursor-pointer ${
                               isDark
                                 ? 'hover:bg-slate-800 text-slate-100'
                                 : 'hover:bg-white text-slate-800'
@@ -4106,11 +4428,13 @@ export default function PosBillingView({
                             type="button"
                             onClick={() => void handleQuickAdjustStock(prod, 1)}
                             aria-label={`Increase stock for ${prod.name}`}
-                            title="Increase stock by 1"
+                            title={isOut ? 'Restock item (+1)' : 'Increase stock by 1'}
                             className={`w-9 h-9 sm:w-10 sm:h-10 shrink-0 rounded-lg flex items-center justify-center transition-colors cursor-pointer ${
-                              isDark
-                                ? 'hover:bg-slate-800 text-slate-100'
-                                : 'hover:bg-white text-slate-800'
+                              isOut
+                                ? 'bg-emerald-600 hover:bg-emerald-700 text-white'
+                                : isDark
+                                  ? 'hover:bg-slate-800 text-slate-100'
+                                  : 'hover:bg-white text-slate-800'
                             }`}
                           >
                             <Plus className="w-4 h-4 stroke-[2.4]" />
@@ -4680,19 +5004,27 @@ export default function PosBillingView({
                     </h3>
 
                     <div>
-                      <label
-                        htmlFor="sku-product-name"
-                        className="block text-[14px] sm:text-base font-bold text-slate-800 dark:text-slate-100 mb-1.5 sm:mb-2"
-                      >
-                        Product Name <span className="text-rose-500">*</span>
-                      </label>
+                      <div className="flex items-center justify-between gap-2 mb-1.5 sm:mb-2">
+                        <label
+                          htmlFor="sku-product-name"
+                          className="block text-[14px] sm:text-base font-bold text-slate-800 dark:text-slate-100"
+                        >
+                          Product Name <span className="text-rose-500">*</span>
+                        </label>
+                        <span className="text-[11px] font-semibold tabular-nums text-slate-400 dark:text-slate-500">
+                          {formName.length}/{POS_FIELD_LIMITS.productNameChars}
+                        </span>
+                      </div>
                       <input
                         id="sku-product-name"
                         type="text"
                         required
+                        maxLength={POS_FIELD_LIMITS.productNameChars}
                         enterKeyHint="next"
                         value={formName}
-                        onChange={(e) => setFormName(e.target.value)}
+                        onChange={(e) =>
+                          setFormName(limitChars(e.target.value, POS_FIELD_LIMITS.productNameChars))
+                        }
                         placeholder="Enter product name"
                         className={`w-full min-h-[46px] sm:min-h-[52px] px-3.5 sm:px-4 py-2.5 sm:py-3 rounded-2xl text-[15px] sm:text-base font-semibold border outline-none transition-all focus:ring-2 focus:ring-blue-500/25 focus:border-blue-600 ${
                           isDark
@@ -4740,19 +5072,29 @@ export default function PosBillingView({
                       </div>
 
                       <div>
-                        <label
-                          htmlFor="sku-code-input"
-                          className="block text-[14px] sm:text-base font-bold text-slate-800 dark:text-slate-100 mb-1.5 sm:mb-2"
-                        >
-                          SKU Code <span className="text-rose-500">*</span>
-                        </label>
+                        <div className="flex items-center justify-between gap-2 mb-1.5 sm:mb-2">
+                          <label
+                            htmlFor="sku-code-input"
+                            className="block text-[14px] sm:text-base font-bold text-slate-800 dark:text-slate-100"
+                          >
+                            SKU Code <span className="text-rose-500">*</span>
+                          </label>
+                          <span className="text-[11px] font-semibold tabular-nums text-slate-400 dark:text-slate-500">
+                            {formSku.length}/{POS_FIELD_LIMITS.skuCodeChars}
+                          </span>
+                        </div>
                         <input
                           id="sku-code-input"
                           type="text"
                           required
+                          maxLength={POS_FIELD_LIMITS.skuCodeChars}
                           enterKeyHint="next"
                           value={formSku}
-                          onChange={(e) => setFormSku(e.target.value.toUpperCase())}
+                          onChange={(e) =>
+                            setFormSku(
+                              limitChars(e.target.value.toUpperCase(), POS_FIELD_LIMITS.skuCodeChars)
+                            )
+                          }
                           placeholder="SKU-1001"
                           className={`w-full min-h-[46px] sm:min-h-[52px] px-3.5 sm:px-4 py-2.5 sm:py-3 rounded-2xl text-[15px] sm:text-base font-mono font-bold tabular-nums border outline-none transition-all focus:ring-2 focus:ring-blue-500/25 focus:border-blue-600 ${
                             isDark
@@ -4778,22 +5120,30 @@ export default function PosBillingView({
 
                     <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 sm:gap-4">
                       <div>
-                        <label
-                          htmlFor="sku-selling-price"
-                          className="block text-[14px] sm:text-base font-bold text-slate-800 dark:text-slate-100 mb-1.5 sm:mb-2"
-                        >
-                          Selling Price ({currencySymbol}) <span className="text-rose-500">*</span>
-                        </label>
+                        <div className="flex items-center justify-between gap-2 mb-1.5 sm:mb-2">
+                          <label
+                            htmlFor="sku-selling-price"
+                            className="block text-[14px] sm:text-base font-bold text-slate-800 dark:text-slate-100"
+                          >
+                            Selling Price ({currencySymbol}) <span className="text-rose-500">*</span>
+                          </label>
+                          <span className="text-[11px] font-semibold tabular-nums text-slate-400 dark:text-slate-500">
+                            {formPrice.replace(/\D/g, '').length}/{POS_FIELD_LIMITS.sellingPriceDigits}
+                          </span>
+                        </div>
                         <input
                           id="sku-selling-price"
-                          type="number"
+                          type="text"
                           inputMode="decimal"
-                          step="any"
-                          min="0"
+                          maxLength={POS_FIELD_LIMITS.sellingPriceDigits + 1}
                           required
                           enterKeyHint="next"
                           value={formPrice}
-                          onChange={(e) => setFormPrice(e.target.value)}
+                          onChange={(e) =>
+                            setFormPrice(
+                              limitDecimalDigits(e.target.value, POS_FIELD_LIMITS.sellingPriceDigits)
+                            )
+                          }
                           placeholder="0.00"
                           className={`w-full min-h-[46px] sm:min-h-[52px] px-3.5 sm:px-4 py-2.5 sm:py-3 rounded-2xl text-[15px] sm:text-base font-bold tabular-nums border outline-none transition-all focus:ring-2 focus:ring-blue-500/25 focus:border-blue-600 ${
                             isDark
@@ -4804,21 +5154,29 @@ export default function PosBillingView({
                       </div>
 
                       <div>
-                        <label
-                          htmlFor="sku-cost-price"
-                          className="block text-[14px] sm:text-base font-bold text-slate-800 dark:text-slate-100 mb-1.5 sm:mb-2"
-                        >
-                          Cost Price ({currencySymbol})
-                        </label>
+                        <div className="flex items-center justify-between gap-2 mb-1.5 sm:mb-2">
+                          <label
+                            htmlFor="sku-cost-price"
+                            className="block text-[14px] sm:text-base font-bold text-slate-800 dark:text-slate-100"
+                          >
+                            Cost Price ({currencySymbol})
+                          </label>
+                          <span className="text-[11px] font-semibold tabular-nums text-slate-400 dark:text-slate-500">
+                            {formCostPrice.replace(/\D/g, '').length}/{POS_FIELD_LIMITS.costPriceDigits}
+                          </span>
+                        </div>
                         <input
                           id="sku-cost-price"
-                          type="number"
+                          type="text"
                           inputMode="decimal"
-                          step="any"
-                          min="0"
+                          maxLength={POS_FIELD_LIMITS.costPriceDigits + 1}
                           enterKeyHint="next"
                           value={formCostPrice}
-                          onChange={(e) => setFormCostPrice(e.target.value)}
+                          onChange={(e) =>
+                            setFormCostPrice(
+                              limitDecimalDigits(e.target.value, POS_FIELD_LIMITS.costPriceDigits)
+                            )
+                          }
                           placeholder="0.00"
                           className={`w-full min-h-[46px] sm:min-h-[52px] px-3.5 sm:px-4 py-2.5 sm:py-3 rounded-2xl text-[15px] sm:text-base font-bold tabular-nums border outline-none transition-all focus:ring-2 focus:ring-blue-500/25 focus:border-blue-600 ${
                             isDark
@@ -4829,22 +5187,29 @@ export default function PosBillingView({
                       </div>
 
                       <div>
-                        <label
-                          htmlFor="sku-tax-rate"
-                          className="block text-[14px] sm:text-base font-bold text-slate-800 dark:text-slate-100 mb-1.5 sm:mb-2"
-                        >
-                          Tax / GST (%)
-                        </label>
+                        <div className="flex items-center justify-between gap-2 mb-1.5 sm:mb-2">
+                          <label
+                            htmlFor="sku-tax-rate"
+                            className="block text-[14px] sm:text-base font-bold text-slate-800 dark:text-slate-100"
+                          >
+                            Tax / GST (%)
+                          </label>
+                          <span className="text-[11px] font-semibold tabular-nums text-slate-400 dark:text-slate-500">
+                            {formTaxRate.replace(/\D/g, '').length}/{POS_FIELD_LIMITS.taxPercentDigits}
+                          </span>
+                        </div>
                         <input
                           id="sku-tax-rate"
-                          type="number"
+                          type="text"
                           inputMode="decimal"
-                          step="any"
-                          min="0"
-                          max="100"
+                          maxLength={POS_FIELD_LIMITS.taxPercentDigits + 1}
                           enterKeyHint="next"
                           value={formTaxRate}
-                          onChange={(e) => setFormTaxRate(e.target.value)}
+                          onChange={(e) =>
+                            setFormTaxRate(
+                              limitDecimalDigits(e.target.value, POS_FIELD_LIMITS.taxPercentDigits)
+                            )
+                          }
                           placeholder="0"
                           className={`w-full min-h-[46px] sm:min-h-[52px] px-3.5 sm:px-4 py-2.5 sm:py-3 rounded-2xl text-[15px] sm:text-base font-bold tabular-nums border outline-none transition-all focus:ring-2 focus:ring-blue-500/25 focus:border-blue-600 ${
                             isDark
@@ -4870,21 +5235,29 @@ export default function PosBillingView({
 
                     <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 sm:gap-4">
                       <div>
-                        <label
-                          htmlFor="sku-stock-qty"
-                          className="block text-[14px] sm:text-base font-bold text-slate-800 dark:text-slate-100 mb-1.5 sm:mb-2"
-                        >
-                          Current Stock
-                        </label>
+                        <div className="flex items-center justify-between gap-2 mb-1.5 sm:mb-2">
+                          <label
+                            htmlFor="sku-stock-qty"
+                            className="block text-[14px] sm:text-base font-bold text-slate-800 dark:text-slate-100"
+                          >
+                            Current Stock
+                          </label>
+                          <span className="text-[11px] font-semibold tabular-nums text-slate-400 dark:text-slate-500">
+                            {formStockQty.replace(/\D/g, '').length}/{POS_FIELD_LIMITS.currentStockDigits}
+                          </span>
+                        </div>
                         <input
                           id="sku-stock-qty"
-                          type="number"
+                          type="text"
                           inputMode="decimal"
-                          step="any"
-                          min="0"
+                          maxLength={POS_FIELD_LIMITS.currentStockDigits + 1}
                           enterKeyHint="next"
                           value={formStockQty}
-                          onChange={(e) => setFormStockQty(e.target.value)}
+                          onChange={(e) =>
+                            setFormStockQty(
+                              limitDecimalDigits(e.target.value, POS_FIELD_LIMITS.currentStockDigits)
+                            )
+                          }
                           placeholder="0"
                           className={`w-full min-h-[46px] sm:min-h-[52px] px-3.5 sm:px-4 py-2.5 sm:py-3 rounded-2xl text-[15px] sm:text-base font-bold tabular-nums border outline-none transition-all focus:ring-2 focus:ring-blue-500/25 focus:border-blue-600 ${
                             isDark
@@ -4895,21 +5268,32 @@ export default function PosBillingView({
                       </div>
 
                       <div>
-                        <label
-                          htmlFor="sku-low-stock"
-                          className="block text-[14px] sm:text-base font-bold text-slate-800 dark:text-slate-100 mb-1.5 sm:mb-2"
-                        >
-                          Low-Stock Alert
-                        </label>
+                        <div className="flex items-center justify-between gap-2 mb-1.5 sm:mb-2">
+                          <label
+                            htmlFor="sku-low-stock"
+                            className="block text-[14px] sm:text-base font-bold text-slate-800 dark:text-slate-100"
+                          >
+                            Low-Stock Alert
+                          </label>
+                          <span className="text-[11px] font-semibold tabular-nums text-slate-400 dark:text-slate-500">
+                            {formLowStockThreshold.replace(/\D/g, '').length}/{POS_FIELD_LIMITS.lowStockAlertDigits}
+                          </span>
+                        </div>
                         <input
                           id="sku-low-stock"
-                          type="number"
+                          type="text"
                           inputMode="decimal"
-                          step="any"
-                          min="0"
+                          maxLength={POS_FIELD_LIMITS.lowStockAlertDigits + 1}
                           enterKeyHint="done"
                           value={formLowStockThreshold}
-                          onChange={(e) => setFormLowStockThreshold(e.target.value)}
+                          onChange={(e) =>
+                            setFormLowStockThreshold(
+                              limitDecimalDigits(
+                                e.target.value,
+                                POS_FIELD_LIMITS.lowStockAlertDigits
+                              )
+                            )
+                          }
                           placeholder="5"
                           className={`w-full min-h-[46px] sm:min-h-[52px] px-3.5 sm:px-4 py-2.5 sm:py-3 rounded-2xl text-[15px] sm:text-base font-bold tabular-nums border outline-none transition-all focus:ring-2 focus:ring-blue-500/25 focus:border-blue-600 ${
                             isDark
@@ -4930,7 +5314,9 @@ export default function PosBillingView({
                           <select
                             id="sku-unit-select"
                             value={formUnit}
-                            onChange={(e) => setFormUnit(e.target.value)}
+                            onChange={(e) =>
+                              setFormUnit(limitChars(e.target.value, POS_FIELD_LIMITS.unitChars))
+                            }
                             className={`w-full min-h-[46px] sm:min-h-[52px] pl-3.5 sm:pl-4 pr-10 sm:pr-11 py-2.5 sm:py-3 rounded-2xl text-[15px] sm:text-base font-semibold border outline-none appearance-none transition-all cursor-pointer focus:ring-2 focus:ring-blue-500/25 focus:border-blue-600 ${
                               isDark
                                 ? 'bg-slate-950 border-slate-800 text-white'
@@ -5693,12 +6079,52 @@ export default function PosBillingView({
                 <form
                   onSubmit={(e) => {
                     e.preventDefault();
+                    const parsedDefaultTax = Math.min(
+                      100,
+                      Math.max(
+                        0,
+                        parseFloat(
+                          limitDecimalDigits(
+                            profileDefaultTaxInput,
+                            POS_FIELD_LIMITS.defaultTaxDigits
+                          )
+                        ) || 0
+                      )
+                    );
                     const nextProfile: PosBusinessProfile = {
                       ...profileForm,
+                      storeName: limitChars(
+                        profileForm.storeName.trim(),
+                        POS_FIELD_LIMITS.storeNameChars
+                      ),
+                      phone: limitDigits(profileForm.phone, POS_FIELD_LIMITS.storePhoneDigits),
+                      taxId: limitAlphanumeric(
+                        profileForm.taxId,
+                        POS_FIELD_LIMITS.taxIdChars
+                      ).toUpperCase(),
+                      upiId: limitChars(
+                        (profileForm.upiId || '').trim(),
+                        POS_FIELD_LIMITS.upiIdChars
+                      ),
+                      address: limitChars(
+                        profileForm.address.trim(),
+                        POS_FIELD_LIMITS.storeAddressChars
+                      ),
+                      currencySymbol:
+                        limitChars(
+                          profileForm.currencySymbol.trim(),
+                          POS_FIELD_LIMITS.currencySymbolChars
+                        ) || '₹',
+                      defaultTaxRate: parsedDefaultTax,
+                      receiptFooter: limitWords(
+                        profileForm.receiptFooter.trim(),
+                        POS_FIELD_LIMITS.receiptFooterWords
+                      ),
                       updatedAt: new Date().toISOString(),
                     };
                     setBusinessProfile(nextProfile);
                     setProfileForm(nextProfile);
+                    setProfileDefaultTaxInput(String(parsedDefaultTax));
                     setPreviewPaperWidth(nextProfile.preferredPrintWidth);
                     setIsStoreSettingsOpen(false);
                     void savePosBusinessProfileCloudFirst(nextProfile, userId).then((res) => {
@@ -5739,20 +6165,32 @@ export default function PosBillingView({
                         </h3>
 
                         <div>
-                          <label
-                            htmlFor="store-setup-name"
-                            className="block text-[14px] sm:text-base font-bold text-slate-800 dark:text-slate-100 mb-1.5 sm:mb-2"
-                          >
-                            Store / Business Name <span className="text-rose-500">*</span>
-                          </label>
+                          <div className="flex items-center justify-between gap-2 mb-1.5 sm:mb-2">
+                            <label
+                              htmlFor="store-setup-name"
+                              className="block text-[14px] sm:text-base font-bold text-slate-800 dark:text-slate-100"
+                            >
+                              Store / Business Name <span className="text-rose-500">*</span>
+                            </label>
+                            <span className="text-[11px] font-semibold tabular-nums text-slate-400 dark:text-slate-500">
+                              {profileForm.storeName.length}/{POS_FIELD_LIMITS.storeNameChars}
+                            </span>
+                          </div>
                           <input
                             id="store-setup-name"
                             type="text"
                             required
+                            maxLength={POS_FIELD_LIMITS.storeNameChars}
                             enterKeyHint="next"
                             value={profileForm.storeName}
                             onChange={(e) =>
-                              setProfileForm({ ...profileForm, storeName: e.target.value })
+                              setProfileForm({
+                                ...profileForm,
+                                storeName: limitChars(
+                                  e.target.value,
+                                  POS_FIELD_LIMITS.storeNameChars
+                                ),
+                              })
                             }
                             placeholder="Enter store or business name"
                             className={`w-full min-h-[46px] sm:min-h-[52px] px-3.5 sm:px-4 py-2.5 sm:py-3 rounded-2xl text-[15px] sm:text-base font-bold border outline-none transition-all focus:ring-2 focus:ring-blue-500/25 focus:border-blue-600 ${
@@ -5765,22 +6203,34 @@ export default function PosBillingView({
 
                         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 sm:gap-4">
                           <div>
-                            <label
-                              htmlFor="store-setup-phone"
-                              className="block text-[14px] sm:text-base font-bold text-slate-800 dark:text-slate-100 mb-1.5 sm:mb-2"
-                            >
-                              Phone Number
-                            </label>
+                            <div className="flex items-center justify-between gap-2 mb-1.5 sm:mb-2">
+                              <label
+                                htmlFor="store-setup-phone"
+                                className="block text-[14px] sm:text-base font-bold text-slate-800 dark:text-slate-100"
+                              >
+                                Phone Number
+                              </label>
+                              <span className="text-[11px] font-semibold tabular-nums text-slate-400 dark:text-slate-500">
+                                {profileForm.phone.length}/{POS_FIELD_LIMITS.storePhoneDigits}
+                              </span>
+                            </div>
                             <input
                               id="store-setup-phone"
-                              type="text"
-                              inputMode="tel"
+                              type="tel"
+                              inputMode="numeric"
+                              maxLength={POS_FIELD_LIMITS.storePhoneDigits}
                               enterKeyHint="next"
                               value={profileForm.phone}
                               onChange={(e) =>
-                                setProfileForm({ ...profileForm, phone: e.target.value })
+                                setProfileForm({
+                                  ...profileForm,
+                                  phone: limitDigits(
+                                    e.target.value,
+                                    POS_FIELD_LIMITS.storePhoneDigits
+                                  ),
+                                })
                               }
-                              placeholder="Enter store phone number"
+                              placeholder="Enter 10-digit store phone"
                               className={`w-full min-h-[46px] sm:min-h-[52px] px-3.5 sm:px-4 py-2.5 sm:py-3 rounded-2xl text-[15px] sm:text-base font-semibold border outline-none transition-all focus:ring-2 focus:ring-blue-500/25 focus:border-blue-600 ${
                                 isDark
                                   ? 'bg-slate-950 border-slate-800 text-white placeholder:text-slate-500'
@@ -5790,19 +6240,31 @@ export default function PosBillingView({
                           </div>
 
                           <div>
-                            <label
-                              htmlFor="store-setup-taxid"
-                              className="block text-[14px] sm:text-base font-bold text-slate-800 dark:text-slate-100 mb-1.5 sm:mb-2"
-                            >
-                              Tax ID / GSTIN
-                            </label>
+                            <div className="flex items-center justify-between gap-2 mb-1.5 sm:mb-2">
+                              <label
+                                htmlFor="store-setup-taxid"
+                                className="block text-[14px] sm:text-base font-bold text-slate-800 dark:text-slate-100"
+                              >
+                                Tax ID / GSTIN
+                              </label>
+                              <span className="text-[11px] font-semibold tabular-nums text-slate-400 dark:text-slate-500">
+                                {profileForm.taxId.length}/{POS_FIELD_LIMITS.taxIdChars}
+                              </span>
+                            </div>
                             <input
                               id="store-setup-taxid"
                               type="text"
+                              maxLength={POS_FIELD_LIMITS.taxIdChars}
                               enterKeyHint="next"
                               value={profileForm.taxId}
                               onChange={(e) =>
-                                setProfileForm({ ...profileForm, taxId: e.target.value })
+                                setProfileForm({
+                                  ...profileForm,
+                                  taxId: limitAlphanumeric(
+                                    e.target.value,
+                                    POS_FIELD_LIMITS.taxIdChars
+                                  ).toUpperCase(),
+                                })
                               }
                               placeholder="Enter GSTIN or tax registration ID"
                               className={`w-full min-h-[46px] sm:min-h-[52px] px-3.5 sm:px-4 py-2.5 sm:py-3 rounded-2xl text-[15px] sm:text-base font-semibold border outline-none transition-all focus:ring-2 focus:ring-blue-500/25 focus:border-blue-600 ${
@@ -5815,16 +6277,22 @@ export default function PosBillingView({
                         </div>
 
                         <div>
-                          <label
-                            htmlFor="store-setup-upi-id"
-                            className="block text-[14px] sm:text-base font-bold text-slate-800 dark:text-slate-100 mb-1.5 sm:mb-2"
-                          >
-                            Add UPI ID
-                          </label>
+                          <div className="flex items-center justify-between gap-2 mb-1.5 sm:mb-2">
+                            <label
+                              htmlFor="store-setup-upi-id"
+                              className="block text-[14px] sm:text-base font-bold text-slate-800 dark:text-slate-100"
+                            >
+                              Add UPI ID
+                            </label>
+                            <span className="text-[11px] font-semibold tabular-nums text-slate-400 dark:text-slate-500">
+                              {(profileForm.upiId || '').length}/{POS_FIELD_LIMITS.upiIdChars}
+                            </span>
+                          </div>
                           <input
                             id="store-setup-upi-id"
                             type="text"
                             inputMode="email"
+                            maxLength={POS_FIELD_LIMITS.upiIdChars}
                             autoCapitalize="none"
                             autoCorrect="off"
                             spellCheck={false}
@@ -5833,7 +6301,10 @@ export default function PosBillingView({
                             onChange={(e) =>
                               setProfileForm({
                                 ...profileForm,
-                                upiId: e.target.value.trim(),
+                                upiId: limitChars(
+                                  e.target.value.trim(),
+                                  POS_FIELD_LIMITS.upiIdChars
+                                ),
                               })
                             }
                             placeholder="e.g. merchant@upi or 9876543210@ybl"
@@ -5846,19 +6317,31 @@ export default function PosBillingView({
                         </div>
 
                         <div>
-                          <label
-                            htmlFor="store-setup-address"
-                            className="block text-[14px] sm:text-base font-bold text-slate-800 dark:text-slate-100 mb-1.5 sm:mb-2"
-                          >
-                            Store Address
-                          </label>
+                          <div className="flex items-center justify-between gap-2 mb-1.5 sm:mb-2">
+                            <label
+                              htmlFor="store-setup-address"
+                              className="block text-[14px] sm:text-base font-bold text-slate-800 dark:text-slate-100"
+                            >
+                              Store Address
+                            </label>
+                            <span className="text-[11px] font-semibold tabular-nums text-slate-400 dark:text-slate-500">
+                              {profileForm.address.length}/{POS_FIELD_LIMITS.storeAddressChars}
+                            </span>
+                          </div>
                           <input
                             id="store-setup-address"
                             type="text"
+                            maxLength={POS_FIELD_LIMITS.storeAddressChars}
                             enterKeyHint="next"
                             value={profileForm.address}
                             onChange={(e) =>
-                              setProfileForm({ ...profileForm, address: e.target.value })
+                              setProfileForm({
+                                ...profileForm,
+                                address: limitChars(
+                                  e.target.value,
+                                  POS_FIELD_LIMITS.storeAddressChars
+                                ),
+                              })
                             }
                             placeholder="Enter store street address & city"
                             className={`w-full min-h-[46px] sm:min-h-[52px] px-3.5 sm:px-4 py-2.5 sm:py-3 rounded-2xl text-[15px] sm:text-base font-semibold border outline-none transition-all focus:ring-2 focus:ring-blue-500/25 focus:border-blue-600 ${
@@ -5884,21 +6367,30 @@ export default function PosBillingView({
 
                         <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 sm:gap-4">
                           <div>
-                            <label
-                              htmlFor="store-setup-currency"
-                              className="block text-[14px] sm:text-base font-bold text-slate-800 dark:text-slate-100 mb-1.5 sm:mb-2"
-                            >
-                              Currency Symbol
-                            </label>
+                            <div className="flex items-center justify-between gap-2 mb-1.5 sm:mb-2">
+                              <label
+                                htmlFor="store-setup-currency"
+                                className="block text-[14px] sm:text-base font-bold text-slate-800 dark:text-slate-100"
+                              >
+                                Currency Symbol
+                              </label>
+                              <span className="text-[11px] font-semibold tabular-nums text-slate-400 dark:text-slate-500">
+                                {profileForm.currencySymbol.length}/{POS_FIELD_LIMITS.currencySymbolChars}
+                              </span>
+                            </div>
                             <input
                               id="store-setup-currency"
                               type="text"
+                              maxLength={POS_FIELD_LIMITS.currencySymbolChars}
                               enterKeyHint="next"
                               value={profileForm.currencySymbol}
                               onChange={(e) =>
                                 setProfileForm({
                                   ...profileForm,
-                                  currencySymbol: e.target.value || '₹',
+                                  currencySymbol: limitChars(
+                                    e.target.value,
+                                    POS_FIELD_LIMITS.currencySymbolChars
+                                  ),
                                 })
                               }
                               className={`w-full min-h-[46px] sm:min-h-[52px] px-3.5 sm:px-4 py-2.5 sm:py-3 rounded-2xl text-[15px] sm:text-base font-bold border outline-none transition-all focus:ring-2 focus:ring-blue-500/25 focus:border-blue-600 ${
@@ -5910,27 +6402,36 @@ export default function PosBillingView({
                           </div>
 
                           <div>
-                            <label
-                              htmlFor="store-setup-taxrate"
-                              className="block text-[14px] sm:text-base font-bold text-slate-800 dark:text-slate-100 mb-1.5 sm:mb-2"
-                            >
-                              Default Tax (%)
-                            </label>
+                            <div className="flex items-center justify-between gap-2 mb-1.5 sm:mb-2">
+                              <label
+                                htmlFor="store-setup-taxrate"
+                                className="block text-[14px] sm:text-base font-bold text-slate-800 dark:text-slate-100"
+                              >
+                                Default Tax (%)
+                              </label>
+                              <span className="text-[11px] font-semibold tabular-nums text-slate-400 dark:text-slate-500">
+                                {profileDefaultTaxInput.replace(/\D/g, '').length}/{POS_FIELD_LIMITS.defaultTaxDigits}
+                              </span>
+                            </div>
                             <input
                               id="store-setup-taxrate"
-                              type="number"
+                              type="text"
                               inputMode="decimal"
-                              step="any"
-                              min="0"
-                              max="100"
+                              maxLength={POS_FIELD_LIMITS.defaultTaxDigits + 1}
                               enterKeyHint="next"
-                              value={profileForm.defaultTaxRate}
-                              onChange={(e) =>
+                              value={profileDefaultTaxInput}
+                              onChange={(e) => {
+                                const nextStr = limitDecimalDigits(
+                                  e.target.value,
+                                  POS_FIELD_LIMITS.defaultTaxDigits
+                                );
+                                setProfileDefaultTaxInput(nextStr);
                                 setProfileForm({
                                   ...profileForm,
-                                  defaultTaxRate: parseFloat(e.target.value) || 0,
-                                })
-                              }
+                                  defaultTaxRate: Math.min(100, Math.max(0, parseFloat(nextStr) || 0)),
+                                });
+                              }}
+                              placeholder="0"
                               className={`w-full min-h-[46px] sm:min-h-[52px] px-3.5 sm:px-4 py-2.5 sm:py-3 rounded-2xl text-[15px] sm:text-base font-bold tabular-nums border outline-none transition-all focus:ring-2 focus:ring-blue-500/25 focus:border-blue-600 ${
                                 isDark
                                   ? 'bg-slate-950 border-slate-800 text-white'
@@ -5972,19 +6473,30 @@ export default function PosBillingView({
                         </div>
 
                         <div>
-                          <label
-                            htmlFor="store-setup-footer"
-                            className="block text-[14px] sm:text-base font-bold text-slate-800 dark:text-slate-100 mb-1.5 sm:mb-2"
-                          >
-                            Receipt Footer Message
-                          </label>
+                          <div className="flex items-center justify-between gap-2 mb-1.5 sm:mb-2">
+                            <label
+                              htmlFor="store-setup-footer"
+                              className="block text-[14px] sm:text-base font-bold text-slate-800 dark:text-slate-100"
+                            >
+                              Receipt Footer Message
+                            </label>
+                            <span className="text-[11px] font-semibold tabular-nums text-slate-400 dark:text-slate-500">
+                              {countWords(profileForm.receiptFooter)}/{POS_FIELD_LIMITS.receiptFooterWords} words
+                            </span>
+                          </div>
                           <input
                             id="store-setup-footer"
                             type="text"
                             enterKeyHint="done"
                             value={profileForm.receiptFooter}
                             onChange={(e) =>
-                              setProfileForm({ ...profileForm, receiptFooter: e.target.value })
+                              setProfileForm({
+                                ...profileForm,
+                                receiptFooter: limitWords(
+                                  e.target.value,
+                                  POS_FIELD_LIMITS.receiptFooterWords
+                                ),
+                              })
                             }
                             placeholder="Thank you for your business!"
                             className={`w-full min-h-[46px] sm:min-h-[52px] px-3.5 sm:px-4 py-2.5 sm:py-3 rounded-2xl text-[15px] sm:text-base font-semibold border outline-none transition-all focus:ring-2 focus:ring-blue-500/25 focus:border-blue-600 ${

@@ -26,12 +26,19 @@ export async function GET(req: NextRequest) {
   if (!auth.ok) return auth.response;
 
   const ip = getClientIp(req);
-  const rate = checkRateLimit(`auth:sessions:get:${auth.actor.uid}:${ip}`, 60, 60_000);
+  const rate = checkRateLimit(`auth:sessions:get:${auth.actor.uid}:${ip}`, 45, 60_000);
   const rateHeaders = buildRateLimitHeaders(rate.limit, rate.remaining, rate.resetAt);
   if (!rate.allowed) {
+    const retryAfterSeconds = Math.max(1, Math.ceil((rate.resetAt - Date.now()) / 1000));
     return NextResponse.json(
-      { error: 'Too many requests. Please wait a moment and try again.' },
-      { status: 429, headers: rateHeaders }
+      {
+        error: `Too many requests. Please wait ${retryAfterSeconds}s and try again.`,
+        retryAfterSeconds,
+      },
+      {
+        status: 429,
+        headers: { ...rateHeaders, 'Retry-After': String(retryAfterSeconds) },
+      }
     );
   }
 
@@ -39,8 +46,20 @@ export async function GET(req: NextRequest) {
     req.headers.get('x-device-id') || req.nextUrl.searchParams.get('deviceId') || auth.actor.deviceId
   );
 
-  // Ensure the current device is reflected if it hasn't been registered yet (without reviving a revoked session)
-  if (currentDeviceId) {
+  // Read active sessions first (no write on routine GETs, preventing Realtime self-trigger loops)
+  const { sessions, storageMode, tableMissing } = await listActiveDeviceSessions({
+    uid: auth.actor.uid,
+    currentDeviceId,
+    accessToken: auth.actor.token,
+  });
+
+  const hasCurrentDevice = Boolean(
+    currentDeviceId && sessions.some((item) => item.deviceId === currentDeviceId)
+  );
+
+  // Only register or check revocation if current device is not already in the active list
+  let finalSessions = sessions;
+  if (currentDeviceId && !hasCurrentDevice) {
     const heartbeat = await registerOrHeartbeatDeviceSession({
       uid: auth.actor.uid,
       deviceId: currentDeviceId,
@@ -61,17 +80,17 @@ export async function GET(req: NextRequest) {
       clearSessionCookie(res, req);
       return res;
     }
+    if (heartbeat.session) {
+      finalSessions = [
+        { ...heartbeat.session, isCurrent: true },
+        ...sessions.filter((s) => s.deviceId !== currentDeviceId),
+      ];
+    }
   }
-
-  const { sessions, storageMode, tableMissing } = await listActiveDeviceSessions({
-    uid: auth.actor.uid,
-    currentDeviceId,
-    accessToken: auth.actor.token,
-  });
 
   return NextResponse.json(
     {
-      sessions,
+      sessions: finalSessions,
       currentDeviceId,
       storageMode,
       ...(tableMissing ? { tableMissing: true } : {}),
@@ -90,12 +109,19 @@ export async function POST(req: NextRequest) {
   if (!auth.ok) return auth.response;
 
   const ip = getClientIp(req);
-  const rate = checkRateLimit(`auth:sessions:post:${auth.actor.uid}:${ip}`, 60, 60_000);
+  const rate = checkRateLimit(`auth:sessions:post:${auth.actor.uid}:${ip}`, 30, 60_000);
   const rateHeaders = buildRateLimitHeaders(rate.limit, rate.remaining, rate.resetAt);
   if (!rate.allowed) {
+    const retryAfterSeconds = Math.max(1, Math.ceil((rate.resetAt - Date.now()) / 1000));
     return NextResponse.json(
-      { error: 'Too many session updates. Please wait a moment.' },
-      { status: 429, headers: rateHeaders }
+      {
+        error: `Too many session updates. Please wait ${retryAfterSeconds}s.`,
+        retryAfterSeconds,
+      },
+      {
+        status: 429,
+        headers: { ...rateHeaders, 'Retry-After': String(retryAfterSeconds) },
+      }
     );
   }
 
@@ -158,9 +184,16 @@ export async function DELETE(req: NextRequest) {
   const rate = checkRateLimit(`auth:sessions:delete:${auth.actor.uid}:${ip}`, 30, 5 * 60_000);
   const rateHeaders = buildRateLimitHeaders(rate.limit, rate.remaining, rate.resetAt);
   if (!rate.allowed) {
+    const retryAfterSeconds = Math.max(1, Math.ceil((rate.resetAt - Date.now()) / 1000));
     return NextResponse.json(
-      { error: 'Too many session termination requests. Please try again shortly.' },
-      { status: 429, headers: rateHeaders }
+      {
+        error: `Too many sign-out requests. Please try again in ${retryAfterSeconds}s.`,
+        retryAfterSeconds,
+      },
+      {
+        status: 429,
+        headers: { ...rateHeaders, 'Retry-After': String(retryAfterSeconds) },
+      }
     );
   }
 
