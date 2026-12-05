@@ -3,6 +3,7 @@
 import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal, flushSync } from 'react-dom';
 import Image from 'next/image';
+import dynamic from 'next/dynamic';
 import {
   ArrowLeft,
   User,
@@ -34,7 +35,6 @@ import {
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
 import { createClient } from '@/utils/supabase/client';
-import BackupSettingsView from './BackupSettingsView';
 import type { HistoryItem } from '../lib/historyStorage';
 import {
   playReminderChime,
@@ -52,10 +52,8 @@ import {
 } from '../lib/subscriptionPlans';
 import { fetchAndCacheStorageSnapshot } from '../lib/storageSyncClient';
 import { OfflineWifiIndicator } from './PwaRuntime';
-import SubscriptionView, { type SubscriptionPlanId } from './SubscriptionView';
+import type { SubscriptionPlanId } from './SubscriptionView';
 import AnimatedLogoutButton from './AnimatedLogoutButton';
-import CurrencySelectionModal from './CurrencySelectionModal';
-import ActiveDevicesPanel from './ActiveDevicesPanel';
 import { useTheme } from './ThemeProvider';
 import { useFeatureFlags } from './FeatureFlagsProvider';
 import { showNotification } from '@/lib/notifications';
@@ -74,7 +72,35 @@ import {
 import {
   getPosAdvanceInvoiceDeleteEnabled,
   setPosAdvanceInvoiceDeleteEnabled,
-} from '@/lib/posStorage';
+} from '@/lib/posPrefs';
+
+const SettingsSubViewFallback = () => (
+  <div className="w-full max-w-3xl mx-auto px-4 py-8 space-y-3 animate-pulse">
+    <div className="h-24 rounded-3xl bg-slate-200/60 dark:bg-slate-800/60" />
+    <div className="h-44 rounded-3xl bg-slate-200/50 dark:bg-slate-800/50" />
+  </div>
+);
+
+const SubscriptionView = dynamic(() => import('./SubscriptionView'), {
+  ssr: false,
+  loading: SettingsSubViewFallback,
+});
+
+const BackupSettingsView = dynamic(() => import('./BackupSettingsView'), {
+  ssr: false,
+  loading: SettingsSubViewFallback,
+});
+
+const ActiveDevicesPanel = dynamic(() => import('./ActiveDevicesPanel'), {
+  ssr: false,
+  loading: () => (
+    <div className="h-24 rounded-2xl bg-slate-200/45 dark:bg-slate-800/45 animate-pulse" />
+  ),
+});
+
+const CurrencySelectionModal = dynamic(() => import('./CurrencySelectionModal'), {
+  ssr: false,
+});
 import {
   BACKDROP_TRANSITION,
   EASE_120HZ,
@@ -2647,25 +2673,27 @@ export default function ProfileSettingsView({
           document.body
         )}
 
-      <CurrencySelectionModal
-        isOpen={showCurrencyModal}
-        onClose={() => setShowCurrencyModal(false)}
-        currencies={activeCurrencyList}
-        selectedOption={activeCurrencyObj}
-        onSelect={(option) => {
-          if (onCurrencySelect) {
-            onCurrencySelect(option);
-          } else {
-            onCurrencyChange(option.symbol);
-          }
-          showNotification({
-            id: 'pref-currency',
-            message: `Currency set to ${option.flag} ${option.country} (${option.symbol} ${option.code})`,
-            type: 'info',
-            duration: 2000,
-          });
-        }}
-      />
+      {showCurrencyModal && (
+        <CurrencySelectionModal
+          isOpen={showCurrencyModal}
+          onClose={() => setShowCurrencyModal(false)}
+          currencies={activeCurrencyList}
+          selectedOption={activeCurrencyObj}
+          onSelect={(option) => {
+            if (onCurrencySelect) {
+              onCurrencySelect(option);
+            } else {
+              onCurrencyChange(option.symbol);
+            }
+            showNotification({
+              id: 'pref-currency',
+              message: `Currency set to ${option.flag} ${option.country} (${option.symbol} ${option.code})`,
+              type: 'info',
+              duration: 2000,
+            });
+          }}
+        />
+      )}
     </div>
   );
 }

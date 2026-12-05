@@ -988,10 +988,34 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  // JS/CSS, Next.js static bundles, icons, images, and fonts: Stale-While-Revalidate
-  const isStaticOrMediaAsset =
-    url.pathname.startsWith('/_next/static/') ||
-    /\.(?:js|css|png|jpg|jpeg|svg|webp|ico|woff2?|json)$/i.test(url.pathname);
+  // Immutable content-hashed Next.js static bundles: Cache-First (zero redundant network revalidation)
+  if (url.pathname.startsWith('/_next/static/')) {
+    event.respondWith(
+      (async () => {
+        const cache = await caches.open(activeCacheName);
+        const cached = (await cache.match(request)) || (await caches.match(request));
+        if (cached && isValidResponseForRequest(request, url, cached, false)) {
+          return cached;
+        }
+        try {
+          const networkResponse = await fetch(request);
+          if (networkResponse && isValidResponseForRequest(request, url, networkResponse, false)) {
+            await cache.put(request, networkResponse.clone());
+            return networkResponse;
+          }
+          return networkResponse;
+        } catch {
+          return cached || Response.error();
+        }
+      })()
+    );
+    return;
+  }
+
+  // Icons, images, and static media assets: Stale-While-Revalidate
+  const isStaticOrMediaAsset = /\.(?:js|css|png|jpg|jpeg|svg|webp|avif|ico|woff2?|json)$/i.test(
+    url.pathname
+  );
 
   if (isStaticOrMediaAsset) {
     respondWithStaleWhileRevalidate(event, request, url, {

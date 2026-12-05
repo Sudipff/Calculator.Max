@@ -1,5 +1,9 @@
 import { createClient } from '@/utils/supabase/client';
-import { jsPDF } from 'jspdf';
+import type { jsPDF as JsPDFInstance } from 'jspdf';
+export {
+  getPosAdvanceInvoiceDeleteEnabled,
+  setPosAdvanceInvoiceDeleteEnabled,
+} from './posPrefs';
 
 export type PaymentMode = 'cash' | 'upi' | 'card' | 'bank' | 'split';
 export type ThermalPaperWidth = '58mm' | '80mm' | 'a4';
@@ -2785,42 +2789,12 @@ export function printPosInvoice(
   }
 }
 
-const ADVANCE_INVOICE_DELETE_KEY = 'calc_pos_advance_invoice_delete_v1';
-
-export function getPosAdvanceInvoiceDeleteEnabled(userId?: string | null): boolean {
-  if (typeof window === 'undefined') return false;
-  try {
-    const scoped = localStorage.getItem(getScopedKey(ADVANCE_INVOICE_DELETE_KEY, userId));
-    if (scoped !== null) return scoped === 'true';
-    return localStorage.getItem(ADVANCE_INVOICE_DELETE_KEY) === 'true';
-  } catch {
-    return false;
-  }
-}
-
-export function setPosAdvanceInvoiceDeleteEnabled(
-  enabled: boolean,
-  userId?: string | null
-): void {
-  if (typeof window === 'undefined') return;
-  try {
-    localStorage.setItem(getScopedKey(ADVANCE_INVOICE_DELETE_KEY, userId), String(enabled));
-    localStorage.setItem(ADVANCE_INVOICE_DELETE_KEY, String(enabled));
-    window.dispatchEvent(
-      new CustomEvent('calcmax:pos-advance-delete-changed', {
-        detail: { enabled },
-      })
-    );
-  } catch {
-    // ignore storage restrictions
-  }
-}
-
-export function buildPosInvoicePdfDoc(
+export async function buildPosInvoicePdfDoc(
   invoice: PosInvoice,
   profile: PosBusinessProfile,
   paperWidth: ThermalPaperWidth = '80mm'
-): jsPDF {
+): Promise<JsPDFInstance> {
+  const { jsPDF } = await import('jspdf');
   const sym = profile.currencySymbol === '₹' ? 'Rs. ' : profile.currencySymbol || '$';
   const isThermal = paperWidth === '58mm' || paperWidth === '80mm';
   const pageWidthMm = paperWidth === '58mm' ? 58 : paperWidth === '80mm' ? 80 : 210;
@@ -2950,12 +2924,12 @@ export function buildPosInvoicePdfDoc(
   return doc;
 }
 
-export function generatePosInvoicePdfFile(
+export async function generatePosInvoicePdfFile(
   invoice: PosInvoice,
   profile: PosBusinessProfile,
   paperWidth: ThermalPaperWidth = '80mm'
-): { file: File; blob: Blob; filename: string } {
-  const doc = buildPosInvoicePdfDoc(invoice, profile, paperWidth);
+): Promise<{ file: File; blob: Blob; filename: string }> {
+  const doc = await buildPosInvoicePdfDoc(invoice, profile, paperWidth);
   const filename = `${invoice.invoiceNumber}.pdf`;
   const arrayBuffer = doc.output('arraybuffer');
   const blob = new Blob([arrayBuffer], { type: 'application/pdf' });
@@ -2966,12 +2940,12 @@ export function generatePosInvoicePdfFile(
   return { file, blob, filename };
 }
 
-export function downloadPosInvoicePdf(
+export async function downloadPosInvoicePdf(
   invoice: PosInvoice,
   profile: PosBusinessProfile,
   paperWidth: ThermalPaperWidth = '80mm'
-): void {
-  const doc = buildPosInvoicePdfDoc(invoice, profile, paperWidth);
+): Promise<void> {
+  const doc = await buildPosInvoicePdfDoc(invoice, profile, paperWidth);
   doc.save(`${invoice.invoiceNumber}.pdf`);
 }
 
@@ -3175,11 +3149,11 @@ function arrayBufferToBase64(buffer: ArrayBuffer): string {
  * package intent (com.whatsapp) / FileProvider content:// URI with FLAG_GRANT_READ_URI_PERMISSION,
  * bypassing intermediary file downloads and OS share sheets.
  */
-export function sharePosInvoiceViaWhatsAppIntent(
+export async function sharePosInvoiceViaWhatsAppIntent(
   invoice: PosInvoice,
   profile: PosBusinessProfile,
   paperWidth: ThermalPaperWidth = '80mm'
-): WhatsAppPdfIntentResult {
+): Promise<WhatsAppPdfIntentResult> {
   const safeInvoiceNum = (invoice.invoiceNumber || 'Invoice').replace(/[^a-zA-Z0-9._-]/g, '_');
   const filename = `${safeInvoiceNum}.pdf`;
   const directPdfUrl = buildPosInvoiceDirectPdfUrl(invoice, profile, paperWidth);
@@ -3196,7 +3170,7 @@ export function sharePosInvoiceViaWhatsAppIntent(
   const jid = normalizedDigits ? `${normalizedDigits}@s.whatsapp.net` : '';
 
   // Generate actual PDF binary in memory for explicit ACTION_SEND application/pdf intent attachment
-  const doc = buildPosInvoicePdfDoc(invoice, profile, paperWidth);
+  const doc = await buildPosInvoicePdfDoc(invoice, profile, paperWidth);
   const pdfArrayBuffer = doc.output('arraybuffer');
   const pdfBlob = new Blob([pdfArrayBuffer], { type: 'application/pdf' });
   const pdfFile = new File([pdfBlob], filename, {
@@ -3534,7 +3508,7 @@ export async function sharePosInvoicePdf(
   let pdfArrayBuffer: ArrayBuffer;
 
   try {
-    const doc = buildPosInvoicePdfDoc(invoice, profile, paperWidth);
+    const doc = await buildPosInvoicePdfDoc(invoice, profile, paperWidth);
     pdfArrayBuffer = doc.output('arraybuffer');
     pdfBlob = new Blob([pdfArrayBuffer], { type: 'application/pdf' });
     pdfFile = new File([pdfBlob], filename, {
@@ -4099,7 +4073,10 @@ export async function exportAllPosInvoicesToPdf(
   invoices: PosInvoice[],
   profile: PosBusinessProfile
 ): Promise<{ filename: string; count: number }> {
-  const autoTableMod = await import('jspdf-autotable');
+  const [{ jsPDF }, autoTableMod] = await Promise.all([
+    import('jspdf'),
+    import('jspdf-autotable'),
+  ]);
   const autoTable = autoTableMod.default;
 
   const sorted = [...invoices].sort(

@@ -10,12 +10,22 @@ export const createClient = async (request: NextRequest) => {
     },
   });
 
+  // Fast-path: if no Supabase auth cookies are present on the incoming request,
+  // avoid a blocking network round-trip to Supabase Auth on cold-start page loads.
+  const cookies = request.cookies.getAll();
+  const hasSupabaseSessionCookie = cookies.some(
+    (c) => c.name.startsWith('sb-') && c.name.includes('-auth-token')
+  );
+  if (!hasSupabaseSessionCookie) {
+    return supabaseResponse;
+  }
+
   try {
     const { url, key } = getSupabaseConfig();
     const supabase = createServerClient(url, key, {
       cookies: {
         getAll() {
-          return request.cookies.getAll();
+          return cookies;
         },
         setAll(cookiesToSet) {
           cookiesToSet.forEach(({ name, value }) => request.cookies.set(name, value));

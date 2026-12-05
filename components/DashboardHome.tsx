@@ -34,6 +34,7 @@ interface DashboardHomeProps {
   searchQuery: string;
   onSearchChange: (value: string) => void;
   onSelectTool: (tab: DashboardTargetTab) => void;
+  onPrefetchTool?: (tab: DashboardTargetTab) => void;
   notes: NoteItem[];
   tasksCount: number;
 }
@@ -154,6 +155,7 @@ const DashboardHome = React.memo(function DashboardHome({
   searchQuery,
   onSearchChange,
   onSelectTool,
+  onPrefetchTool,
   notes,
   tasksCount,
 }: DashboardHomeProps) {
@@ -235,6 +237,8 @@ const DashboardHome = React.memo(function DashboardHome({
                       data-dashboard-card="true"
                       data-card-tone={card.tone}
                       onClick={() => onSelectTool(card.id)}
+                      onPointerEnter={() => onPrefetchTool?.(card.id)}
+                      onFocus={() => onPrefetchTool?.(card.id)}
                       className={`group text-left rounded-[22px] p-4 sm:p-5 md:p-6 border shadow-[0_2px_10px_rgba(15,23,42,0.03)] transition-[transform,colors] duration-150 ease-[cubic-bezier(0.22,1,0.36,1)] hover:-translate-y-0.5 active:scale-[0.97] cursor-pointer flex flex-col justify-between min-h-[164px] sm:min-h-[178px] min-w-0 overflow-hidden focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 ${card.cardBg}`}
                     >
                       <span className="flex items-center gap-2.5 mb-3.5">
@@ -279,6 +283,8 @@ const DashboardHome = React.memo(function DashboardHome({
                       data-dashboard-card="true"
                       data-card-tone={card.tone}
                       onClick={() => onSelectTool(card.id)}
+                      onPointerEnter={() => onPrefetchTool?.(card.id)}
+                      onFocus={() => onPrefetchTool?.(card.id)}
                       className={`group text-left rounded-[22px] p-4 sm:p-5 md:p-6 border shadow-[0_2px_10px_rgba(15,23,42,0.03)] transition-[transform,colors] duration-150 ease-[cubic-bezier(0.22,1,0.36,1)] hover:-translate-y-0.5 active:scale-[0.97] cursor-pointer flex flex-col justify-between min-h-[164px] sm:min-h-[178px] min-w-0 overflow-hidden focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 ${card.cardBg}`}
                     >
                       <span className="flex items-center gap-2.5 mb-3.5">
@@ -339,6 +345,8 @@ const DashboardHome = React.memo(function DashboardHome({
                     data-dashboard-card="true"
                     data-card-tone="amber"
                     onClick={() => onSelectTool('notes')}
+                    onPointerEnter={() => onPrefetchTool?.('notes')}
+                    onFocus={() => onPrefetchTool?.('notes')}
                     className="group w-full min-w-0 overflow-hidden text-left rounded-2xl p-4 sm:p-5 bg-gradient-to-br from-amber-100/95 via-yellow-50/90 to-orange-100/85 hover:from-amber-200/90 hover:to-amber-100 border border-amber-300/80 shadow-[0_1px_6px_rgba(15,23,42,0.03)] transition-[transform,colors] duration-150 ease-[cubic-bezier(0.22,1,0.36,1)] hover:-translate-y-0.5 active:scale-[0.97] cursor-pointer flex flex-col justify-between min-h-[136px] sm:min-h-[146px] max-h-[156px] sm:max-h-[166px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
                   >
                     <span className="flex items-center justify-between gap-2 mb-2.5 w-full min-w-0">
@@ -361,6 +369,8 @@ const DashboardHome = React.memo(function DashboardHome({
                     data-dashboard-card="true"
                     data-card-tone="indigo"
                     onClick={() => onSelectTool('tasks')}
+                    onPointerEnter={() => onPrefetchTool?.('tasks')}
+                    onFocus={() => onPrefetchTool?.('tasks')}
                     className="group w-full min-w-0 overflow-hidden text-left rounded-2xl p-4 sm:p-5 bg-gradient-to-br from-indigo-100/95 via-blue-50/90 to-violet-100/90 hover:from-indigo-200/90 hover:to-blue-100 border border-indigo-300/80 shadow-[0_1px_6px_rgba(15,23,42,0.03)] transition-[transform,colors] duration-150 ease-[cubic-bezier(0.22,1,0.36,1)] hover:-translate-y-0.5 active:scale-[0.97] cursor-pointer flex flex-col justify-between min-h-[136px] sm:min-h-[146px] max-h-[156px] sm:max-h-[166px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
                   >
                     <span className="flex items-center justify-between gap-2 mb-2.5 w-full min-w-0">

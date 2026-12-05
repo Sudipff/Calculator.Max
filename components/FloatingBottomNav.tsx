@@ -14,6 +14,7 @@ export interface FloatingBottomNavProps {
   onSelectBill: () => void;
   onSelectNotes: () => void;
   onSelectTasks: () => void;
+  onPrefetchTab?: (key: BottomNavKey) => void;
 }
 
 interface NavTabConfig {
@@ -31,6 +32,7 @@ const FloatingBottomNav = React.memo(function FloatingBottomNav({
   onSelectBill,
   onSelectNotes,
   onSelectTasks,
+  onPrefetchTab,
 }: FloatingBottomNavProps) {
   const tabs: NavTabConfig[] = [
     {
@@ -108,6 +110,8 @@ const FloatingBottomNav = React.memo(function FloatingBottomNav({
                 type="button"
                 data-motion-control="true"
                 onClick={onSelect}
+                onPointerEnter={() => onPrefetchTab?.(key)}
+                onFocus={() => onPrefetchTab?.(key)}
                 aria-label={ariaLabel}
                 aria-current={isActive ? 'page' : undefined}
                 data-nav-active={isActive ? 'true' : 'false'}

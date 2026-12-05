@@ -27,6 +27,7 @@ import {
 import {
   preloadResourcesInBackground,
   refreshCachesAsync,
+  scheduleIdleTask,
   triggerSingleFlightUpdateReload,
 } from '@/lib/updateLifecycle';
 import { getViewportSnapshot } from '@/lib/useViewport';
@@ -87,6 +88,7 @@ export default function PwaRuntime() {
   const [activeUserId, setActiveUserId] = useState<string | null>(null);
   const swRegistrationRef = useRef<ServiceWorkerRegistration | null>(null);
   const hasReloadedForSwRef = useRef<boolean>(false);
+  const lastSwUpdateCheckAtRef = useRef<number>(0);
 
   const runCloudSync = useCallback(async (uid: string | null) => {
     if (!uid || (typeof navigator !== 'undefined' && !navigator.onLine)) {
@@ -121,10 +123,15 @@ export default function PwaRuntime() {
       void clearAllBrowserCachesAndDevWorkers(true);
       return;
     }
-    // Refresh caches asynchronously off the main thread without blocking paint or input
-    void refreshCachesAsync();
     if (!('serviceWorker' in navigator)) return;
     if (typeof navigator !== 'undefined' && !navigator.onLine) return;
+
+    // Throttle automatic update checks to at most once every 4 minutes to avoid cold-start & tab-switch overhead
+    const now = Date.now();
+    if (now - lastSwUpdateCheckAtRef.current < 4 * 60 * 1000) {
+      return;
+    }
+    lastSwUpdateCheckAtRef.current = now;
 
     const reg = swRegistrationRef.current;
     if (reg) {
@@ -141,7 +148,7 @@ export default function PwaRuntime() {
     navigator.serviceWorker.controller?.postMessage({ type: 'CHECK_FOR_UPDATES' });
   }, []);
 
-  // Resolve user session cleanly & subscribe to auth state updates
+  // Resolve user session lazily from local session store (no blocking network getUser() call on cold start)
   useEffect(() => {
     if (typeof window === 'undefined') return;
     let mounted = true;
@@ -151,29 +158,36 @@ export default function PwaRuntime() {
     }
 
     const supabase = createClient();
-    supabase.auth
-      .getUser()
-      .then(({ data }) => {
-        if (!mounted) return;
-        const resolved = data?.user?.id || readCachedUserId();
-        setActiveUserId(resolved);
-        void syncRemindersToDeviceStore(getLocalNotes(resolved), getLocalTasks(resolved));
-      })
-      .catch(() => {
-        if (!mounted) return;
-        const fallback = readCachedUserId();
-        setActiveUserId(fallback);
-        void syncRemindersToDeviceStore(getLocalNotes(fallback), getLocalTasks(fallback));
-      });
+
+    scheduleIdleTask(() => {
+      if (!mounted) return;
+      supabase.auth
+        .getSession()
+        .then(({ data }) => {
+          if (!mounted) return;
+          const resolved = data?.session?.user?.id || readCachedUserId();
+          setActiveUserId(resolved);
+          void syncRemindersToDeviceStore(getLocalNotes(resolved), getLocalTasks(resolved));
+        })
+        .catch(() => {
+          if (!mounted) return;
+          const fallback = readCachedUserId();
+          setActiveUserId(fallback);
+          void syncRemindersToDeviceStore(getLocalNotes(fallback), getLocalTasks(fallback));
+        });
+    }, 900);
 
     const { data: authSub } = supabase.auth.onAuthStateChange((_event, session) => {
       if (!mounted) return;
       const uid = session?.user?.id || readCachedUserId();
       setActiveUserId(uid);
-      void syncRemindersToDeviceStore(getLocalNotes(uid), getLocalTasks(uid));
-      if (uid && navigator.onLine) {
-        void runCloudSync(uid);
-      }
+      scheduleIdleTask(() => {
+        if (!mounted) return;
+        void syncRemindersToDeviceStore(getLocalNotes(uid), getLocalTasks(uid));
+        if (uid && navigator.onLine) {
+          void runCloudSync(uid);
+        }
+      }, 600);
     });
 
     return () => {
@@ -182,11 +196,13 @@ export default function PwaRuntime() {
     };
   }, [runCloudSync]);
 
-  // Silently refresh Web Push subscription only if user has already granted notification permission
+  // Silently refresh Web Push subscription in idle time only if user has already granted notification permission
   useEffect(() => {
     if (typeof window === 'undefined' || !('Notification' in window)) return;
     if (Notification.permission === 'granted') {
-      void subscribeToWebPushIfConfigured(activeUserId);
+      scheduleIdleTask(() => {
+        void subscribeToWebPushIfConfigured(activeUserId);
+      }, 2000);
     }
   }, [activeUserId]);
 
@@ -260,7 +276,18 @@ export default function PwaRuntime() {
         });
     };
 
-    registerSW();
+    // Defer SW registration until page load + idle so it never competes with cold-start JS/CSS loading
+    const scheduleRegisterSW = () => {
+      scheduleIdleTask(() => {
+        registerSW();
+      }, 1500);
+    };
+
+    if (document.readyState === 'complete') {
+      scheduleRegisterSW();
+    } else {
+      window.addEventListener('load', scheduleRegisterSW, { once: true });
+    }
 
     const isManualUpdateActive = () => {
       try {
@@ -320,15 +347,15 @@ export default function PwaRuntime() {
     navigator.serviceWorker.addEventListener('controllerchange', handleControllerChange);
     navigator.serviceWorker.addEventListener('message', handleSwMessage);
 
-    // Periodically check for newly deployed service worker / cache version every 60s while app is open
+    // Periodically check for newly deployed service worker / cache version every 5 minutes while app is open
     const updateCheckInterval = setInterval(() => {
       checkServiceWorkerUpdates();
-    }, 60 * 1000);
+    }, 5 * 60 * 1000);
 
     return () => {
       isMounted = false;
       clearInterval(updateCheckInterval);
-      window.removeEventListener('load', registerSW);
+      window.removeEventListener('load', scheduleRegisterSW);
       navigator.serviceWorker.removeEventListener('controllerchange', handleControllerChange);
       navigator.serviceWorker.removeEventListener('message', handleSwMessage);
     };
@@ -337,11 +364,15 @@ export default function PwaRuntime() {
   // Automatic Offline-to-Cloud Sync & SW Update Check on reconnect, focus, and visibility restore
   useEffect(() => {
     if (typeof window === 'undefined') return;
-
+    let cancelled = false;
     const uid = activeUserId || readCachedUserId();
 
     if (navigator.onLine && uid) {
-      void runCloudSync(uid);
+      scheduleIdleTask(() => {
+        if (!cancelled) {
+          void runCloudSync(uid);
+        }
+      }, 1600);
     }
 
     const handleOnline = () => {
@@ -369,6 +400,7 @@ export default function PwaRuntime() {
     document.addEventListener('visibilitychange', handleVisibilityOrFocus);
 
     return () => {
+      cancelled = true;
       window.removeEventListener('online', handleOnline);
       window.removeEventListener('focus', handleVisibilityOrFocus);
       window.removeEventListener('visibilitychange', handleVisibilityOrFocus);
@@ -378,16 +410,25 @@ export default function PwaRuntime() {
   // Global cross-tab scheduled reminder monitor & offline catch-up checker
   useEffect(() => {
     if (typeof window === 'undefined') return;
+    let cancelled = false;
     const uid = activeUserId || readCachedUserId();
-    void syncRemindersToDeviceStore(getLocalNotes(uid), getLocalTasks(uid)).then(() => {
-      void checkAndFireDueReminders();
-    });
+    scheduleIdleTask(() => {
+      if (cancelled) return;
+      void syncRemindersToDeviceStore(getLocalNotes(uid), getLocalTasks(uid)).then(() => {
+        if (!cancelled) {
+          void checkAndFireDueReminders();
+        }
+      });
+    }, 1800);
 
     const interval = setInterval(() => {
       void checkAndFireDueReminders();
-    }, 15000);
+    }, 30000);
 
-    return () => clearInterval(interval);
+    return () => {
+      cancelled = true;
+      clearInterval(interval);
+    };
   }, [activeUserId]);
 
   // Strictly block pinch-to-zoom, trackpad zoom, and browser scaling gestures while keeping single-finger taps instant

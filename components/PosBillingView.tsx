@@ -43,7 +43,6 @@ import {
   QrCode,
   Ban,
 } from 'lucide-react';
-import QRCode from 'qrcode';
 import { createClient } from '@/utils/supabase/client';
 import FrostedMenuPortal from '@/components/FrostedMenuPortal';
 import DownloadConfirmModal, { DownloadConfirmConfig } from '@/components/DownloadConfirmModal';
@@ -1630,14 +1629,17 @@ export default function PosBillingView({
       setUpiQrDataUrl(null);
       return;
     }
-    QRCode.toDataURL(upiDeepLinkUri, {
-      width: 280,
-      margin: 2,
-      color: {
-        dark: '#020617',
-        light: '#ffffff',
-      },
-    })
+    import('qrcode')
+      .then(({ default: QRCode }) =>
+        QRCode.toDataURL(upiDeepLinkUri, {
+          width: 280,
+          margin: 2,
+          color: {
+            dark: '#020617',
+            light: '#ffffff',
+          },
+        })
+      )
       .then((url) => {
         if (active) setUpiQrDataUrl(url);
       })
@@ -2369,7 +2371,7 @@ export default function PosBillingView({
       description: 'Are you sure you want to download this PDF invoice to your device?',
       confirmLabel: 'Download PDF',
       onConfirm: () => {
-        downloadPosInvoicePdf(invoice, businessProfile, width);
+        void downloadPosInvoicePdf(invoice, businessProfile, width);
       },
     });
   };

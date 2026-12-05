@@ -2,6 +2,7 @@
 
 import React, { useState, useEffect, useLayoutEffect, useMemo, useCallback, useRef } from 'react';
 import Image from 'next/image';
+import dynamic from 'next/dynamic';
 import {
   Calculator,
   Clock,
@@ -32,27 +33,14 @@ import {
   ReceiptText,
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
-import EmiCalculator from '../components/EmiCalculator';
-import WishlistPlanner from '../components/WishlistPlanner';
-import AgeCalculator from '../components/AgeCalculator';
-import ScientificCalculator from '../components/ScientificCalculator';
-import CalculatorErrorBoundary from '../components/CalculatorErrorBoundary';
 import AuthHeader from '../components/AuthHeader';
 import PWAInstallButton from '../components/PWAInstallButton';
 import { OfflineWifiIndicator } from '../components/PwaRuntime';
 import DashboardHome from '../components/DashboardHome';
-import CurrencyExchange from '../components/CurrencyExchange';
-import NotesView from '../components/NotesManager/NotesView';
-import TasksView from '../components/NotesManager/TasksView';
-import HistoryView from '../components/HistoryView';
-import HistoryPreviewModal from '../components/HistoryPreviewModal';
-import ProfileSettingsView, { type BackupPayload } from '../components/ProfileSettingsView';
-import PosBillingView, { type PosSubTab, type PosReportRange } from '../components/PosBillingView';
+import type { BackupPayload } from '../components/ProfileSettingsView';
+import type { PosSubTab, PosReportRange } from '../components/PosBillingView';
 import { useTheme } from '../components/ThemeProvider';
-import AnimatedLogoutButton from '../components/AnimatedLogoutButton';
-import AnimatedDeleteButton from '../components/AnimatedDeleteButton';
 import FloatingBottomNav, { type BottomNavKey } from '../components/FloatingBottomNav';
-import StorageFullModal from '../components/StorageFullModal';
 import {
   dismissNotification,
   setBottomNavVisible,
@@ -90,7 +78,6 @@ import {
   saveLocalNotes,
   saveLocalTasks,
 } from '../lib/notesTasksStorage';
-import { syncPosDataWithCloud } from '../lib/posStorage';
 import { hasCompletedInitialCloudSync, type StorageSnapshot } from '../lib/subscriptionPlans';
 import {
   buildLocalStorageSnapshot,
@@ -101,7 +88,6 @@ import {
 } from '../lib/storageSyncClient';
 import { getBackupPermissions } from '../lib/backupPermissions';
 import type { NoteItem, SourceHistoryMeta } from '../lib/types/notes-tasks';
-import { exportAllHistoryPDF, exportSingleItemPDF } from '../lib/pdfExport';
 import { sanitizeCsvCell } from '../lib/validation';
 import {
   getHapticEnabled,
@@ -128,6 +114,113 @@ import {
   waitForLayoutAndFontsStability,
   type PostUpdateStateSnapshot,
 } from '../lib/updateLifecycle';
+
+const TabChunkFallback = () => (
+  <div className="w-full max-w-5xl mx-auto px-3 sm:px-5 lg:px-8 pt-4 pb-8 space-y-4 animate-pulse">
+    <div className="h-14 rounded-2xl bg-slate-200/60 dark:bg-slate-800/60" />
+    <div className="h-44 rounded-3xl bg-slate-200/50 dark:bg-slate-800/50" />
+    <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+      <div className="h-28 rounded-2xl bg-slate-200/45 dark:bg-slate-800/45" />
+      <div className="h-28 rounded-2xl bg-slate-200/45 dark:bg-slate-800/45" />
+    </div>
+  </div>
+);
+
+const EmiCalculator = dynamic(() => import('../components/EmiCalculator'), {
+  ssr: false,
+  loading: TabChunkFallback,
+});
+const WishlistPlanner = dynamic(() => import('../components/WishlistPlanner'), {
+  ssr: false,
+  loading: TabChunkFallback,
+});
+const AgeCalculator = dynamic(() => import('../components/AgeCalculator'), {
+  ssr: false,
+  loading: TabChunkFallback,
+});
+const ScientificCalculator = dynamic(() => import('../components/ScientificCalculator'), {
+  ssr: false,
+  loading: TabChunkFallback,
+});
+const CalculatorErrorBoundary = dynamic(() => import('../components/CalculatorErrorBoundary'), {
+  ssr: false,
+});
+const CurrencyExchange = dynamic(() => import('../components/CurrencyExchange'), {
+  ssr: false,
+  loading: TabChunkFallback,
+});
+const NotesView = dynamic(() => import('../components/NotesManager/NotesView'), {
+  ssr: false,
+  loading: TabChunkFallback,
+});
+const TasksView = dynamic(() => import('../components/NotesManager/TasksView'), {
+  ssr: false,
+  loading: TabChunkFallback,
+});
+const HistoryView = dynamic(() => import('../components/HistoryView'), {
+  ssr: false,
+  loading: TabChunkFallback,
+});
+const ProfileSettingsView = dynamic(() => import('../components/ProfileSettingsView'), {
+  ssr: false,
+  loading: TabChunkFallback,
+});
+const PosBillingView = dynamic(() => import('../components/PosBillingView'), {
+  ssr: false,
+  loading: TabChunkFallback,
+});
+const HistoryPreviewModal = dynamic(() => import('../components/HistoryPreviewModal'), {
+  ssr: false,
+});
+const StorageFullModal = dynamic(() => import('../components/StorageFullModal'), {
+  ssr: false,
+});
+const AnimatedLogoutButton = dynamic(() => import('../components/AnimatedLogoutButton'), {
+  ssr: false,
+});
+const AnimatedDeleteButton = dynamic(() => import('../components/AnimatedDeleteButton'), {
+  ssr: false,
+});
+
+const prefetchedTabChunks = new Set<string>();
+function prefetchTabChunk(tab: string): void {
+  if (typeof window === 'undefined' || prefetchedTabChunks.has(tab)) return;
+  prefetchedTabChunks.add(tab);
+  switch (tab) {
+    case 'bill':
+      void import('../components/PosBillingView');
+      break;
+    case 'history':
+      void import('../components/HistoryView');
+      break;
+    case 'notes':
+      void import('../components/NotesManager/NotesView');
+      break;
+    case 'tasks':
+      void import('../components/NotesManager/TasksView');
+      break;
+    case 'profile':
+      void import('../components/ProfileSettingsView');
+      break;
+    case 'calculator':
+      void import('../components/ScientificCalculator');
+      break;
+    case 'age':
+      void import('../components/AgeCalculator');
+      break;
+    case 'emi':
+      void import('../components/EmiCalculator');
+      break;
+    case 'wishlist':
+      void import('../components/WishlistPlanner');
+      break;
+    case 'currency':
+      void import('../components/CurrencyExchange');
+      break;
+    default:
+      break;
+  }
+}
 
 type ActiveTab = 'home' | 'age' | 'calculator' | 'emi' | 'wishlist' | 'discount' | 'weight' | 'unit' | 'currency' | 'quick' | 'bill' | 'notes' | 'tasks' | 'history' | 'profile';
 type TabTransitionMode = 'slide' | 'zoom' | 'zoom-out';
@@ -405,7 +498,7 @@ export default function RetailCalc() {
   const [currencyCountryCode, setCurrencyCountryCode] = useState<string>('IN');
   const [unitSystem, setUnitSystem] = useState<'metric' | 'imperial'>('metric');
   const [isClient, setIsClient] = useState(false);
-  const [showStartupSplash, setShowStartupSplash] = useState(true);
+  const [showStartupSplash, setShowStartupSplash] = useState(false);
   const [activeTab, setActiveTab] = useState<ActiveTab>('home');
   const [direction, setDirection] = useState<number>(1);
   const [tabTransitionMode, setTabTransitionMode] = useState<TabTransitionMode>('slide');
@@ -864,6 +957,7 @@ export default function RetailCalc() {
       }
 
       if (restoredSnapshot) {
+        setShowStartupSplash(true);
         if (restoredSnapshot.posSubTab) setBillSubTab(restoredSnapshot.posSubTab);
         if (restoredSnapshot.posReportRange) {
           setBillReportRange(restoredSnapshot.posReportRange);
@@ -929,31 +1023,8 @@ export default function RetailCalc() {
     setHapticEnabledState(getHapticEnabled());
     window.addEventListener(HAPTIC_CHANGED_EVENT, handleHapticSync);
 
-    const runStartupReadiness = async () => {
-      const launchStartedAt = performance.now();
-      const timeoutCap = (ms: number) =>
-        new Promise<void>((resolve) => {
-          window.setTimeout(resolve, ms);
-        });
-
+    const runBackgroundWorkspaceSync = async () => {
       try {
-        // 1. Wait for any in-flight Service Worker app update installation & activation to complete
-        await waitForActiveUpdateInstallation(4500);
-        if (isCancelled) return;
-
-        // If launching right after an app update, ensure caches & static shell assets are fully warmed
-        if (isPostUpdateReload) {
-          await Promise.race([
-            Promise.allSettled([
-              refreshCachesAsync(undefined, { immediate: true }),
-              preloadResourcesInBackground({ immediate: true }),
-            ]),
-            timeoutCap(2500),
-          ]);
-          if (isCancelled) return;
-        }
-
-        // 2. Resolve cached + authoritative auth session before loading user data
         let resolvedUser: any = null;
         try {
           const localRaw = localStorage.getItem('retail_calc_auth_user');
@@ -989,12 +1060,11 @@ export default function RetailCalc() {
         }
         if (isCancelled) return;
 
-        // 3. Complete all background workspace data loading concurrently before dismissing the loading screen
         if (resolvedUser?.id && isOnline) {
           startupSyncedUserIdRef.current = resolvedUser.id;
           const uid = resolvedUser.id;
 
-          const backgroundDataLoads = Promise.allSettled([
+          await Promise.allSettled([
             loadUserHistory(resolvedUser),
             fetchNotes(uid).then((freshNotes) => {
               if (!isCancelled && Array.isArray(freshNotes)) {
@@ -1006,54 +1076,68 @@ export default function RetailCalc() {
                 setDashboardTasksCount(freshTasks.length);
               }
             }),
-            syncPosDataWithCloud(uid),
             fetchAndCacheStorageSnapshot(uid),
+            import('../lib/posStorage').then(({ syncPosDataWithCloud }) =>
+              syncPosDataWithCloud(uid)
+            ),
           ]);
-
-          await Promise.race([backgroundDataLoads, timeoutCap(3500)]);
         } else if (!isOnline) {
           refreshLocalStorageSnapshot(resolvedUser?.id);
         } else {
+          await fetchAndCacheStorageSnapshot(undefined).catch(() => {});
+        }
+      } catch {
+        // Non-blocking background sync failed gracefully
+      }
+    };
+
+    const runStartupReadiness = async () => {
+      const timeoutCap = (ms: number) =>
+        new Promise<void>((resolve) => {
+          window.setTimeout(resolve, ms);
+        });
+
+      if (isPostUpdateReload) {
+        try {
+          await waitForActiveUpdateInstallation(3500);
+          if (isCancelled) return;
           await Promise.race([
-            fetchAndCacheStorageSnapshot(undefined).catch(() => {}),
-            timeoutCap(1500),
+            Promise.allSettled([
+              refreshCachesAsync(undefined, { immediate: true }),
+              preloadResourcesInBackground({ immediate: true }),
+            ]),
+            timeoutCap(2000),
           ]);
-        }
-        if (isCancelled) return;
-
-        // 4. Maintain a smooth minimum display duration to avoid abrupt flashes on fast cached boots
-        const elapsed = performance.now() - launchStartedAt;
-        const remainingMinMs = Math.max(0, 280 - elapsed);
-        if (remainingMinMs > 0) {
-          await timeoutCap(remainingMinMs);
-        }
-        if (isCancelled) return;
-
-        // 5. Wait for web fonts and two consecutive animation frames after state updates commit
-        // so the main interface is completely rendered and stable before dismissing the loading screen
-        await waitForLayoutAndFontsStability(800);
-        if (isCancelled) return;
-      } finally {
-        if (!isCancelled) {
-          setShowStartupSplash(false);
-
-          if (restoredSnapshot?.version) {
-            showNotification({
-              id: 'sw-manual-update',
-              message: `Update ${restoredSnapshot.version} applied`,
-              type: 'success',
-              duration: 2400,
-            });
-          }
-
-          // For regular non-update launches, warm caches quietly in idle time after the UI is stable
-          if (!isPostUpdateReload) {
-            scheduleIdleTask(() => {
-              void refreshCachesAsync();
-              void preloadResourcesInBackground();
-            }, 900);
+          if (isCancelled) return;
+          await waitForLayoutAndFontsStability(500);
+          if (isCancelled) return;
+        } finally {
+          if (!isCancelled) {
+            setShowStartupSplash(false);
+            if (restoredSnapshot?.version) {
+              showNotification({
+                id: 'sw-manual-update',
+                message: `Update ${restoredSnapshot.version} applied`,
+                type: 'success',
+                duration: 2400,
+              });
+            }
           }
         }
+      }
+
+      // Defer cloud hydration & cache warming to idle time so Frame 0 paint & interaction stay instant
+      scheduleIdleTask(() => {
+        if (isCancelled) return;
+        void runBackgroundWorkspaceSync();
+      }, 450);
+
+      if (!isPostUpdateReload) {
+        scheduleIdleTask(() => {
+          if (isCancelled) return;
+          void refreshCachesAsync();
+          void preloadResourcesInBackground();
+        }, 2500);
       }
     };
 
@@ -2120,7 +2204,9 @@ export default function RetailCalc() {
       return;
     }
     triggerVibration('success');
-    exportAllHistoryPDF(sourceItems);
+    void import('../lib/pdfExport').then(({ exportAllHistoryPDF }) =>
+      exportAllHistoryPDF(sourceItems)
+    );
     showNotification({
       id: 'export-pdf',
       message: 'Exported PDF report',
@@ -2132,7 +2218,9 @@ export default function RetailCalc() {
   // Export Single History Item PDF Handler
   const handleDownloadSinglePDF = (item: HistoryItem) => {
     triggerVibration('click');
-    exportSingleItemPDF(item);
+    void import('../lib/pdfExport').then(({ exportSingleItemPDF }) =>
+      exportSingleItemPDF(item)
+    );
     showNotification({
       id: 'export-pdf',
       message: 'Exported calculation PDF',
@@ -3278,6 +3366,7 @@ export default function RetailCalc() {
                       alt="Calculator Max"
                       width={32}
                       height={32}
+                      priority
                       className="w-8 h-8 rounded-xl shadow-xs shrink-0"
                       referrerPolicy="no-referrer"
                     />
@@ -3295,6 +3384,8 @@ export default function RetailCalc() {
                     type="button"
                     data-glass="profile-icon"
                     onClick={() => handleTabChange('profile')}
+                    onPointerEnter={() => prefetchTabChunk('profile')}
+                    onFocus={() => prefetchTabChunk('profile')}
                     className="w-[42px] h-[42px] min-w-[42px] min-h-[42px] flex items-center justify-center rounded-full transition-transform duration-150 hover:scale-105 active:scale-92 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 shrink-0"
                     aria-label="Open Profile & Account Settings"
                     title={
@@ -3464,6 +3555,7 @@ export default function RetailCalc() {
                 searchQuery={dashboardSearch}
                 onSearchChange={setDashboardSearch}
                 onSelectTool={handleSelectDashboardTool}
+                onPrefetchTool={prefetchTabChunk}
                 notes={dashboardNotes}
                 tasksCount={dashboardTasksCount}
               />
@@ -3783,6 +3875,7 @@ export default function RetailCalc() {
             onSelectBill={handleSelectBillTab}
             onSelectNotes={handleSelectNotesTab}
             onSelectTasks={handleSelectTasksTab}
+            onPrefetchTab={prefetchTabChunk}
           />
         )}
       </div>
@@ -3999,27 +4092,27 @@ export default function RetailCalc() {
         )}
       </AnimatePresence>
 
-      {/* Comprehensive Calculation History Session Preview Modal */}
-      <HistoryPreviewModal
-        item={
-          previewHistoryItem
-            ? history.find((h) => h.id === previewHistoryItem.id) || previewHistoryItem
-            : null
-        }
-        currency={currency}
-        onClose={() => setPreviewHistoryItem(null)}
-      />
+      {/* Comprehensive Calculation History Session Preview Modal (lazily mounted on demand) */}
+      {previewHistoryItem && (
+        <HistoryPreviewModal
+          item={history.find((h) => h.id === previewHistoryItem.id) || previewHistoryItem}
+          currency={currency}
+          onClose={() => setPreviewHistoryItem(null)}
+        />
+      )}
 
-      {/* Detailed Storage Full Usage Modal with Direct History Link */}
-      <StorageFullModal
-        isOpen={!!storageFullSnapshot}
-        snapshot={storageFullSnapshot}
-        onClose={() => setStorageFullSnapshot(null)}
-        onManageStorage={() => {
-          setStorageFullSnapshot(null);
-          handleTabChange('history');
-        }}
-      />
+      {/* Detailed Storage Full Usage Modal with Direct History Link (lazily mounted on demand) */}
+      {storageFullSnapshot && (
+        <StorageFullModal
+          isOpen={true}
+          snapshot={storageFullSnapshot}
+          onClose={() => setStorageFullSnapshot(null)}
+          onManageStorage={() => {
+            setStorageFullSnapshot(null);
+            handleTabChange('history');
+          }}
+        />
+      )}
     </div>
   );
 }

@@ -1,14 +1,26 @@
 /** @type {import('next').NextConfig} */
 const nextConfig = {
   reactStrictMode: false,
+  compress: true,
+  poweredByHeader: false,
   productionBrowserSourceMaps: false,
   distDir: process.env.NODE_ENV === 'production' && !process.env.VERCEL ? 'build' : '.next',
+  images: {
+    formats: ['image/avif', 'image/webp'],
+    minimumCacheTTL: 31536000,
+  },
   experimental: {
     webpackMemoryOptimizations: true,
     webpackBuildWorker: false,
     cpus: 1,
     workerThreads: false,
-    optimizePackageImports: ['lucide-react', 'recharts', 'motion'],
+    optimizePackageImports: [
+      'lucide-react',
+      'recharts',
+      'motion',
+      '@supabase/supabase-js',
+      '@supabase/ssr',
+    ],
   },
   allowedDevOrigins: [
     'ais-dev-e6ozjhcsj3jcjn2wushno5-901334434410.asia-southeast1.run.app',
@@ -145,7 +157,26 @@ const nextConfig = {
               ],
             },
           ]
-        : []),
+        : [
+            {
+              source: '/_next/static/:path*',
+              headers: [
+                {
+                  key: 'Cache-Control',
+                  value: 'public, max-age=31536000, immutable',
+                },
+              ],
+            },
+            {
+              source: '/:asset(icon\\.svg|pwa-192x192\\.png|pwa-512x512\\.png|pwa-maskable-512x512\\.png|apple-touch-icon\\.png|empty_state_calc\\.jpg)',
+              headers: [
+                {
+                  key: 'Cache-Control',
+                  value: 'public, max-age=31536000, immutable',
+                },
+              ],
+            },
+          ]),
       {
         source: '/(.*)',
         headers: baseSecurityHeaders,

@@ -71,7 +71,7 @@ export async function GET(
     );
   }
 
-  const doc = buildPosInvoicePdfDoc(
+  const doc = await buildPosInvoicePdfDoc(
     decoded.invoice,
     decoded.profile,
     decoded.paperWidth

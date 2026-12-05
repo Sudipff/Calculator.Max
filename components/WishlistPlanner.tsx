@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useState, useEffect, useMemo } from 'react';
+import Image from 'next/image';
 import { Target, Calendar, Plus, Trash2, CheckCircle2, RotateCcw, AlertCircle, ShoppingBag, TrendingUp, DollarSign, Award, Clock, BarChart3, HelpCircle } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
 import {
@@ -672,10 +673,15 @@ export default function WishlistPlanner({ currency, triggerVibration, onSaveHist
                   className="hidden lg:flex flex-col items-center justify-center h-full min-h-[380px] bg-slate-50/62 border border-white/80 rounded-3xl p-6 text-center space-y-3 relative overflow-hidden"
                 >
                   <div className="w-28 h-28 relative rounded-2xl overflow-hidden border border-slate-200/80 shadow-sm bg-white p-2">
-                    <img
+                    <Image
                       src="/empty_state_calc.jpg"
                       alt="Wishlist Cart Illustration"
+                      width={112}
+                      height={112}
+                      loading="lazy"
+                      sizes="112px"
                       className="w-full h-full object-cover rounded-xl"
+                      referrerPolicy="no-referrer"
                     />
                   </div>
                   <div>

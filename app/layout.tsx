@@ -7,6 +7,7 @@ import NotificationBanner from '../components/NotificationBanner';
 import { ThemeProvider } from '../components/ThemeProvider';
 import { FeatureFlagsProvider } from '../components/FeatureFlagsProvider';
 import MotionProvider from '../components/MotionProvider';
+import { getSupabaseConfig } from '@/utils/supabase/config';
 
 export const metadata: Metadata = {
   title: 'Calculator Max • All Calculators, Notes & Tasks',
@@ -239,6 +240,13 @@ export default function RootLayout({
 }: {
   children: React.ReactNode;
 }) {
+  let supabaseOrigin = '';
+  try {
+    supabaseOrigin = new URL(getSupabaseConfig().url).origin;
+  } catch {
+    supabaseOrigin = '';
+  }
+
   return (
     <html
       lang="en"
@@ -251,6 +259,12 @@ export default function RootLayout({
       <head>
         <meta name="google-site-verification" content="sBlRqa8QMWy3a5OWfUJ5TIzNLT2KncwoxVcztjcKKEM" />
         <link rel="icon" type="image/svg+xml" href="/icon.svg" />
+        {supabaseOrigin && (
+          <>
+            <link rel="preconnect" href={supabaseOrigin} crossOrigin="anonymous" />
+            <link rel="dns-prefetch" href={supabaseOrigin} />
+          </>
+        )}
         <script dangerouslySetInnerHTML={{ __html: themeInitScript }} />
       </head>
       <body className="min-h-full w-full max-w-full m-0 p-0 overflow-x-clip overflow-y-visible bg-transparent antialiased transition-colors duration-200">
