@@ -177,9 +177,21 @@ export default function PwaRuntime() {
         });
     }, 900);
 
-    const { data: authSub } = supabase.auth.onAuthStateChange((_event, session) => {
+    let lastKnownUid: string | null = cachedId;
+
+    const { data: authSub } = supabase.auth.onAuthStateChange((event, session) => {
       if (!mounted) return;
       const uid = session?.user?.id || readCachedUserId();
+      if (event === 'SIGNED_OUT' || (lastKnownUid && lastKnownUid !== uid)) {
+        try {
+          if ('serviceWorker' in navigator) {
+            navigator.serviceWorker.controller?.postMessage({ type: 'CLEAR_API_CACHE' });
+          }
+        } catch {
+          // Ignore SW postMessage failure
+        }
+      }
+      lastKnownUid = uid;
       setActiveUserId(uid);
       scheduleIdleTask(() => {
         if (!mounted) return;
@@ -311,6 +323,20 @@ export default function PwaRuntime() {
       const msgType = event.data?.type;
       if (msgType === 'CALCMAX_TRIGGER_OFFLINE_SYNC') {
         void runCloudSync(activeUserId || readCachedUserId());
+      } else if (msgType === 'CALCMAX_API_REVALIDATED') {
+        try {
+          window.dispatchEvent(
+            new CustomEvent('calcmax:sw-api-revalidated', {
+              detail: {
+                pathname: typeof event.data?.pathname === 'string' ? event.data.pathname : '',
+                search: typeof event.data?.search === 'string' ? event.data.search : '',
+                changed: Boolean(event.data?.changed),
+              },
+            })
+          );
+        } catch {
+          // Ignore event dispatch failure
+        }
       } else if (
         msgType === 'CALCMAX_SW_UPDATED' ||
         msgType === 'CALCMAX_SW_ACTIVATED' ||

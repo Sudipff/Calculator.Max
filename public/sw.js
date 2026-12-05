@@ -42,11 +42,25 @@ const PRECACHE_URLS = [
   '/apple-touch-icon.png',
 ];
 
-const DYNAMIC_SWR_API_PATHS = [
+const NON_CACHEABLE_API_PREFIXES = [
+  '/api/auth/',
+  '/api/sw-version',
+  '/api/chat',
+  '/api/push/',
+  '/api/payments/',
+];
+
+const RELATED_STORAGE_API_PREFIXES = [
   '/api/calculations',
-  '/api/storage',
+  '/api/notes',
+  '/api/tasks',
+  '/api/pos',
   '/api/backup-settings',
 ];
+
+function getApiCacheName(baseCacheName = activeCacheName) {
+  return `${baseCacheName}-api`;
+}
 
 const OFFLINE_SHELL_HTML = `<!doctype html>
 <html lang="en">
@@ -216,12 +230,20 @@ function isValidResponseForRequest(request, url, response, isRscRequest = false)
     return contentType.includes('text/html');
   }
 
+  // PDF invoice API endpoints must return application/pdf
+  if (url.pathname.startsWith('/api/pos/invoice-pdf/')) {
+    return contentType.includes('application/pdf');
+  }
+
   // JSON / Manifest / API endpoints must return JSON or manifest content-type
   if (
     url.pathname === '/manifest.webmanifest' ||
     url.pathname === '/manifest.json' ||
     /\.json$/i.test(url.pathname) ||
-    DYNAMIC_SWR_API_PATHS.some((p) => url.pathname.startsWith(p))
+    url.pathname.startsWith('/api/') ||
+    url.hostname.includes('exchangerate-api.com') ||
+    url.hostname.includes('frankfurter.app') ||
+    url.hostname.includes('er-api.com')
   ) {
     return (
       contentType.includes('json') ||
@@ -290,10 +312,11 @@ async function precacheCoreAssets(cacheName) {
 }
 
 async function purgeOutdatedCaches(keepCacheName) {
+  const keepApiCacheName = getApiCacheName(keepCacheName);
   const keys = await caches.keys();
   await Promise.all(
     keys
-      .filter((key) => key !== keepCacheName)
+      .filter((key) => key !== keepCacheName && key !== keepApiCacheName)
       .map((oldKey) => caches.delete(oldKey))
   );
 }
@@ -644,6 +667,13 @@ self.addEventListener('message', (event) => {
         });
       })()
     );
+  } else if (payload.type === 'CLEAR_API_CACHE') {
+    event.waitUntil(
+      (async () => {
+        await hydrateSavedCacheVersion();
+        await caches.delete(getApiCacheName(activeCacheName)).catch(() => false);
+      })()
+    );
   } else if (payload.type === 'CHECK_FOR_UPDATES') {
     event.waitUntil(
       (async () => {
@@ -751,9 +781,118 @@ self.addEventListener('periodicsync', (event) => {
   }
 });
 
+function hashAuthTokenFallback(token) {
+  let hash = 2166136261;
+  for (let i = 0; i < token.length; i++) {
+    hash ^= token.charCodeAt(i);
+    hash = Math.imul(hash, 16777619);
+  }
+  return (hash >>> 0).toString(16);
+}
+
+function getApiAuthScope(request) {
+  try {
+    const authHeader = request.headers.get('Authorization') || request.headers.get('authorization');
+    if (!authHeader) return 'cookie';
+    const bearer = authHeader.replace(/^Bearer\s+/i, '').trim();
+    if (!bearer) return 'cookie';
+    const parts = bearer.split('.');
+    if (parts.length === 3 && parts[1]) {
+      const normalized = parts[1].replace(/-/g, '+').replace(/_/g, '/');
+      const padded = normalized + '='.repeat((4 - (normalized.length % 4)) % 4);
+      const parsed = JSON.parse(atob(padded));
+      if (parsed && typeof parsed.sub === 'string' && parsed.sub.trim()) {
+        return `u_${parsed.sub.trim()}`;
+      }
+    }
+    return `t_${hashAuthTokenFallback(bearer)}`;
+  } catch {
+    return 'cookie';
+  }
+}
+
+function buildApiCacheKeyRequest(request, url) {
+  const scope = getApiAuthScope(request);
+  const scopedUrl = new URL(url.href);
+  scopedUrl.searchParams.set('__sw_scope', scope);
+  return new Request(scopedUrl.toString(), { method: 'GET' });
+}
+
+function resolveApiInvalidationBase(pathname) {
+  const segments = pathname.split('/').filter(Boolean);
+  if (segments.length >= 2 && segments[0] === 'api') {
+    return `/api/${segments[1]}`;
+  }
+  return pathname;
+}
+
+async function invalidateApiCacheEntries(url) {
+  try {
+    await hydrateSavedCacheVersion();
+    const apiCacheName = getApiCacheName(activeCacheName);
+
+    if (
+      url.pathname.startsWith('/api/auth/') ||
+      url.pathname.startsWith('/api/privacy')
+    ) {
+      await caches.delete(apiCacheName).catch(() => false);
+      return;
+    }
+
+    const cache = await caches.open(apiCacheName);
+    const keys = await cache.keys();
+    const basePrefix = resolveApiInvalidationBase(url.pathname);
+    const shouldAlsoInvalidateStorage = RELATED_STORAGE_API_PREFIXES.some((prefix) =>
+      url.pathname.startsWith(prefix)
+    );
+
+    await Promise.allSettled(
+      keys
+        .filter((cachedReq) => {
+          try {
+            const cachedUrl = new URL(cachedReq.url);
+            if (cachedUrl.pathname === url.pathname || cachedUrl.pathname.startsWith(`${basePrefix}/`) || cachedUrl.pathname === basePrefix) {
+              return true;
+            }
+            if (shouldAlsoInvalidateStorage && cachedUrl.pathname.startsWith('/api/storage')) {
+              return true;
+            }
+            return false;
+          } catch {
+            return false;
+          }
+        })
+        .map((cachedReq) => cache.delete(cachedReq))
+    );
+  } catch {
+    // Ignore cache invalidation errors
+  }
+}
+
+async function warmDiscoveredHtmlBundles(cacheName, htmlText) {
+  if (IS_DEV_HOST || !htmlText) return;
+  try {
+    const bundleUrls = extractStaticAssetUrlsFromHtml(htmlText);
+    if (bundleUrls.length === 0) return;
+    const cache = await caches.open(cacheName);
+    const missingUrls = [];
+    for (const bundleUrl of bundleUrls) {
+      const existing = (await cache.match(bundleUrl)) || (await caches.match(bundleUrl));
+      if (!existing) {
+        missingUrls.push(bundleUrl);
+      }
+    }
+    if (missingUrls.length > 0) {
+      await preloadUrlListIntoCache(cacheName, missingUrls);
+    }
+  } catch {
+    // Ignore background bundle warmup errors
+  }
+}
+
 /**
  * Stale-While-Revalidate helper:
- * Serves validated cached response immediately if present for instant loading on slow connections,
+ * Serves validated cached response immediately if present for instant launch and navigation,
  * while concurrently fetching fresh content in the background and updating the active cache.
  */
 function respondWithStaleWhileRevalidate(event, request, url, options = {}) {
@@ -763,22 +902,46 @@ function respondWithStaleWhileRevalidate(event, request, url, options = {}) {
     navigationFallback = false,
     allowCors = false,
     isRscRequest = false,
+    isApiRequest = false,
+    prewarmHtmlAssets = false,
   } = options;
 
   event.respondWith(
     (async () => {
-      const cache = await caches.open(activeCacheName);
-      let cachedResponse =
-        (await cache.match(request, { ignoreSearch })) ||
-        (await caches.match(request, { ignoreSearch }));
+      await hydrateSavedCacheVersion();
+      const targetCacheName = isApiRequest ? getApiCacheName(activeCacheName) : activeCacheName;
+      const cache = await caches.open(targetCacheName);
+      const cacheKey = isApiRequest ? buildApiCacheKeyRequest(request, url) : request;
+
+      let cachedResponse = await cache.match(cacheKey, { ignoreSearch });
+      if (!cachedResponse && !isApiRequest) {
+        cachedResponse = await caches.match(cacheKey, { ignoreSearch });
+      }
+
+      // For root route with query params (e.g. /?tab=notes), serve cached '/' HTML immediately
+      if (!cachedResponse && navigationFallback && url.pathname === '/' && url.search) {
+        cachedResponse = (await cache.match('/')) || (await caches.match('/'));
+      }
 
       if (
         cachedResponse &&
         !isValidResponseForRequest(request, url, cachedResponse, isRscRequest)
       ) {
-        await cache.delete(request, { ignoreSearch }).catch(() => {});
+        await cache.delete(cacheKey, { ignoreSearch }).catch(() => {});
         cachedResponse = null;
       }
+
+      const cachedBodyTextPromise =
+        isApiRequest &&
+        cachedResponse &&
+        (cachedResponse.headers.get('content-type') || '').toLowerCase().includes('json')
+          ? cachedResponse
+              .clone()
+              .text()
+              .catch(() => null)
+          : null;
+
+      let lastNetworkResponse = null;
 
       const revalidatePromise = (async () => {
         try {
@@ -789,14 +952,54 @@ function respondWithStaleWhileRevalidate(event, request, url, options = {}) {
             networkResponse = await fetch(new Request(request, { cache: 'no-cache' }));
           }
 
+          lastNetworkResponse = networkResponse;
+
           if (
             networkResponse &&
             isValidResponseForRequest(request, url, networkResponse, isRscRequest)
           ) {
-            await cache.put(request, networkResponse.clone());
-            if (cacheRootAlias) {
+            await cache.put(cacheKey, networkResponse.clone());
+            if (cacheRootAlias && !isApiRequest) {
               await cache.put('/', networkResponse.clone());
             }
+
+            if (prewarmHtmlAssets && request.mode === 'navigate') {
+              try {
+                const freshHtml = await networkResponse.clone().text();
+                await warmDiscoveredHtmlBundles(activeCacheName, freshHtml);
+              } catch {
+                // Ignore HTML inspection error
+              }
+            }
+
+            if (isApiRequest && cachedBodyTextPromise) {
+              const ct = (networkResponse.headers.get('content-type') || '').toLowerCase();
+              if (ct.includes('json')) {
+                try {
+                  const [prevText, nextText] = await Promise.all([
+                    cachedBodyTextPromise,
+                    networkResponse.clone().text(),
+                  ]);
+                  if (prevText !== null && prevText !== nextText) {
+                    const clients = await self.clients.matchAll({
+                      type: 'window',
+                      includeUncontrolled: true,
+                    });
+                    clients.forEach((client) => {
+                      client.postMessage({
+                        type: 'CALCMAX_API_REVALIDATED',
+                        pathname: url.pathname,
+                        search: url.search,
+                        changed: true,
+                      });
+                    });
+                  }
+                } catch {
+                  // Ignore diff errors
+                }
+              }
+            }
+
             return networkResponse;
           }
           return null;
@@ -815,6 +1018,10 @@ function respondWithStaleWhileRevalidate(event, request, url, options = {}) {
       const freshResponse = await revalidatePromise;
       if (freshResponse) {
         return freshResponse;
+      }
+
+      if (lastNetworkResponse && !navigationFallback) {
+        return lastNetworkResponse;
       }
 
       if (navigationFallback) {
@@ -839,53 +1046,6 @@ function respondWithStaleWhileRevalidate(event, request, url, options = {}) {
   );
 }
 
-/**
- * Network-First helper for HTML navigations:
- * Always loads fresh HTML when online so chunk hashes match the active deployment
- * (preventing stale HTML -> 404 HTML script -> Uncaught SyntaxError: Unexpected token '<').
- * Falls back seamlessly to cached HTML or the offline shell when offline.
- */
-function respondWithNetworkFirstNavigation(event, request, url, cacheRootAlias = false) {
-  event.respondWith(
-    (async () => {
-      const cache = await caches.open(activeCacheName);
-      try {
-        const networkResponse = await fetch(request);
-        if (
-          networkResponse &&
-          isValidResponseForRequest(request, url, networkResponse, false)
-        ) {
-          await cache.put(request, networkResponse.clone());
-          if (cacheRootAlias) {
-            await cache.put('/', networkResponse.clone());
-          }
-          return networkResponse;
-        }
-      } catch {
-        // Offline or network unreachable — fall through to cache
-      }
-
-      const cachedResponse =
-        (await cache.match(request)) ||
-        (await caches.match(request)) ||
-        (await cache.match('/')) ||
-        (await caches.match('/'));
-
-      if (
-        cachedResponse &&
-        isValidResponseForRequest(request, url, cachedResponse, false)
-      ) {
-        return cachedResponse;
-      }
-
-      return new Response(OFFLINE_SHELL_HTML, {
-        status: 200,
-        headers: { 'Content-Type': 'text/html; charset=utf-8' },
-      });
-    })()
-  );
-}
-
 self.addEventListener('fetch', (event) => {
   if (IS_DEV_HOST) {
     if (!devSelfCleanupTriggered) {
@@ -898,72 +1058,52 @@ self.addEventListener('fetch', (event) => {
   const { request } = event;
   const url = new URL(request.url);
 
-  // If a mutating API request occurs (POST/PUT/DELETE/PATCH), invalidate cached GET data for that path
+  // If a mutating API request occurs (POST/PUT/DELETE/PATCH), invalidate matching cached GET API data
   if (request.method !== 'GET') {
-    if (
-      url.origin === self.location.origin &&
-      DYNAMIC_SWR_API_PATHS.some((p) => url.pathname.startsWith(p))
-    ) {
-      event.waitUntil(
-        caches.open(activeCacheName).then((cache) =>
-          cache.delete(url.pathname, { ignoreSearch: true })
-        )
-      );
+    if (url.origin === self.location.origin && url.pathname.startsWith('/api/')) {
+      event.waitUntil(invalidateApiCacheEntries(url));
     }
     return;
   }
 
-  // External live Currency Exchange Rate API: Stale-While-Revalidate for instant offline/slow-network FX rates
+  // External FX Exchange Rate APIs: Stale-While-Revalidate for instant FX rates
   if (
     url.origin !== self.location.origin &&
-    url.hostname.includes('exchangerate-api.com')
+    (url.hostname.includes('exchangerate-api.com') ||
+      url.hostname.includes('frankfurter.app') ||
+      url.hostname.includes('er-api.com'))
   ) {
     respondWithStaleWhileRevalidate(event, request, url, {
       ignoreSearch: false,
       allowCors: true,
+      isApiRequest: true,
     });
     return;
   }
 
   if (url.origin !== self.location.origin) return;
 
-  // Never intercept or cache sw.js, manifest files, auth, sw-version check, or Next.js dev/HMR/webpack runtime routes
+  // Never intercept or cache sw.js, manifest files, auth callbacks, sw-version check, or Next.js dev/HMR/webpack runtime routes
   if (
     url.pathname === '/sw.js' ||
     url.pathname === '/manifest.webmanifest' ||
     url.pathname === '/manifest.json' ||
     url.pathname.startsWith('/auth/') ||
-    url.pathname.startsWith('/api/auth/') ||
-    url.pathname === '/api/sw-version' ||
     url.pathname.startsWith('/_next/static/webpack/') ||
     url.pathname.startsWith('/__nextjs') ||
     url.pathname.includes('webpack-hmr') ||
-    url.pathname.includes('hot-update')
+    url.pathname.includes('hot-update') ||
+    NON_CACHEABLE_API_PREFIXES.some((prefix) => url.pathname.startsWith(prefix))
   ) {
     return;
   }
 
-  // On dev servers (localhost / ais-dev-* / ais-pre-*), never serve cached HTML or unhashed Next.js dev chunks
-  if (
-    IS_DEV_HOST &&
-    (request.mode === 'navigate' ||
-      url.pathname.startsWith('/_next/') ||
-      request.destination === 'script' ||
-      request.destination === 'style')
-  ) {
-    return;
-  }
-
-  // Read-only dynamic API content (/api/calculations, /api/storage, /api/backup-settings): Stale-While-Revalidate
-  if (DYNAMIC_SWR_API_PATHS.some((p) => url.pathname.startsWith(p))) {
+  // All cacheable same-origin GET API requests: Stale-While-Revalidate with user-scoped keys
+  if (url.pathname.startsWith('/api/')) {
     respondWithStaleWhileRevalidate(event, request, url, {
       ignoreSearch: false,
+      isApiRequest: true,
     });
-    return;
-  }
-
-  // Other API routes (e.g. POST-only or non-cached endpoints): pass through
-  if (url.pathname.startsWith('/api/')) {
     return;
   }
 
@@ -982,16 +1122,23 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  // HTML page navigations: Network-First so chunk references always match the active build
+  // All HTML page navigation routes (/, /login, /reset-password, etc.): Stale-While-Revalidate
+  // Serves cached app shell instantaneously on launch while updating HTML + bundles in background
   if (request.mode === 'navigate') {
-    respondWithNetworkFirstNavigation(event, request, url, url.pathname === '/');
+    respondWithStaleWhileRevalidate(event, request, url, {
+      ignoreSearch: false,
+      cacheRootAlias: url.pathname === '/',
+      navigationFallback: true,
+      prewarmHtmlAssets: true,
+    });
     return;
   }
 
-  // Immutable content-hashed Next.js static bundles: Cache-First (zero redundant network revalidation)
+  // Immutable content-hashed Next.js static bundles: Cache-First (zero redundant download of hashed bundles)
   if (url.pathname.startsWith('/_next/static/')) {
     event.respondWith(
       (async () => {
+        await hydrateSavedCacheVersion();
         const cache = await caches.open(activeCacheName);
         const cached = (await cache.match(request)) || (await caches.match(request));
         if (cached && isValidResponseForRequest(request, url, cached, false)) {
@@ -1024,7 +1171,7 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  // Default fallback for any other same-origin GET dynamic content: Stale-While-Revalidate
+  // Default fallback for any other same-origin GET application route or asset: Stale-While-Revalidate
   respondWithStaleWhileRevalidate(event, request, url, {
     ignoreSearch: false,
   });

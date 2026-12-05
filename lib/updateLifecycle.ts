@@ -444,7 +444,9 @@ export async function refreshCachesAsync(
         for (const key of keys) {
           const isCurrentPrefix = key.startsWith('calculator-max-pwa-v12');
           const matchesTarget =
-            !targetDeploymentVer || key.endsWith(targetDeploymentVer);
+            !targetDeploymentVer ||
+            key.endsWith(targetDeploymentVer) ||
+            key.endsWith(`${targetDeploymentVer}-api`);
 
           if (!isCurrentPrefix || !matchesTarget) {
             await window.caches.delete(key).catch(() => false);

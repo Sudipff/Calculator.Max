@@ -1231,6 +1231,9 @@ export default function AuthHeader({
       } = await supabase.auth.getSession().catch(() => ({ data: { session: null } }));
       if (typeof window !== 'undefined') {
         localStorage.removeItem('retail_calc_auth_user');
+        if ('serviceWorker' in navigator) {
+          navigator.serviceWorker.controller?.postMessage({ type: 'CLEAR_API_CACHE' });
+        }
       }
       // Apply local session & stay on Profile Settings view after falling animation finishes
       setShowSignOutConfirm(false);
