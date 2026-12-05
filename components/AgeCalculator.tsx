@@ -2,7 +2,6 @@
 
 import React, { useState, useMemo, useEffect } from 'react';
 import {
-  CalendarDays,
   Cake,
   Clock,
   RotateCcw,
@@ -15,8 +14,7 @@ import {
   Star,
   Compass,
   Heart,
-  ChevronRight,
-  Info,
+  ChevronDown,
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
 
@@ -117,15 +115,21 @@ export default function AgeCalculator({ triggerVibration, onSaveHistory }: AgeCa
         data-glass="surface"
         className="bg-white/65 rounded-3xl p-6 md:p-7 shadow-[0_8px_30px_rgb(0,0,0,0.04)] border border-white/80 space-y-6"
       >
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-5 min-w-0">
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-5 items-start min-w-0">
           {/* Date of Birth Input */}
           <div className="min-w-0">
-            <label className="block text-xs font-bold text-slate-600 uppercase tracking-wider mb-2 flex items-center gap-1.5">
-              <Cake className="w-4 h-4 text-rose-500" />
-              <span>Date of Birth (DOB)</span>
+            <label
+              htmlFor="age-dob-input"
+              className="min-h-[26px] text-xs font-bold text-slate-600 uppercase tracking-wider mb-2 flex items-center justify-between gap-2"
+            >
+              <span className="flex items-center gap-1.5">
+                <Cake className="w-4 h-4 text-rose-500 shrink-0" />
+                <span>Date of Birth (DOB)</span>
+              </span>
             </label>
-            <div className="relative">
+            <div className="relative flex items-center w-full">
               <input
+                id="age-dob-input"
                 type="date"
                 max={targetDate || todayISO}
                 value={birthDate}
@@ -133,16 +137,22 @@ export default function AgeCalculator({ triggerVibration, onSaveHistory }: AgeCa
                   setBirthDate(e.target.value);
                   triggerVibration('click');
                 }}
-                className={`w-full bg-slate-50 border-2 rounded-2xl py-3.5 px-4 font-bold text-slate-800 focus:bg-white focus:ring-4 transition-all outline-none cursor-pointer ${
+                className={`age-date-input w-full min-w-0 min-h-[54px] bg-slate-50 border-2 rounded-2xl py-3.5 pl-4 pr-14 font-bold text-slate-800 text-left leading-normal focus:bg-white focus:ring-4 transition-all outline-none cursor-pointer ${
                   validationError && (!birthDate || birthDate > targetDate)
                     ? 'border-red-300 focus:border-red-500 focus:ring-red-100 text-red-900'
                     : 'border-slate-200/80 focus:border-rose-500 focus:ring-rose-100'
                 }`}
               />
+              <span
+                aria-hidden="true"
+                className="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 w-10 h-10 rounded-xl bg-rose-500/12 text-rose-600 flex items-center justify-center"
+              >
+                <ChevronDown className="w-6 h-6 stroke-[2.5]" />
+              </span>
             </div>
-            <p className="text-[11px] text-slate-400 mt-1.5 flex items-center justify-between">
+            <p className="text-[11px] text-slate-400 mt-1.5 flex items-center justify-between gap-2">
               <span>Select your actual birthday</span>
-              <span className="font-semibold text-slate-600">
+              <span className="font-semibold text-slate-600 shrink-0">
                 {birthDate ? new Date(birthDate + 'T00:00:00').toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }) : 'None'}
               </span>
             </p>
@@ -150,9 +160,12 @@ export default function AgeCalculator({ triggerVibration, onSaveHistory }: AgeCa
 
           {/* Age at the Date of (Target Date) */}
           <div className="min-w-0">
-            <label className="block text-xs font-bold text-slate-600 uppercase tracking-wider mb-2 flex items-center justify-between">
+            <label
+              htmlFor="age-target-input"
+              className="min-h-[26px] text-xs font-bold text-slate-600 uppercase tracking-wider mb-2 flex items-center justify-between gap-2"
+            >
               <span className="flex items-center gap-1.5">
-                <Calendar className="w-4 h-4 text-blue-500" />
+                <Calendar className="w-4 h-4 text-blue-500 shrink-0" />
                 <span>Age at the Date of</span>
               </span>
               <button
@@ -161,13 +174,14 @@ export default function AgeCalculator({ triggerVibration, onSaveHistory }: AgeCa
                   setTargetDate(todayISO);
                   triggerVibration('click');
                 }}
-                className="text-[10px] font-bold text-rose-600 hover:text-rose-700 bg-rose-50 hover:bg-rose-100 px-2 py-0.5 rounded-md transition-colors cursor-pointer"
+                className="text-[10px] font-bold text-rose-600 hover:text-rose-700 bg-rose-50 hover:bg-rose-100 px-2.5 py-1 rounded-lg transition-colors cursor-pointer shrink-0"
               >
                 Set Today
               </button>
             </label>
-            <div className="relative">
+            <div className="relative flex items-center w-full">
               <input
+                id="age-target-input"
                 type="date"
                 min={birthDate}
                 value={targetDate}
@@ -175,16 +189,22 @@ export default function AgeCalculator({ triggerVibration, onSaveHistory }: AgeCa
                   setTargetDate(e.target.value);
                   triggerVibration('click');
                 }}
-                className={`w-full bg-slate-50 border-2 rounded-2xl py-3.5 px-4 font-bold text-slate-800 focus:bg-white focus:ring-4 transition-all outline-none cursor-pointer ${
+                className={`age-date-input w-full min-w-0 min-h-[54px] bg-slate-50 border-2 rounded-2xl py-3.5 pl-4 pr-14 font-bold text-slate-800 text-left leading-normal focus:bg-white focus:ring-4 transition-all outline-none cursor-pointer ${
                   validationError && (!targetDate || birthDate > targetDate)
                     ? 'border-red-300 focus:border-red-500 focus:ring-red-100 text-red-900'
                     : 'border-slate-200/80 focus:border-blue-500 focus:ring-blue-100'
                 }`}
               />
+              <span
+                aria-hidden="true"
+                className="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 w-10 h-10 rounded-xl bg-blue-500/12 text-blue-600 flex items-center justify-center"
+              >
+                <ChevronDown className="w-6 h-6 stroke-[2.5]" />
+              </span>
             </div>
-            <p className="text-[11px] text-slate-400 mt-1.5 flex items-center justify-between">
+            <p className="text-[11px] text-slate-400 mt-1.5 flex items-center justify-between gap-2">
               <span>Defaults to current date</span>
-              <span className="font-semibold text-slate-600">
+              <span className="font-semibold text-slate-600 shrink-0">
                 {targetDate ? new Date(targetDate + 'T00:00:00').toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }) : 'None'}
               </span>
             </p>

@@ -3076,4 +3076,38 @@ header[data-sticky-home-header="true"],
   animation: calcmaxViewFade 145ms cubic-bezier(0.16, 1, 0.3, 1) backwards;
 }
 
+/* Age Calculator aligned date dropdown inputs & enlarged right-side picker trigger */
+.age-date-input {
+  position: relative;
+  display: flex;
+  align-items: center;
+  color-scheme: light;
+  -webkit-appearance: none;
+  appearance: none;
+}
+
+html[data-theme='dark'] .age-date-input {
+  color-scheme: dark;
+}
+
+.age-date-input::-webkit-date-and-time-value {
+  text-align: left;
+  min-height: 1.5em;
+  display: flex;
+  align-items: center;
+}
+
+.age-date-input::-webkit-calendar-picker-indicator {
+  position: absolute;
+  top: 0;
+  right: 0;
+  width: 54px;
+  height: 100%;
+  margin: 0;
+  padding: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+
+
 

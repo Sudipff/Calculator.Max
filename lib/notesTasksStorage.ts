@@ -2,12 +2,18 @@ import { NoteItem, TaskItem, TaskList, TaskPriority } from './types/notes-tasks'
 import { createClient } from '@/utils/supabase/client';
 import { syncRemindersToDeviceStore } from './reminderService';
 import { getBackupPermissions } from './backupPermissions';
+import { runDedupedSync } from './cacheFirst';
 
 const NOTES_STORAGE_PREFIX = 'retailcalc_notes_';
 const TASKS_STORAGE_PREFIX = 'retailcalc_tasks_';
 const LISTS_STORAGE_PREFIX = 'retailcalc_lists_';
 const TASK_PRIORITIES_PREFIX = 'retailcalc_task_priorities_';
 const SYNC_OUTBOX_PREFIX = 'retailcalc_sync_outbox_';
+
+const l1NotesCache = new Map<string, NoteItem[]>();
+const l1TasksCache = new Map<string, TaskItem[]>();
+const l1TaskListsCache = new Map<string, TaskList[]>();
+const l1PriorityMapCache = new Map<string, Record<string, TaskPriority>>();
 
 export type OfflineSyncOpType =
   | 'upsert_note'
@@ -139,9 +145,14 @@ function isOfflineNow(): boolean {
 
 function loadPriorityMap(userId?: string | null): Record<string, TaskPriority> {
   if (typeof window === 'undefined') return {};
+  const key = getStorageKey(TASK_PRIORITIES_PREFIX, userId);
+  const cached = l1PriorityMapCache.get(key);
+  if (cached) return cached;
   try {
-    const raw = localStorage.getItem(getStorageKey(TASK_PRIORITIES_PREFIX, userId));
-    return raw ? JSON.parse(raw) : {};
+    const raw = localStorage.getItem(key);
+    const parsed = raw ? JSON.parse(raw) : {};
+    l1PriorityMapCache.set(key, parsed);
+    return parsed;
   } catch {
     return {};
   }
@@ -150,13 +161,15 @@ function loadPriorityMap(userId?: string | null): Record<string, TaskPriority> {
 function savePriorityMapFromTasks(tasks: TaskItem[], userId?: string | null) {
   if (typeof window === 'undefined') return;
   try {
-    const existing = loadPriorityMap(userId);
+    const existing = { ...loadPriorityMap(userId) };
     tasks.forEach((t) => {
       if (t.priority) {
         existing[t.id] = t.priority;
       }
     });
-    localStorage.setItem(getStorageKey(TASK_PRIORITIES_PREFIX, userId), JSON.stringify(existing));
+    const key = getStorageKey(TASK_PRIORITIES_PREFIX, userId);
+    l1PriorityMapCache.set(key, existing);
+    localStorage.setItem(key, JSON.stringify(existing));
   } catch {
     // Ignore storage quota notice
   }
@@ -293,13 +306,19 @@ function syncCombinedDeviceReminders(userId?: string | null, overrideNotes?: Not
 
 export function getLocalNotes(userId?: string | null): NoteItem[] {
   if (typeof window === 'undefined') return [];
+  const key = getStorageKey(NOTES_STORAGE_PREFIX, userId);
+  const cached = l1NotesCache.get(key);
+  if (cached) return cached;
   try {
-    const raw = localStorage.getItem(getStorageKey(NOTES_STORAGE_PREFIX, userId));
+    const raw = localStorage.getItem(key);
     if (raw) {
-      return JSON.parse(raw);
+      const parsed: NoteItem[] = JSON.parse(raw);
+      l1NotesCache.set(key, parsed);
+      return parsed;
     }
     const initial = DEFAULT_NOTES;
-    localStorage.setItem(getStorageKey(NOTES_STORAGE_PREFIX, userId), JSON.stringify(initial));
+    l1NotesCache.set(key, initial);
+    localStorage.setItem(key, JSON.stringify(initial));
     return initial;
   } catch {
     return [];
@@ -307,9 +326,11 @@ export function getLocalNotes(userId?: string | null): NoteItem[] {
 }
 
 export function saveLocalNotes(notes: NoteItem[], userId?: string | null) {
+  const key = getStorageKey(NOTES_STORAGE_PREFIX, userId);
+  l1NotesCache.set(key, notes);
   if (typeof window === 'undefined') return;
   try {
-    localStorage.setItem(getStorageKey(NOTES_STORAGE_PREFIX, userId), JSON.stringify(notes));
+    localStorage.setItem(key, JSON.stringify(notes));
     syncCombinedDeviceReminders(userId, notes, undefined);
   } catch (e) {
     console.warn('LocalStorage save notes warning:', e);
@@ -469,7 +490,10 @@ export async function deleteNotesBatchFromSupabase(
   }
 }
 
-export async function fetchNotes(userId?: string | null): Promise<NoteItem[]> {
+export async function fetchNotes(
+  userId?: string | null,
+  options?: { force?: boolean }
+): Promise<NoteItem[]> {
   const local = getLocalNotes(userId);
   syncCombinedDeviceReminders(userId, local, undefined);
 
@@ -481,8 +505,15 @@ export async function fetchNotes(userId?: string | null): Promise<NoteItem[]> {
     return local;
   }
 
-  // Ensure any offline creations, edits, or deletions are pushed BEFORE pulling cloud snapshot
-  await flushOfflineSyncQueue(userId);
+  const hasPendingNotes =
+    getOfflineSyncQueue(userId).some((op) => op.type === 'upsert_note' || op.type === 'delete_note') ||
+    local.some((n) => n.syncStatus === 'unsynced');
+
+  return runDedupedSync(
+    `notes:${userId}`,
+    async () => {
+      // Ensure any offline creations, edits, or deletions are pushed BEFORE pulling cloud snapshot
+      await flushOfflineSyncQueue(userId);
 
   const localAfterFlush = getLocalNotes(userId);
   const pendingOutbox = getOfflineSyncQueue(userId);
@@ -561,20 +592,33 @@ export async function fetchNotes(userId?: string | null): Promise<NoteItem[]> {
     console.warn('Supabase fetch notes notice:', err);
   }
 
-  return localAfterFlush;
+      return localAfterFlush;
+    },
+    {
+      force: Boolean(options?.force) || hasPendingNotes,
+      staleMs: 25_000,
+      fallback: () => getLocalNotes(userId),
+    }
+  );
 }
 
 // ----------------- TASK LISTS CRUD (OFFLINE-FIRST) -----------------
 
 export function getLocalTaskLists(userId?: string | null): TaskList[] {
   if (typeof window === 'undefined') return DEFAULT_TASK_LISTS;
+  const key = getStorageKey(LISTS_STORAGE_PREFIX, userId);
+  const cached = l1TaskListsCache.get(key);
+  if (cached) return cached;
   try {
-    const raw = localStorage.getItem(getStorageKey(LISTS_STORAGE_PREFIX, userId));
+    const raw = localStorage.getItem(key);
     if (raw) {
-      return JSON.parse(raw);
+      const parsed: TaskList[] = JSON.parse(raw);
+      l1TaskListsCache.set(key, parsed);
+      return parsed;
     }
     const initial = DEFAULT_TASK_LISTS;
-    localStorage.setItem(getStorageKey(LISTS_STORAGE_PREFIX, userId), JSON.stringify(initial));
+    l1TaskListsCache.set(key, initial);
+    localStorage.setItem(key, JSON.stringify(initial));
     return initial;
   } catch {
     return DEFAULT_TASK_LISTS;
@@ -582,9 +626,11 @@ export function getLocalTaskLists(userId?: string | null): TaskList[] {
 }
 
 export function saveLocalTaskLists(lists: TaskList[], userId?: string | null) {
+  const key = getStorageKey(LISTS_STORAGE_PREFIX, userId);
+  l1TaskListsCache.set(key, lists);
   if (typeof window === 'undefined') return;
   try {
-    localStorage.setItem(getStorageKey(LISTS_STORAGE_PREFIX, userId), JSON.stringify(lists));
+    localStorage.setItem(key, JSON.stringify(lists));
   } catch (e) {
     console.warn('LocalStorage save lists warning:', e);
   }
@@ -607,18 +653,28 @@ async function pushTaskListDirectlyToSupabase(list: TaskList, userId: string): P
   }
 }
 
-export async function fetchTaskLists(userId?: string | null): Promise<TaskList[]> {
+export async function fetchTaskLists(
+  userId?: string | null,
+  options?: { force?: boolean }
+): Promise<TaskList[]> {
   const local = getLocalTaskLists(userId);
   if (!userId || isOfflineNow()) {
     return local;
   }
 
-  await flushOfflineSyncQueue(userId);
-  const pendingDeleteLists = new Set(
-    getOfflineSyncQueue(userId)
-      .filter((op) => op.type === 'delete_task_list')
-      .map((op) => op.entityId)
+  const hasPendingLists = getOfflineSyncQueue(userId).some(
+    (op) => op.type === 'upsert_task_list' || op.type === 'delete_task_list'
   );
+
+  return runDedupedSync(
+    `task-lists:${userId}`,
+    async () => {
+      await flushOfflineSyncQueue(userId);
+      const pendingDeleteLists = new Set(
+        getOfflineSyncQueue(userId)
+          .filter((op) => op.type === 'delete_task_list')
+          .map((op) => op.entityId)
+      );
 
   try {
     const supabase = createClient();
@@ -648,7 +704,14 @@ export async function fetchTaskLists(userId?: string | null): Promise<TaskList[]
     console.warn('Supabase fetch task lists notice:', err);
   }
 
-  return local;
+      return getLocalTaskLists(userId);
+    },
+    {
+      force: Boolean(options?.force) || hasPendingLists,
+      staleMs: 25_000,
+      fallback: () => getLocalTaskLists(userId),
+    }
+  );
 }
 
 export async function upsertTaskListToSupabase(list: TaskList, userId?: string | null): Promise<void> {
@@ -693,15 +756,21 @@ export async function deleteTaskListFromSupabase(listId: string, userId?: string
 
 export function getLocalTasks(userId?: string | null): TaskItem[] {
   if (typeof window === 'undefined') return [];
+  const key = getStorageKey(TASKS_STORAGE_PREFIX, userId);
+  const cached = l1TasksCache.get(key);
+  if (cached) return cached;
   try {
     const pMap = loadPriorityMap(userId);
-    const raw = localStorage.getItem(getStorageKey(TASKS_STORAGE_PREFIX, userId));
+    const raw = localStorage.getItem(key);
     if (raw) {
       const parsed: TaskItem[] = JSON.parse(raw);
-      return parsed.map((t) => ({ ...t, priority: resolveTaskPriority(t, pMap) }));
+      const resolved = parsed.map((t) => ({ ...t, priority: resolveTaskPriority(t, pMap) }));
+      l1TasksCache.set(key, resolved);
+      return resolved;
     }
     const initial = DEFAULT_TASKS;
-    localStorage.setItem(getStorageKey(TASKS_STORAGE_PREFIX, userId), JSON.stringify(initial));
+    l1TasksCache.set(key, initial);
+    localStorage.setItem(key, JSON.stringify(initial));
     savePriorityMapFromTasks(initial, userId);
     return initial;
   } catch {
@@ -710,10 +779,12 @@ export function getLocalTasks(userId?: string | null): TaskItem[] {
 }
 
 export function saveLocalTasks(tasks: TaskItem[], userId?: string | null) {
+  const key = getStorageKey(TASKS_STORAGE_PREFIX, userId);
+  l1TasksCache.set(key, tasks);
   if (typeof window === 'undefined') return;
   try {
     savePriorityMapFromTasks(tasks, userId);
-    localStorage.setItem(getStorageKey(TASKS_STORAGE_PREFIX, userId), JSON.stringify(tasks));
+    localStorage.setItem(key, JSON.stringify(tasks));
     syncCombinedDeviceReminders(userId, undefined, tasks);
   } catch (e) {
     console.warn('LocalStorage save tasks warning:', e);
@@ -948,7 +1019,10 @@ export async function deleteTasksBatchFromSupabase(
   }
 }
 
-export async function fetchTasks(userId?: string | null): Promise<TaskItem[]> {
+export async function fetchTasks(
+  userId?: string | null,
+  options?: { force?: boolean }
+): Promise<TaskItem[]> {
   const local = getLocalTasks(userId);
   const pMap = loadPriorityMap(userId);
   syncCombinedDeviceReminders(userId, undefined, local);
@@ -966,7 +1040,14 @@ export async function fetchTasks(userId?: string | null): Promise<TaskItem[]> {
     return local;
   }
 
-  await flushOfflineSyncQueue(userId);
+  const hasPendingTasks =
+    getOfflineSyncQueue(userId).some((op) => op.type === 'upsert_task' || op.type === 'delete_task') ||
+    local.some((t) => t.syncStatus === 'unsynced');
+
+  return runDedupedSync(
+    `tasks:${userId}`,
+    async () => {
+      await flushOfflineSyncQueue(userId);
 
   const localAfterFlush = getLocalTasks(userId);
   const pendingOutbox = getOfflineSyncQueue(userId);
@@ -1063,7 +1144,14 @@ export async function fetchTasks(userId?: string | null): Promise<TaskItem[]> {
     console.warn('Supabase fetch tasks notice:', err);
   }
 
-  return localAfterFlush;
+      return localAfterFlush;
+    },
+    {
+      force: Boolean(options?.force) || hasPendingTasks,
+      staleMs: 25_000,
+      fallback: () => getLocalTasks(userId),
+    }
+  );
 }
 
 // ----------------- SCHEDULED REMINDER CLOUD MIRROR (OPTIONAL SQL) -----------------

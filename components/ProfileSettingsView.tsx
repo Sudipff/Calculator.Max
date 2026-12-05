@@ -74,6 +74,28 @@ import {
   setPosAdvanceInvoiceDeleteEnabled,
 } from '@/lib/posPrefs';
 
+import { scheduleBackgroundSync, shouldPrefetchIdleChunks } from '@/lib/cacheFirst';
+
+const prefetchedProfileChunks = new Set<string>();
+function prefetchProfileSubView(name: 'subscription' | 'backup' | 'devices' | 'currency'): void {
+  if (typeof window === 'undefined' || prefetchedProfileChunks.has(name)) return;
+  prefetchedProfileChunks.add(name);
+  switch (name) {
+    case 'subscription':
+      void import('./SubscriptionView');
+      break;
+    case 'backup':
+      void import('./BackupSettingsView');
+      break;
+    case 'devices':
+      void import('./ActiveDevicesPanel');
+      break;
+    case 'currency':
+      void import('./CurrencySelectionModal');
+      break;
+  }
+}
+
 const SettingsSubViewFallback = () => (
   <div className="w-full max-w-3xl mx-auto px-4 py-8 space-y-3 animate-pulse">
     <div className="h-24 rounded-3xl bg-slate-200/60 dark:bg-slate-800/60" />
@@ -794,7 +816,7 @@ export default function ProfileSettingsView({
     try {
       const queueRes = await flushOfflineSyncQueue(currentUser.id);
       await onSyncHistory();
-      const snap = await fetchAndCacheStorageSnapshot(currentUser.id);
+      const snap = await fetchAndCacheStorageSnapshot(currentUser.id, { force: true });
       setActivePlanLabel(snap.planId);
       setActiveLimitBytes(snap.limitBytes);
       setPendingSyncCount(queueRes.pendingCount);
@@ -857,9 +879,25 @@ export default function ProfileSettingsView({
       }
     };
 
-    void silentProbeUpdate();
+    const cancelProbe = scheduleBackgroundSync(() => {
+      if (!cancelled) {
+        void silentProbeUpdate();
+      }
+    }, 800);
+
+    const cancelPrewarm = shouldPrefetchIdleChunks()
+      ? scheduleBackgroundSync(() => {
+          if (cancelled) return;
+          prefetchProfileSubView('subscription');
+          prefetchProfileSubView('backup');
+          prefetchProfileSubView('devices');
+        }, 1200)
+      : null;
+
     return () => {
       cancelled = true;
+      cancelProbe();
+      cancelPrewarm?.();
     };
   }, [refreshSignal]);
 
@@ -1778,6 +1816,8 @@ export default function ProfileSettingsView({
             <button
               type="button"
               onClick={() => captureScrollAndOpenSubMenu(() => setShowSubscriptionView(true))}
+              onPointerEnter={() => prefetchProfileSubView('subscription')}
+              onPointerDown={() => prefetchProfileSubView('subscription')}
               className="w-full px-4 py-4 flex items-center justify-between gap-3 hover:bg-slate-50/80 dark:hover:bg-slate-800/50 transition-colors cursor-pointer text-left"
             >
               <div className="flex items-center gap-3 min-w-0 flex-1">
@@ -2093,6 +2133,8 @@ export default function ProfileSettingsView({
             onClick={() =>
               captureScrollAndOpenSubMenu(() => setShowBackupSettingsView(true))
             }
+            onPointerEnter={() => prefetchProfileSubView('backup')}
+            onPointerDown={() => prefetchProfileSubView('backup')}
             aria-label="Open Backup Settings"
             className="w-full px-4 py-4 flex items-center justify-between gap-3 hover:bg-slate-50/80 dark:hover:bg-slate-800/50 transition-colors cursor-pointer text-left"
           >

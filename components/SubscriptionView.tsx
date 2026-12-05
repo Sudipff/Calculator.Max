@@ -39,6 +39,7 @@ import {
   buildLocalStorageSnapshot,
   fetchAndCacheStorageSnapshot,
 } from '@/lib/storageSyncClient';
+import { scheduleBackgroundSync } from '@/lib/cacheFirst';
 import type { CurrencyOption } from './ProfileSettingsView';
 import BackupSettingsView from './BackupSettingsView';
 import { showNotification } from '@/lib/notifications';
@@ -282,7 +283,9 @@ export default function SubscriptionView({
         setIsSyncingStorage(true);
       }
       try {
-        const snapshot = await fetchAndCacheStorageSnapshot(currentUser?.id);
+        const snapshot = await fetchAndCacheStorageSnapshot(currentUser?.id, {
+          force: showAnimation,
+        });
         applySnapshotToState(snapshot);
       } finally {
         if (showAnimation) {
@@ -294,11 +297,13 @@ export default function SubscriptionView({
   );
 
   // On mount / navigation to Subscription screen: hydrate from cache immediately and
-  // perform a silent check without activating Cloud Sync animation.
+  // schedule silent background revalidation after paint without activating Cloud Sync animation.
   useEffect(() => {
     const snap = buildLocalStorageSnapshot(currentUser?.id);
     applySnapshotToState(snap);
-    void syncStorageWithCloud(false);
+    const cancelBgSync = scheduleBackgroundSync(() => {
+      void syncStorageWithCloud(false);
+    }, 250);
 
     const targetScopeUid = currentUser?.id || 'guest';
     const handleStorageUpdated = (e: Event) => {
@@ -310,6 +315,7 @@ export default function SubscriptionView({
     };
     window.addEventListener('calcmax:storage-updated', handleStorageUpdated);
     return () => {
+      cancelBgSync();
       window.removeEventListener('calcmax:storage-updated', handleStorageUpdated);
     };
   }, [applySnapshotToState, currentUser?.id, syncStorageWithCloud]);

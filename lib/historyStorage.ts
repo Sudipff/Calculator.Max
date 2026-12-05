@@ -47,6 +47,7 @@ export interface CalculationOfflineSyncOp {
 const BASE_STORAGE_KEY = 'retail-calc-history';
 const CALC_SYNC_OUTBOX_PREFIX = 'retailcalc_history_sync_outbox_';
 const inFlightCalcSyncByUser = new Map<string, Promise<{ syncedCount: number; pendingCount: number }>>();
+const l1HistoryCache = new Map<string, HistoryItem[]>();
 
 export function getStorageKey(userId?: string | null): string {
   if (userId && typeof userId === 'string' && userId.trim()) {
@@ -64,8 +65,13 @@ export function getCalculationHistory(userId?: string | null): HistoryItem[] {
     return [];
   }
 
+  const key = getStorageKey(userId);
+  const cached = l1HistoryCache.get(key);
+  if (cached) {
+    return cached;
+  }
+
   try {
-    const key = getStorageKey(userId);
     let storedData = localStorage.getItem(key);
 
     // If scoped key has no items yet and no specific user, fallback to base key
@@ -74,10 +80,13 @@ export function getCalculationHistory(userId?: string | null): HistoryItem[] {
     }
 
     if (!storedData) {
+      l1HistoryCache.set(key, []);
       return [];
     }
     const parsed = JSON.parse(storedData);
-    return Array.isArray(parsed) ? parsed : [];
+    const items = Array.isArray(parsed) ? parsed : [];
+    l1HistoryCache.set(key, items);
+    return items;
   } catch (error) {
     console.error('Failed to retrieve calculation history from local storage:', error);
     return [];
@@ -112,9 +121,11 @@ export function saveCalculationHistory(
   // Prepend new calculation to existing array (limiting to last 50 entries)
   const updatedHistory = [newItem, ...existingHistory.filter((item) => item.id !== newItem.id)].slice(0, 50);
 
+  const key = getStorageKey(userId);
+  l1HistoryCache.set(key, updatedHistory);
+
   if (typeof window !== 'undefined') {
     try {
-      const key = getStorageKey(userId);
       localStorage.setItem(key, JSON.stringify(updatedHistory));
       if (!userId) {
         localStorage.setItem(BASE_STORAGE_KEY, JSON.stringify(updatedHistory));
@@ -131,12 +142,14 @@ export function saveCalculationHistory(
  * Directly overwrites the calculation history for a specific user ID.
  */
 export function setCalculationHistory(items: HistoryItem[], userId?: string | null): void {
+  const sliced = items.slice(0, 50);
+  const key = getStorageKey(userId);
+  l1HistoryCache.set(key, sliced);
   if (typeof window !== 'undefined') {
     try {
-      const key = getStorageKey(userId);
-      localStorage.setItem(key, JSON.stringify(items.slice(0, 50)));
+      localStorage.setItem(key, JSON.stringify(sliced));
       if (!userId) {
-        localStorage.setItem(BASE_STORAGE_KEY, JSON.stringify(items.slice(0, 50)));
+        localStorage.setItem(BASE_STORAGE_KEY, JSON.stringify(sliced));
       }
     } catch (error) {
       console.error('Failed to set calculation history in local storage:', error);
@@ -185,9 +198,11 @@ export function deleteCalculationHistoryItem(
     return true;
   });
 
+  const key = getStorageKey(userId);
+  l1HistoryCache.set(key, updatedHistory);
+
   if (typeof window !== 'undefined') {
     try {
-      const key = getStorageKey(userId);
       localStorage.setItem(key, JSON.stringify(updatedHistory));
       
       // Also clean up base key and guest key if matching items exist there
@@ -205,6 +220,9 @@ export function deleteCalculationHistoryItem(
                 return true;
               });
               localStorage.setItem(k, JSON.stringify(filtered));
+              if (k === guestKey) {
+                l1HistoryCache.set(guestKey, filtered);
+              }
             }
           }
         } catch {
@@ -223,9 +241,11 @@ export function deleteCalculationHistoryItem(
  * Clears the stored calculation history from local storage for a specific user ID or guest.
  */
 export function clearCalculationHistory(userId?: string | null): HistoryItem[] {
+  const key = getStorageKey(userId);
+  l1HistoryCache.set(key, []);
+  l1HistoryCache.set(`${BASE_STORAGE_KEY}-guest`, []);
   if (typeof window !== 'undefined') {
     try {
-      const key = getStorageKey(userId);
       localStorage.removeItem(key);
       localStorage.removeItem(BASE_STORAGE_KEY);
       localStorage.removeItem(`${BASE_STORAGE_KEY}-guest`);
@@ -250,12 +270,15 @@ export function toggleCalculationHistoryFavorite(
       : item
   );
 
+  const sliced = updatedHistory.slice(0, 50);
+  const key = getStorageKey(userId);
+  l1HistoryCache.set(key, sliced);
+
   if (typeof window !== 'undefined') {
     try {
-      const key = getStorageKey(userId);
-      localStorage.setItem(key, JSON.stringify(updatedHistory.slice(0, 50)));
+      localStorage.setItem(key, JSON.stringify(sliced));
       if (!userId) {
-        localStorage.setItem(BASE_STORAGE_KEY, JSON.stringify(updatedHistory.slice(0, 50)));
+        localStorage.setItem(BASE_STORAGE_KEY, JSON.stringify(sliced));
       }
     } catch (error) {
       console.error('Failed to update favorite status in local storage:', error);

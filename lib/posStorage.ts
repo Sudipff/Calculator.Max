@@ -1,5 +1,6 @@
 import { createClient } from '@/utils/supabase/client';
 import type { jsPDF as JsPDFInstance } from 'jspdf';
+import { isCacheFresh, markCacheSynced } from './cacheFirst';
 export {
   getPosAdvanceInvoiceDeleteEnabled,
   setPosAdvanceInvoiceDeleteEnabled,
@@ -1122,7 +1123,7 @@ export async function flushPosOfflineQueue(userId?: string | null): Promise<void
 
 export async function syncPosDataWithCloud(
   userId?: string | null,
-  options?: { delta?: boolean }
+  options?: { delta?: boolean; force?: boolean }
 ): Promise<{
   products: PosProduct[];
   invoices: PosInvoice[];
@@ -1144,6 +1145,19 @@ export async function syncPosDataWithCloud(
   }
 
   const scope = getScopeId(userId);
+  const posFreshKey = `pos:${scope}`;
+  const { pendingProductIds, pendingInvoiceIds } = getPendingOfflineIds(userId);
+  const hasPendingOfflineOps = pendingProductIds.size > 0 || pendingInvoiceIds.size > 0;
+
+  if (!options?.force && !hasPendingOfflineOps && isCacheFresh(posFreshKey, 25_000)) {
+    return {
+      products: localProducts,
+      invoices: localInvoices,
+      profile: localProfile,
+      cloudConnected: true,
+    };
+  }
+
   const dedupeKey = `${scope}:${options?.delta ? 'delta' : 'full'}`;
   const existingInFlight = inFlightSyncPromises.get(dedupeKey);
   if (existingInFlight) {
@@ -1388,6 +1402,8 @@ export async function syncPosDataWithCloud(
       if (mergedCustomerProfiles.length > 0 && (cloudCustomerCount < mergedCustomerProfiles.length || mergedCustomerProfiles.length > preMergeCount || metaCustomers.length < mergedCustomerProfiles.length)) {
         void pushCustomerDirectoryToCloud(mergedCustomerProfiles, userId);
       }
+
+      markCacheSynced(posFreshKey);
 
       return {
         products: mergedProducts,

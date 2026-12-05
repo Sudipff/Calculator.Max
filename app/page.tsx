@@ -86,7 +86,15 @@ import {
   refreshLocalStorageSnapshot,
   triggerStorageFullPopup,
 } from '../lib/storageSyncClient';
-import { getBackupPermissions } from '../lib/backupPermissions';
+import {
+  fetchBackupPermissionsFromCloud,
+  getBackupPermissions,
+} from '../lib/backupPermissions';
+import {
+  runDedupedSync,
+  scheduleBackgroundSync,
+  shouldPrefetchIdleChunks,
+} from '../lib/cacheFirst';
 import type { NoteItem, SourceHistoryMeta } from '../lib/types/notes-tasks';
 import { sanitizeCsvCell } from '../lib/validation';
 import {
@@ -560,115 +568,132 @@ export default function RetailCalc() {
 
   const [currentUser, setCurrentUser] = useState<any>(null);
 
-  const loadUserHistory = useCallback(async (user: any) => {
+  const loadUserHistory = useCallback(async (user: any, options?: { force?: boolean }) => {
     if (!user?.id) return;
 
-    // 1. Instantly read user-scoped local storage for immediate responsiveness
+    // 1. Instantly read user-scoped L1/L2 local storage for immediate responsiveness
     const localItems = getCalculationHistory(user.id);
     if (localItems.length > 0) {
       setHistory(localItems);
     }
 
-    // 2. Query authoritative Cloud database (Direct Supabase client + /api/calculations)
-    let isCloudSuccess = false;
-    let cloudItems: HistoryItem[] = [];
+    // 2. Deduplicated stale-while-revalidate cloud fetch (bypassed when force: true)
+    const syncedItems = await runDedupedSync<HistoryItem[] | null>(
+      `history:${user.id}`,
+      async () => {
+        let isCloudSuccess = false;
+        let cloudItems: HistoryItem[] = [];
 
-    try {
-      const supabase = createClient();
-      const { data, error } = await supabase
-        .from('calculations')
-        .select('*')
-        .eq('user_id', user.id)
-        .order('created_at', { ascending: false });
+        try {
+          const supabase = createClient();
+          const { data, error } = await supabase
+            .from('calculations')
+            .select('*')
+            .eq('user_id', user.id)
+            .order('created_at', { ascending: false });
 
-      if (!error && Array.isArray(data)) {
-        isCloudSuccess = true;
-        cloudItems = data.map((c: any) => ({
-          id: c.id ? c.id.toString() : 'cloud-' + Math.random().toString(36).substring(2, 8),
-          dbId: c.id ? c.id.toString() : null,
-          syncStatus: 'synced' as const,
-          type: c.type,
-          details: c.details,
-          result: c.result,
-          createdAt: c.created_at || undefined,
-          timestamp: c.created_at
-            ? new Date(c.created_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
-            : new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
-        }));
-      }
-    } catch (err) {
-      console.warn('Note on direct Supabase calculations fetch:', err);
-    }
-
-    // If direct Supabase query was not completed, fallback to server API route
-    if (!isCloudSuccess) {
-      try {
-        const supabase = createClient();
-        const { data: { session } } = await supabase.auth.getSession();
-        const headers: Record<string, string> = {
-          'x-user-id': user.id,
-        };
-        if (session?.access_token) {
-          headers['Authorization'] = `Bearer ${session.access_token}`;
-        }
-
-        const res = await fetch('/api/calculations', {
-          headers,
-        });
-        if (res.ok) {
-          const data = await res.json();
-          if (data.calculations && Array.isArray(data.calculations)) {
+          if (!error && Array.isArray(data)) {
             isCloudSuccess = true;
-            cloudItems = data.calculations.map((c: any) => ({
+            cloudItems = data.map((c: any) => ({
               id: c.id ? c.id.toString() : 'cloud-' + Math.random().toString(36).substring(2, 8),
               dbId: c.id ? c.id.toString() : null,
               syncStatus: 'synced' as const,
               type: c.type,
               details: c.details,
               result: c.result,
-              createdAt: c.createdAt || undefined,
-              timestamp: c.createdAt
-                ? new Date(c.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+              createdAt: c.created_at || undefined,
+              timestamp: c.created_at
+                ? new Date(c.created_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
                 : new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
             }));
           }
+        } catch (err) {
+          console.warn('Note on direct Supabase calculations fetch:', err);
         }
-      } catch (err) {
-        console.warn('Note on API calculations fetch:', err);
-      }
-    }
 
-    if (isCloudSuccess) {
-      // Preserve local favorite status across cloud refreshes
-      const mergedCloudItems = cloudItems.map((cloudItem) => {
-        const matchedLocal = localItems.find(
-          (localItem) =>
-            (cloudItem.dbId && localItem.dbId?.toString() === cloudItem.dbId.toString()) ||
-            localItem.id === cloudItem.id ||
-            (localItem.type === cloudItem.type &&
-              localItem.details === cloudItem.details &&
-              localItem.result === cloudItem.result)
-        );
-        return matchedLocal?.isFavorite ? { ...cloudItem, isFavorite: true } : cloudItem;
-      });
-      setHistory(mergedCloudItems);
-      setCalculationHistory(mergedCloudItems, user.id);
-      refreshLocalStorageSnapshot(user.id);
+        // If direct Supabase query was not completed, fallback to server API route
+        if (!isCloudSuccess) {
+          try {
+            const supabase = createClient();
+            const { data: { session } } = await supabase.auth.getSession();
+            const headers: Record<string, string> = {
+              'x-user-id': user.id,
+            };
+            if (session?.access_token) {
+              headers['Authorization'] = `Bearer ${session.access_token}`;
+            }
 
-      // Clean up legacy calculation_history from user_metadata only if legacy entries still exist
-      if (
-        Array.isArray(user?.user_metadata?.calculation_history) &&
-        user.user_metadata.calculation_history.length > 0
-      ) {
-        try {
-          const supabase = createClient();
-          await supabase.auth.updateUser({
-            data: {
-              calculation_history: [],
-            },
-          });
-        } catch {}
+            const res = await fetch('/api/calculations', {
+              headers,
+            });
+            if (res.ok) {
+              const data = await res.json();
+              if (data.calculations && Array.isArray(data.calculations)) {
+                isCloudSuccess = true;
+                cloudItems = data.calculations.map((c: any) => ({
+                  id: c.id ? c.id.toString() : 'cloud-' + Math.random().toString(36).substring(2, 8),
+                  dbId: c.id ? c.id.toString() : null,
+                  syncStatus: 'synced' as const,
+                  type: c.type,
+                  details: c.details,
+                  result: c.result,
+                  createdAt: c.createdAt || undefined,
+                  timestamp: c.createdAt
+                    ? new Date(c.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+                    : new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+                }));
+              }
+            }
+          } catch (err) {
+            console.warn('Note on API calculations fetch:', err);
+          }
+        }
+
+        if (!isCloudSuccess) return null;
+
+        // Preserve local favorite status across cloud refreshes
+        const latestLocal = getCalculationHistory(user.id);
+        const mergedCloudItems = cloudItems.map((cloudItem) => {
+          const matchedLocal = latestLocal.find(
+            (localItem) =>
+              (cloudItem.dbId && localItem.dbId?.toString() === cloudItem.dbId.toString()) ||
+              localItem.id === cloudItem.id ||
+              (localItem.type === cloudItem.type &&
+                localItem.details === cloudItem.details &&
+                localItem.result === cloudItem.result)
+          );
+          return matchedLocal?.isFavorite ? { ...cloudItem, isFavorite: true } : cloudItem;
+        });
+
+        setCalculationHistory(mergedCloudItems, user.id);
+        refreshLocalStorageSnapshot(user.id);
+
+        // Clean up legacy calculation_history from user_metadata only if legacy entries still exist
+        if (
+          Array.isArray(user?.user_metadata?.calculation_history) &&
+          user.user_metadata.calculation_history.length > 0
+        ) {
+          try {
+            const supabase = createClient();
+            await supabase.auth.updateUser({
+              data: {
+                calculation_history: [],
+              },
+            });
+          } catch {}
+        }
+
+        return mergedCloudItems;
+      },
+      {
+        force: options?.force === true,
+        staleMs: 25_000,
+        fallback: () => getCalculationHistory(user.id),
       }
+    );
+
+    if (Array.isArray(syncedItems)) {
+      setHistory(syncedItems);
     }
   }, []);
 
@@ -694,7 +719,7 @@ export default function RetailCalc() {
 
   const handleSyncFromCloudSql = useCallback(async () => {
     if (currentUser) {
-      await loadUserHistory(currentUser);
+      await loadUserHistory(currentUser, { force: true });
     }
   }, [currentUser, loadUserHistory]);
 
@@ -702,7 +727,7 @@ export default function RetailCalc() {
   const handleManualRefreshHistory = useCallback(async () => {
     try {
       if (currentUser?.id) {
-        await loadUserHistory(currentUser);
+        await loadUserHistory(currentUser, { force: true });
       } else {
         const local = getCalculationHistory();
         setHistory(local);
@@ -1077,6 +1102,7 @@ export default function RetailCalc() {
               }
             }),
             fetchAndCacheStorageSnapshot(uid),
+            fetchBackupPermissionsFromCloud(uid),
             import('../lib/posStorage').then(({ syncPosDataWithCloud }) =>
               syncPosDataWithCloud(uid)
             ),
@@ -1090,6 +1116,8 @@ export default function RetailCalc() {
         // Non-blocking background sync failed gracefully
       }
     };
+
+    const idleCancelFns: Array<() => void> = [];
 
     const runStartupReadiness = async () => {
       const timeoutCap = (ms: number) =>
@@ -1127,10 +1155,38 @@ export default function RetailCalc() {
       }
 
       // Defer cloud hydration & cache warming to idle time so Frame 0 paint & interaction stay instant
-      scheduleIdleTask(() => {
-        if (isCancelled) return;
-        void runBackgroundWorkspaceSync();
-      }, 450);
+      idleCancelFns.push(
+        scheduleBackgroundSync(() => {
+          if (isCancelled) return;
+          void runBackgroundWorkspaceSync();
+        }, 450)
+      );
+
+      // Gently prewarm primary tab JS chunks sequentially during idle slices (never during cold start)
+      if (shouldPrefetchIdleChunks()) {
+        const primaryTabChunks: Array<'history' | 'notes' | 'tasks' | 'bill' | 'profile'> = [
+          'history',
+          'notes',
+          'tasks',
+          'bill',
+          'profile',
+        ];
+        let chunkIdx = 0;
+        const warmNextChunk = () => {
+          if (isCancelled || chunkIdx >= primaryTabChunks.length) return;
+          prefetchTabChunk(primaryTabChunks[chunkIdx]);
+          chunkIdx += 1;
+          if (chunkIdx < primaryTabChunks.length) {
+            idleCancelFns.push(scheduleBackgroundSync(warmNextChunk, 650));
+          }
+        };
+        const initialTimer = window.setTimeout(() => {
+          if (!isCancelled) {
+            idleCancelFns.push(scheduleBackgroundSync(warmNextChunk, 800));
+          }
+        }, 1400);
+        idleCancelFns.push(() => window.clearTimeout(initialTimer));
+      }
 
       if (!isPostUpdateReload) {
         scheduleIdleTask(() => {
@@ -1145,6 +1201,7 @@ export default function RetailCalc() {
 
     return () => {
       isCancelled = true;
+      idleCancelFns.forEach((cancel) => cancel());
       window.removeEventListener('calcmax:theme-changed', handleThemeSync);
       window.removeEventListener(HAPTIC_CHANGED_EVENT, handleHapticSync);
     };
@@ -3385,6 +3442,7 @@ export default function RetailCalc() {
                     data-glass="profile-icon"
                     onClick={() => handleTabChange('profile')}
                     onPointerEnter={() => prefetchTabChunk('profile')}
+                    onPointerDown={() => prefetchTabChunk('profile')}
                     onFocus={() => prefetchTabChunk('profile')}
                     className="w-[42px] h-[42px] min-w-[42px] min-h-[42px] flex items-center justify-center rounded-full transition-transform duration-150 hover:scale-105 active:scale-92 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 shrink-0"
                     aria-label="Open Profile & Account Settings"
@@ -3498,6 +3556,9 @@ export default function RetailCalc() {
                   type="button"
                   data-glass="profile-icon"
                   onClick={() => handleTabChange('profile')}
+                  onPointerEnter={() => prefetchTabChunk('profile')}
+                  onPointerDown={() => prefetchTabChunk('profile')}
+                  onFocus={() => prefetchTabChunk('profile')}
                   className="w-[42px] h-[42px] min-w-[42px] min-h-[42px] flex items-center justify-center rounded-full transition-transform duration-150 hover:scale-105 active:scale-92 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 shrink-0"
                   aria-label="Open Profile & Account Settings"
                   title="Profile & Account Settings"

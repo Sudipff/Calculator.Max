@@ -34,6 +34,7 @@ import { motion, AnimatePresence, LayoutGroup } from 'motion/react';
 import { NoteItem, NOTE_COLORS, type SourceHistoryMeta } from '@/lib/types/notes-tasks';
 import { formatNotesForShare, shareTextContent } from '@/lib/shareUtils';
 import { showNotification, suppressOfflineSyncNotifications } from '@/lib/notifications';
+import { scheduleBackgroundSync } from '@/lib/cacheFirst';
 import {
   MAX_TITLE_WORDS,
   MAX_BODY_WORDS,
@@ -241,8 +242,8 @@ export default function NotesView({
 }: NotesViewProps) {
   const { isDark } = useTheme();
   const [isMounted, setIsMounted] = useState(false);
-  const [notes, setNotes] = useState<NoteItem[]>([]);
-  const [loading, setLoading] = useState(true);
+  const [notes, setNotes] = useState<NoteItem[]>(() => getLocalNotes(currentUser?.id));
+  const [loading, setLoading] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedLabel, setSelectedLabel] = useState<string | null>(null);
   const [onlyPinned, setOnlyPinned] = useState(false);
@@ -384,22 +385,25 @@ export default function NotesView({
     }
   }, [closeEditorSignal]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  // Synchronously seed local notes before first paint so switching to Notes never flashes a collapsed loader
+  // Keep local notes synchronously updated whenever user scope changes (zero loader flash)
   useLayoutEffect(() => {
     const localNotes = getLocalNotes(currentUser?.id);
     setNotes(localNotes);
     setLoading(false);
   }, [currentUser?.id]);
 
-  // Background-sync notes on mount or user change & subscribe to offline sync updates
+  // Seamless non-blocking background sync after paint & subscribe to offline sync updates
   useEffect(() => {
     let isSubscribed = true;
-    fetchNotes(currentUser?.id).then((data) => {
-      if (isSubscribed) {
-        setNotes(data);
-        setLoading(false);
-      }
-    });
+    const cancelBg = scheduleBackgroundSync(() => {
+      if (!isSubscribed) return;
+      void fetchNotes(currentUser?.id).then((data) => {
+        if (isSubscribed) {
+          setNotes(data);
+          setLoading(false);
+        }
+      });
+    }, 250);
 
     const handleSyncUpdated = () => {
       const freshLocal = getLocalNotes(currentUser?.id);
@@ -410,10 +414,11 @@ export default function NotesView({
     window.addEventListener('calcmax:notes-tasks-updated', handleSyncUpdated);
     return () => {
       isSubscribed = false;
+      cancelBg();
       window.removeEventListener('calcmax:sync-updated', handleSyncUpdated);
       window.removeEventListener('calcmax:notes-tasks-updated', handleSyncUpdated);
     };
-  }, [currentUser]);
+  }, [currentUser?.id]);
 
   // Trigger unified Service Worker reminder check when notes update
   useEffect(() => {
@@ -456,7 +461,7 @@ export default function NotesView({
   // Pull-to-refresh / external signal scoped purely to Notes Manager
   const handleManualRefresh = async () => {
     try {
-      const freshNotes = await fetchNotes(currentUser?.id);
+      const freshNotes = await fetchNotes(currentUser?.id, { force: true });
       setNotes(freshNotes);
       showNotification({
         id: 'notes-refresh',

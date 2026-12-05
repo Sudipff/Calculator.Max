@@ -14,6 +14,7 @@ import { flushOfflineCalculationsQueue } from '@/lib/historyStorage';
 import { flushOfflineSyncQueue } from '@/lib/notesTasksStorage';
 import { showNotification } from '@/lib/notifications';
 import { GPU_STYLE, SPRING_SNAPPY } from '@/lib/motion';
+import { scheduleBackgroundSync } from '@/lib/cacheFirst';
 
 interface BackupSettingsViewProps {
   currentUser: any;
@@ -74,16 +75,20 @@ export default function BackupSettingsView({
     let active = true;
     setPermissions(getBackupPermissions(userId));
 
+    let cancelBgSync: (() => void) | null = null;
     if (userId) {
-      void fetchBackupPermissionsFromCloud(userId).then((cloudPerms) => {
-        if (active) {
-          setPermissions(cloudPerms);
-        }
-      });
+      cancelBgSync = scheduleBackgroundSync(() => {
+        void fetchBackupPermissionsFromCloud(userId).then((cloudPerms) => {
+          if (active) {
+            setPermissions(cloudPerms);
+          }
+        });
+      }, 250);
     }
 
     return () => {
       active = false;
+      cancelBgSync?.();
     };
   }, [userId]);
 

@@ -625,25 +625,25 @@ export default function ScientificCalculator({
     });
   }, [equationDisplay, mainResultDisplay, openParenCount, errorMessage]);
 
-  // Adaptive color classes (Crisp rich indigo-tinted scientific keys & vivid tangerine operators/accents)
+  // Adaptive color classes (Blended translucent gradient shell matching other screens + crisp indigo scientific keys & tangerine operators)
   const shellBg = isDark
-    ? 'bg-[#060a14] text-slate-50 md:border md:border-slate-700/80'
-    : 'bg-white text-slate-900 md:border md:border-slate-200/80';
+    ? 'bg-gradient-to-br from-[#0e1932]/82 via-[#070d1d]/76 to-[#131c38]/84 backdrop-blur-2xl text-slate-50 md:border md:border-slate-700/75'
+    : 'bg-gradient-to-br from-white/70 via-[#eaf0f8]/58 to-sky-100/65 backdrop-blur-2xl text-slate-900 md:border md:border-white/85';
 
   const keyBase =
     'min-h-0 h-full rounded-[18px] sm:rounded-[20px] flex items-center justify-center transition-all duration-150 active:scale-[0.94] cursor-pointer select-none touch-manipulation focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#F97316]';
 
   const sciKeyClass = isDark
-    ? `${keyBase} bg-[#182642] hover:bg-[#22355b] text-indigo-100 text-sm sm:text-[15px] font-medium border border-indigo-400/35`
-    : `${keyBase} bg-[#E4EAFC] hover:bg-[#D4DFF9] text-indigo-950 text-sm sm:text-[15px] font-medium border border-indigo-200 shadow-[0_1px_2px_rgba(37,99,235,0.08)]`;
+    ? `${keyBase} bg-[#182642]/88 hover:bg-[#22355b] text-indigo-100 text-sm sm:text-[15px] font-medium border border-indigo-400/35`
+    : `${keyBase} bg-[#E4EAFC]/88 hover:bg-[#D4DFF9] text-indigo-950 text-sm sm:text-[15px] font-medium border border-indigo-200/90 shadow-[0_1px_2px_rgba(37,99,235,0.08)]`;
 
   const sciKeyActiveClass = isDark
     ? `${keyBase} bg-[#F97316]/32 text-[#FED7AA] text-sm sm:text-[15px] font-semibold border border-[#FB923C]/75`
     : `${keyBase} bg-[#FFEDD5] text-[#C2410C] text-sm sm:text-[15px] font-semibold border border-[#FB923C]`;
 
   const numKeyClass = isDark
-    ? `${keyBase} bg-[#121c30] hover:bg-[#1c2b47] text-slate-50 text-xl sm:text-[22px] font-normal tabular-nums border border-slate-700/85`
-    : `${keyBase} bg-[#F8FAFC] hover:bg-[#EDF2F7] text-slate-950 text-xl sm:text-[22px] font-normal tabular-nums border border-slate-300/75 shadow-[0_1px_2px_rgba(15,23,42,0.06)]`;
+    ? `${keyBase} bg-[#121c30]/88 hover:bg-[#1c2b47] text-slate-50 text-xl sm:text-[22px] font-normal tabular-nums border border-slate-700/80`
+    : `${keyBase} bg-white/85 hover:bg-white text-slate-950 text-xl sm:text-[22px] font-normal tabular-nums border border-slate-300/70 shadow-[0_1px_3px_rgba(15,23,42,0.06)]`;
 
   const operatorKeyClass = isDark
     ? `${keyBase} bg-gradient-to-b from-[#FB923C] to-[#EA580C] hover:from-[#F97316] hover:to-[#C2410C] text-white text-xl sm:text-[22px] font-medium shadow-[0_3px_10px_rgba(234,88,12,0.32)]`
@@ -654,11 +654,17 @@ export default function ScientificCalculator({
     : `${keyBase} bg-gradient-to-br from-[#FF6B1A] to-[#EA430C] hover:from-[#FF7D36] hover:to-[#F24D12] text-white text-xl sm:text-[22px] font-semibold shadow-[0_4px_14px_rgba(249,115,22,0.38)]`;
 
   const modeSwitchKeyClass = isDark
-    ? `${keyBase} bg-[#182642] hover:bg-[#22355b] text-[#FDBA74] border border-orange-400/40`
-    : `${keyBase} bg-[#E4EAFC] hover:bg-[#D4DFF9] text-[#EA580C] border border-indigo-200 shadow-[0_1px_2px_rgba(37,99,235,0.08)]`;
+    ? `${keyBase} bg-[#182642]/88 hover:bg-[#22355b] text-[#FDBA74] border border-orange-400/40`
+    : `${keyBase} bg-[#E4EAFC]/88 hover:bg-[#D4DFF9] text-[#EA580C] border border-indigo-200/90 shadow-[0_1px_2px_rgba(37,99,235,0.08)]`;
 
   return (
-    <div className="mobile-edge-calc relative w-full max-w-none md:max-w-[540px] lg:max-w-[580px] md:mx-auto h-[100dvh] max-h-[100dvh] md:h-[min(calc(100dvh-2rem),820px)] md:max-h-[min(calc(100dvh-2rem),820px)] min-h-0 flex-1 flex flex-col overflow-visible md:overflow-hidden md:rounded-[28px] md:shadow-[0_24px_64px_rgba(2,6,23,0.45)] m-0 p-0">
+    <div
+      className={`mobile-edge-calc relative w-full max-w-none md:max-w-[540px] lg:max-w-[580px] md:mx-auto h-[100dvh] max-h-[100dvh] md:h-[min(calc(100dvh-2rem),820px)] md:max-h-[min(calc(100dvh-2rem),820px)] min-h-0 flex-1 flex flex-col overflow-visible md:overflow-hidden md:rounded-[28px] m-0 p-0 ${
+        isDark
+          ? 'md:shadow-[0_24px_64px_rgba(2,6,23,0.48)]'
+          : 'md:shadow-[0_20px_54px_rgba(15,23,42,0.12)]'
+      }`}
+    >
       <AnimatePresence mode="wait" initial={false}>
         {showHistoryPage ? (
           <motion.div

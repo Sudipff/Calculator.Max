@@ -36,6 +36,7 @@ import { motion, AnimatePresence } from 'motion/react';
 import { TaskItem, TaskList, TaskPriority, type SourceHistoryMeta } from '@/lib/types/notes-tasks';
 import { formatTasksForShare, shareTextContent } from '@/lib/shareUtils';
 import { showNotification, suppressOfflineSyncNotifications } from '@/lib/notifications';
+import { scheduleBackgroundSync } from '@/lib/cacheFirst';
 import {
   MAX_TITLE_WORDS,
   MAX_BODY_WORDS,
@@ -205,10 +206,13 @@ export default function TasksView({
 }: TasksViewProps) {
   const { isDark } = useTheme();
   const [isMounted, setIsMounted] = useState(false);
-  const [taskLists, setTaskLists] = useState<TaskList[]>([]);
-  const [activeListId, setActiveListId] = useState<string>('default-my-tasks');
-  const [tasks, setTasks] = useState<TaskItem[]>([]);
-  const [loading, setLoading] = useState(true);
+  const [taskLists, setTaskLists] = useState<TaskList[]>(() => getLocalTaskLists(currentUser?.id));
+  const [activeListId, setActiveListId] = useState<string>(() => {
+    const initialLists = getLocalTaskLists(currentUser?.id);
+    return initialLists.length > 0 ? initialLists[0].id : 'default-my-tasks';
+  });
+  const [tasks, setTasks] = useState<TaskItem[]>(() => getLocalTasks(currentUser?.id));
+  const [loading, setLoading] = useState(false);
 
   // Search & Filter states
   const [searchQuery, setSearchQuery] = useState('');
@@ -405,7 +409,7 @@ export default function TasksView({
     }
   }, [closeEditorSignal]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  // Synchronously seed local task lists & tasks before first paint so switching to Tasks never flashes a collapsed loader
+  // Keep local task lists & tasks synchronously updated on user scope change (zero loader flash)
   useLayoutEffect(() => {
     const localLists = getLocalTaskLists(currentUser?.id);
     const localTasks = getLocalTasks(currentUser?.id);
@@ -417,22 +421,25 @@ export default function TasksView({
     setLoading(false);
   }, [currentUser?.id]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  // Background-sync lists & tasks & subscribe to automatic offline-to-cloud sync updates
+  // Seamless non-blocking background sync after paint & subscribe to offline sync updates
   useEffect(() => {
     let isSubscribed = true;
 
-    Promise.all([fetchTaskLists(currentUser?.id), fetchTasks(currentUser?.id)]).then(
-      ([listsData, tasksData]) => {
-        if (isSubscribed) {
-          setTaskLists(listsData);
-          if (listsData.length > 0 && !listsData.some((l) => l.id === activeListId)) {
-            setActiveListId(listsData[0].id);
+    const cancelBg = scheduleBackgroundSync(() => {
+      if (!isSubscribed) return;
+      void Promise.all([fetchTaskLists(currentUser?.id), fetchTasks(currentUser?.id)]).then(
+        ([listsData, tasksData]) => {
+          if (isSubscribed) {
+            setTaskLists(listsData);
+            if (listsData.length > 0 && !listsData.some((l) => l.id === activeListId)) {
+              setActiveListId(listsData[0].id);
+            }
+            setTasks(tasksData);
+            setLoading(false);
           }
-          setTasks(tasksData);
-          setLoading(false);
         }
-      }
-    );
+      );
+    }, 250);
 
     const handleSyncUpdated = () => {
       setTaskLists(getLocalTaskLists(currentUser?.id));
@@ -442,9 +449,10 @@ export default function TasksView({
     window.addEventListener('calcmax:sync-updated', handleSyncUpdated);
     return () => {
       isSubscribed = false;
+      cancelBg();
       window.removeEventListener('calcmax:sync-updated', handleSyncUpdated);
     };
-  }, [currentUser]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [currentUser?.id]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Trigger unified Service Worker due task alerts via unified bottom-center notification banner
   useEffect(() => {
@@ -526,8 +534,8 @@ export default function TasksView({
   const handleManualRefreshTasks = async () => {
     try {
       const [freshLists, freshTasks] = await Promise.all([
-        fetchTaskLists(currentUser?.id),
-        fetchTasks(currentUser?.id),
+        fetchTaskLists(currentUser?.id, { force: true }),
+        fetchTasks(currentUser?.id, { force: true }),
       ]);
       setTaskLists(freshLists);
       setTasks(freshTasks);

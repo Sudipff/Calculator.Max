@@ -111,6 +111,7 @@ const FloatingBottomNav = React.memo(function FloatingBottomNav({
                 data-motion-control="true"
                 onClick={onSelect}
                 onPointerEnter={() => onPrefetchTab?.(key)}
+                onPointerDown={() => onPrefetchTab?.(key)}
                 onFocus={() => onPrefetchTab?.(key)}
                 aria-label={ariaLabel}
                 aria-current={isActive ? 'page' : undefined}

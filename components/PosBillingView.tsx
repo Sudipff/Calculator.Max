@@ -105,6 +105,7 @@ import {
   exportAllPosInvoicesToExcel,
   exportAllPosInvoicesToPdf,
 } from '@/lib/posStorage';
+import { scheduleBackgroundSync } from '@/lib/cacheFirst';
 
 export type PosSubTab = 'pos' | 'inventory' | 'invoices' | 'reports';
 export type PosReportRange = 'today' | '7days' | 'month' | 'all';
@@ -1096,8 +1097,8 @@ export default function PosBillingView({
   }, []);
 
   const handleCloudSync = useCallback(
-    async (silent = false, delta = false) => {
-      const res = await syncPosDataWithCloud(userId, { delta });
+    async (silent = false, delta = false, force = false) => {
+      const res = await syncPosDataWithCloud(userId, { delta, force });
       setProducts(res.products);
       setInvoices(res.invoices);
       if (res.profile) {
@@ -1140,6 +1141,7 @@ export default function PosBillingView({
     }
   }, [userId, currentUser, applySyncedBusinessProfile]);
 
+  const prevPosRefreshSignalRef = useRef(refreshSignal);
   useEffect(() => {
     setProducts(getLocalPosProducts(userId));
     setInvoices(getLocalPosInvoices(userId));
@@ -1147,7 +1149,19 @@ export default function PosBillingView({
     setBusinessProfile(prof);
     setProfileForm(prof);
     setPreviewPaperWidth(prof.preferredPrintWidth || '80mm');
-    void handleCloudSync(true);
+
+    const isManualRefresh = refreshSignal > prevPosRefreshSignalRef.current;
+    prevPosRefreshSignalRef.current = refreshSignal;
+
+    if (isManualRefresh) {
+      void handleCloudSync(true, false, true);
+      return;
+    }
+
+    // Defer background cloud sync until after paint so Bill tab transition renders instantaneously
+    return scheduleBackgroundSync(() => {
+      void handleCloudSync(true, true, false);
+    }, 250);
   }, [userId, refreshSignal, handleCloudSync]);
 
   useEffect(() => {
@@ -1202,7 +1216,7 @@ export default function PosBillingView({
             if (applied.handledDirectly) {
               setProducts(applied.products);
             } else {
-              void handleCloudSync(true, true);
+              void handleCloudSync(true, true, true);
             }
           }
         )
@@ -1219,7 +1233,7 @@ export default function PosBillingView({
             if (applied.handledDirectly) {
               setInvoices(applied.invoices);
             } else {
-              void handleCloudSync(true, true);
+              void handleCloudSync(true, true, true);
             }
           }
         )
@@ -1236,7 +1250,7 @@ export default function PosBillingView({
             if (applied.handledDirectly) {
               applySyncedBusinessProfile(applied.profile);
             } else {
-              void handleCloudSync(true, true);
+              void handleCloudSync(true, true, true);
             }
           }
         )
@@ -1251,7 +1265,7 @@ export default function PosBillingView({
           (payload: any) => {
             const applied = applyPostgresChangePayload('pos_customers', payload, userId);
             if (!applied.handledDirectly) {
-              void handleCloudSync(true, true);
+              void handleCloudSync(true, true, true);
             }
           }
         )

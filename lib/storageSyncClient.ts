@@ -24,6 +24,7 @@ import {
   markInitialCloudSyncCompleted,
   saveCachedStorageSnapshot,
 } from '@/lib/subscriptionPlans';
+import { invalidateCacheKey, runDedupedSync } from '@/lib/cacheFirst';
 
 const DEFAULT_SEEDED_TASK_LIST_IDS = new Set([
   'default-my-tasks',
@@ -186,6 +187,7 @@ export function refreshLocalStorageSnapshot(uid?: string | null): StorageSnapsho
   };
 
   saveCachedStorageSnapshot(uid, snapshot);
+  invalidateCacheKey(`storage-snapshot:${uid || 'guest'}`);
   return snapshot;
 }
 
@@ -235,20 +237,26 @@ export function triggerStorageFullPopup(
 }
 
 export async function fetchAndCacheStorageSnapshot(
-  uid?: string | null
+  uid?: string | null,
+  options?: { force?: boolean }
 ): Promise<StorageSnapshot> {
-  const live = measureCanonicalLocalUsage(uid);
+  const scopeKey = `storage-snapshot:${uid || 'guest'}`;
 
-  let finalCalcBytes = live.calcBytes;
-  let finalNotesBytes = live.notesBytes;
-  let finalTasksBytes = live.tasksBytes;
-  let finalCalcCount = live.localCalcs.length;
-  let finalNotesCount = live.localNotes.length;
-  let finalTasksCount = live.localTasks.length;
-  let resolvedPlan: SubscriptionPlanId = getSavedPlanId(uid) || 'starter';
-  let resolvedLimitBytes = getPlanLimitBytes(resolvedPlan);
+  return runDedupedSync(
+    scopeKey,
+    async () => {
+      const live = measureCanonicalLocalUsage(uid);
 
-  if (uid) {
+      let finalCalcBytes = live.calcBytes;
+      let finalNotesBytes = live.notesBytes;
+      let finalTasksBytes = live.tasksBytes;
+      let finalCalcCount = live.localCalcs.length;
+      let finalNotesCount = live.localNotes.length;
+      let finalTasksCount = live.localTasks.length;
+      let resolvedPlan: SubscriptionPlanId = getSavedPlanId(uid) || 'starter';
+      let resolvedLimitBytes = getPlanLimitBytes(resolvedPlan);
+
+      if (uid) {
     try {
       const supabase = createClient();
       const {
@@ -336,7 +344,14 @@ export async function fetchAndCacheStorageSnapshot(
     syncedAt: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
   };
 
-  saveCachedStorageSnapshot(uid, snapshot);
-  markInitialCloudSyncCompleted();
-  return snapshot;
+      saveCachedStorageSnapshot(uid, snapshot);
+      markInitialCloudSyncCompleted();
+      return snapshot;
+    },
+    {
+      force: options?.force,
+      staleMs: 30_000,
+      fallback: () => buildLocalStorageSnapshot(uid),
+    }
+  );
 }

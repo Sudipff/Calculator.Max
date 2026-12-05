@@ -12,6 +12,64 @@ import {
   CheckCircle2,
 } from 'lucide-react';
 import { convertCurrencyAmount } from '../lib/basicCalculators';
+import { runDedupedSync, scheduleBackgroundSync } from '../lib/cacheFirst';
+
+interface CachedFxPayload {
+  rates: Record<string, number>;
+  updatedAt: number;
+  updatedLabel: string;
+}
+
+const FX_CACHE_KEY = 'calcmax_currency_rates_v1';
+const FX_STALE_MS = 30 * 60 * 1000;
+let l1FxCache: CachedFxPayload | null = null;
+
+function readCachedFxRates(): CachedFxPayload | null {
+  if (l1FxCache) return l1FxCache;
+  if (typeof window === 'undefined') return null;
+  try {
+    const raw = localStorage.getItem(FX_CACHE_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as Partial<CachedFxPayload>;
+    if (
+      parsed &&
+      parsed.rates &&
+      typeof parsed.rates === 'object' &&
+      typeof parsed.updatedAt === 'number'
+    ) {
+      l1FxCache = {
+        rates: { ...STATIC_RATES, ...parsed.rates, USD: 1.0 },
+        updatedAt: parsed.updatedAt,
+        updatedLabel:
+          typeof parsed.updatedLabel === 'string'
+            ? parsed.updatedLabel
+            : new Date(parsed.updatedAt).toLocaleTimeString([], {
+                hour: '2-digit',
+                minute: '2-digit',
+              }),
+      };
+      return l1FxCache;
+    }
+  } catch {
+    // Ignore cache parse error
+  }
+  return null;
+}
+
+function writeCachedFxRates(rates: Record<string, number>, updatedLabel: string): void {
+  const payload: CachedFxPayload = {
+    rates,
+    updatedAt: Date.now(),
+    updatedLabel,
+  };
+  l1FxCache = payload;
+  if (typeof window === 'undefined') return;
+  try {
+    localStorage.setItem(FX_CACHE_KEY, JSON.stringify(payload));
+  } catch {
+    // Ignore storage quota errors
+  }
+}
 
 export type VibrationType = 'click' | 'success' | 'error' | 'reset';
 
@@ -117,47 +175,92 @@ export default function CurrencyExchange({
   const [amount, setAmount] = useState<string>('');
   const [inputErr, setInputErr] = useState<boolean>(false);
 
-  const [rates, setRates] = useState<Record<string, number>>(STATIC_RATES);
-  const [isLiveRates, setIsLiveRates] = useState<boolean>(false);
+  const initialFxCache = useMemo(() => readCachedFxRates(), []);
+
+  const [rates, setRates] = useState<Record<string, number>>(
+    () => initialFxCache?.rates ?? STATIC_RATES
+  );
+  const [isLiveRates, setIsLiveRates] = useState<boolean>(() => Boolean(initialFxCache));
   const [loadingRates, setLoadingRates] = useState<boolean>(false);
-  const [lastUpdated, setLastUpdated] = useState<string>('');
+  const [lastUpdated, setLastUpdated] = useState<string>(() => initialFxCache?.updatedLabel ?? '');
 
-  // Fetch live exchange rates from ExchangeRate-API v6
-  const fetchLiveRates = async () => {
-    setLoadingRates(true);
+  // Fetch live exchange rates from ExchangeRate-API v6 (deduped & cache-first)
+  const fetchLiveRates = async (options?: { manual?: boolean }) => {
+    const isManual = options?.manual === true;
+    const cached = readCachedFxRates();
+    if (!isManual && cached && Date.now() - cached.updatedAt < FX_STALE_MS) {
+      setRates(cached.rates);
+      setIsLiveRates(true);
+      setLastUpdated(cached.updatedLabel);
+      return;
+    }
+
+    if (isManual) {
+      setLoadingRates(true);
+    }
+
     try {
-      const res = await fetch(EXCHANGE_RATE_API_URL);
-      if (!res.ok) throw new Error(`HTTP error! status: ${res.status}`);
-      const data = await res.json();
+      const fresh = await runDedupedSync<CachedFxPayload | null>(
+        'fx:usd-rates',
+        async () => {
+          const res = await fetch(EXCHANGE_RATE_API_URL);
+          if (!res.ok) throw new Error(`HTTP error! status: ${res.status}`);
+          const data = await res.json();
 
-      // ExchangeRate-API v6 returns `conversion_rates` (fallback to `rates` if needed)
-      const apiRates = data?.conversion_rates || data?.rates;
-      if (apiRates && typeof apiRates === 'object') {
-        const newRates: Record<string, number> = { ...STATIC_RATES, USD: 1.0 };
-        Object.keys(apiRates).forEach((code) => {
-          if (typeof apiRates[code] === 'number') {
-            newRates[code] = apiRates[code];
+          // ExchangeRate-API v6 returns `conversion_rates` (fallback to `rates` if needed)
+          const apiRates = data?.conversion_rates || data?.rates;
+          if (!apiRates || typeof apiRates !== 'object') {
+            throw new Error('Invalid JSON response format from ExchangeRate-API');
           }
-        });
-        CURRENCY_LIST.forEach((c) => {
-          newRates[c.code] = apiRates[c.code] || STATIC_RATES[c.code] || 1;
-        });
-        setRates(newRates);
+
+          const newRates: Record<string, number> = { ...STATIC_RATES, USD: 1.0 };
+          Object.keys(apiRates).forEach((code) => {
+            if (typeof apiRates[code] === 'number') {
+              newRates[code] = apiRates[code];
+            }
+          });
+          CURRENCY_LIST.forEach((c) => {
+            newRates[c.code] = apiRates[c.code] || STATIC_RATES[c.code] || 1;
+          });
+          const label = new Date().toLocaleTimeString([], {
+            hour: '2-digit',
+            minute: '2-digit',
+          });
+          writeCachedFxRates(newRates, label);
+          return l1FxCache;
+        },
+        {
+          force: isManual,
+          staleMs: FX_STALE_MS,
+          fallback: () => readCachedFxRates(),
+        }
+      );
+
+      if (fresh) {
+        setRates(fresh.rates);
         setIsLiveRates(true);
-        setLastUpdated(new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }));
-      } else {
-        throw new Error('Invalid JSON response format from ExchangeRate-API');
+        setLastUpdated(fresh.updatedLabel);
       }
     } catch (err) {
-      console.warn('Live currency API fetch failed, using built-in static rates:', err);
-      setIsLiveRates(false);
+      console.warn('Live currency API fetch failed, keeping cached/static rates:', err);
+      if (!readCachedFxRates()) {
+        setIsLiveRates(false);
+      }
     } finally {
-      setLoadingRates(false);
+      if (isManual) {
+        setLoadingRates(false);
+      }
     }
   };
 
   useEffect(() => {
-    fetchLiveRates();
+    const cached = readCachedFxRates();
+    if (cached && Date.now() - cached.updatedAt < FX_STALE_MS) {
+      return;
+    }
+    return scheduleBackgroundSync(() => {
+      void fetchLiveRates({ manual: false });
+    }, 300);
   }, []);
 
   // Update default from currency if app currency changes
@@ -260,7 +363,7 @@ export default function CurrencyExchange({
         <button
           type="button"
           data-glass="control"
-          onClick={fetchLiveRates}
+          onClick={() => void fetchLiveRates({ manual: true })}
           disabled={loadingRates}
           className="flex items-center space-x-1.5 bg-white/60 hover:bg-white/80 border border-white/75 px-2.5 py-1 rounded-full text-[10px] font-bold text-slate-600 transition-all cursor-pointer"
           title="Click to refresh live exchange rates"
